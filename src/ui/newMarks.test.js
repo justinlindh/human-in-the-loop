@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, it } from 'vitest';
 import { createNewMarks, openedMarks } from './newMarks.js';
-import { menuFor } from './next/model.js';
+import { menuFor } from './hud/model.js';
 
 it('takes off every mark under the menu key that was opened', () => {
   const fresh = new Set(['marketing', 'ops', 'reports']);

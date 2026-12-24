@@ -20,7 +20,7 @@ function open(level) {
   return { state, panel };
 }
 const blockwhy = () => document.querySelector('.blockwhy').textContent;
-const start = () => document.querySelector('.nx-figures .go');
+const start = () => document.querySelector('.hud-figures .go');
 
 it('asks for a person, loudly, when nothing automates the build', () => {
   open(0);

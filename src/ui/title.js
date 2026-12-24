@@ -1,7 +1,7 @@
 import { h, setText, fmtMoney, dateOf, calendarDate } from './dom.js';
 import { confirmButton } from './widgets.js';
-import titlePerson from './next/assets/title-person.webp';
-import { needRows } from './next/model.js';
+import titlePerson from './hud/assets/title-person.webp';
+import { needRows } from './hud/model.js';
 import { lastMoment } from './lastMoment.js';
 import { phoneLayout } from './media.js';
 import { ERA, LOGO_COLORS } from './v2content.js';

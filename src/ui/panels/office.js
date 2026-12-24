@@ -12,7 +12,7 @@ import { touchUI } from '../media.js';
 import { hasBoombox, radioCard } from '../radio.js';
 import { gateRows, fmtHave } from '../officeGate.js';
 import { leftAfter } from '../officeLeft.js';
-import { createChecklist } from '../next/checklist.js';
+import { createChecklist } from '../hud/checklist.js';
 import { B } from '../content.js';
 
 const EFFECT_LABEL = {

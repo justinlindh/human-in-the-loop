@@ -19,7 +19,7 @@ describe('press sounds', () => {
   it('gives yellow buttons the deeper press and the rest the light one', () => {
     expect(cueOnPress('btn go')).toBe('pressMain');
     expect(cueOnPress('btn main')).toBe('pressMain');
-    expect(cueOnPress('nx-btn nx-turn')).toBe('pressMain');
+    expect(cueOnPress('hud-btn hud-turn')).toBe('pressMain');
     expect(cueOnPress('btn go small')).toBe('press');
     expect(cueOnPress('btn')).toBe('press');
   });

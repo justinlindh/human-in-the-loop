@@ -1,9 +1,9 @@
 /* ---------- buttons ---------- */
 /* What is on is sunk and ringed, so it reads without colour. */
-.hitl, .hitl .nx { --held-in: var(--sunken), inset 0 0 0 2px var(--frame); }
-/* The kit's button, for today's interface and the new screen alike. Raised means press: it sinks onto a
+.hitl, .hitl .hud { --held-in: var(--sunken), inset 0 0 0 2px var(--frame); }
+/* The kit's button, for the panels and the HUD alike. Raised means press: it sinks onto a
    1px ledge under a finger, and what is on sits down in its slot. */
-.hitl .btn, .hitl .nx .nx-btn {
+.hitl .btn, .hitl .hud .hud-btn {
   --ledge: var(--edge-button);
   --ledge-ink: var(--paper-edge);
   pointer-events: auto;
@@ -23,20 +23,20 @@
   white-space: nowrap;
 }
 @media (hover: hover) {
-  .hitl .btn:hover:not(:disabled), .hitl .nx .nx-btn:hover:not(:disabled) { filter: brightness(1.04); }
+  .hitl .btn:hover:not(:disabled), .hitl .hud .hud-btn:hover:not(:disabled) { filter: brightness(1.04); }
 }
-.hitl .btn:active:not(:disabled), .hitl .nx .nx-btn:active:not(:disabled) { transform: translateY(calc(var(--ledge) - 1px)); box-shadow: 0 0 0 1px var(--ledge-ink), 0 1px 0 1px var(--ledge-ink); transition-duration: 80ms; }
-.hitl .btn:focus-visible, .hitl .nx .nx-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.hitl .btn:active:not(:disabled), .hitl .hud .hud-btn:active:not(:disabled) { transform: translateY(calc(var(--ledge) - 1px)); box-shadow: 0 0 0 1px var(--ledge-ink), 0 1px 0 1px var(--ledge-ink); transition-duration: 80ms; }
+.hitl .btn:focus-visible, .hitl .hud .hud-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 /* Yellow is your turn: the one thing most people will do. A small one, as in a row of a list, is a second
    button like the rest, so a list never turns yellow all the way down. */
 /* :where() keeps the colours weaker than the on and off states below. */
-.hitl .btn:where(.go:not(.small), .primary:not(.small), .main), .hitl .nx .nx-btn:where(.nx-turn) { --ledge-ink: var(--turn-edge); background: var(--gloss), var(--turn); }
+.hitl .btn:where(.go:not(.small), .primary:not(.small), .main), .hitl .hud .hud-btn:where(.hud-turn) { --ledge-ink: var(--turn-edge); background: var(--gloss), var(--turn); }
 /* Red is danger: something that cannot be taken back. */
 .hitl .btn:where(.danger) { --ledge-ink: var(--danger-edge); background: var(--gloss), var(--danger); color: var(--on-dark); }
 .hitl .btn.small { padding: 0.25em 0.6em; font-size: 0.88em; border-radius: var(--radius-chip); }
-.hitl .btn.on, .hitl .nx .nx-btn.nx-held,
+.hitl .btn.on, .hitl .hud .hud-btn.hud-held,
 .hitl .btn.on:active:not(:disabled) { background: var(--held); color: var(--ink); transform: translateY(2px); box-shadow: var(--held-in); }
-.hitl .btn:disabled, .hitl .nx .nx-btn:disabled { background: var(--off); color: var(--off-ink); box-shadow: none; cursor: default; }
+.hitl .btn:disabled, .hitl .hud .hud-btn:disabled { background: var(--off); color: var(--off-ink); box-shadow: none; cursor: default; }
 .hitl .btn .key { font-size: max(12px, 0.75em); opacity: 0.75; font-family: var(--font-figures); }
 

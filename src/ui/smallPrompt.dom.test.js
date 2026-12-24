@@ -4,7 +4,7 @@ import { createGame, dispatch } from '../sim/index.js';
 import { openEventPrompt } from '../sim/prompts.js';
 import { EVENTS } from '../data/events.js';
 import { unansweredLabel, timeLeft } from './smallPrompt.js';
-import { createSmallQuestion } from './next/smallQuestion.js';
+import { createSmallQuestion } from './hud/smallQuestion.js';
 
 function asked() {
   const s = createGame({ seed: 3 });
@@ -30,7 +30,7 @@ it('lists no Meaning under a reply until Meaning is revealed', () => {
   const figures = () => {
     const view = createSmallQuestion({ answer: () => {}, shown: () => {}, secondsLeft: () => null });
     view.update(s);
-    return [...view.el.querySelectorAll('.nx-fig')].map((x) => x.textContent).join(' ');
+    return [...view.el.querySelectorAll('.hud-fig')].map((x) => x.textContent).join(' ');
   };
   s.unlocks = { ...s.unlocks, meaning: null };
   expect(figures()).not.toContain('Meaning');

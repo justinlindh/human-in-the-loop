@@ -6,7 +6,7 @@
 /* The pinned buttons reach the card's edge: a fraction of a pixel of what scrolls under them never shows. */
 .hitl .go-foot { box-shadow: 0 2px 0 var(--cream-2); }
 /* The launch card only scrolls as one on the bottom band. */
-.hitl:not(.nxt) .modal.launch .more-below, .hitl:not(.nxt) .announce.era .more-below { display: none; }
-.hitl.nxt .announce.era > .erahead { grid-area: 1 / 1; }
-.hitl.nxt .announce.era > .erabody { grid-area: 1 / 2; }
-.hitl.nxt .announce.era > .more-below { grid-area: 1 / 1 / 2 / -1; align-self: end; }
+.hitl:not(.has-hud) .modal.launch .more-below, .hitl:not(.has-hud) .announce.era .more-below { display: none; }
+.hitl.has-hud .announce.era > .erahead { grid-area: 1 / 1; }
+.hitl.has-hud .announce.era > .erabody { grid-area: 1 / 2; }
+.hitl.has-hud .announce.era > .more-below { grid-area: 1 / 1 / 2 / -1; align-self: end; }

@@ -26,7 +26,7 @@ export const PANELS = {
   ops: { title: 'Ops and Security', wide: true, build: (ctx) => opsPanel(ctx) },
   office: { title: 'Office', wide: true, build: (ctx, arg) => officePanel(ctx, arg) },
   reports: { title: 'Reports', wide: true, build: (ctx, arg) => reportsPanel(ctx, arg) },
-  // A tab of Company in the new interface; today's shows the same list in a box.
+  // A tab of Company; before that menu is there the same list shows in a box.
   goals: { title: 'Goals', icon: 'star', accent: '#ffb020', wide: true, build: () => goalsPanel() },
   // No bottom button: the envelope in the top bar opens it.
   mail: { title: 'Mail', icon: 'mail', accent: '#4f8cff', wide: true, build: (ctx, arg) => mailPanel(ctx, arg) },

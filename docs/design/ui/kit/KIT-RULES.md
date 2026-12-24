@@ -50,7 +50,7 @@ Desktop from 1400 px wide, small below that, phone below 600. The display size (
 ## Moving
 Press 80 ms, open 200, close 120, cash drums 600. One thing moves at a time. With reduced motion, things change at once. A card with buttons on it fades in; it never grows or slides, so a button can be pressed from its first frame.
 
-**Energy is liquid in a glass, not beads** (`src/ui/next/tube.js`), so it is the one spotted at once: an upright vial with a thin brown edge (`--paper-edge`), large on a person's page, medium for a team, small in a list. The level stands as high as the value, the number is beside it, and marks on the glass show where people slow down and where the game warns. Green, then amber, then dark amber, never the red of danger. It moves only when the value changes: the level runs over 700 ms and the surface sloshes. Still with reduced motion.
+**Energy is liquid in a glass, not beads** (`src/ui/hud/tube.js`), so it is the one spotted at once: an upright vial with a thin brown edge (`--paper-edge`), large on a person's page, medium for a team, small in a list. The level stands as high as the value, the number is beside it, and marks on the glass show where people slow down and where the game warns. Green, then amber, then dark amber, never the red of danger. It moves only when the value changes: the level runs over 700 ms and the surface sloshes. Still with reduced motion.
 
 **Meter beads slide, like an abacus** (`../sheets/04-the-beads-move.webp`, values under `beads` in `tokens.json`):
 - **How many:** ten beads, ten points each. The number of beads that count is the value divided by ten, rounded. The rest of it is a lean: the bead next to the gap leans up to 4 px towards where it is heading, so slow drift shows.

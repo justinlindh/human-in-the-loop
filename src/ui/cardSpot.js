@@ -74,8 +74,8 @@ export function placeBeside(c, { layer, win, getRenderer }) {
   c.tail.style.top = `${across ? spot.y + spot.along : spot.y + (spot.side === 'above' ? size.height : 0)}px`;
 }
 
-const TOP_BARS = '.topbar, .nx-top, .nx-keys';
-const BOTTOM_BARS = '.bottom, .nx-menu, .nx-yak, .chat';
+const TOP_BARS = '.topbar, .hud-top, .hud-keys';
+const BOTTOM_BARS = '.bottom, .hud-menu, .hud-yak, .chat';
 
 // The space the bars leave: under the top ones, over the bottom ones that share the card's column.
 export function freeArea(layer, win, x, width) {

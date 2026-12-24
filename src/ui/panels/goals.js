@@ -1,5 +1,5 @@
 // Every goal the company has, in the order it matters now, with progress on the ones that count something.
-// Today's interface shows the list in a box; the new one gives it a tab in Company.
+// The list is a tab in Company, or a box before that menu is there.
 import { h, calendarDate } from '../dom.js';
 import { GOALS, goalReward } from '../v2content.js';
 import { goalText } from '../../sim/goals.js';

@@ -20,10 +20,10 @@ function mount(state, act = vi.fn(() => ({ ok: false, reason: 'no' }))) {
   panel.update(state, true);
   return { root, act, panel };
 }
-const slot = (root, id) => root.querySelector(`.nx-slot-${id}`);
-const shown = (root) => [...root.querySelectorAll('.nx-options')].filter((g) => !g.hidden).map((g) => g.dataset.options);
-const otherKind = (root) => [...root.querySelectorAll('[data-options="category"] .nx-tile')].find((o) => o.getAttribute('aria-pressed') === 'false');
-const called = (root) => root.querySelector('.nx-nameslot b').textContent;
+const slot = (root, id) => root.querySelector(`.hud-slot-${id}`);
+const shown = (root) => [...root.querySelectorAll('.hud-options')].filter((g) => !g.hidden).map((g) => g.dataset.options);
+const otherKind = (root) => [...root.querySelectorAll('[data-options="category"] .hud-tile')].find((o) => o.getAttribute('aria-pressed') === 'false');
+const called = (root) => root.querySelector('.hud-nameslot b').textContent;
 
 describe('the new product chosen by picture', () => {
   it('tells the office who is picked, for the rings round them', () => {
@@ -41,8 +41,8 @@ describe('the new product chosen by picture', () => {
     const { root, act } = mount(s);
     expect(slot(root, 'category').textContent).toContain(CATEGORY[fill.category].name);
     expect(slot(root, 'angle').textContent).toContain(ANGLE[fill.angle].name);
-    expect(root.querySelector('.nx-new')).toBeTruthy();
-    root.querySelector('.nx-startfoot .btn.go').click();
+    expect(root.querySelector('.hud-new')).toBeTruthy();
+    root.querySelector('.hud-startfoot .btn.go').click();
     expect(act).toHaveBeenCalledWith(expect.objectContaining({ type: 'startProject', category: fill.category, angle: fill.angle, size: fill.size }));
   });
 
@@ -61,7 +61,7 @@ describe('the new product chosen by picture', () => {
   it('says on a greyed picture what stops it', () => {
     const s = createGame({ seed: 11 });
     const { root } = mount(s);
-    const off = [...root.querySelectorAll('[data-options="size"] .nx-tile:disabled, [data-options="model"] .nx-tile:disabled')];
+    const off = [...root.querySelectorAll('[data-options="size"] .hud-tile:disabled, [data-options="model"] .hud-tile:disabled')];
     expect(off.length).toBeGreaterThan(0);
     for (const t of off) expect(t.querySelector('.num').textContent).toMatch(/Needs a bigger office|Not out yet|Deprecated/);
   });
@@ -80,7 +80,7 @@ describe('the new product chosen by picture', () => {
   it('comes filled in again for the next product', () => {
     const s = createGame({ seed: 11 });
     const { root, panel } = mount(s, vi.fn((a) => dispatch(s, a)));
-    root.querySelector('.nx-startfoot .btn.go').click();
+    root.querySelector('.hud-startfoot .btn.go').click();
     expect(s.projects).toHaveLength(1);
     [...panel.tabs.querySelectorAll('button')].find((b) => b.textContent.includes('New Product')).click();
     expect(slot(root, 'category').textContent).not.toContain('Kind?');
@@ -135,12 +135,12 @@ describe('the new product chosen by picture', () => {
     const { root, panel } = mount(s);
     for (const row of root.querySelectorAll('.picker .pick:not(.on)')) row.click();
     panel.update(s, true);
-    const key = root.querySelector('.nx-riskkey');
+    const key = root.querySelector('.hud-riskkey');
     expect(key.hidden).toBe(false);
-    expect(key.querySelector('.nx-riskline').textContent).toContain('leaves maintenance');
-    expect(key.querySelector('.nx-riskmore').textContent).toMatch(/\+\d+ more/);
+    expect(key.querySelector('.hud-riskline').textContent).toContain('leaves maintenance');
+    expect(key.querySelector('.hud-riskmore').textContent).toMatch(/\+\d+ more/);
     key.click();
     expect(key.getAttribute('aria-expanded')).toBe('true');
-    expect(root.querySelector('.nx-risks').classList.contains('open')).toBe(true);
+    expect(root.querySelector('.hud-risks').classList.contains('open')).toBe(true);
   });
 });

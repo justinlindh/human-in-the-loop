@@ -98,7 +98,7 @@ const EASED = (goal) => ({ js: `((g) => { if (!g) return window.__eased; const e
 
 // The decision card moved in from the screen's right edge and up, so a crop keeps a margin round
 // it and the page's corner controls don't cover it.
-const CARD_IN = `(() => { const st = document.createElement('style'); st.textContent = '#ui .modal.decision { translate: -180px -120px; } #ui .nx-card { translate: -20px -30px; }'; document.head.append(st); })();`;
+const CARD_IN = `(() => { const st = document.createElement('style'); st.textContent = '#ui .modal.decision { translate: -180px -120px; } #ui .hud-card { translate: -20px -30px; }'; document.head.append(st); })();`;
 
 // A staged decision opens at the snapshot the week before it, and the item answers the card itself, so the
 // index filter never names the choice a bot made: bot or balance changes cannot take the game away.
@@ -193,7 +193,7 @@ const DECISION_PROPS = [
 ];
 
 // The interface keeps the full Yak folded until the small one's Reply is pressed. Safe to repeat.
-const OPEN_YAK = "document.querySelector('.chat.yak')?.getClientRects().length || document.querySelector('#ui .nx-yak button')?.click()";
+const OPEN_YAK = "document.querySelector('.chat.yak')?.getClientRects().length || document.querySelector('#ui .hud-yak button')?.click()";
 
 // The Yak reply prompt kinds of docs/features/yak.md (src/data/prompts.js).
 const YAK_PROMPTS = ['strain_vent', 'incident_blame', 'launch_hype', 'rival_itch', 'project_late', 'agent_prs', 'newhire_lost', 'coasting_check', 'support_swamped', 'lowcash_lunch', 'desk_squeeze', 'office_full', 'junior_pr'];
@@ -536,7 +536,7 @@ export const ITEMS = [
     setup: `(async () => { await ${PIN_LOAD('cloud', { eventId: 'agent_runaway_spend', subjectId: null })}; ${BARE}; ${NO_SAY}; ${CARD_IN} })()`,
     actions: [...CLEAR_EARLY, { at: 0, js: MARK_MOMENTS }, ...CAMLOG(22), ...[10, 14, 18, 21].map(at => ({ at, js: `(() => {
       const s = window.__HITL.state, R = window.__hitlRender;
-      const card = document.querySelector('#ui .modal.decision, #ui .nx-card:not([hidden])');
+      const card = document.querySelector('#ui .modal.decision, #ui .hud-card:not([hidden])');
       if (s.gameOver || s.pendingDecision?.eventId !== 'agent_runaway_spend' || s.pendingDecision.stage?.prop !== 'rack_hot' || !R.props.current().some(p => p.prop === 'rack_hot') || !card?.getClientRects().length || !card.innerText.includes('The cloud bill has feelings')) throw new Error('capture: runaway cloud bill and hot rack must be up in a live office');
     })()` }))],
     // The camera holds still on the rack, so the loop's two ends frame the same.

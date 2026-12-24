@@ -20,7 +20,7 @@ const open = (staffId) => {
   panel.update(state, true);
   return panel;
 };
-const shown = () => document.querySelector('.nx-pp-head h2').textContent;
+const shown = () => document.querySelector('.hud-pp-head h2').textContent;
 const key = (panel, name) => panel.onKey({ key: name });
 
 describe('a person page', () => {
@@ -49,6 +49,6 @@ describe('a person page', () => {
     const text = document.body.textContent;
     expect(text).toContain('Energy');
     expect(text).not.toMatch(/stamina|strain/i);
-    expect(document.querySelector('.nx-pp-energy').textContent).toBe('70');
+    expect(document.querySelector('.hud-pp-energy').textContent).toBe('70');
   });
 });

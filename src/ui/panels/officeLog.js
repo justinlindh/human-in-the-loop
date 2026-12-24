@@ -1,7 +1,7 @@
 // What the office decided without the player, newest first: what it was about, what was chosen, and what
 // that cost or gave. Read from state.officeLog; nothing here changes anything.
 import { h, calendarDate } from '../dom.js';
-import { together, shortAmount } from '../next/model.js';
+import { together, shortAmount } from '../hud/model.js';
 import { meaningShown } from '../v2content.js';
 import { B } from '../../sim/balance.js';
 

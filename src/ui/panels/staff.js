@@ -15,7 +15,7 @@ import { eraAtLeast } from '../../sim/eras.js';
 import { trainOffer, trainReason } from '../../sim/training.js';
 import { careerPaths } from '../../sim/index.js';
 import { picker, personOption } from '../picker.js';
-import { createWire } from '../next/beads.js';
+import { createWire } from '../hud/beads.js';
 import { peopleList, groupsOf } from './peopleList.js';
 import { compareView } from './compare.js';
 import { personPage } from './personPage.js';
@@ -130,7 +130,7 @@ export function staffPanel(ctx, arg) {
   const detail = liveView(
     (s) => { const p = s.staff.find((x) => x.id === detailId); return p ? [p.id, p.assignment.type, p.assignment.targetId, s.staff.map((x) => `${x.menteeId ?? ''}${x.mood}`).join(), p.mood, p.level, p.seniority, p.path, p.pathPending, p.legend, p.traits.join(), p.trainedWeek, landing ?`${landing.assign?.type}${landing.assign?.targetId}${landing.focus}` : '', s.projects.length, s.staff.length, s.policies?.sabbatical ? 1 : 0, s.week, Math.round(strainOf(p) / 5), more, !!s.flags?.leaveBooked?.[p.id], trainReason(s, p.id)].join('|') : 'gone'; },
     (s, bind) => renderDetail(s, bind));
-  detail.el.classList.add('nx-pp');
+  detail.el.classList.add('hud-pp');
   const hire = hireView(ctx);
   if (arg?.tab === 'hire') hire.focus(arg.job, arg.desk, arg.candidateId);
   const squads = squadsView(ctx, { openCard: (id) => { tab = 'team'; detailId = id; t.set('team'); render(); } });
@@ -179,7 +179,7 @@ export function staffPanel(ctx, arg) {
     render();
   }
 
-  const showMore = () => host.querySelector('.nx-pp-more')?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  const showMore = () => host.querySelector('.hud-pp-more')?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
 
   function renderDetail(s, bind) {
     const p = s.staff.find((x) => x.id === detailId);

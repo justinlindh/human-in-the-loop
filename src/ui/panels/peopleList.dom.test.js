@@ -65,7 +65,7 @@ describe('the people list', () => {
     s.flags[`awayFor_${p.id}`] = 'Signed off sick';
     const list = peopleList({ getState: () => s }, { openCard: () => {}, compare: () => {} });
     list.update(s, true);
-    expect(list.el.querySelector(`[data-staff="${p.id}"] .nx-p-doing`).textContent).toBe('Signed off sick (3w)');
+    expect(list.el.querySelector(`[data-staff="${p.id}"] .hud-p-doing`).textContent).toBe('Signed off sick (3w)');
   });
 
   it('offers an idle person jobs, and Leave it leaves them', () => {
@@ -80,12 +80,12 @@ describe('the people list', () => {
     const openCard = vi.fn();
     const list = peopleList(ctx, { openCard, compare: () => {} });
     list.update(s, true);
-    expect(list.el.querySelector('.nx-p-idle b').textContent).toContain(`${s.staff[0].name} is idle`);
-    list.el.querySelector('.nx-p-else').click();
+    expect(list.el.querySelector('.hud-p-idle b').textContent).toContain(`${s.staff[0].name} is idle`);
+    list.el.querySelector('.hud-p-else').click();
     expect(openCard).toHaveBeenCalledWith(s.staff[0].id, { work: true });
-    list.el.querySelector('.nx-p-leave').click();
+    list.el.querySelector('.hud-p-leave').click();
     expect(left.has(`idle:${s.staff[0].id}`)).toBe(true);
-    expect(list.el.querySelector('.nx-p-idle b')?.textContent ?? '').not.toContain(s.staff[0].name);
+    expect(list.el.querySelector('.hud-p-idle b')?.textContent ?? '').not.toContain(s.staff[0].name);
     expect(ctx.act).not.toHaveBeenCalled();
   });
 });

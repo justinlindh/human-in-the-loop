@@ -234,7 +234,7 @@ export function createBuildMode({ layer, ctx, controls }) {
       }
       place(at.x, at.y);
     } else if (!ctx.sceneTips?.eatTap?.()) {
-      // The new screen puts its drawer away first, so what the press opens stays open.
+      // The screen puts its drawer away first, so what the press opens stays open.
       // An earlier touch's swallowed click must not take the close with it.
       ghostUntil = 0;
       ctx.closeDrawer?.();

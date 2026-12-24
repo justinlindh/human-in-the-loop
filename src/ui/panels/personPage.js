@@ -1,10 +1,10 @@
-// A person's page on the new screen (?ui=next): how rested they are and where that is heading, what would
+// A person's page on the screen: how rested they are and where that is heading, what would
 // help, their skills, and the rest behind two buttons. Reads state; acts through ctx.act.
 import { h, setText, fmtMoney } from '../dom.js';
 import { MOOD_INFO, roleName } from '../content.js';
 import { portraitLive, withMood } from '../widgets.js';
-import { createWire } from '../next/beads.js';
-import { createTube } from '../next/tube.js';
+import { createWire } from '../hud/beads.js';
+import { createTube } from '../hud/tube.js';
 import { STATS } from '../stats.js';
 import { offerLines } from '../trainingCard.js';
 import { restOptions, weeksToBurnout } from '../../sim/rest.js';
@@ -59,15 +59,15 @@ function option(ctx, s, p, o, done) {
   // What a course teaches comes from the same read the program picker uses.
   const offer = o.kind === 'course' ? trainOffer(s, p.id, 'course') : null;
   const named = meaningShown(s);
-  return h('button.btn.nx-pp-opt', {
+  return h('button.btn.hud-pp-opt', {
     type: 'button', dataset: { kind: o.kind },
     onclick: () => { if (ctx.act(o.action).ok) { ctx.sfx('confirm'); done(); } },
   },
   h('b', { text: o.kind === 'job' ? `Lighter job: ${o.label}` : o.label }),
   h('span', { text: gainText(o, named) }),
   offer ? h('span', { text: offerLines(named ? offer : { ...offer, meaning: null }).join(' · ') }) : null,
-  o.worse.length ? h('span.nx-pp-worse', { text: `Meanwhile: ${o.worse.map(worseText).join(' · ')}` }) : null,
-  h('span.nx-pp-cost', { text: costText(o.cost) }));
+  o.worse.length ? h('span.hud-pp-worse', { text: `Meanwhile: ${o.worse.map(worseText).join(' · ')}` }) : null,
+  h('span.hud-pp-cost', { text: costText(o.cost) }));
 }
 
 function skill(bind, p, st, counts) {
@@ -80,17 +80,17 @@ function skill(bind, p, st, counts) {
     wire.set(c.skills[st.id], { jump: true });
     setText(value, Math.round(c.skills[st.id]));
   });
-  return h(`div.nx-pp-skill${counts ? '.nx-counts' : ''}`, null, h('span', { text: st.skill }), value, wire.el,
-    counts ? h('span.nx-countsline', { text: counts }) : null);
+  return h(`div.hud-pp-skill${counts ? '.hud-counts' : ''}`, null, h('span', { text: st.skill }), value, wire.el,
+    counts ? h('span.hud-countsline', { text: counts }) : null);
 }
 
 // parts: what the old card already builds, so both screens act the same way. { back, landing, path, assign,
 // acts, leave, growth, open: 'growth' | 'work' | null, toggle(which), done() }.
 export function personPage(ctx, s, p, bind, parts) {
   const tube = createTube('lg');
-  const energy = h('b.num.nx-pp-energy');
-  const forecast = h('p.nx-pp-forecast');
-  const title = h('b.nx-pp-state');
+  const energy = h('b.num.hud-pp-energy');
+  const forecast = h('p.hud-pp-forecast');
+  const title = h('b.hud-pp-state');
   const pay = h('b.num');
   bind((now) => {
     const c = now.staff.find((x) => x.id === p.id);
@@ -106,7 +106,7 @@ export function personPage(ctx, s, p, bind, parts) {
 
   const troubled = p.mood !== 'away' && (wornOut(p) || !!weeksToBurnout(whole(s), p.id) || parts.wantsHelp);
   const options = troubled ? restOptions(whole(s), p.id) : [];
-  const help = !troubled ? null : h('section.nx-pp-help', null,
+  const help = !troubled ? null : h('section.hud-pp-help', null,
     h('h3', { text: COUNT[options.length] ?? COUNT[3] }),
     ...(options.length ? options.map((o) => option(ctx, s, p, o, parts.done))
       : [h('p', { text: 'Nothing can start now. Every job is still under Other work.' })]));
@@ -117,25 +117,25 @@ export function personPage(ctx, s, p, bind, parts) {
     ? h('button.btn.small.seeas', { type: 'button', onclick: () => ctx.firstPerson.seeAs(p.id, p.name.split(' ')[0]) }, `See as ${p.name.split(' ')[0]}`) : null;
 
   return [
-    h('div.nx-pp-head', { dataset: { staff: p.id } }, parts.back, h('h2', { text: p.name }), parts.pager),
+    h('div.hud-pp-head', { dataset: { staff: p.id } }, parts.back, h('h2', { text: p.name }), parts.pager),
     parts.landing,
-    h('div.nx-pp-card', null,
+    h('div.hud-pp-card', null,
       withMood(portraitLive(p, 72), faceOf(p), 26),
-      h('div.nx-pp-now', null, title,
+      h('div.hud-pp-now', null, title,
         // Coasting has no number of its own, so it is named.
-        p.mood === 'coasting' ? h('span.nx-p-flag', { text: mood.name }) : null,
+        p.mood === 'coasting' ? h('span.hud-p-flag', { text: mood.name }) : null,
         forecast,
-        mentoringText(s, p) ? h('p.nx-pp-mentoring', { text: mentoringText(s, p) }) : null,
-        h('div.nx-pp-meter', null, tube.el, h('span', { text: 'Energy' }), energy),
-        h('div.nx-pp-pay', null, h('span', { text: 'Pay ' }), pay))),
+        mentoringText(s, p) ? h('p.hud-pp-mentoring', { text: mentoringText(s, p) }) : null,
+        h('div.hud-pp-meter', null, tube.el, h('span', { text: 'Energy' }), energy),
+        h('div.hud-pp-pay', null, h('span', { text: 'Pay ' }), pay))),
     parts.path,
     help,
     h('section', null,
-      h('h3', null, h('span', { text: 'Skills' }), h('span.nx-pp-aside', { text: `${p.seniority} ${roleName(p.role).toLowerCase()}, level ${p.level}` })),
-      h('p.nx-pp-levelwhat', { text: 'Each level: more work done, and better at fixing outages.' }),
-      h('div.nx-pp-skills', null, ...STATS.map((st) => skill(bind, p, st, countsMostIn(s, p.assignment.type, st.id))))),
-    h('div.nx-pp-foot', null, toggle('growth', 'Growth'), toggle('work', p.assignment?.type === 'idle' && p.mood !== 'away' ? 'Give work' : 'Other work'), see, parts.leave),
-    parts.open === 'work' ? h('div.nx-pp-more', null, h('p', null, h('b', { text: `${jobTitle(p)}. Doing: ` }), doingText(s, p)), parts.assign, parts.acts) : null,
-    parts.open === 'growth' ? h('div.nx-pp-more', null, ...parts.growth) : null,
+      h('h3', null, h('span', { text: 'Skills' }), h('span.hud-pp-aside', { text: `${p.seniority} ${roleName(p.role).toLowerCase()}, level ${p.level}` })),
+      h('p.hud-pp-levelwhat', { text: 'Each level: more work done, and better at fixing outages.' }),
+      h('div.hud-pp-skills', null, ...STATS.map((st) => skill(bind, p, st, countsMostIn(s, p.assignment.type, st.id))))),
+    h('div.hud-pp-foot', null, toggle('growth', 'Growth'), toggle('work', p.assignment?.type === 'idle' && p.mood !== 'away' ? 'Give work' : 'Other work'), see, parts.leave),
+    parts.open === 'work' ? h('div.hud-pp-more', null, h('p', null, h('b', { text: `${jobTitle(p)}. Doing: ` }), doingText(s, p)), parts.assign, parts.acts) : null,
+    parts.open === 'growth' ? h('div.hud-pp-more', null, ...parts.growth) : null,
   ].filter(Boolean);
 }

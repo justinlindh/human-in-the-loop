@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest';
-import { mountScreen } from './next/screen.testkit.js';
+import { mountScreen } from './hud/screen.testkit.js';
 import { weeklyNet } from './money.js';
 import { needsSignals } from '../sim/needs.js';
 import { game } from '../../tests/sim/helpers.js';
@@ -45,6 +45,6 @@ it('the runway row on the needs list opens the money breakdown, not Reports', ()
   const opened = { money: 0, menu: [] };
   const screen = mountScreen(s, { open: (...a) => opened.menu.push(a), openMoney: () => { opened.money++; } });
   const row = screen.rows().find((n) => n.textContent.includes('money runs out'));
-  row.querySelector('.nx-acts button').click();
+  row.querySelector('.hud-acts button').click();
   expect(opened).toEqual({ money: 1, menu: [] });
 });

@@ -12,7 +12,7 @@ const setup = () => {
   const view = compareView({ getState: () => s }, { openCard, back, assign });
   view.update(s, true);
   document.body.replaceChildren(view.el);
-  const names = () => [...view.el.querySelectorAll('tbody .nx-c-name b')].map((b) => b.textContent);
+  const names = () => [...view.el.querySelectorAll('tbody .hud-c-name b')].map((b) => b.textContent);
   const head = (label) => [...view.el.querySelectorAll('th button')].find((b) => b.textContent.startsWith(label));
   return { s, view, openCard, back, assign, names, head };
 };

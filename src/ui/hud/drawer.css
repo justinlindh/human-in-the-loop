@@ -1,0 +1,143 @@
+/* The screen's drawer: panels and boxes open in one place, on the right, or as a sheet from
+   below on an upright phone. */
+.hitl.has-hud { --hud-drawer-w: 560px; --hud-edge: 16px; }
+.hitl.has-hud > .panel-wrap,
+.hitl.has-hud > .modal-back.generic { left: auto; right: var(--hud-edge); top: calc(var(--topbar-h, 5em) + 8px); bottom: var(--hud-edge); width: var(--hud-drawer-w); padding: 0; background: none; align-items: flex-start; justify-content: stretch; }
+.hitl.has-hud > .modal-back.generic { pointer-events: none; }
+.hitl.has-hud > .panel-wrap > .panel,
+.hitl.has-hud > .modal-back.generic > .modal { pointer-events: auto; width: 100%; max-height: 100%; animation: hud-drawer-in var(--move-open, 200ms) both; }
+.hitl.has-hud > .panel-wrap > .panel > .panel-body { overflow-x: auto; }
+.hitl.has-hud > .panel-wrap > .panel > .panel-tabs { flex-wrap: wrap; row-gap: 0.25em; }
+.hitl.has-hud > .panel-wrap > .panel :is(.charts, .opsgrid) { grid-template-columns: minmax(0, 1fr); }
+/* A department is too wide for a drawer on one line: name and who is affected, then a row each. */
+.hitl.has-hud > .panel-wrap > .panel .autorow { grid-template-columns: minmax(0, 1fr) minmax(0, auto); row-gap: 0.45em; }
+.hitl.has-hud > .panel-wrap > .panel .autorow .fname { grid-area: 1 / 1; }
+.hitl.has-hud > .panel-wrap > .panel .autorow .whoaff { grid-area: 1 / 2; }
+.hitl.has-hud > .panel-wrap > .panel .autorow :is(.seg, .gpick, .readouts) { grid-column: 1 / -1; }
+.hitl.has-hud > .panel-wrap > .panel .autorow .segb { flex: 1; }
+/* Compare sets everyone side by side, so it takes the width of the window and leaves the menu under it. */
+@media (min-width: 481px) {
+  .hitl.has-hud.s-cmp > .panel-wrap { left: var(--hud-edge); width: auto; justify-content: flex-end; bottom: calc(var(--hud-menu-up, 100px) + 8px); top: calc(var(--topbar-h, 5em) + 8px + var(--hud-red, 0px)); }
+  .hitl.has-hud.s-cmp > .panel-wrap > .panel { max-width: 1480px; }
+  .hitl.has-hud.s-cmp .hud[data-size="desktop"] .hud-menu { left: 50%; }
+  .hitl.has-hud.s-cmp .hud .hud-needs,
+  .hitl.has-hud.s-cmp .hud .hud-yak,
+  .hitl.has-hud.s-cmp .hud .hud-office,
+  .hitl.has-hud.s-cmp .hud .hud-builds,
+  .hitl.has-hud.s-cmp > .inccard,
+  .hitl.has-hud.s-cmp > .moment-cap { display: none; }
+  /* The needs list is under the table, so a red warning is said on its own line above it. */
+  .hitl.has-hud.s-cmp.s-redline.s-redline > .panel-wrap { --hud-red: 48px; }
+  .hitl.has-hud.s-cmp .hud .hud-redline:not([hidden]) { display: flex; top: calc(var(--topbar-h, 5em) + 4px); }
+}
+
+/* A person's page fits the drawer: their card and figures side by side, the rest underneath. */
+@media (min-width: 481px) {
+  .hitl.has-hud > .panel-wrap > .panel .detail { grid-template-columns: 13em minmax(0, 1fr); }
+}
+@keyframes hud-drawer-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+
+/* While it is open the menu moves clear of it, the chat folds, and no label in the office lies over it. */
+.hitl.has-hud.s-drawer.s-drawer .hud[data-size="desktop"] .hud-menu { left: max(calc((100% - var(--hud-drawer-w) - var(--hud-edge)) / 2), var(--hud-menu-least)); }
+/* The menu is centred on this point, so the least it can be is half of five buttons past the folded chat's tab,
+   which is wider under a longer app name. */
+.hitl.has-hud { --hud-menu-least: 508px; }
+/* There is no room to move the menu further, so the longer app names give way: the emblem still says which. */
+.hitl.has-hud.s-drawer.s-drawer .hud[data-size="desktop"] .hud-yak:is([data-chat-app="desknet"], [data-chat-app="hipcheck"]):not(.hud-small-open) .hud-yakhead > b { display: none; }
+.hitl.has-hud.s-drawer.s-drawer .hud[data-size="desktop"] .hud-yak:not(.hud-small-open) .hud-yakhead { justify-content: flex-end; }
+.hitl.has-hud.s-drawer.s-drawer .hud .hud-lines,
+.hitl.has-hud.s-drawer.s-drawer .hud .hud-mascot { display: none; }
+/* A tab without its app's name keeps the emblem. */
+.hitl.has-hud:not(.hud-asking).s-drawer.s-drawer .hud[data-size="desktop"] .hud-yak:is([data-chat-app="desknet"], [data-chat-app="hipcheck"]):not(.hud-small-open) .hud-mascot { display: block; }
+.hitl.has-hud.s-drawer.s-drawer .hud .hud-yak { width: auto; }
+.hitl.has-hud.s-drawer.s-drawer .hud .hud-office { clip-path: inset(0 calc(var(--hud-drawer-w) + var(--hud-edge)) 0 0); }
+.hitl.has-hud.s-drawer.s-drawer > .bottom > .chat { display: none; }
+
+/* A filmed scene's caption keeps to the office beside the drawer. */
+.hitl.has-hud.s-drawer.s-drawer .moment-cap { left: calc((100% - var(--hud-drawer-w) - var(--hud-edge)) / 2); max-width: calc(100% - var(--hud-drawer-w) - var(--hud-edge) - 16px); }
+
+@media (max-width: 1399px), (max-height: 699px) {
+  .hitl.has-hud { --hud-drawer-w: min(570px, calc(100% - 440px)); --hud-edge: 8px; }
+}
+/* A window too narrow for the menu beside it gives the drawer the width. */
+@media (min-width: 481px) and (max-width: 1023px) and (min-height: 501px) {
+  .hitl.has-hud { --hud-drawer-w: min(570px, calc(100% - 16px)); }
+  .hitl.has-hud > .panel-wrap, .hitl.has-hud > .modal-back.generic { bottom: 100px; }
+  .hitl.has-hud.s-drawer.s-drawer .hud .hud-office,
+  .hitl.has-hud.s-drawer.s-drawer .hud .hud-needs,
+  .hitl.has-hud.s-drawer.s-drawer .hud .hud-yak { display: none; }
+  /* The drawer covers the needs list, so the red line stands under the bar and the drawer under it. */
+  .hitl.has-hud > .panel-wrap, .hitl.has-hud > .modal-back.generic { top: calc(var(--topbar-h, 5em) + 8px + var(--hud-red, 0px)); }
+  .hitl.has-hud.s-drawer.s-drawer .hud .hud-redline:not([hidden]) { display: flex; top: calc(var(--topbar-h, 5em) + 4px); }
+}
+
+/* An upright phone: a sheet from below, as tall as its page, over the menu. */
+@media (max-width: 480px) {
+  .hitl.has-hud > .panel-wrap,
+  .hitl.has-hud > .modal-back.generic { left: 4px; right: 4px; width: auto; bottom: 88px; align-items: flex-end; }
+  .hitl.has-hud > .panel-wrap > .panel,
+  .hitl.has-hud > .modal-back.generic > .modal { animation-name: hud-sheet-in; }
+  .hitl.has-hud.s-drawer.s-drawer .hud .hud-menu { left: 5px; }
+  .hitl.has-hud.s-drawer.s-drawer .hud .hud-yak,
+  .hitl.has-hud.s-drawer.s-drawer .hud .hud-needs,
+  .hitl.has-hud.s-drawer.s-drawer .hud .hud-office,
+  .hitl.has-hud.s-drawer.s-drawer > .inccard,
+  .hitl.has-hud.s-drawer.s-drawer > .camrot,
+  .hitl.has-hud.s-drawer.s-drawer > .fp-walk { display: none; }
+  .hitl.has-hud.s-drawer.s-drawer .hud .hud-redline:not([hidden]) { display: flex; }
+  /* The sheet covers the office, so it ends above the Skip while a scene plays. */
+  .hitl.has-hud.s-drawer.s-drawer .moment-cap { left: 50%; max-width: calc(100% - 1em); }
+  .hitl.has-hud.s-spotcap.s-spotcap.s-spotcap > .panel-wrap,
+  .hitl.has-hud.s-spotcap.s-spotcap.s-spotcap > .modal-back.generic { bottom: calc(var(--hud-menu-up, 88px) + 72px); }
+}
+@keyframes hud-sheet-in { from { opacity: 0; transform: translateY(32px); } to { opacity: 1; transform: none; } }
+
+/* A sideways phone: the drawer takes the full height on the right and the menu keeps the left. */
+@media (min-width: 481px) and (max-height: 500px) and (pointer: coarse) {
+  .hitl.has-hud { --hud-drawer-w: min(480px, calc(100% - 372px)); --hud-edge: 6px; }
+  .hitl.has-hud > .panel-wrap, .hitl.has-hud > .modal-back.generic { top: 6px; bottom: 6px; }
+  /* A low drawer has little height for the page: each strip of tabs keeps to one line, without
+     pictures, and the line that needs the player is tighter. */
+  .hitl.has-hud > .panel-wrap > .panel > .panel-head { padding-block: 0.2em; }
+  .hitl.has-hud > .panel-wrap > .panel > .panel-tabs { flex-wrap: nowrap; overflow-x: auto; gap: 0.25em; padding: 0.2em 0.5em 0.4em; flex: none; }
+  .hitl.has-hud > .panel-wrap > .panel > .panel-tabs .tab { flex: none; white-space: nowrap; padding-inline: 0.6em; }
+  .hitl.has-hud > .panel-wrap > .panel > .panel-tabs .tab .ic { display: none; }
+  .hitl.has-hud > .panel-wrap .hud-inmenu { margin-top: 4px; padding-block: 2px; line-height: 1.15; }
+  .hitl.has-hud.s-drawer.s-drawer .hud .hud-menu { left: 5px; right: auto; width: 354px; transform: none; }
+  .hitl.has-hud.s-drawer.s-drawer .hud[data-size="phone"] .hud-top { right: auto; width: 354px; }
+  .hitl.has-hud.s-drawer.s-drawer .hud .hud-needs,
+  .hitl.has-hud.s-drawer.s-drawer .hud .hud-yak,
+  .hitl.has-hud.s-drawer.s-drawer > .inccard { display: none; }
+  .hitl.has-hud.s-drawer.s-drawer .hud[data-size="phone"] .hud-redline:not([hidden]) { display: flex; top: auto; bottom: 92px; right: auto; width: 354px; }
+  /* A scene's caption keeps to the left, clear of the drawer and the outage card on the right, and
+     clear of the red line under an open drawer. */
+  .hitl.has-hud .moment-cap { left: 182px; max-width: 354px; }
+  .hitl.has-hud.s-drawer.s-drawer.s-redline.s-redline .moment-cap { bottom: 144px; }
+}
+
+/* An upright phone's sheet is short: each strip of tabs keeps to one line that scrolls sideways. */
+@media (max-width: 480px) {
+  .hitl.has-hud > .panel-wrap > .panel > .panel-tabs { flex-wrap: nowrap; flex: none; overflow-x: auto; scrollbar-width: none; gap: 0.25em; padding: 0.3em 0.5em 0.4em; }
+  .hitl.has-hud > .panel-wrap > .panel > .panel-tabs > * { flex: none; white-space: nowrap; }
+  .hitl.has-hud > .panel-wrap > .panel > .panel-tabs .tab { padding-inline: 0.6em; }
+  .hitl.has-hud > .panel-wrap > .panel > .panel-tabs.more-right { mask-image: linear-gradient(to right, #000 calc(100% - 3em), transparent); }
+  .hitl.has-hud > .panel-wrap > .panel > .panel-tabs.more-left { mask-image: linear-gradient(to left, #000 calc(100% - 3em), transparent); }
+  .hitl.has-hud > .panel-wrap > .panel > .panel-tabs.more-left.more-right { mask-image: linear-gradient(to right, transparent, #000 3em, #000 calc(100% - 3em), transparent); }
+}
+/* On a very short one the title and the tabs take less still. */
+@media (max-width: 480px) and (max-height: 600px) {
+  .hitl.has-hud > .panel-wrap > .panel > .panel-head { padding-block: 0.2em; }
+  .hitl.has-hud > .panel-wrap > .panel > .panel-tabs { padding-block: 0.2em; }
+}
+
+/* The phone's chat button goes with the chat under a drawer or sheet. */
+.hitl.has-hud.s-drawer.s-drawer .hud .hud-yakkey.hud-btn:not([hidden]) { display: none; }
+
+/* Danger stays in sight while the drawer or sheet hides what says it. */
+.hitl .hud .hud-redline { display: none; position: absolute; left: 6px; right: 6px; top: calc(var(--hud-keys, 11em) + 2px); height: 44px; align-items: center; justify-content: center; text-align: center; line-height: 1.2; padding: 0 var(--space-3); border-radius: var(--radius-chip); background: var(--danger); color: var(--on-dark); font-weight: 700; font-size: var(--text-note); overflow: hidden; }
+.hitl.has-hud.s-drawer.s-drawer.s-redline.s-redline > .panel-wrap,
+.hitl.has-hud.s-drawer.s-drawer.s-redline.s-redline > .modal-back.generic { --hud-red: 48px; }
+@media (max-width: 480px) {
+  /* Under the speed keys, so the game can still be paused. */
+  .hitl.has-hud > .panel-wrap, .hitl.has-hud > .modal-back.generic { top: calc(var(--hud-keys, 11em) + 6px + var(--hud-red, 0px)); }
+}

@@ -15,10 +15,10 @@ describe('Staff list', () => {
     const panel = staffPanel({ getState: () => s, act: vi.fn(() => ({ ok: true })), sfx: vi.fn(), toast: vi.fn(), open: vi.fn(), growth: { hasUnseen: () => false } });
     document.body.append(panel.el);
     panel.update(s, true);
-    expect(document.querySelector('.nx-p-tools').textContent).toMatch(/\$[\d,.]+k?\/wk pay/);
-    document.querySelector('.nx-p-compare').click();
-    expect(document.querySelector('th.nx-c-pay').textContent).toContain('Pay a week');
-    const pay = [...document.querySelectorAll('.nx-cmp td.nx-c-pay')].map((c) => c.textContent);
+    expect(document.querySelector('.hud-p-tools').textContent).toMatch(/\$[\d,.]+k?\/wk pay/);
+    document.querySelector('.hud-p-compare').click();
+    expect(document.querySelector('th.hud-c-pay').textContent).toContain('Pay a week');
+    const pay = [...document.querySelectorAll('.hud-cmp td.hud-c-pay')].map((c) => c.textContent);
     expect(pay).toHaveLength(s.staff.length);
     expect(pay[0]).toMatch(/^\$/);
   });
@@ -28,7 +28,7 @@ describe('Staff list', () => {
     const panel = staffPanel({ getState: () => s, act: vi.fn(() => ({ ok: true })), sfx: vi.fn(), toast: vi.fn(), open: vi.fn(), growth: { hasUnseen: () => true } });
     document.body.append(panel.el);
     panel.update(s, true);
-    const flags = [...document.querySelectorAll('.nx-p-flag')].map((f) => f.textContent);
+    const flags = [...document.querySelectorAll('.hud-p-flag')].map((f) => f.textContent);
     expect(flags).toContain('Grew');
     expect(flags).not.toContain('New');
   });

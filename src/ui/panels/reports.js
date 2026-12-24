@@ -19,7 +19,7 @@ import { ownerLine } from './yourProducts.js';
 import { debtReadout, fmtRate } from '../debtFlow.js';
 import { inventoryView, hasInventory } from './inventory.js';
 import { stockLine } from './boxedOrder.js';
-import { createWire } from '../next/beads.js';
+import { createWire } from '../hud/beads.js';
 
 const money = (v) => fmtMoney(v);
 const num = (v) => fmtNum(v);

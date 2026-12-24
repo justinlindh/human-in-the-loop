@@ -72,8 +72,8 @@ export function createGrowthCard(layer, { getState, getRenderer = () => null, wi
       h('div.trc-head', null, h('b', { text: title }), h('span', { text: note })),
       h('div.trc-body', null, ...body, means));
     if (again) card.style.animation = 'none';
-    // nx-bare carries the kit's tokens to a card outside the new screen.
-    const el = h(`div.nx-bare.trc.grc.trc-${full ? 'full' : 'medium'}`, null, card);
+    // hud-bare carries the kit's tokens to a card outside the screen.
+    const el = h(`div.hud-bare.trc.grc.trc-${full ? 'full' : 'medium'}`, null, card);
     layer.append(el);
     cur = { el, card, rows, means, kind: d.kind, staffId: d.lead.staffId, timer: win.setTimeout(close, MAX_MS), closing: 0, follow: 0, side: null, spot: '' };
     if (!full) {
