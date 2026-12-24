@@ -254,7 +254,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     const dealt = () => { unfolded = false; needsSig = ''; slowAt = -Infinity; };
     const see = h(`button.nx-btn${lead ? '' : '.nx-turn'}`, { type: 'button', text: r.verb, onclick: () => { dealt(); go(r.go); } });
     const quick = r.quick ? h(`button.nx-btn${lead ? '.nx-turn' : ''}`, { type: 'button', text: r.quick.label, onclick: () => { dealt(); ui.act(r.quick.action); } }) : null;
-    return h(`div.nx-row.nx-t-${r.tone}`, null, pic,
+    return h(`div.nx-row.nx-t-${r.tone}`, { 'data-need-key': r.key }, pic,
       h('div.nx-rowbody', null, h('b', { text: r.title }), r.note ? h('span', { text: r.note }) : null,
         h('div.nx-acts', null,
           ...(lead ? [quick, see] : [see, quick]),

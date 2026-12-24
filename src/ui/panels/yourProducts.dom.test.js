@@ -67,13 +67,17 @@ describe('what your products bring in', () => {
   });
 
   it('reaches the New Product form in one press, and comes back', () => {
-    open(company());
+    const { panel } = open(company());
+    const firstTab = () => panel.tabs.querySelector('button').textContent;
+    expect(firstTab()).toContain('Your products');
     document.querySelector('.yp-new').click();
     expect(document.querySelector('.yp-row')).toBeNull();
+    expect(firstTab()).toContain('New Product');
     const back = document.querySelector('.yp-back');
     expect(back.hidden).toBe(false);
     back.click();
     expect(document.querySelectorAll('.yp-row')).toHaveLength(2);
+    expect(firstTab()).toContain('Your products');
   });
 
   it('opens on the form with no product, and when asked for', () => {
