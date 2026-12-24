@@ -1084,7 +1084,7 @@ officeStage(state, index)     // OFFICE_STAGES[index] with this company's own up
 
 - **The mark is set once,** when the company is founded. It never changes during a game, and loading never adds it: a save without it keeps the shared prices, dates and exit figure to its end, whether its company was founded or taken over.
 - **What it changes:** the price and the needs of the Office Floor and the HQ (`early` on the stage in `src/data/office.js`), and `exitMrr`, which is `B.earlyOffices.exitMrrMult` times as high for going public and for selling alike. Rent, floor plans, desks, the HQ's expansion steps and the score stay as they are.
-- **For readers:** a stage's price and needs come from `officeStage`, never from `OFFICE_STAGES`, and the exit figure comes from `exitMrr`. `officeGateReason` takes a stage index, an entry of `OFFICE_STAGES` or an HQ expansion step, and answers for this company each time. Everything else about a stage can still be read from `OFFICE_STAGES`.
+- **For readers:** a stage's price and needs come from `officeStage`, never from `OFFICE_STAGES`, and the exit figure comes from `exitMrr`. `officeGateReason` takes a stage index or an entry of `OFFICE_STAGES`, and answers with this company's own gate. It also takes any object with a `gate` (`officeStage`'s result, an HQ expansion step, a single need), and uses that gate as given. Everything else about a stage can still be read from `OFFICE_STAGES`.
 - **A gate may have no `week`.** Then there is no date to show, and nothing says when the office becomes available.
 - Only the sim reads `founding.earlyOffices`. UI and render never branch on it.
 - Saves: nothing to migrate.
