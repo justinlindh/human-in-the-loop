@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeStatic } from './prims.js';
 import { LEVELS, LOUNGE } from './assemble-levels.js';
 import { PLANT_KIT, PLANT_WALLS } from './assemble-plants.js';
+import { GOODS } from './assemble-goods.js';
 import { FRIDGE_KIT } from './fridge.js';
 
 // Bought furniture puts itself together. A desk's legs land, the drawers slide under, the top drops on,
@@ -135,8 +136,10 @@ export const KITS = {
   plant: PLANT_KIT,
   ...PLANT_WALLS,
   ...LOUNGE,
+  ...GOODS,
 };
-const kitFor = (kind, model) => KITS[kind] ?? KITS[model];
+// The cooler has a model for each stretch of the timeline and one kit for them all.
+const kitFor = (kind, model) => (kind === 'cooler' ? KITS.water_cooler : KITS[kind] ?? KITS[model]);
 // What a piece lights up with that changes while it goes up, as the real one has it.
 export const LIVE = { screen: (u) => u.screen, rug: (u) => u.rug, glow: (u) => u.noc?.glow };
 
