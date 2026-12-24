@@ -19,7 +19,7 @@
 **Human in the Loop** is a management sim about running a software company through the AI era, in the spirit of Kairosoft's Game Dev Story. It is a Three.js isometric diorama in the browser, driven by a pure, deterministic JavaScript simulation.
 
 <p align="center">
-  <a href="https://humanintheloopgame.com/#trailer"><img src="docs/readme/trailer-poster.webp" alt="Trailer poster: the Waffle Party" width="400"></a>
+  <a href="https://humanintheloopgame.com/#trailer"><img src="docs/readme/trailer-poster.webp" alt="Trailer poster: a founder gritting their teeth beside a jammed printer" width="400"></a>
   <br>
   <a href="https://humanintheloopgame.com/#trailer"><b>Watch the trailer</b></a>
 </p>

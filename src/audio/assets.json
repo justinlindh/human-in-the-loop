@@ -865,7 +865,7 @@
   },
   "alarm": {
    "file": "sfx/alarm.ogg",
-   "duration": 0.885,
+   "duration": 0.55,
    "candidate": true
   },
   "save": {
@@ -895,7 +895,7 @@
   },
   "outage": {
    "file": "sfx/outage.ogg",
-   "duration": 0.374,
+   "duration": 1.25,
    "candidate": true
   },
   "fixed": {
