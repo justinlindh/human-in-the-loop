@@ -39,7 +39,7 @@
 // one instead); 143/130 on SIGTERM/SIGINT.
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -449,6 +449,22 @@ export async function pass({ team, dryRun = false, maxAgeMs = 60000, force = fal
   return state;
 }
 
+// A digest of the watcher's own code: `entry` and every relative import under it. A file that can't be
+// read counts as empty, so a checkout caught half-written reads as changed.
+export function codeStamp(entry = fileURLToPath(import.meta.url)) {
+  const seen = new Set(), todo = [entry], hash = createHash('sha256');
+  while (todo.length) {
+    const file = todo.pop();
+    if (seen.has(file)) continue;
+    seen.add(file);
+    let text = '';
+    try { text = readFileSync(file, 'utf8'); } catch { /* gone: the digest says so */ }
+    hash.update(`${file}\0${text}\0`);
+    for (const [, path] of text.matchAll(/^(?:import|export)\b[^'"\n]*?\bfrom\s+'(\.[^']+)'/gm)) todo.push(resolve(dirname(file), path));
+  }
+  return hash.digest('hex');
+}
+
 async function main(argv) {
   let v;
   try { v = parseArgs({ args: argv, options: { once: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, interval: { type: 'string' }, 'status-every': { type: 'string' } } }).values; }
@@ -467,6 +483,9 @@ async function main(argv) {
     return 0;
   }
   log(`started: every ${interval} s`);
+  // Under systemd (which sets INVOCATION_ID and restarts the unit), a change to the code it runs ends
+  // the service between passes, so the next start has the new code.
+  const loaded = codeStamp();
   // The team is looked up every pass: a relaunch moves it, and with none (between launches) the
   // service waits rather than exiting into a restart loop.
   let lastStatus = 0, passes = 0, teamDir = null;
@@ -486,6 +505,7 @@ async function main(argv) {
       lastStatus = Date.now();
     }
     await new Promise((r) => setTimeout(r, interval * 1000));
+    if (process.env.INVOCATION_ID && codeStamp() !== loaded) { log('code changed: exiting for systemd to restart it'); return 0; }
   }
 }
 
