@@ -611,36 +611,43 @@ function runBoardChecks(R, S, step) {
   return results;
 }
 
-// Dozing at the monitoring desks, which seat people closer than any other. With each size's crew sat
-// side by side, everyone nods off in turn (a tired person now and then, the first of a quiet crew for
-// good), and no part of a sleeper's head may be inside a neighbour's or the desk.
+// Dozing at the monitoring desks, which seat people closer than any other. With every seat taken and
+// one more person standing at each end, everyone seated nods off in turn (a tired person now and then,
+// the first of a quiet crew for good), and no part of a sleeper's head may be inside a neighbour's or
+// the desk. The people standing, and the quiet crew's sleeper, have the widest hair.
 function runDozeChecks(R, S, step) {
   const results = [], keep = { staff: S.staff, placed: S.office.placed, log: S.incidentLog };
   const donor = S.staff[0], isHead = (o) => o.userData.part === 'head';
+  const SETTLE = 6, BREATH = 30;   // looks, five frames apart
   const headOf = (id) => { const root = charOf(R.scene, id); root.updateMatrixWorld(true); return { root, meshes: meshes(root).filter(isHead) }; };
   const into = (a, targets) => {
     const pts = vertices(a.root, 6, isHead);
     return Math.max(insideCount(pts, targets) / Math.max(1, pts.length), exact ? exact(a.root, targets, isHead) : 0);
   };
   for (const level of [2, 3]) for (const quiet of [false, true]) {
-    S.staff = Array.from({ length: level }, (_, i) => ({ ...structuredClone(S.staff[i] ?? donor), id: `doze_${level}${quiet ? 'q' : 't'}_${i}`, mood: 'ok', strain: quiet ? 0 : 90, remote: false, deskId: null, assignment: { type: 'security', targetId: null } }));
+    S.staff = Array.from({ length: level + 2 }, (_, i) => ({ ...structuredClone(S.staff[i] ?? donor), id: `doze_${level}${quiet ? 'q' : 't'}_${i}`, mood: 'ok', ...((i >= level || (quiet && i === 0)) && { appearance: { ...donor.appearance, style: 8, accessory: 'none' } }), strain: quiet || i >= level ? 0 : 90, remote: false, deskId: null, assignment: { type: 'security', targetId: null } }));
     S.office.placed = [{ id: `doze_noc_${level}`, itemId: 'noc', level, x: 5, y: 4, rot: 0 }];
     S.incidentLog = quiet ? [] : [{ week: S.week - 1 }];
     step(900);
-    const ids = S.staff.map((p) => p.id), napped = new Set(), desk = meshes(R.office.placed.get(`doze_noc_${level}`).obj);
+    const ids = S.staff.map((p) => p.id), seated = ids.slice(0, level), napped = new Set(), desk = meshes(R.office.placed.get(`doze_noc_${level}`).obj);
+    const at = (id) => charOf(R.scene, id).getWorldPosition(new THREE.Vector3());
+    // How many of the two extra people stand within reach of the end seats.
+    const ends = ids.slice(level).filter((id) => !R.isSeated(id) && seated.some((s) => at(s).distanceTo(at(id)) < 1)).length;
     let head = 0, inDesk = 0, pair = null;
-    for (let i = 0; i < 1800 && napped.size < (quiet ? 1 : ids.length); i++) {
+    // A tired crew until everyone has nodded off; a quiet one's sleeper through more than a whole breath,
+    // since a head may touch the next one for only part of it.
+    for (let i = 0; quiet ? i < SETTLE + BREATH : i < 1800 && napped.size < level; i++) {
       step(5);
-      for (const id of ids) {
+      for (const id of seated) {
         const nap = R.perks.peek(id)?.temp;
-        if (quiet ? id !== ids[0] || i < 6 : nap?.anim !== 'desknap' || nap.t > 1.5) continue;
+        if (quiet ? id !== ids[0] || i < SETTLE : nap?.anim !== 'desknap' || nap.t > 1.5) continue;
         napped.add(id);
         const me = headOf(id);
         inDesk = Math.max(inDesk, into(me, desk));
         for (const other of ids) if (other !== id) { const v = into(me, headOf(other).meshes); if (v > head) { head = v; pair = [id, other]; } }
       }
     }
-    results.push({ name: `walk:doze-${level}-${quiet ? 'quiet' : 'tired'}`, pass: napped.size === (quiet ? 1 : ids.length) && head === 0 && inDesk === 0, napped: napped.size, headPct: +(100 * head).toFixed(2), deskPct: +(100 * inDesk).toFixed(2), pair });
+    results.push({ name: `walk:doze-${level}-${quiet ? 'quiet' : 'tired'}`, pass: ends === 2 && napped.size === (quiet ? 1 : level) && head === 0 && inDesk === 0, ends, napped: napped.size, headPct: +(100 * head).toFixed(2), deskPct: +(100 * inDesk).toFixed(2), pair });
   }
   S.staff = keep.staff; S.office.placed = keep.placed; S.incidentLog = keep.log;
   step(900);
