@@ -192,6 +192,9 @@ All are CC0 1.0 (public domain), from Kenney's packs (kenney.nl) and from freeso
 | `sfx/dog.ogg` | freesound.org 'single bark - small to medium dog' by haulaway, CC0 1.0 (https://freesound.org/people/haulaway/sounds/630648/) |
 | `sfx/cat.ogg` | freesound.org 'cat meow short' by skymary, CC0 1.0 (https://freesound.org/people/skymary/sounds/412017/) |
 | `sfx/farewell.ogg` | Kenney (kenney.nl), CC0 1.0: music-jingles STEEL02 |
+| `sfx/office/fridge_open.ogg` | freesound.org 'fridge_door_open 01.wav' by ShadowSilhouette, CC0 1.0 (https://freesound.org/people/ShadowSilhouette/sounds/489748/) |
+| `sfx/office/fridge_close.ogg` | freesound.org 'fridge_door_close 01.wav' by ShadowSilhouette, CC0 1.0 (https://freesound.org/people/ShadowSilhouette/sounds/489749/) |
+| `sfx/office/fridge_hum.ogg` | freesound.org 'Fridge hum loud Saint John 191002.flac' by TRP, CC0 1.0, a 4 s loop (https://freesound.org/people/TRP/sounds/573933/) |
 | `sfx/office/printer_beep.ogg` | own synthesis over freesound.org 'Clearing a paper jam.wav' by vacuumfan7072, CC0 1.0 (https://freesound.org/people/vacuumfan7072/sounds/421481/) |
 | `sfx/office/printer_smash.ogg` | freesound.org 'CRASH!.wav' by reddagger, CC0 1.0, with a 1.5 to 4 kHz dip (https://freesound.org/people/reddagger/sounds/249873/) |
 | `sfx/office/stapler.ogg` | freesound.org 'sqeeeek_stapler.wav' by sqeeeek, CC0 1.0 (https://freesound.org/people/sqeeeek/sounds/237108/) |

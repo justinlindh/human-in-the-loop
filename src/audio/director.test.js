@@ -411,6 +411,27 @@ describe('audio director', () => {
     expect(Math.abs(loops - Math.round(loops))).toBeLessThan(1e-6);
   });
 
+  it('sounds the fridge door once each way, and hums only while it is open and the game runs', () => {
+    const d = createDirector();
+    const s = { eraId: 'classic', office: { props: [], placed: [] }, staff: [] };
+    const hum = (t, running = true) => d.update(s, t, { speed: running ? 1 : 0, running }).filter((c) => c.op === 'loop' && c.id === 'sfx/fridge_hum').map((c) => c.gain);
+    expect(hum(1)).toEqual([]);
+    expect(d.fridge({ open: true }, 2).map((c) => c.cue)).toEqual(['sfx.fridgeOpen']);
+    expect(d.fridge({ open: true }, 2.1)).toEqual([]);
+    expect(hum(3)).toEqual([0.3]);
+    expect(hum(4, false)).toEqual([0]);
+    expect(hum(5)).toEqual([0.3]);
+    expect(d.fridge({ open: false }, 6).map((c) => c.cue)).toEqual(['sfx.fridgeClose']);
+    expect(hum(7)).toEqual([0]);
+    expect(d.fridge({ open: false }, 8)).toEqual([]);
+    // A new company while the door is open: its fridge starts shut.
+    d.fridge({ open: true }, 9);
+    expect(hum(10)).toEqual([0.3]);
+    const next = { ...s };
+    expect(d.update(next, 11, { speed: 1, running: true }).filter((c) => c.id === 'sfx/fridge_hum').map((c) => c.gain)).toEqual([0]);
+    expect(d.fridge({ open: true }, 12).map((c) => c.cue)).toEqual(['sfx.fridgeOpen']);
+  });
+
   it('scores the sledgehammer parody: a looping drone, a sting on the run, a shatter on the screen hit', () => {
     const key = 'open_plan_office', id = 'm1';
     const plays = (cmds) => cmds.filter((c) => c.op === 'play').map((c) => c.cue);
