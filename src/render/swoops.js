@@ -222,8 +222,8 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // they stop at to look back, and where the camera stands; its heads are models or points. For the
   // printer it is { lens }, where the camera stands.
   // A training scene, a career path and a legend bring their own shot (`keys`); the last two ask as a
-  // menu closes, which doesn't hold them off; with `plan` it only asks whether the camera is
-  // free, and with `ended` says it is over. 'sight' is for finding a spot the camera will see,
+  // menu closes, which doesn't hold them off; with `plan` they, and a goodbye, only ask whether the
+  // camera is free, and with `ended` they say it is over. 'sight' is for finding a spot the camera will see,
   // and 'filming' is whether some other moment has the camera.
   setSwoopAsk((kind, { c, bat, hits = [], seat, screen, head, facing, heads = [], marks = [], plan = false, keys: given, ended = false } = {}) => {
     if (kind === 'sight') return sight();
@@ -243,6 +243,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     }
     if (kind === 'goodbye') {
       if (!rules.want(kind)) return null;
+      if (plan) return true;
       const { L, columns } = getOffice().current, clear = sight(seat), balls = heads.map((h) => (h.isObject3D ? headBall(h) : h));
       const things = [...getOffice().placed.values()].filter((e) => e.target && !e.desk).map((e) => e.target);
       const inside = (p) => Math.abs(p[0]) < L.W / 2 - 0.25 && Math.abs(p[2]) < L.D / 2 - 0.25 && things.every((t) => Math.hypot(t.x - p[0], t.z - p[2]) > LEAVES);
