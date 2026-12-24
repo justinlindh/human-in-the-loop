@@ -458,8 +458,9 @@
   /* Sideways there is no height under the keys: the needs list takes the room beside them, and the chat stays under the keys. */
   .hitl .nx[data-size="phone"] .nx-needs { left: auto; right: 6px; top: calc(var(--topbar-h, 7em) + 6px); width: min(21em, calc(100% - 392px)); max-height: calc(100% - var(--topbar-h, 7em) - 92px); }
   .hitl .nx[data-size="phone"] .nx-yak { right: auto; width: 372px; }
+  /* The chat starts past Yak's key, and ends short of the needs list. A small question keeps the width. */
+  .hitl .nx[data-size="phone"] .nx-yak:not(.nx-small-open) { width: calc(366px - var(--size-key)); padding: 3px; }
   /* A news line has only the height left under the keys, so it is all words; a longer one still scrolls. */
-  .hitl .nx[data-size="phone"] .nx-yak:not(.nx-small-open) { padding: 3px; }
   .hitl .nx[data-size="phone"] .nx-yak:not(.nx-small-open) .nx-lines { padding: var(--space-1) var(--space-2); max-height: calc(100dvh - var(--nx-keys, 11em) - 104px); overflow-y: auto; touch-action: pan-y; pointer-events: auto; line-height: 1.2; }
   .hitl .nx[data-size="phone"] .nx-yak:not(.nx-small-open) .nx-line.nx-news :is(b, img, .nx-face) { display: none; }
   .hitl .nx[data-size="phone"] .nx-yak:not(.nx-small-open) .nx-line:has(.nx-morenews) > div:not(.nx-face) { flex-basis: 6em; }

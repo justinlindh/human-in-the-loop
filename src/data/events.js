@@ -796,8 +796,10 @@ const list = [
     stage: { prop: 'visitor_chair', anchor: 'subjectDesk' },
     title: 'The first user test',
     text: 'A real person, found through a friend of a friend, is trying {company}\'s first product right now. They are already stuck. The founders are hiding out of sight.',
-    // Under B.pacing.firstTest it waits for an answer and changes the product (src/sim/first-test.js).
+    // Under B.pacing.firstTest it waits for an answer and changes the product (src/sim/first-test.js). It is no use
+    // after the launch, so it doesn't sit out the quiet time that follows a card.
     get noExpire() { return B.pacing.firstTest; },
+    get rush() { return B.pacing.firstTest; },
     get choices() { return B.pacing.firstTest ? FIRST_TEST_CHOICES : QUIET_TEST_CHOICES; },
   },
   // Ladder chunk: the lockdown, the work policy, office pets, and the rival
