@@ -9,7 +9,7 @@
   .hitl .toasts .toast .tt { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   /* A scene's caption, or a result line, takes the same place: the notices stand above it, however many
      lines it runs to. */
-  .hitl:has(> .moment-cap.show) .toasts { bottom: max(calc(var(--bottom-h, 6em) + 6.4em), calc(var(--mcap-up, 0px) + 6px)); }
+  .hitl.s-capshow.s-capshow .toasts { bottom: max(calc(var(--bottom-h, 6em) + 6.4em), calc(var(--mcap-up, 0px) + 6px)); }
   .hitl.building .toasts, .hitl.popup-open .toasts { display: none; }
 }
 
