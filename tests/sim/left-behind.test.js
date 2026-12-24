@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { B } from '../../src/sim/balance.js';
 import { createGame, dispatch, tick } from '../../src/sim/index.js';
 import { applyEffects } from '../../src/sim/effects.js';
@@ -8,13 +9,12 @@ import { makeCtx } from '../../src/sim/registry.js';
 import { assignSeats, desksOf } from '../../src/sim/office.js';
 import { leftBehindSystem } from '../../src/sim/left-behind.js';
 import { LEFT_LINES, THING_NAMES } from '../../src/data/left-behind.js';
-import { saveGame, loadGame } from '../../src/save/save.js';
+import { saveGame, loadGame, SAVE_KEY } from '../../src/save/save.js';
 import { game, addStaff, passOfficeGates } from './helpers.js';
 
 const L = B.leftBehind;
-let was;
-beforeEach(() => { was = L.enabled; L.enabled = true; });
-afterEach(() => { L.enabled = was; });
+const { enabled } = L;
+afterEach(() => { L.enabled = enabled; });
 
 // A company at week 200 with a row of desks and room for everybody.
 function company(seats = 8) {
@@ -49,6 +49,10 @@ const said = (id, p, thing) => LEFT_LINES[id].text.replaceAll('{gone}', first(p)
 const textsOf = (kind) => Object.values(LEFT_LINES).filter((l) => l.kind === kind).map((l) => l.text);
 
 describe('what people leave behind', () => {
+  it('is switched on', () => {
+    expect(L.enabled).toBe(true);
+  });
+
   it('is nothing in a new company', () => {
     expect(createGame({ seed: 1 }).leftBehind).toEqual([]);
   });
@@ -332,6 +336,36 @@ describe('the rest of the game', () => {
     expect(off.lines).toBe(0);
     expect(off.left).toBe(0);
     expect(on.game).toBe(off.game);
+  });
+
+  // Real saves of long careers from before the list existed.
+  const oldSaves = JSON.parse(readFileSync(new URL('../fixtures/era-career-saves.json', import.meta.url)));
+  it.each(Object.keys(oldSaves))('starts from nothing in an old save, which plays on: %s', (name) => {
+    expect(oldSaves[name]).not.toHaveProperty('leftBehind');
+    const data = new Map([[SAVE_KEY, JSON.stringify(oldSaves[name])]]);
+    const storage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: (k) => data.delete(k) };
+    const loaded = loadGame(storage);
+    expect(loaded.ok).toBe(true);
+    const s = loaded.state;
+    const week = () => {
+      if (s.pendingDecision) dispatch(s, { type: 'resolveDecision', choice: 0 });
+      return tick(s).filter((e) => e.type === 'chat' && String(e.id).startsWith('lb-'));
+    };
+    // Nobody who had already gone left a thing or gets a line.
+    const before = new Set(s.staff.map((p) => p.id));
+    expect(s.leftBehind).toEqual([]);
+    for (let i = 0; i < 4; i++) expect(week()).toEqual([]);
+    for (const e of s.leftBehind) expect(before).toContain(e.staffId);
+
+    const p = s.staff.find((x) => !x.founder && x.deskId && x.mood !== 'away');
+    const { deskId } = p;
+    if (s.pendingDecision) dispatch(s, { type: 'resolveDecision', choice: 0 });
+    expect(fire(s, p).ok).toBe(true);
+    expect(s.leftBehind).toContainEqual(expect.objectContaining({ deskId, staffId: p.id }));
+    const lines = [...week(), ...week()];
+    expect(lines).toHaveLength(1);
+    expect(lines[0].id).toBe(`lb-${p.id}`);
+    expect(JSON.parse(JSON.stringify(s.leftBehind))).toEqual(s.leftBehind);
   });
 
   it('leaves the state alone while it is off', () => {
