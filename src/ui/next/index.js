@@ -574,6 +574,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       let room = '';
       const under = [yak, call].filter((el) => el?.offsetHeight).map((el) => el.offsetTop);
       if (innerWidth <= 480) {
+        // Measured at its full size: squeezed, it would seem to fit, and would be let go again.
+        layer.classList.remove('nx-cardfirst');
         const whole = card.scrollHeight + card.offsetHeight - card.clientHeight;
         const floor = menu.offsetHeight ? menu.offsetTop - card.offsetTop - 8 : whole;
         const down = under.length ? Math.min(...under) - card.offsetTop : floor;

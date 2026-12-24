@@ -677,6 +677,21 @@ const CHECKS = {
       await shot('next-note-outage');
       await reach('outage card beside a launch note', '.inccard .incfoot button', 2);
       await reach('outage costs beside a launch note', '.inccard .inccost b', 3);
+      // A little taller, the card only just fails to fit above the news: it must settle one way and stay.
+      for (const height of [656, 667]) {
+        await page.setViewportSize({ width: 375, height });
+        await wait(page, 800);
+        const seen = await page.evaluate(async () => {
+          const out = new Set();
+          for (let i = 0; i < 30; i++) {
+            const layer = document.querySelector('.hitl');
+            out.add(`${layer.classList.contains('nx-cardfirst')} ${document.querySelector('.inccard').offsetHeight}`);
+            await new Promise((done) => setTimeout(done, 50));
+          }
+          return [...out];
+        });
+        if (seen.length > 1) fails.push(`375x${height}: the outage card and the news keep changing places (${seen.join(', ')})`);
+      }
     }
     await press('the outage card\'s Hide', page.locator('.inccard .incfoot button:visible', { hasText: /^Hide$/ }));
     if (upright) {
