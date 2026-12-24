@@ -33,7 +33,7 @@ import { MOMENT_KINDS } from './spotlight-kinds.js';
 import { holdSeconds } from './reading.js';
 import { nextQuietCaption, quietCaption } from './quiet-captions.js';
 import { REPLY_ALL, ambientCarriers, ambientGlyph, ambientListener, ambientSeconds, createAmbientQueue } from './ambient.js';
-import { handsOn, lookYaw, standYaw } from './turn.js';
+import { handsOn, lookYaw, standYaw, turnedAway } from './turn.js';
 import { pathLength } from './layout.js';
 import { REACT, faceTriggers, sleepyBubble } from './face-triggers.js';
 import { MISREAD_GREEN } from './screens.js';
@@ -2308,7 +2308,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   function givesWay(r) {
     const t = r.temp;
     if (r.char.seated || LYING.has(r.char.anim)) return 0;
-    if (r.path.length) return t?.moment && /^carry/.test(r.char.anim) ? 0 : r.wait ? STAND_GIVE : 1;
+    if (r.path.length) return t?.moment && /^(carry|shoulder)/.test(r.char.anim) ? 0 : r.wait ? STAND_GIVE : 1;
     return t?.moment || t?.party || t?.perkKey ? 0 : STAND_GIVE;
   }
 
@@ -2662,8 +2662,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         else if (m === 'burnout') emote(r, 'zzz', 3);
         else if (isTired(r.staff)) {
           emote(r, 'tired', 2.6);
-          // Now and then a tired person nods off at the desk for a few seconds.
-          if (r.goal?.seated && !r.temp && !r.path.length && roll() < 0.35) r.temp = { anim: 'desknap', t: 3 + roll() * 2, keepPos: true };
+          // Now and then a tired person nods off at the desk for a few seconds, though not while they look at somebody.
+          if (r.goal?.seated && !r.temp && !r.path.length && roll() < 0.35 && !r.face && !c.roused) r.temp = { anim: 'desknap', t: 3 + roll() * 2, keepPos: true };
         }
         else if (m === 'coasting' && roll() < 0.6) emote(r, 'sweat', 2.5);
         else if (r.goal?.thinking && roll() < 0.7) emote(r, 'lightbulb', 2.5);
@@ -2763,7 +2763,10 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         if (r.path.length) stepWalker(r, dt, r.walkAnim);
         else {
           if (d > 0.05 && d <= GLIDE_M) r.pos.lerp(dir.set(g.x, 0, g.z), 1 - Math.exp(-dt * 8));
-          r.yaw = angleLerp(r.yaw, r.face?.yaw ?? g.yaw, 1 - Math.exp(-dt * 8));
+          // A tired person leaning on the desk gets their arms off it before the chair turns, and keeps
+          // them off until it is back.
+          c.rouse(!!r.face || (c.roused && turnedAway(r, g)));
+          if (!r.face || !c.leaning) r.yaw = angleLerp(r.yaw, r.face?.yaw ?? g.yaw, 1 - Math.exp(-dt * 8));
           // With their desk still going up they sit back from it.
           c.setAnim(g.seated && office.waiting(r.seat) ? 'sit' : standAnim(r, g.anim));
         }
