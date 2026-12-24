@@ -276,7 +276,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
 
   let partyUntil = 0;
   let measured = -Infinity;
-  let barUnder = 0;
+  let barUnder = 0, barFoot = 0;
   let phoneClear = 0, turnUnder = 0;
   let keysUnder = 0;
   let keysWide = 0;
@@ -371,6 +371,9 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const low = size === 'phone' ? [top] : [top, time];
       const under = Math.round(Math.max(...low.map((el) => el.offsetTop + el.offsetHeight)));
       if (under && under !== barUnder) { barUnder = under; layer.style.setProperty('--topbar-h', `${under}px`); }
+      // On an upright tablet the keys drop below the bar, which is taller while it carries its calendar row.
+      const bar = Math.round(top.offsetTop + top.offsetHeight + 6);
+      if (size === 'small' && bar !== barFoot) { barFoot = bar; layer.style.setProperty('--nx-bar-foot', `${bar}px`); }
       clearNews();
       // A filmed scene's caption and its Skip stand just above the menu.
       const up = Math.round(layer.clientHeight - menu.offsetTop);
