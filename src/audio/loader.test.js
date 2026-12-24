@@ -27,6 +27,31 @@ describe('sounds loaded up front', () => {
   });
 });
 
+describe('a sound that is not decoded', () => {
+  it('is nothing while its file loads, then the file', async () => {
+    const { loader } = setup();
+    expect(loader.get('sfx/outage')).toBeNull();
+    await flush(); await flush();
+    expect(loader.get('sfx/outage').sampleRate).toBe(48000);
+  });
+
+  it('is tried twice, then stays silent', async () => {
+    const { loader } = setup();
+    globalThis.fetch = vi.fn(async () => ({ ok: false, status: 404 }));
+    const got = vi.fn();
+    loader.whenReady('sfx/outage', got);
+    for (let i = 0; i < 4; i++) await flush();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(got).toHaveBeenCalledWith(false);
+    expect(loader.get('sfx/outage')).toBeNull();
+  });
+
+  it('is synthesized only when there is no file for it', () => {
+    const { loader } = setup();
+    expect(loader.get('voice/nobody#happy')).not.toBeNull();
+  });
+});
+
 describe('audio loader memory', () => {
   it('decodes voice banks at the voice rate and everything else at the context rate', async () => {
     const { ctx, loader } = setup();

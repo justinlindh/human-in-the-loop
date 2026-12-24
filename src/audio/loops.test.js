@@ -28,23 +28,21 @@ function fakeLoader({ real = false } = {}) {
 }
 
 describe('audio loops', () => {
-  it('starts on the placeholder and crossfades to the delivered file when it decodes', () => {
+  it('waits silently for the delivered file and starts it at the level asked for by then', () => {
     const ctx = fakeCtx();
     const loader = fakeLoader();
     const loops = createLoops(ctx, loader, () => ({}));
     loops.set({ id: 'ambience/typing', gain: 0.4 });
-    expect(ctx.sources).toHaveLength(1);
-    expect(ctx.sources[0].buffer.kind).toBe('placeholder');
-    expect(loops.state('ambience/typing').real).toBe(false);
+    loops.set({ id: 'ambience/typing', gain: 0.2 });
+    expect(ctx.sources).toHaveLength(0);
     loader.decode();
-    expect(ctx.sources).toHaveLength(2);
-    expect(ctx.sources[1].buffer.kind).toBe('real');
-    expect(ctx.sources[1].loopEnd).toBeCloseTo(8, 5);
-    expect(ctx.sources[0].stoppedAt).not.toBeNull();
-    expect(loops.state('ambience/typing')).toEqual({ real: true, level: 0.4 });
+    expect(ctx.sources).toHaveLength(1);
+    expect(ctx.sources[0].buffer.kind).toBe('real');
+    expect(ctx.sources[0].loopEnd).toBeCloseTo(8, 5);
+    expect(loops.state('ambience/typing')).toEqual({ real: true, level: 0.2 });
   });
 
-  it('starts on the delivered file when it is already decoded, and stays on the placeholder if it fails', () => {
+  it('starts on the delivered file when it is already decoded, and stays silent if it fails', () => {
     const a = fakeCtx();
     createLoops(a, fakeLoader({ real: true }), () => ({})).set({ id: 'ambience/typing', gain: 0.3 });
     expect(a.sources).toHaveLength(1);
@@ -53,7 +51,7 @@ describe('audio loops', () => {
     const loader = fakeLoader();
     createLoops(b, loader, () => ({})).set({ id: 'ambience/typing', gain: 0.3 });
     loader.fail();
-    expect(b.sources).toHaveLength(1);
+    expect(b.sources).toHaveLength(0);
   });
 
   it('does not start a silent loop', () => {
