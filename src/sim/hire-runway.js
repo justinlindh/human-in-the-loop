@@ -12,7 +12,7 @@ export const canTake = (p, job) => offered(p, job) && (job !== 'maintenance' || 
 export function runwayAfterHire(state, { job, candidateId }) {
   const who = state.candidates.find((c) => c.id === candidateId)
     ?? state.candidates.filter((c) => canTake(c, job)).reduce((a, b) => (a && a.salary <= b.salary ? a : b), null)
-    ?? { seniority: 'mid', salary: B.salary.mid };
+    ?? { seniority: 'mid', salary: B.salary.mid, assignment: { type: 'idle', targetId: null } };
   const after = { ...state, cash: state.cash - hireFee(state, who), staff: [...state.staff, who] };
   const weeks = after.cash < 0 ? 0 : runway(after).weeks;
   return { weeks, warn: weeks !== null && weeks < B.hireWarnWeeks, seniority: who.seniority };

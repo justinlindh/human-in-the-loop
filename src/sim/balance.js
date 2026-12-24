@@ -89,6 +89,8 @@ export const B = {
   pairAutoMult: 0.6, pairMeaningDrainMult: 0.3,
   oversightHoursPerLevel: { engineering: 20, support: 14, sales: 8, marketing: 6, qa: 10, ops: 24 },
   oversightHoursPerPerson: 20,
+  // Agents cost their plain price when everything is checked at evenRigor, and perPoint less for each point above it.
+  checkingCost: { evenRigor: 70, uncheckedRigor: 40, perPoint: 0.01 },
   supportHoursPerCustomer: 1 / 150, supportHoursPerPerson: 40, autoSupportHours: 400,
   // Sales: what each full-strength seller adds to the share of possible customers who join, and to what every online
   // product earns when they are as good as it gets. Only teamCounted sellers' worth counts, and the same for marketers.

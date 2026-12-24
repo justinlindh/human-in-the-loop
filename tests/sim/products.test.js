@@ -157,7 +157,8 @@ describe('economy', () => {
     const b0 = base();
     s.automation.support = { level: 0.5, model: 'llamarama' };
     const b1 = base();
-    expect(b1 - b0).toBeCloseTo(600 * B.autoCostMult * 0.5 + B.gpuWeeklySelfHost);
+    const unchecked = 1 + B.checkingCost.perPoint * (B.checkingCost.evenRigor - B.checkingCost.uncheckedRigor);
+    expect(b1 - b0).toBeCloseTo(600 * B.autoCostMult * 0.5 * unchecked + B.gpuWeeklySelfHost);
     s.policies.apprenticeship = true;
     s.security.tooling = true;
     expect(base() - b1).toBeCloseTo(1500 + B.toolingWeekly);
