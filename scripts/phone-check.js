@@ -728,6 +728,15 @@ const CHECKS = {
         });
       });
       if (hit) fails.push(`${when}: the camera's keys cover the chat key's count`);
+      // A tip or a notice passes taps through, so a key under one still answers but cannot be seen.
+      const under = await page.evaluate(() => {
+        const cards = [...document.querySelectorAll('.nx-tip, .toasts .toast')].filter((c) => c.offsetParent && getComputedStyle(c).visibility !== 'hidden').map((c) => c.getBoundingClientRect());
+        return [...document.querySelectorAll('.camrot-b, .fp-walk')].some((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width && cards.some((c) => Math.min(r.right, c.right) - Math.max(r.left, c.left) > 1 && Math.min(r.bottom, c.bottom) - Math.max(r.top, c.top) > 1);
+        });
+      });
+      if (under) fails.push(`${when}: a tip or a notice covers the camera's keys`);
       await tap(page.locator('.nx-cam'));
       await wait(page, 300);
     };
