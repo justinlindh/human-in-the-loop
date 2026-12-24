@@ -31,6 +31,7 @@ import { chatApp } from '../../data/early-eras.js';
 import { createOffice } from './office.js';
 import { nextDesk, needsDesk, hireBlocker } from '../panels/hire.js';
 import { createMeter } from './beads.js';
+import { listCap } from './listCap.js';
 import { companySheet, fallenNumbers, SAYS } from './companySheet.js';
 import { icon } from '../icons.js';
 import { BOT_ICON } from '../chat.js';
@@ -579,13 +580,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     if (root.dataset.size !== 'desktop') {
       const news = yak.classList.contains('nx-small-open') ? null : yak;
       const tops = [news, call].filter(underNeeds).map((el) => el.offsetTop);
-      if (tops.length) {
-        const room = Math.min(...tops) - needs.offsetTop - 8;
-        // Upright, the turn buttons take a row under the list, unless that would cut into its first answers.
-        const first = innerWidth <= 480 ? needs.querySelector('.nx-acts') : null;
-        const whole = first ? first.getBoundingClientRect().bottom - needs.getBoundingClientRect().top + needs.scrollTop : 0;
-        cap = `${Math.max(0, innerWidth <= 480 && whole <= room - 56 ? room - 56 : room)}px`;
-      }
+      if (tops.length) cap = listCap(needs, Math.min(...tops) - needs.offsetTop - 8, innerWidth <= 480);
     }
     if (cap === needsCap) return;
     needsCap = cap;
