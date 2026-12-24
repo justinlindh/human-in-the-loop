@@ -47,7 +47,8 @@ function buildStack() {
   }, 0);
   return g;
 }
-export function openBook({ standing = false } = {}) {
+// otherSide: the stack goes on the other corner of the desk.
+export function openBook({ standing = false, otherSide = false } = {}) {
   const g = new THREE.Group(), book = (bookModel ??= buildBook()).clone();
   // Held up in front of them, tipped towards their face. Someone sitting has their hips higher.
   book.position.set(0, standing ? 0.64 : 0.8, 0.33);
@@ -58,7 +59,7 @@ export function openBook({ standing = false } = {}) {
   if (standing) return g;
   const stack = (stackModel ??= buildStack()).clone();
   stack.name = 'bookstack';
-  stack.position.set(-0.47, 0.63, 0.36);
+  stack.position.set(otherSide ? 0.47 : -0.47, 0.63, 0.36);
   stack.scale.setScalar(1.35);
   g.add(stack);
   return g;

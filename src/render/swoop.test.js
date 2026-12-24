@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as THREE from 'three';
-import { createSwoop, askSwoop, curve, slopes, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, y2kShot, endShot, MOVE, SMASH, LAUNCH, AGAIN, GOODBYE, ALARM, Y2K, ENDING, buttonAt } from './swoop.js';
+import { createSwoop, askSwoop, curve, slopes, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, y2kShot, endShot, MOVE, SMASH, LAUNCH, AGAIN, GOODBYE, RESTS_S, ALARM, Y2K, ENDING, buttonAt } from './swoop.js';
 import { createSwoops } from './swoops.js';
 import { createCameraRig } from './camera.js';
 import { createMomentCamera } from './momentcam.js';
@@ -208,6 +208,20 @@ describe('the goodbye', () => {
       const at = goodbyeShot(d).lens;
       const shot = goodbyeShot({ ...d, marks: d.marks.map((m) => ({ ...m, pass: [at] })) });
       if (shot) expect(Math.hypot(shot.lens.x - at.x, shot.lens.z - at.z)).toBeGreaterThanOrEqual(1.35);
+    });
+  });
+
+  it('ends close on what they left on the desk, a little longer, and on the chair when that cannot be seen', () => {
+    each((d) => {
+      const thing = [d.screen.x, 0.7, d.screen.z];
+      const { keys, rests } = goodbyeShot({ ...d, thing }), last = keys.find((k) => k.t === GOODBYE.leave + RESTS_S);
+      expect(rests).toBe(RESTS_S);
+      expect(keys.at(-1).t).toBe(GOODBYE.seconds + RESTS_S);
+      expect(seenFrom(last)(...thing)).toBeLessThan(0.2);
+      expect(Math.hypot(last.pos[0] - thing[0], last.pos[1] - thing[1], last.pos[2] - thing[2])).toBeLessThan(1.4);
+      const without = goodbyeShot({ ...d, thing, ok: (p, q) => q !== thing });
+      expect(without.rests).toBe(0);
+      expect(without.keys).toEqual(goodbyeShot(d).keys);
     });
   });
 

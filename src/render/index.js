@@ -178,7 +178,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     lighting.setInteriorLights([{ x: -2, y: 2.4, z: -2 }, { x: 2, y: 2.4, z: 2 }]);
   } else {
     office = createOffice({ parent: scene, screens, lighting, low: () => q === 'low', onLanded: announceLanded });
-    props = createProps(office, screens);
+    props = createProps(office, screens, { upAndGone: (id, deskId) => staff?.upAndGone(id, deskId) ?? true });
     surroundings = createSurroundings({ parent: scene, low: () => q === 'low', lighting });
     agents = createAgents({
       office, parent: scene, screens, low: () => q === 'low', view: () => rig.yawStep, people: () => [...(staff?.walkers() ?? []), ...(fp.walkingAt ? [fp.walkingAt] : [])],

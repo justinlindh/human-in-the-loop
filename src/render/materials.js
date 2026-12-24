@@ -117,6 +117,7 @@ const SLOTS = {
   lamp: () => glow('lamp_warm', 2.5),
   glass: () => glass(),
   glass_clear: () => glass('glass_clear', 0.1),
+  glass_blue: () => glass('glass_blue', 0.5),
   gold_lit: () => litBy('gold_lit', 'gold', 0.4),
   fridge_lit: () => litBy('fridge_lit', 'paper', 0.18),
   window: () => glow('window_day', 0.4, 'window'),

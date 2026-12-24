@@ -279,8 +279,8 @@ export function createPets({ office, recs, emote: staffEmote, parent, getProps =
         const top = new THREE.Box3().setFromObject(e.obj).max.y;
         out.push({ x: t.x, z: t.z, y: top, fx: t.x + Math.sin(t.rotY) * 0.7, fz: t.z + Math.cos(t.rotY) * 0.7 });
       }
-      if (kind === 'desk' && k === 'desk') {
-        // The desk top, toward the side away from the chair.
+      if (kind === 'desk' && k === 'desk' && !getProps()?.leftOn(e.id)) {
+        // The desk top, toward the side away from the chair. What somebody left there keeps it.
         const dz = -0.35;
         const x = t.x + Math.sin(t.rotY) * dz + Math.cos(t.rotY) * 0.28, z = t.z + Math.cos(t.rotY) * dz - Math.sin(t.rotY) * 0.28;
         out.push({ x, z, y: 0.59, fx: t.x + Math.cos(t.rotY) * 0.75, fz: t.z - Math.sin(t.rotY) * 0.75, desk: e });

@@ -146,6 +146,14 @@ export const fridgePage = async () => {
 // The offices somebody is old enough in the company to leave.
 export const GOODBYES = ['floor', 'hq'];
 
+export const leftBehindPage = async () => {
+  const C = await import('/src/render/checks.js');
+  return C.runLeftBehindChecks(window.__hitlRender, window.__HITL.state);
+};
+
+// The kinds of desk something may be left on: today's, the oldest era's crowded one, and the agents'.
+export const LEFT_ON = [['floor', null], ['preinternet', 'preinternet'], ['agents', 'agents']];
+
 export const firstAlarmPage = async () => {
   const C = await import('/src/render/checks.js');
   return C.runFirstAlarmChecks(window.__hitlRender, window.__HITL.state);
@@ -227,6 +235,7 @@ export const OWN_PAGES = {
   'growth_scene-dotcom': { mock: 'floor', rig: false, era: 'dotcom', fn: growthScenePage, prefix: 'dotcom:' },
   ...Object.fromEntries(LAUNCH_ERAS.map(([id, mock, era]) => [`launch-${id}`, { mock, rig: false, era, fn: launchPage, prefix: `${id}:` }])),
   ...Object.fromEntries(GOODBYES.map((mock) => [`goodbye-${mock}`, { mock, rig: true, fn: goodbyePage, prefix: `${mock}:` }])),
+  ...Object.fromEntries(LEFT_ON.map(([id, era]) => [`left_behind-${id}`, { mock: 'floor', rig: true, era, fn: leftBehindPage, prefix: `${id}:` }])),
   ...Object.fromEntries(ALARMS.map((mock) => [`first_alarm-${mock}`, { mock, rig: true, fn: firstAlarmPage, prefix: `${mock}:` }])),
   ...Object.fromEntries(ENDINGS.map((mock) => [`ending-${mock}`, { mock, rig: true, fn: endingPage, prefix: `${mock}:` }])),
   y2k_clock: { mock: 'floor', rig: true, era: 'dotcom', fn: y2kClockPage, prefix: 'dotcom:' },

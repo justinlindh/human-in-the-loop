@@ -89,6 +89,7 @@ const FACE_NEAR_M = 4, FACE_NEAR_MAX = 3, FACE_SEE = 1.1, FACE_AWAY_COS = 0.17;
 const HARD_SEV = 3, FACE_OUTAGE_SEV = 4, FACE_REFRESH_S = 0.3;
 const WAVE_S = 1.1;            // someone leaving waves goodbye this long before heading out
 const LEAVE_SPEED = 1.0;       // and walks to the door at this speed
+const UP_M = 0.7;              // this far from their chair, someone leaving has got up from their desk
 const ENTER_S = 0.7;           // sliding from the front of a couch or chair onto the spot
 const PERSON_GAP = 0.45;       // two people's centres nearer than this overlap
 const PARTY_MERGE_S = 1.5;     // two company-wide celebrations this close make one party
@@ -2228,7 +2229,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   const launchSigns = createLaunchSigns({ labels, recs, office, filming: () => launches.active, speed: () => speed });
   let heldParty = null;
   const launches = createLaunches({ office, recs, spotlights, low, fx, speed: () => speed, parent: group });
-  const goodbyes = createGoodbyes({ office, recs, spotlights, walkTo, stepWalker, speed: () => speed });
+  const goodbyes = createGoodbyes({ office, recs, spotlights, walkTo, stepWalker, speed: () => speed, leftOn: (deskId, state) => getProps()?.leftOn(deskId, state) ?? null });
   const firstAlarm = createFirstAlarm({ office, recs, spotlights, calmKind: (id) => deskKind(id, false), low, speed: () => speed });
   const radio = createRadio({ office, parent: group, low });
   const game = createMonitorGame({ office, recs, emote, deskKind, forced: gameSwitch, getCamera: () => rig?.camera ?? null, busy: () => moments.active.some(([, k]) => k !== 'game') || alarmed() || !!standup || !!incentives.party || !!incentives.dance });
@@ -2244,7 +2245,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     recs, office, walkTo, parent: group, spotlights, momentCam, getYaw: () => rig?.yaw ?? Math.PI / 4, aspect: () => rig?.aspect ?? 16 / 9,
     spotNear: (r) => moments.wavingSpot(r), standNear: (r) => moments.growthSpot(r, { alone: true }) ?? moments.wavingSpot(r),
     burst: (r) => { if (!low()) fx.confetti(r.pos.x, 1.2, r.pos.z, { spread: 0.5, power: 0.5 }); }, sinceStaged: () => playTime - stagedAt, speaking: (r) => !!labels.speaking?.(r.char.root),
-    busy: () => growthScenes.active,
+    busy: () => growthScenes.active, leftOn: (deskId) => getProps()?.leftOn(deskId) ?? null,
   });
   const growthScenes = createGrowthScenes({
     recs, office, walkTo, parent: group, spotlights, training, getYaw: () => rig?.yaw ?? Math.PI / 4, aspect: () => rig?.aspect ?? 16 / 9,
@@ -3533,5 +3534,13 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     get standup() { return standup ? { phase: standup.phase, n: standup.people.length, i: standup.speech.index, at: { ...standup.at }, quietR: standup.quietR } : null; },
     get count() { return recs.size; },
     get leaverCount() { return leavers.length; },
+    // Whether somebody who leaves has got up from this desk by now, or left already.
+    upAndGone(id, deskId) {
+      if (recs.has(id)) return false;
+      const r = leavers.find((l) => l.id === id), seat = r && office.current.desks.find((d) => d.id === deskId)?.seat;
+      if (!seat) return true;
+      if (goodbyes.waiting?.who === id && goodbyes.waiting.back) return false;   // on the way back for their things
+      return Math.hypot(r.pos.x - seat.x, r.pos.z - seat.z) > UP_M;
+    },
   };
 }

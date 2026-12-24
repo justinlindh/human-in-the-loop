@@ -212,7 +212,7 @@ describe('someone leaving after years at the company', () => {
     expect(full.beats[1].t).toBeCloseTo(1.7, 0);
     expect(full.beats[2].t).toBeCloseTo(3, 0);
     expect(full.dark).toBeCloseTo(3.4, 0);
-    expect(full.seconds).toBeCloseTo(5, 0);
+    expect(full.seconds).toBeCloseTo(6, 0);   // its last second is for what they left on their desk
     expect(full.left).toEqual({ active: false, spot: null, leavers: 1 });
     expect(full.gone).toBe(true);
   });

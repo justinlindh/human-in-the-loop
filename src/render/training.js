@@ -2,6 +2,7 @@
 // they learned goes up beside them, one number at a time, the biggest last.
 //
 // createTraining({ recs, office, walkTo, parent, spotlights, momentCam, getYaw, aspect, spotNear, standNear, burst, sinceStaged }) ->
+//   (leftOn(deskId) is what somebody who left has left on that desk, as an object, or null: props.js)
 //   leaving(r, from, go)  off to a course or a conference, from their place `from`: they wave with the
 //                       bag, then go() sends them to the door.
 //   turnBack(r)         back before they were out of the door: they go out, and come in again.
@@ -68,7 +69,7 @@ const COVERED = new Set(['levelUp', 'promoted', 'traitEarned', 'skillTrained']);
 const HUSH_M = 5, HUSH_S = 3;               // nobody this close starts a line beside a small card, which waits this long for one under way
 const SWIVEL = 1.1;                        // radians a chair turns to the camera for the cheer after a workshop
 
-export function createTraining({ recs, office, walkTo, parent, spotlights = null, momentCam = null, getYaw, aspect = () => 16 / 9, spotNear = () => null, standNear = () => null, burst = () => {}, sinceStaged = () => Infinity, speaking = () => false, busy = () => false }) {
+export function createTraining({ recs, office, walkTo, parent, spotlights = null, momentCam = null, getYaw, aspect = () => 16 / 9, spotNear = () => null, standNear = () => null, burst = () => {}, sinceStaged = () => Infinity, speaking = () => false, busy = () => false, leftOn = () => null }) {
   let run = null;                 // the reveal under way
   let speed = 1;
   let asked = null;               // how the last scene's size was settled, for checks
@@ -586,7 +587,12 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     let b = books.get(r.id);
     if (b && (!reads || b.up !== up)) { b.book.removeFromParent(); books.delete(r.id); b = null; }
     if (!reads) return;
-    if (!b) { books.set(r.id, b = { r, book: openBook({ standing: up }), up, t: 0 }); r.char.root.add(b.book); }
+    if (!b) {
+      // The books keep off what somebody before them left on the desk.
+      const otherSide = leftOn(r.seat)?.userData.follow.lx > 0;
+      books.set(r.id, b = { r, book: openBook({ standing: up, otherSide }), up, t: 0 });
+      r.char.root.add(b.book);
+    }
     b.t += dt;
     turnPages(b.book, b.t);
   }

@@ -33,8 +33,9 @@ const AFTER_CHOICE = { coffee_machine_broke: { 1: 6, 2: 12 }, open_plan_office: 
 const QUIET_STAGE_S = 15, QUIET_READ_PAD_S = 8;
 export const QUIET_JAM_S = 2.5;
 
-export function createProps(office, screens = null) {
-  const live = new Map();   // key -> { obj, t, gone }
+// upAndGone(staffId, deskId): whether that person has got up from that desk to leave, or left already.
+export function createProps(office, screens = null, { upAndGone = () => true } = {}) {
+  const live = new Map();   // key -> { obj, t, gone, waits }
   const dropped = new Set(); // keys whose desk was sold: not rebuilt while the sim still lists them
   let overlay = null;        // the screen takeover shown now ('red' | 'skull' | null)
   let clock = 0;
@@ -104,8 +105,13 @@ export function createProps(office, screens = null) {
       const at = `${ops.id}@${ops.x},${ops.y},${ops.rot ?? 0}`;
       for (const prop of ['war_skull', 'war_corner']) out.push({ key: `pack|${prop}|${at}`, prop, x: ops.x, y: ops.y, anchor: 'ops', pack: 'incident_room' });
     }
+    // What people who left have left on their desks. An entry the desk has no room for just now is
+    // tried again when something else on that desk goes.
+    for (const l of state.leftBehind ?? []) if (LEFT[l.thing]) out.push({ key: leftKey(l), prop: LEFT[l.thing], deskId: l.deskId, leftBy: l.staffId });
     return out;
   }
+  const leftKey = (l) => `left|${l.deskId}|${l.staffId}|${l.thing}`;
+  const noRoom = new Map();   // key of a left thing -> how many other props its desk had when it didn't fit
 
   function sync(state) {
     const cur = office.current;
@@ -169,7 +175,11 @@ export function createProps(office, screens = null) {
         for (const [k2, e2] of live) if (k2 !== w.key && KITCHEN_SWAP.has(e2.prop)) { dispose(e2.obj); live.delete(k2); swapped = true; }
       }
       const printerAt = () => (printerSpot && printerSpot.kitchen === kk ? printerSpot : null);
-      const obj = BUILDERS[w.prop](cur.L, w, { busy: office.wallBusy.concat(taken), state, office, onDesk, printerAt, standing: floorRects() });
+      const others = w.leftBy ? onDesk.filter((r) => r.deskId === w.deskId) : null;
+      if (others && noRoom.get(w.key) === others.length) continue;
+      const obj = others ? leftThing(office, w.deskId, w.prop, others)
+        : BUILDERS[w.prop](cur.L, w, { busy: office.wallBusy.concat(taken), state, office, onDesk, printerAt, standing: floorRects() });
+      if (others) { if (obj) noRoom.delete(w.key); else noRoom.set(w.key, others.length); }
       // Pack dressing with no room for it waits for its anchor to move rather than searching again.
       if (!obj) { if (w.pack) dropped.add(w.key); continue; }
       obj.userData.propId = w.prop;
@@ -178,7 +188,7 @@ export function createProps(office, screens = null) {
       if (KITCHEN_SWAP.has(w.prop) && kk && kitchenOf(office)) printerSpot = { x: obj.position.x, z: obj.position.z, rot: obj.rotation.y, wall: !!obj.userData.out, kitchen: kk };
       if (!obj.userData.noPop && !inPlace) obj.scale.setScalar(0.001);
       root.add(obj);
-      live.set(w.key, { obj, t: inPlace ? POP_S + 1 : 0, gone: false, prop: w.prop, staffId: w.staffId ?? null, among: obj.userData.span ? among(standing()) : null });
+      live.set(w.key, { obj, t: inPlace ? POP_S + 1 : 0, gone: false, prop: w.prop, staffId: w.staffId ?? null, waits: w.leftBy ?? null, among: obj.userData.span ? among(standing()) : null });
       // On a load every prop goes up in this one pass, so each takes its floor before the next one looks.
       if (obj.userData.rect) pushObstacles();
     }
@@ -212,6 +222,11 @@ export function createProps(office, screens = null) {
         // its top: the prop finds its spot again.
         if (desk && f.obj && desk.obj !== f.obj && e.obj.userData.deskRect) { dispose(e.obj); live.delete(k); moved = true; replace = true; continue; }
         if (e.obj.userData.deskRect) e.obj.visible = !office.waiting?.(f.deskId);
+        // Nobody has left anything while they still sit there.
+        if (e.waits && desk) {
+          if (upAndGone(e.waits, f.deskId)) e.waits = null;
+          else { e.obj.visible = false; e.t = 0; }
+        }
         if (desk) {
           follow(e.obj, desk);
           const r = e.obj.userData.rect;
@@ -241,6 +256,14 @@ export function createProps(office, screens = null) {
   // The live object for a lingering prop id (office.props[].id), for checks.
   const objectOf = (id) => [...live.entries()].find(([k, e]) => !e.gone && k.startsWith(`prop|${id}|`))?.[1].obj ?? null;
 
+  // What somebody left on this desk, whether or not it shows yet, as an object, or null. With a state it
+  // is put up first if that hasn't happened, so a scene can aim at it as they get up.
+  function leftOn(deskId, state = null) {
+    const find = () => [...live.entries()].find(([k, e]) => !e.gone && k.startsWith(`left|${deskId}|`))?.[1].obj ?? null;
+    if (state?.leftBehind?.some((l) => l.deskId === deskId && !live.has(leftKey(l)))) sync(state);
+    return find();
+  }
+
   // What is up now, for staff moments: [{ prop, obj }] and the screen takeover ('red' | 'skull' | null).
   // What is up now: { prop, obj, staffId } (staffId: whose desk a desk-staged prop is on, or null).
   const current = () => [...live.values()].filter((e) => !e.gone).map((e) => ({ prop: e.prop, obj: e.obj, staffId: e.staffId }));
@@ -253,7 +276,7 @@ export function createProps(office, screens = null) {
 
   // For checks: a counter's free grids for a prop this tall, one per level, as rows of '.' and '#'.
   const counterMap = (e, tall) => counterGrid(e, tall).map((g) => { const rows = []; for (let k = 0; k < g.nz; k++) { let r = ''; for (let i = 0; i < g.nx; i++) r += g.free[i + k * g.nx] ? '.' : '#'; rows.push(r); } return { y: g.y, rows }; });
-  return { sync, update, decided, quiet, objectOf, current, deskMap, counterMap, goneAt, pin, unpin, get overlay() { return overlay; }, get ids() { return [...Object.keys(BUILDERS), ...Object.keys(SCREEN_OVERLAYS)]; } };
+  return { sync, update, decided, quiet, objectOf, leftOn, current, deskMap, counterMap, goneAt, pin, unpin, get overlay() { return overlay; }, get ids() { return [...Object.keys(BUILDERS), ...Object.keys(SCREEN_OVERLAYS)]; } };
 }
 
 // Frees what a prop made for itself: geometry and materials marked own. Palette materials (mat()),
@@ -611,6 +634,42 @@ function atDesk(build, { x: lx = -0.5, z: lz = -0.28, rot = 0.3, y = TOP_Y, scal
     return g;
   };
 }
+// What somebody who left leaves on their desk (state.leftBehind): the thing -> its model.
+const LEFT = { duck: 'left_duck', cactus: 'left_cactus', globe: 'left_globe' };
+// Where on the desk it goes, facing the chair or the keyboard: at the side, where the sitter doesn't hide
+// it from the overhead view, and never between them and their screen (BEFORE_SCREEN). On a crowded desk
+// it moves over or shrinks a little.
+const LEFT_AT = { x: 0.38, z: -0.36 }, LEFT_SIZES = [1, 0.92, 0.84, 0.76, 0.68, 0.6, 0.52], LEFT_TURNS = [0, -Math.PI / 2];
+const LEFT_HANG = 0.08;  // metres it may stick out past the desk's side
+// The camera has to see it down to a quarter of its height, past the sitter's head with hair or a hat.
+const LEFT_SIGHT = { r: 0.3, up: 0.25 };
+const BEFORE_SCREEN = { x0: -0.2, x1: 0.2, z0: -1, z1: 1 }, HEAD_DOWN = { x0: -0.32, x1: 0.32, z0: -0.25, z1: 1 };   // where a sleeper's head and hair lie
+// Null when nothing fits: it never goes on the floor or on somebody else's desk.
+function leftThing(office, deskId, model, others) {
+  const e = office.placed?.get(deskId), debug = spotDebug(office);
+  if (!e?.desk) return null;
+  // What stands close enough for the overhanging side to touch.
+  const around = [...office.placed.values()].filter((o) => o !== e && o.obj && Math.hypot(o.obj.position.x - e.obj.position.x, o.obj.position.z - e.obj.position.z) < 3).map((o) => new THREE.Box3().setFromObject(o.obj));
+  const g = new THREE.Group(), item = getModel(model);
+  item.userData.shared = true;
+  g.add(item);
+  let best = null;
+  search: for (const size of LEFT_SIZES) for (const rot of LEFT_TURNS) {
+    item.scale.setScalar(size);
+    const spot = deskSpot(e, g, LEFT_AT.x, LEFT_AT.z, rot, 0, around, [...others, BEFORE_SCREEN, HEAD_DOWN], true, debug, model, LEFT_HANG, LEFT_SIGHT);
+    if (spot && (!best || spot.hidden < best.spot.hidden)) best = { spot, size, rot };
+    if (spot && !spot.hidden) { best = { spot, size, rot }; break search; }
+  }
+  if (!best) return null;
+  item.scale.setScalar(best.size);
+  g.userData.follow = { deskId: e.id, obj: e.obj, lx: best.spot.x, lz: best.spot.z, rot: best.rot, y: TOP_Y };
+  g.userData.deskRect = best.spot.rect;
+  item.updateMatrixWorld(true);
+  g.userData.mid = new THREE.Box3().setFromObject(item).getSize(new THREE.Vector3()).y / 2;   // half its height
+  follow(g, e);
+  return g;
+}
+
 // The nearest spot to c where a floor prop fits: clear of furniture and other props with room to
 // walk round it, inside the walls, and off the doorway. Wall and door anchors land here.
 const DOOR_CLEAR = 1.6, WALK_ROOM = 0.25;
@@ -711,7 +770,7 @@ function deskGrid(e, hands = true) {
       if (x < tx0 || x > tx1 || z < tz0 || z > tz1) cells[i + k * nx] = 1;
     }
   }
-  grid = { cells, nx, nz };
+  grid = { cells, nx, nz, x0: tx0, x1: tx1 };
   deskGrids.set(key, grid);
   return grid;
 }
@@ -719,23 +778,28 @@ function deskGrid(e, hands = true) {
 // `others` (desk-frame rects of the props already on this desk); with that rect.
 // overhang: how far past the desk's side edges the prop may stick out (a stack of boxes), and only
 // where none of `around` (world boxes of the items near the desk) is under the part that sticks out.
-function deskSpot(e, g, lx, lz, rot, overhang = 0, around = [], others = [], hands = true, debug, moment) {
+// hang: the same, but past the sides of this desk's own top, which may be narrower than the grid.
+// sight: how wide the sitter is taken to be (r), and how far up the prop the camera looks (up, a share).
+function deskSpot(e, g, lx, lz, rot, overhang = 0, around = [], others = [], hands = true, debug, moment, hang = 0, sight = { r: SITTER_R, up: 0.6 }) {
   g.position.set(0, 0, 0);
   g.rotation.y = rot;
   g.updateMatrixWorld(true);
   const b = new THREE.Box3().setFromObject(g);
-  const { cells, nx, nz } = deskGrid(e, hands);
+  const { cells, nx, nz, x0: left, x1: right } = deskGrid(e, hands);
+  const past = (i) => { const x = -TOP_X + (i + 0.5) * CELL; return hang > 0 && (x < left || x > right); };
+  const sides = hang > 0 ? [left, right] : [-TOP_X, TOP_X];
   const fits = (x, z) => {
+    if (hang > 0 && (x + b.min.x < left - hang || x + b.max.x > right + hang)) return 'desk bounds';
     if (x + b.min.x < -TOP_X - overhang || x + b.max.x > TOP_X + overhang || z + b.min.z < TOP_Z0 || z + b.max.z > TOP_Z1) return 'desk bounds';
     if (others.some((r) => x + b.min.x < r.x1 + 0.01 && x + b.max.x > r.x0 - 0.01 && z + b.min.z < r.z1 + 0.01 && z + b.max.z > r.z0 - 0.01)) return 'another desk prop';
     const i0 = Math.floor((x + b.min.x + TOP_X) / CELL), i1 = Math.floor((x + b.max.x + TOP_X) / CELL);
     const k0 = Math.floor((z + b.min.z - TOP_Z0) / CELL), k1 = Math.floor((z + b.max.z - TOP_Z0) / CELL);
-    for (let k = Math.max(0, k0); k <= Math.min(nz - 1, k1); k++) for (let i = Math.max(0, i0); i <= Math.min(nx - 1, i1); i++) if (cells[i + k * nx]) return 'desk clutter or hand zone';
-    if (around.length && (x + b.min.x < -TOP_X || x + b.max.x > TOP_X)) {
+    for (let k = Math.max(0, k0); k <= Math.min(nz - 1, k1); k++) for (let i = Math.max(0, i0); i <= Math.min(nx - 1, i1); i++) if (cells[i + k * nx] && !past(i)) return 'desk clutter or hand zone';
+    if (around.length && (x + b.min.x < sides[0] || x + b.max.x > sides[1])) {
       // The overhanging part, sampled on a 4 cm grid, in world space at the desk top's height.
       const x0 = x + b.min.x, x1 = x + b.max.x, z0 = z + b.min.z, z1 = z + b.max.z;
       for (let px = x0; px <= x1 + 1e-6; px += 0.04) {
-        if (px >= -TOP_X && px <= TOP_X) continue;
+        if (px >= sides[0] && px <= sides[1]) continue;
         for (let pz = z0; pz <= z1 + 1e-6; pz += 0.04) {
           const w = OVER.set(px, TOP_Y + 0.05, pz).applyMatrix4(e.obj.matrixWorld);
           if (around.some((a) => a.containsPoint(w))) return 'overhang blocked';
@@ -748,7 +812,7 @@ function deskSpot(e, g, lx, lz, rot, overhang = 0, around = [], others = [], han
   function* radii() { for (let d = CELL; d < 1.4; d += CELL) yield d; }
   // The nearest clear spot the default camera sees past the desk's monitor and its sitter; else the
   // one it sees best.
-  const hidden = (q) => blockedFromView(e, q.x, (b.min.x + b.max.x) / 2, b.max.x - b.min.x, q.z + (b.min.z + b.max.z) / 2, TOP_Y + b.max.y * 0.6);
+  const hidden = (q) => blockedFromView(e, q.x, (b.min.x + b.max.x) / 2, b.max.x - b.min.x, q.z + (b.min.z + b.max.z) / 2, TOP_Y + b.max.y * sight.up, sight.r);
   const spot = pickSpot({ x: lx, z: lz }, { ring: { centerFirst: true, radii: radii(), count: (d) => Math.max(8, Math.round(d * 60)) },
     needs: ['clear'], checks: { clear: (q) => fits(q.x, q.z) }, score: hidden, minScore: 0, debug, moment, search: 'desk',
   });
@@ -763,7 +827,7 @@ const VIEW0_PITCH = Math.atan(1 / Math.SQRT2), VIEW0_YAW = Math.PI / 4;
 const VIEW0 = new THREE.Vector3(Math.sin(VIEW0_YAW) * Math.cos(VIEW0_PITCH), Math.sin(VIEW0_PITCH), Math.cos(VIEW0_YAW) * Math.cos(VIEW0_PITCH));
 const SITTER_R = 0.24, SITTER_H = 1.3;
 const sightRay = new THREE.Raycaster(), SIGHT = new THREE.Vector3();
-function blockedFromView(e, x, cx, w, z, y) {
+function blockedFromView(e, x, cx, w, z, y, sitterR = SITTER_R) {
   const o = e.obj;
   o.updateMatrixWorld(true);
   sightRay.far = 4;
@@ -777,7 +841,7 @@ function blockedFromView(e, x, cx, w, z, y) {
       // The ray's nearest pass by the seat's upright axis, below head height.
       const hx = VIEW0.x, hz = VIEW0.z, hl = hx * hx + hz * hz;
       const t = ((seat.x - p.x) * hx + (seat.z - p.z) * hz) / hl;
-      if (t > 0 && p.y + t * VIEW0.y < SITTER_H) hit = Math.hypot(p.x + t * hx - seat.x, p.z + t * hz - seat.z) < SITTER_R;
+      if (t > 0 && p.y + t * VIEW0.y < SITTER_H) hit = Math.hypot(p.x + t * hx - seat.x, p.z + t * hz - seat.z) < sitterR;
     }
     if (hit) n++;
   }

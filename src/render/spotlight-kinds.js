@@ -30,8 +30,9 @@ export const MOMENT_KINDS = {
   launch: { spotlight: true, seconds: 5.5 },
   // A later one's short scene: it keeps no other staged moment away.
   launch_again: { spotlight: true, seconds: 3, window: 0 },
-  // The first person to leave after years at the company, while a swoop films it (goodbye.js).
-  goodbye: { spotlight: true, seconds: 5 },
+  // The first person to leave after years at the company, while a swoop films it (goodbye.js); its last
+  // second is spent on what they left on their desk.
+  goodbye: { spotlight: true, seconds: 6 },
   // The first incident of the worst kind, while a swoop films it (first-alarm.js). The incident's own
   // scene follows it.
   first_alarm: { spotlight: true, holds: true, seconds: 4 },

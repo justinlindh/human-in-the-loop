@@ -92,6 +92,7 @@ export const PALETTE = {
   glass: '#bcdde8',
   water: '#9fcfe0',
   glass_clear: '#d9ecf2',        // a display case's panes: faint, so what is inside reads
+  glass_blue: '#6fb6ea',         // a snow globe: blue enough to read as a ball from across the office
   glass_frame: '#8f8a86',
   noc_panel: '#454c5c',
   case_teal: '#3f6a69',
@@ -100,6 +101,7 @@ export const PALETTE = {
   fridge_lit: '#fbf5ea',         // the inside of a fridge under its own lamp (materials.js)
   mug: '#f1ebe0',
   coffee: '#5a3a2a',
+  duck_yellow: '#f7c62f',
   turn: '#ffc145',        // the interface kit's "your turn" yellow and its hairline (loops.js)
   turn_line: '#6b4306',
 
