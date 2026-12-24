@@ -160,7 +160,7 @@ export function officePanel(ctx, arg) {
         const full = !locked && ownsAll(s, it.id);
         const owned = full ? h('div.row.wrap.ownedrow', null,
           h('span.pill.good', null, icon('check', { size: 12 }), mine.length === 1 ? ' You own one' : ` You own ${mine.length}`),
-          it.unique ? h('button.btn.small', { onclick: () => ctx.build?.openItemCard(mine[0].id) }, it.costs?.length > 1 ? 'Upgrade, move or sell' : 'Move or sell') : null) : null;
+          it.unique ? h('button.btn.small', { onclick: () => ctx.build?.openItemCard(mine[0].id) }, (mine[0].level ?? 1) < (it.costs?.length ?? 1) ? 'Upgrade, move or sell' : 'Move or sell') : null) : null;
         if (!locked && !full) bind((st) => {
           const atCap = isDesk(it.id) && placedOf(st).filter((p) => isDesk(p.itemId)).length >= deskCap(st);
           const r = atCap ? 'Desk limit reached' : st.cash < price ? 'Not enough cash' : '';
@@ -175,8 +175,8 @@ export function officePanel(ctx, arg) {
               h('div.small.muted', { text: it.desc ?? '' }), kindTag(it))),
           eff ? h('div.small', null, h('b', { text: it.costs?.length > 1 ? 'Level 1: ' : 'Effect: ' }), eff) : null,
           adj ? h('div.small.adj', null, icon('team', { size: 12 }), ` ${adj}`) : null,
-          mine.length && !(full && it.unique) ? h('div.row.wrap.placedrow', null,
-            h('span.small.muted', { text: `Placed: ${mine.length}` }),
+          mine.length && !(full && (it.unique || it.kind === 'furniture')) ? h('div.row.wrap.placedrow', null,
+            full ? null : h('span.small.muted', { text: `Placed: ${mine.length}` }),
             ...(it.kind === 'furniture' ? [] : mine.slice(0, 6)).map((p, i) => h('button.btn.small', { title: 'Move, upgrade, or sell', onclick: () => ctx.build?.openItemCard(p.id) },
               it.costs?.length > 1 ? `#${i + 1} Lv ${p.level ?? 1}` : `#${i + 1}`))) : null,
           h('div.row', null, locked ? h('span.pill.warn', null, icon('lock', { size: 12 }), ` ${locked}`) : owned ?? btn, h('span.spacer'), locked || full ? null : why));

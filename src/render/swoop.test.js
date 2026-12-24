@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as THREE from 'three';
-import { createSwoop, askSwoop, curve, slopes, moveShot, smashShot, launchShot, againShot, goodbyeShot, endShot, MOVE, SMASH, LAUNCH, AGAIN, GOODBYE, ENDING, buttonAt } from './swoop.js';
+import { createSwoop, askSwoop, curve, slopes, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, endShot, MOVE, SMASH, LAUNCH, AGAIN, GOODBYE, ALARM, ENDING, buttonAt } from './swoop.js';
 import { createSwoops } from './swoops.js';
 import { createMomentCamera } from './momentcam.js';
 import { showMarks } from './emotes.js';
@@ -222,6 +222,63 @@ describe('the goodbye', () => {
     each((d) => {
       const middles = (q) => d.marks.some((m) => Math.hypot(q[0] - m.x, q[2] - m.z) < 0.01) || q[1] < 1;
       expect(goodbyeShot({ ...d, ok: (p, q) => middles(q) })).toBe(null);
+    });
+  });
+});
+
+describe('the first of the worst incidents', () => {
+  const HEAD = 1.02;
+  const each = (f) => {
+    for (const [x, z] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) for (const yaw of VIEWS) {
+      const star = (sx) => ({ seat: { x: sx, z: 1 }, screen: { x: sx + x * 0.75, y: 0.95, z: 1 + z * 0.75 }, head: HEAD });
+      f({ stars: [star(2), star(-3)], yaw }, { x, z });
+    }
+  };
+  const inShot = (k, p) => {
+    const cam = new THREE.PerspectiveCamera(k.fov, 16 / 9, 0.05, 50);
+    cam.position.set(...k.pos); cam.lookAt(...k.look); cam.updateMatrixWorld();
+    const v = new THREE.Vector3(...p).project(cam);
+    return Math.max(Math.abs(v.x), Math.abs(v.y));
+  };
+
+  it('has the lit side of their screen and their face in the picture as it turns, then only their face', () => {
+    each((d, to) => {
+      const { who, keys } = alarmShot(d), { seat, screen } = d.stars[who];
+      expect(who).toBe(0);
+      expect(keys[0].overhead && keys.at(-1).overhead).toBe(true);
+      expect(keys.at(-1).t).toBe(ALARM.seconds);
+      keys.slice(1).forEach((k, i) => expect(k.t).toBeGreaterThan(keys[i].t));
+      const key = (t) => keys.find((k) => k.t === t);
+      for (const t of [ALARM.in, ALARM.dread]) {
+        expect(inShot(key(t), [seat.x, HEAD, seat.z])).toBeLessThan(0.8);
+        expect(inShot(key(t), [screen.x, screen.y, screen.z])).toBeLessThan(0.8);
+      }
+      expect(inShot(key(ALARM.close), [seat.x, HEAD, seat.z])).toBeLessThan(0.3);
+      // Between them and the screen: in front of the face, and on the side of the screen that is lit.
+      for (const t of [ALARM.in, ALARM.dread, ALARM.close, ALARM.leave]) {
+        const { pos } = key(t), ahead = (pos[0] - seat.x) * to.x + (pos[2] - seat.z) * to.z;
+        expect(ahead).toBeGreaterThan(0);
+        expect(ahead).toBeLessThan(0.75);
+      }
+    });
+  });
+
+  it('leaves over the top of the desks, not through a screen', () => {
+    const TOP = 1.4, LEAVING = Array.from({ length: 85 }, (_, i) => ALARM.leave + i / 60);
+    each((d) => {
+      const rig = fakeRig(), { who, side, keys } = alarmShot(d), { seat, screen } = d.stars[who];
+      rig.yaw = d.yaw;
+      rig.camera.position.set(28 * Math.sin(d.yaw), 22, 28 * Math.cos(d.yaw)); rig.camera.lookAt(0, 0, 0); rig.camera.updateMatrixWorld();
+      const path = createSwoop({ rig }).along(keys, LEAVING).map((k) => k.pos);
+      const desk = { x: (seat.x + screen.x) / 2, z: (seat.z + screen.z) / 2 }, away = (p) => Math.hypot(p[0] - desk.x, p[2] - desk.z);
+      for (const p of path) if (p[1] < TOP) expect(away(p), `side ${side}`).toBeLessThan(away(path[0]) + 0.35);
+    });
+  });
+
+  it('films somebody else when the first cannot be seen, and nobody when none can', () => {
+    each((d) => {
+      expect(alarmShot({ ...d, ok: (p, q, i) => i === 1 }).who).toBe(1);
+      expect(alarmShot({ ...d, ok: () => false })).toBe(null);
     });
   });
 });

@@ -24,7 +24,7 @@ const ALL = [...Object.keys(PICTURES), ...TOPICS], isTopic = (id) => TOPICS.incl
 const fileOf = (id) => `${isTopic(id) ? 'topics' : 'items'}/${id}.webp`;
 // The size each kind of topic is shown at where the interface names none. A kind without one stays out of
 // the manifest, so the interface goes on showing its own glyph.
-const SHOWN = { cat: 30, research: 34, train: 36, size: 30, era: 24, angle: 44, model: 44 };
+const SHOWN = { cat: 30, research: 34, train: 36, size: 30, era: 24, angle: 44, model: 44, press: 32 };
 
 const argv = process.argv.slice(2), fail = (msg) => { console.error(`items: ${msg}`); process.exit(2); };
 let only = null, check = false;

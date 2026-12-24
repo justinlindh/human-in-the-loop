@@ -11,6 +11,9 @@ export const ICONS = {
   'press.vergence': I('V', 'The Vergence review logo', 32),
   'press.hackerolds': I('HO', 'Hacker Olds review logo', 32),
   'press.wiredish': I('W', 'Wired-ish review logo', 32),
+  'press.byteregister': I('BR', 'Byte Register review logo', 32),
+  'press.desktopreview': I('DR', 'Desktop Review review logo', 32),
+  'press.sharewarecircular': I('SC', 'The Shareware Circular review logo', 32),
   // bottom menu
   'menu.build': I('🔨', 'Bottom menu button', 30),
   'menu.staff': I('🧑‍💻', 'Bottom menu button', 30),
