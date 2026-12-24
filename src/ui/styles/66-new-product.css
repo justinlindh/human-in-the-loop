@@ -8,7 +8,9 @@
 .hitl .nx-later { font-size: 0.85em; color: var(--ink-soft); }
 .hitl .nx-startfoot { position: sticky; bottom: -1em; z-index: 1; display: flex; flex-direction: column; gap: 0.3em; margin-bottom: -1em; padding: 0.4em 0.2em 1em; background: var(--paper); border-top: 0.13em solid var(--line); }
 .hitl .nx-startfoot .blockwhy:empty { display: none; }
-.hitl .nx-bar > .more-below { position: absolute; bottom: 100%; left: 0; right: 0; }
+/* The foot gives the mark a strip of its own, so it never lies over a choice, a price or the name. */
+.hitl .nx-bar > .more-below { position: static; order: -1; flex: none; height: 1.1em; display: flex; justify-content: center; }
+.hitl .nx-bar > .more-below span { position: static; transform: none; font-size: 0.72em; line-height: 1.5; }
 .hitl .nx-warning, .hitl .nx-leaving { font-weight: 700; color: var(--debt-ink); }
 .hitl .nx-leaving[hidden] { display: none; }
 .hitl .nx-figures { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.4em 1em; }
@@ -40,7 +42,12 @@
   .hitl .nx-figures { flex-wrap: nowrap; gap: 0.45em; }
   .hitl .nx-figures .btn.big { flex: 0 1 auto; min-width: 0; margin-left: auto; padding: 0.2em 0.4em; }
 }
-@media (max-height: 500px) { .hitl .nx-risks { max-height: 14vh; } }
+@media (max-height: 500px) {
+  .hitl .nx-risks { max-height: 14vh; }
+  /* Sideways every line of height shows more of a picture, so the mark's strip is the foot's top padding. */
+  .hitl .nx-bar { padding-top: 0; }
+  .hitl .nx-bar > .more-below { margin-bottom: -0.2em; }
+}
 /* Shorter still, a bar of two rows covers the pictures: the warning key, the figures and Start share one, and
    what only describes the choice makes way. */
 @media (max-height: 500px), (max-width: 500px) and (max-height: 600px) {

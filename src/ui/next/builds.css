@@ -45,6 +45,9 @@
 @media (min-width: 481px) and (max-height: 500px) and (pointer: coarse) {
   /* Sideways the needs list stands at the right, so the line keeps the left. */
   .hitl .nx[data-size="phone"] .nx-builds { right: auto; width: 372px; }
+  /* Notices hang under the keys, where the line now stands, so they take the corner over the menu to its
+     right. Under an open panel, which has that side, the line is put away and they stay where they were. */
+  .hitl.nxt.s-building-phone.s-building-phone:not(.s-drawer) .toasts { top: auto; bottom: calc(var(--nx-menu-up, 88px) + 4px); left: 384px; right: 6px; width: auto; }
   .hitl .nx[data-size="phone"].nx-building .nx-needs { top: calc(var(--topbar-h, 7em) + 6px); max-height: calc(100% - var(--topbar-h, 7em) - 92px); }
   /* The line above takes the chat's headroom, so the chat's one message runs in with its sender. */
   .hitl .nx[data-size="phone"].nx-building .nx-yak { padding: 3px; }
