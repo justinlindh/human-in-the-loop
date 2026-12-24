@@ -12,7 +12,7 @@ import { emoteBob, emoteMaterial, emotePop } from './emotes.js';
 import { bakedMaterial, bakeParts } from './bake.js';
 import { createTrail, hairTrail, SCARF_TRAIL } from './trail.js';
 import { rigClips, rigEnabled } from './rig.js';
-import { createFaceGeometry, faceWeights, closeEyes, EYE_SHAPES, bakeFace, poseFace, EXPRESSIONS, MORPHS, OWN_GAZE } from './face.js';
+import { createFaceGeometry, eyeColors, faceWeights, closeEyes, EYE_SHAPES, bakeFace, poseFace, EXPRESSIONS, MORPHS, OWN_GAZE } from './face.js';
 import { draw } from './rand.js';
 import { tiredPose } from './tired.js';
 
@@ -91,8 +91,9 @@ function faceFor(look, skin, hair, ink, shine, head) {
   if (!g) {
     const s = skin.clone().convertLinearToSRGB(), dark = 0.2126 * s.r + 0.7152 * s.g + 0.0722 * s.b < DARK_SKIN_LUMA;
     const on = (color, tint = false) => ({ ...ink, color, tint, roughness: tint ? 0.75 : ink.roughness });
+    const eye = eyeColors(skin, mat(f.iris).color);
     g = createFaceGeometry({
-      ink, shine, iris: on(mat(f.iris).color), mouth: dark ? on(FACE_MOUTH_DARK) : ink,
+      ink, shine, iris: on(eye.iris), ring: eye.ring && on(eye.ring), white: eye.white && on(eye.white), mouth: dark ? on(FACE_MOUTH_DARK) : ink,
       // Brows follow the hair, darkened enough to read on any skin.
       brow: on(hair.clone().lerp(ink.color, 0.5)),
       skin: on(skin, true), mark: on(skin.clone().multiplyScalar(dark ? 0.42 : 0.6), true), mole: on(skin.clone().multiplyScalar(0.22), true),
