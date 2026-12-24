@@ -22,6 +22,8 @@ const FURNITURE = [
     null, { meaningRecovery: 0.04, output: -0.01 }],
   ['ping_pong_table', 'Ping Pong Table', 'The official conflict resolution tool of the software industry.', [1500], { w: 2, h: 1 },
     null, { meaningRecovery: 0.06, output: -0.015 }, 1],
+  ['fridge', 'Office Fridge', 'Dinner for whoever stays late. Crunch Mode tires people a third less. Please label your food.', [B.fridge.price], { w: 1, h: 1 },
+    null, { crunchStrain: B.fridge.crunchStrain }],
 ];
 
 const SHOP_SHAPE = {
@@ -37,7 +39,7 @@ const SHOP_ERA = { monitoring_wall: 'agents', office_robot: 'agents' };
 // Items that grow with the office: level N needs officeStage >= levelStage[N - 1].
 const LEVEL_STAGE = { noc: [0, 1, 2] };
 // Items an office has only one of.
-const UNIQUE = new Set(['noc', 'office_robot']);
+const UNIQUE = new Set(['noc', 'office_robot', 'fridge']);
 
 const rows = [
   ['espresso', 'Espresso Machine', 'Proper coffee, for the whole office. Everyone\'s energy comes back faster.', 0, [3000, 9000, 27000],
@@ -69,7 +71,7 @@ const rows = [
 
 // Items with a front zone, keyed to the level it starts at: a use spot people stand at, or stools, a mat or a
 // grate in front. The tile row in front of the footprint stays clear of other items (see frontCells).
-const FRONT_FROM = { noc: 2, espresso: 1, water_cooler: 1, plant_wall: 1, bookshelf: 1, library: 1, arcade: 1, standing_desk: 2, server_rack: 3 };
+const FRONT_FROM = { noc: 2, espresso: 1, water_cooler: 1, plant_wall: 1, bookshelf: 1, library: 1, arcade: 1, standing_desk: 2, server_rack: 3, fridge: 1 };
 // Items whose front zone is deeper than one row: the NOC's chairs fill the first row, and the crew stands in
 // the second.
 export const FRONT_ROWS = { noc: 2 };
@@ -88,7 +90,7 @@ export const ITEMS = Object.fromEntries([
     minStage: 0, costs: B.dotcom.bannerCosts, effects: B.dotcom.bannerAcquisition.map((bannerAcquisition) => ({ bannerAcquisition })),
     requires: null, footprint: { w: 2, h: 1 }, adjacency: null, era: 'dotcom', onlyEras: ['dotcom'], outdoor: false, frontFrom: null, levelStage: null, unique: true }],
   ...FURNITURE.map(([id, name, desc, costs, footprint, adjacency, effect = {}, minStage = 0]) => [
-    id, { id, name, desc, kind: 'furniture', minStage, costs, effects: [effect], requires: null, footprint, adjacency, era: null, outdoor: OUTDOOR.has(id), frontFrom: FRONT_FROM[id] ?? null, levelStage: null, unique: false },
+    id, { id, name, desc, kind: 'furniture', minStage, costs, effects: [effect], requires: null, footprint, adjacency, era: null, outdoor: OUTDOOR.has(id), frontFrom: FRONT_FROM[id] ?? null, levelStage: null, unique: UNIQUE.has(id) },
   ]),
   ...rows.map(([id, name, desc, minStage, costs, effects, requires]) => [
     id, { id, name, desc, kind: 'shop', minStage, costs, effects, requires, footprint: SHOP_SHAPE[id][0], adjacency: SHOP_SHAPE[id][1], era: SHOP_ERA[id] ?? null, outdoor: OUTDOOR.has(id), frontFrom: FRONT_FROM[id] ?? null,
