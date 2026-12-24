@@ -131,7 +131,7 @@ describe('issue #2777: the note a launch without a card leaves', () => {
   it('a whole game marks every launch, and dismissing notes changes nothing in it', () => {
     const play = (dismissAll) => {
       let last, launches = [];
-      runBot('sensible', 3, 260, { onWeek: (s, events) => {
+      runBot('sensible', 6, 260, { onWeek: (s, events) => {
         launches.push(...events.filter((e) => e.type === 'launch'));
         if (dismissAll) for (const p of s.products) if (p.launchNote) dispatch(s, dismiss(p.id));
         last = s;
