@@ -577,7 +577,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     // A question from the week the run ended comes up once the score has.
     // The first user test's card waits while the player watches the stranger.
     const asked = testHold.holds(state) ? { ...state, pendingDecision: null } : state;
-    if (!gameover.holding) popups.update(asked, { holdLaunch: holdForMoment() });
+    if (!gameover.holding) popups.update(asked, { holdLaunch: holdForMoment() || settings.isOpen });
     // A phone's card gets the room between the top bar and the bottom row, so Yak folds while one is up.
     chat.hold(PHONE.matches && !!(popups.open || announcer.open));
     swoopFade.update();
