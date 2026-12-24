@@ -18,15 +18,17 @@ const ROOT = rootArg > 0 ? resolve(process.argv[rootArg + 1]) : resolve(dirname(
 const url = (p) => pathToFileURL(resolve(ROOT, p)).href;
 
 // The beats video ships: every trailer capture, every trailer pin's source, and the landing page's
-// captures (feature-media items named site-*). An item without a setup has no moment to check, and an
-// item that opens at an indexed `moment` follows the sim by itself (the event index finds it again).
+// captures (feature-media items named site-*). An item without a setup has no moment to check, nor has
+// one that films a mock office (`mock=` in its query), which the sim never plays into; an item that
+// opens at an indexed `moment` follows the sim by itself (the event index finds it again).
 export async function beatList() {
   const items = async (p) => { try { return (await import(url(p))).ITEMS; } catch { return []; } };
   const trailer = await items('scripts/trailer/manifest.js');
   const pins = await items('scripts/trailer/pin-manifest.js');
   const site = (await items('scripts/feature-media/manifest.js')).filter((i) => i.id.startsWith('site-'));
   const seen = new Map();
-  for (const it of [...trailer, ...pins, ...site]) if (it.setup && !it.moment && !seen.has(it.id)) seen.set(it.id, it);
+  const fromSim = (it) => it.setup && !it.moment && !new URLSearchParams(it.query ?? '').has('mock');
+  for (const it of [...trailer, ...pins, ...site]) if (fromSim(it) && !seen.has(it.id)) seen.set(it.id, it);
   return [...seen.values()];
 }
 

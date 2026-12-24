@@ -45,7 +45,7 @@ describe('scripts/release-precheck.sh', () => {
     const r = precheck(sha);
     expect(r.status, r.out).toBe(0);
     expect(readFileSync(join(dir, 'logs', sha, 'perf-budget.log'), 'utf8')).toMatch(/counted .*\/tree\/scripts gpu/);
-    for (const name of ['smoke', 'feature-media', 'toolkit', 'watched-media', 'perf-budget', 'clip', 'standup']) {
+    for (const name of ['smoke', 'feature-media', 'toolkit', 'watched-media', 'beats', 'perf-budget', 'clip', 'standup']) {
       expect(r.out).toMatch(new RegExp(`^${name} +pass +\\d+s$`, 'm'));
     }
     expect(readFileSync(join(dir, 'logs', sha, 'clip.log'), 'utf8')).toContain('clipped');
@@ -74,6 +74,17 @@ describe('scripts/release-precheck.sh', () => {
     expect(both.status, both.out).toBe(1);
     expect(both.out).toMatch(/^toolkit +FAIL/m);
   }, 180000);
+
+  it('fails beats on a setup that throws, and names it', () => {
+    const replay = (beats) => ({ 'tests/sim/trailer-beats/replay.mjs': `console.log(JSON.stringify(${JSON.stringify(beats)}))\n`, 'scripts/toolkit.mjs': '', 'scripts/ci-local.sh': 'perf_budget() {\n  return 0\n}\n' });
+    const ok = precheck(commit("'clip=true'", replay({ a: { week: 1 } })));
+    expect(ok.status, ok.out).toBe(0);
+    expect(ok.out).toMatch(/^beats +pass/m);
+    const broken = precheck(commit("'clip=true'", replay({ a: { week: 1 }, b: { error: 'nobody is at work' } })));
+    expect(broken.status, broken.out).toBe(1);
+    expect(broken.out).toMatch(/^beats +FAIL/m);
+    expect(broken.out).toMatch(/^  beat b: nobody is at work$/m);
+  }, 90000);
 
   it('reads a perf_budget function from the real ci-local.sh', () => {
     expect(readFileSync(join(root, 'scripts/ci-local.sh'), 'utf8')).toMatch(/^perf_budget\(\) \{$[\s\S]*?^\}$/m);
