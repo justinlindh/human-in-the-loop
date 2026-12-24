@@ -140,8 +140,10 @@
 .hitl .nx-inmenu .nx-inwhat { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .hitl .nx-inmenu .nx-inwhat span { font-size: var(--text-note); }
 .hitl .nx-inmenu .nx-inbtn { flex: none; min-height: 40px; background: var(--turn); }
-/* Something behind this menu has not been opened yet. The corner opposite the count. */
-.hitl .nx .nx-item.nx-new::after { content: ''; position: absolute; left: 2px; top: -6px; width: 1em; height: 1em; border-radius: 50%; background: var(--danger); border: 2px solid var(--on-dark); }
+/* Something behind this menu has not been opened yet: news, not trouble, so not the danger colour. The corner
+   opposite the count. */
+.hitl.nxt .panel .section-new { background: var(--frame-soft); border: 2px solid var(--frame-edge); }
+.hitl .nx .nx-item.nx-new::after { content: ''; position: absolute; left: 2px; top: -6px; width: 1em; height: 1em; border-radius: 50%; background: var(--frame-soft); border: 2px solid var(--frame-edge); }
 /* A one-sentence tip over the menu bar, and the menu it is about ringed. */
 .hitl .nx .nx-item.nx-pointed { outline: 3px solid var(--turn); outline-offset: 2px; }
 .hitl .nx .nx-tip { pointer-events: auto; position: absolute; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: var(--space-3); width: max-content; max-width: min(34em, calc(100% - 16px)); padding: var(--space-2) var(--space-3); font-weight: 700; background: var(--paper); color: var(--ink); border: 4px solid var(--frame); z-index: 4; }
