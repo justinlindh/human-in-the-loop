@@ -485,6 +485,9 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
       // (ctx.audioT); everything else decides on frame time t.
       const ta = Number.isFinite(ctx.audioT) ? ctx.audioT : t;
       spotlight = ctx.spotlight ? (typeof ctx.spotlight === 'object' ? ctx.spotlight : { kind: typeof ctx.spotlight === 'string' ? ctx.spotlight : null }) : null;
+      // Nor is the old company's fridge door still open.
+      if (state && lastStateRef && state !== lastStateRef) fridgeOpen = false;
+
       // A new or loaded game brings a new state object: no moment from the old one can still be playing.
       if (state?.era?.id) dealEra = state.era.id;
       if (state && state !== lastStateRef) { if (lastStateRef) { momentsOn.clear(); launch = null; lastDeal = null; out.push(...stopTrainLoop()); trainingPreloaded = false; } lastStateRef = state; }
