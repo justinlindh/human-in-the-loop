@@ -361,9 +361,9 @@ export const ITEMS = [
   {
     // The company's first launch, filmed by the game's own camera: no camera path here, so it stays on.
     id: 'site-loop-launch', title: 'Landing page: the first launch', query: 'seed=1&speed=1', seconds: 22, warmup: 0.5, audio: true,
-    setup: `(async () => { await ${PRE_UNTIL({ weeks: 60, bot: 'balanced', hit: "(c, ev) => ev.some((e) => e.type === 'launch')" })}; ${CLEAN}; })()`,
-    // The reviews card and the Marketing unlock are closed as soon as the film ends, which leaves the
-    // launch sign over the founders.
+    setup: `(async () => { await ${PRE_UNTIL({ weeks: 60, bot: 'balanced', hit: "(c, ev) => ev.some((e) => e.type === 'launch')" })}; ${CLEAN}; document.getElementById('clean-shot').textContent += ' #ui .modal.launch { visibility: hidden !important; }'; })()`,
+    // The reviews card is never drawn, so it cannot flash half filled before it is closed. It and the
+    // Marketing unlock are closed as soon as the film ends, which leaves the launch sign over the founders.
     actions: [...CLEAR_EARLY, ...[12.8, 13, 13.3, 13.6, 14, 14.5, 15, 16].map((at) => ({ at, js: `(() => { for (const b of document.querySelectorAll('button')) if (b.getClientRects().length && ['Nice!', 'Got it'].includes(b.textContent.trim())) b.click(); })()` })), ...CAMLOG(22)], screenshots: [11, 14, 16, 19],
     // The page's loop opens on the laptop going live beside the red button, so its still picture says
     // what the loop is about; the wide opening follows at the end.
