@@ -4,7 +4,6 @@ import { chance, pick } from './rng.js';
 import { registerSystem } from './registry.js';
 import { staffMods, mentorOf, onSickLeave, resignFrom } from './staff.js';
 import { automationExposure, oversightRequired, oversightProvided } from './automation.js';
-import { liveProducts } from './projects.js';
 import { CHATTER } from '../data/chatter.js';
 import { isPeriod, periodChatter } from '../data/period-content.js';
 import { emitChat } from './chat.js';
@@ -31,8 +30,6 @@ export function weeklyMeaning(state, p) {
   if (a === 'oversight') bonus += B.meaningRecovery.oversight * mods.oversightMeaning;
   if (mentored) bonus += B.meaningRecovery.mentee;
   if (a === 'project' && state.projects.some((j) => j.id === p.assignment.targetId && j.kind === 'craft')) bonus += B.meaningRecovery.craft;
-
-  if (liveProducts(state).some((pr) => pr.ownerId === p.id && pr.score >= 6)) bonus += B.meaningRecovery.owner;
   // Office comforts and decision modifiers scale the recovery people earn; craft Fridays is a flat policy bonus.
   // Someone refusing the office robot's coffee on principle gets none of its share.
   const comfort = Math.max(0, 1 + modifierBonus(state, 'meaningRecovery') + itemBonus(state, 'meaningRecovery') - robotRefusal(state, p) + petComfort(state) + B.purposeMeaning * purposeLift(state)

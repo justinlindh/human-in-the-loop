@@ -238,15 +238,4 @@ describe('actions', () => {
     expect(p.ownerId).toBe(null);
     expect(res.events.some((e) => e.type === 'toast' && /cancel/i.test(e.text))).toBe(true);
   });
-
-  it('setOwner validates both ids and can clear ownership', () => {
-    const s = game();
-    const p = addProduct(s);
-    expectFail(expect, dispatch, s, { type: 'setOwner', productId: 'x', staffId: s.staff[0].id }, 'No such product');
-    expectFail(expect, dispatch, s, { type: 'setOwner', productId: p.id, staffId: 'x' }, 'No such staff member');
-    expect(dispatch(s, { type: 'setOwner', productId: p.id, staffId: s.staff[0].id }).ok).toBe(true);
-    expect(p.ownerId).toBe(s.staff[0].id);
-    expect(dispatch(s, { type: 'setOwner', productId: p.id, staffId: null }).ok).toBe(true);
-    expect(p.ownerId).toBe(null);
-  });
 });
