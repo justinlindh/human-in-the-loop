@@ -92,7 +92,6 @@ export const B = {
   meaningCatchBonus: 12, meaningAwardBonus: 8, meaningLaunchBonus: 4,
   coastingBelow: 35, burnoutBelow: 15, coastingOutput: 0.6, burnoutOutput: 0.2,
   resignChance: { coasting: 0.01, burnout: 0.07 }, burnoutWeeksBeforeResign: 3, sabbaticalWeeks: 4,
-  staminaDrainWorking: 0.6, staminaRecovery: 1.2, staminaLowBelow: 25,
   knowledgeGainWorking: 0.5, knowledgeGainMentee: 1.0, newHireKnowledge: 10,
   ikBaseline: 1.35, ikPerProduct: 0.68,
   debtFromEngAuto: 0.8, debtFromQaAuto: 0.35, debtFromOpsAuto: 0.3, debtPerProduct: 0.04,
@@ -265,12 +264,17 @@ export const B = {
   // apart, how much more it must take than last time, and how often in a game. closing: the fewest customers its
   // closing sets free that are worth a mention.
   rivalNews: { share: 0.1, people: 100, weeks: 52, more: 0.05, max: 3, closing: 20 },
-  strainTiredBelow: 35, strainFromTired: 3, strainUnderstaffed: 2, strainPerCrunch: 25, strainOnCall: 3, strainOnCallWeeks: 8, strainSlack: 1, strainSlackMax: 3,
-  strainRecoverWorking: 1.5, strainRestedAbove: 60, strainRecoverRest: 5, strainRecoverAway: 20, noCrunchStrainMult: 0.5, noCrunchOutput: -0.03,
+  // Energy is 100 minus strain. strainWork is what a normal week at work costs before any extra load, and
+  // strainRecoverWorking what the same week gives back. Output drops from strainOutputFrom, evenly, by up to
+  // strainOutputPenalty at 100.
+  strainWork: 2.5, strainUnderstaffed: 2, strainPerCrunch: 25, strainOnCall: 3, strainOnCallWeeks: 8, strainSlack: 1, strainSlackMax: 3,
+  strainRecoverWorking: 1.5, strainRecoverRest: 5, strainRecoverAway: 20, noCrunchStrainMult: 0.5, noCrunchOutput: -0.03,
   crunchOutput: 0.15, crunchStrain: 1.5, crunchMeaningDrain: 0.3,
-  strainWarn: 60, strainBurnout: 85, strainRecoveredBelow: 55, strainOutputPenalty: 0.3, timeOffWeeks: 2,
+  strainWarn: 60, strainBurnout: 85, strainRecoveredBelow: 55, strainOutputFrom: 30, strainOutputPenalty: 0.3, timeOffWeeks: 2,
+  // Someone burnt out from low Energy for `after` weeks in a row is signed off sick for `weeks`.
+  sickLeave: { after: 4, weeks: 3 },
   vacationWeeks: 2, vacationFirstAfter: 20, vacationMaxShare: 0.15, vacationPostponeWeeks: 4, vacationMaxPostpones: 2,
-  vacationPostponeStrain: 6, vacationStamina: 60,
+  vacationPostponeStrain: 6,
   incentiveEveryWeeks: 8, musicNightDancers: [3, 5], waffleLaunches: 20, waffleLevel: 20, waffleCooldownWeeks: 156, incentiveWinnerMeaning: 6, incentiveEnvy: 1, incentiveOutput: 0.06, incentiveFatigue: 0.01,
   awardProductScore: 8, awardAiScore: 8.5, awardWorkplaceStaff: 10, awardWorkplaceMeaning: 78, awardWorkplaceStreak: 2, awardTrustedIncidents: 0, awardAiHype: 15, awardWorkplacePride: 1, awardTrustedBrand: 2,
   recordEngPointsPerFeature: 8, recordDesignPointsPerFeature: 120, recordPointsPerPr: 30, recordTicketHours: 2, recordCustomersPerDeal: 25,
@@ -297,7 +301,7 @@ export const B = {
   postsEnabled: true,
   posts: {
     cooldownWeeks: 2, repeatWeeks: 8, newsWeeks: 2, replyWeeks: 2, lowMorale: 30, pizzaPerHead: 25,
-    pepTalk: 2, meme: 2, pizza: 3, pizzaStamina: 10, news: 3, backfire: 1, scare: 2, memeBackfire: 3, blame: 1, fixHealth: 3,
+    pepTalk: 2, meme: 2, pizza: 3, pizzaEnergy: 10, news: 3, backfire: 1, scare: 2, memeBackfire: 3, blame: 1, fixHealth: 3,
   },
   // The boombox: its price, and the recovery bonus for desks within radius while it plays. While it plays, at
   // most one taste remark per tasteGapWeeks (tasteChance a week once the gap has passed), and a swapChance a

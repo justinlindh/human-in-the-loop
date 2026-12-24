@@ -55,7 +55,7 @@ function candidates(state, spec, { a = null, used, context, stream }) {
     case 'veteran': return pool.filter((p) => p.founder || state.week - p.hiredWeek >= 104);
     case 'coasting': return pool.filter((p) => p.mood === 'coasting');
     case 'burnout': return pool.filter((p) => p.mood === 'burnout');
-    case 'tired': return pool.filter((p) => p.stamina < B.staminaLowBelow + 10);
+    case 'tired': return pool.filter((p) => (p.strain ?? 0) > B.strainWarn);
     case 'happy': return pool.filter((p) => p.mood === 'ok' && p.meaning >= 60);
     case 'automated': return pool.filter((p) => automationExposure(state, p) > 0.5);
     case 'overseer': return pool.filter((p) => p.assignment.type === 'oversight');
@@ -250,7 +250,7 @@ function soloLine(ctx, talk, h) {
 function soloKeys(state, p, h) {
   const keys = [];
   if (p.mood === 'burnout') keys.push('burnout');
-  if (p.stamina < B.staminaLowBelow + 10) keys.push('tired');
+  if ((p.strain ?? 0) > B.strainWarn) keys.push('tired');
   if (p.mood === 'coasting') keys.push('coasting');
   if (h.beats.outage) keys.push('outage');
   if (p.assignment.type === 'project') keys.push('building');

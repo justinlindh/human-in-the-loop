@@ -102,7 +102,7 @@ export function openJobs(state, p) {
   const strain = round(p.strain ?? 0);
   if (strain >= B.strainWarn) {
     const after = Math.max(0, strain - B.strainRecoverAway * B.sabbaticalWeeks);
-    add('people', 'sabbatical', 'Sabbatical', strain / 100, [], null, { label: 'Strain', from: strain, to: after, unit: 'points' });
+    add('people', 'sabbatical', 'Sabbatical', strain / 100, [], null, { label: 'Energy', from: 100 - strain, to: 100 - after, unit: 'points' });
   }
   return out.filter((x) => x.gap > 0 && offeredTo(p, x.assignment.type) && !validateAssignment(state, p, x.assignment)
     && !(p.assignment.type === x.assignment.type && (p.assignment.targetId ?? null) === x.assignment.targetId));

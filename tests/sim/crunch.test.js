@@ -33,8 +33,8 @@ describe('Crunch Mode', () => {
 
   it('builders ship more and everyone working gets more tired', () => {
     const s = game(4);
-    const eng = addStaff(s, 'engineer', 'mid', { stamina: 90, assignment: { type: 'project', targetId: 'j1' } });
-    const sup = addStaff(s, 'support', 'mid', { stamina: 90 });
+    const eng = addStaff(s, 'engineer', 'mid', { traits: [], assignment: { type: 'project', targetId: 'j1' } });
+    const sup = addStaff(s, 'support', 'mid');
     const out = outputMult(s, eng);
     const outSup = outputMult(s, sup);
     const strain = strainDelta(s, eng, 0);

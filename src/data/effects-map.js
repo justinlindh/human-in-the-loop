@@ -12,8 +12,8 @@ export const POLICY_EFFECTS = {
   comprehension_reviews: [['project speed', 'comprehensionReviewSpeed', 'x100'], ['share of tech debt paid down a week', 'debtPaydownReviews', 'share']],
   apprenticeship: [['skill added to each junior candidate', 'apprenticeSkillBonus', 'num']],
   sabbatical: [['weeks away', 'sabbaticalWeeks', 'count'], ['meaning recovery a week while away', 'meaningRecovery.sabbatical', 'num']],
-  no_crunch: [['strain build-up', 'noCrunchStrainMult', 'mult'], ['output', 'noCrunchOutput', 'pct']],
-  crunch: [['output', 'crunchOutput', 'pct'], ['strain a week on project or maintenance work', 'crunchStrain', 'num'], ['meaning drain', 'crunchMeaningDrain', 'num']],
+  no_crunch: [['energy lost to anything beyond a normal week', 'noCrunchStrainMult', 'mult'], ['output', 'noCrunchOutput', 'pct']],
+  crunch: [['output', 'crunchOutput', 'pct'], ['extra energy lost a week on project or maintenance work', 'crunchStrain', 'count'], ['meaning drain', 'crunchMeaningDrain', 'num']],
   top_pay: [['chance an outside offer is taken', 'topPayAttrition', 'mult']],
   verify_masters: [['cost per boxed launch', 'preinternet.verifyCost', 'count'], ['reliability and maximum health per boxed launch', 'preinternet.verifyReliability', 'num'],
     ['deadline bonus given up per launch', 'preinternet.rushCash', 'count'], ['tech debt avoided per launch', 'preinternet.rushDebt', 'count']],
@@ -28,8 +28,8 @@ export const POLICY_EFFECTS = {
 export const ITEM_EFFECT_LABELS = {
   batchRelief: 'duplication cost relief', retailDemand: 'retail demand',
   bannerAcquisition: 'dot-com customer acquisition',
-  meaningRecovery: 'meaning recovery', staminaRecovery: 'stamina recovery', output: 'output', burnoutResign: 'burnout resignations',
-  staminaDrain: 'stamina drain', novelty: 'novelty', knowledgeGain: 'knowledge gain', oversight: 'oversight hours',
+  meaningRecovery: 'meaning recovery', staminaRecovery: 'energy recovery', output: 'output', burnoutResign: 'burnout resignations',
+  staminaDrain: 'energy drain', novelty: 'novelty', knowledgeGain: 'knowledge gain', oversight: 'oversight hours',
   maintenanceNeed: 'maintenance needed', uptimeFloor: 'uptime floor', brandDecay: 'brand decay',
   nocCatch: 'early catches', outageFix: 'outage fixing', knowledgeShare: 'shared know-how',
 };
@@ -37,7 +37,7 @@ export const ITEM_EFFECT_LABELS = {
 // Trait and career path modifiers.
 export const TRAIT_MOD_LABELS = {
   polish: 'polish', meaningDrain: 'meaning drain', meaningRecovery: 'meaning recovery', hype: 'hype', oversight: 'oversight', catch: 'bug catching',
-  mentorBonus: 'mentoring', output: 'output', stamina: 'stamina', features: 'features', reliability: 'reliability', resign: 'chance of resigning',
+  mentorBonus: 'mentoring', output: 'output', stamina: 'energy drain', features: 'features', reliability: 'reliability', resign: 'chance of resigning',
   novelty: 'novelty', xp: 'learning speed', debtPaydown: 'tech debt paydown', knowledgeGain: 'knowledge gain', oversightMeaning: 'meaning from oversight',
   hardProblemNovelty: 'novelty from hard problems', brandPerWeek: 'brand a week', brandGain: 'brand gains', supportHours: 'support hours', churn: 'churn',
   postureFlat: 'security posture', outageFix: 'outage fixing', salesBoost: 'sales', acquisition: 'customer acquisition',

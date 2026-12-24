@@ -294,7 +294,7 @@ describe('adjacency', () => {
     const away = adjacencyPreview(s, { id: plant.id, x: 8, y: 5, rot: 0 });
     expect(away.effects).toEqual([expect.objectContaining({ key: 'meaningRecovery', delta: expect.closeTo(-before, 6) })]);
     expect(away.text).toMatch(/^-\d+(\.\d)?% meaning recovery$/);
-    expect(adjacencyPreview(s, { itemId: 'standing_desk', x: 4, y: 4, rot: 0 }).text).toBe('-10% stamina drain');
+    expect(adjacencyPreview(s, { itemId: 'standing_desk', x: 4, y: 4, rot: 0 }).text).toBe('-10% energy drain');
   });
 
   it('preview effects respect the cap', () => {
