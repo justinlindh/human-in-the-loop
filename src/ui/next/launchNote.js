@@ -14,7 +14,7 @@ export function createLaunchNote({ open, dismiss }) {
   const why = h('span.nx-lnwhy');
   const behind = h('span.nx-badge.nx-lnmore', { hidden: true });
   const body = h('button.nx-btn.nx-lnbody', { type: 'button', onclick: () => { const at = id; if (at && open(at)) dismiss(at); } },
-    icon('launch', { size: 22 }), h('span.nx-lntext', null, h('span.nx-lnhead', null, name, score), why));
+    icon('launch', { size: 22 }), h('span.nx-lntext', null, h('span.nx-lnhead', null, h('span.nx-lnwhat', null, name, h('b.nx-lnword', { text: ' launched' })), score), why));
   const close = h('button.nx-btn.nx-lnclose', { type: 'button', 'aria-label': 'Dismiss', text: '✕', onclick: () => { if (id) dismiss(id); } });
   const el = h('div.nx-frame.nx-launchnote', { 'data-occludes': '', hidden: true }, body, close, behind);
 

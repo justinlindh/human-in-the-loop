@@ -38,7 +38,7 @@
 
 ## Launch notes
 
-- A launch that gets no card of its own leaves a small note under the time keys (on an upright phone, on its own line there): the product, its score and the reason for it. It stays until dismissed, never stops the clock, and pressing it opens the full launch card. Its close button drops it. With several waiting, the newest shows with a "+N" count for the rest. A note goes when its product is shut down or sold.
+- A launch that gets no card of its own leaves a small note under the time keys (on an upright phone, on its own line there): the product "launched", its score and the reason for it. It stays until dismissed, never stops the clock, and pressing it opens the full launch card. Its close button drops it. With several waiting, the newest shows with a "+N" count for the rest. A note goes when its product is shut down or sold.
 
 ## Questions
 

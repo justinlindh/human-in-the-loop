@@ -21,7 +21,7 @@ describe('the note a launch leaves', () => {
     expect(notedLaunches(s).map((p) => p.id)).toEqual(['New', 'Old']);
     const m = mount();
     m.note.update(s);
-    expect(m.text()).toContain('New7.2Weaker work than last time');
+    expect(m.text()).toContain('New launched7.2Weaker work than last time');
     expect(m.note.el.querySelector('.nx-lnmore').textContent).toBe('+1');
   });
 

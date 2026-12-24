@@ -4,7 +4,10 @@
 .hitl .nx .nx-launchnote .nx-lnbody { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-start; gap: var(--space-2); min-height: 48px; padding: var(--space-2); text-align: left; background: none; border: 0; box-shadow: none; }
 .hitl .nx .nx-lntext { min-width: 0; flex: 1; display: flex; flex-direction: column; }
 .hitl .nx .nx-lnhead { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); }
-.hitl .nx .nx-lnname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; font-size: var(--text-label); }
+/* A long name gives up room, never the word after it. */
+.hitl .nx .nx-lnwhat { min-width: 0; display: flex; line-height: 1.4; font-size: var(--text-label); white-space: nowrap; }
+.hitl .nx .nx-lnname { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.hitl .nx .nx-lnword { flex: none; white-space: pre; }
 .hitl .nx .nx-lnscore { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }
 .hitl .nx .nx-lnscore.nx-low { color: var(--danger); }
 .hitl .nx .nx-lnwhy { font-size: var(--text-note); color: var(--ink-soft); font-weight: 400; line-height: 1.3; }
