@@ -98,7 +98,7 @@ const EASED = (goal) => ({ js: `((g) => { if (!g) return window.__eased; const e
 
 // The decision card moved in from the screen's right edge and up, so a crop keeps a margin round
 // it and the page's corner controls don't cover it.
-const CARD_IN = `(() => { const st = document.createElement('style'); st.textContent = '#ui .modal.decision { translate: -560px 0; }'; document.head.append(st); })();`;
+const CARD_IN = `(() => { const st = document.createElement('style'); st.textContent = '#ui .modal.decision { translate: -180px -120px; }'; document.head.append(st); })();`;
 
 // A staged decision opens at the snapshot the week before it, and the item answers the card itself, so the
 // index filter never names the choice a bot made: bot or balance changes cannot take the game away.
@@ -430,7 +430,7 @@ export const ITEMS = [
     // A real seed grown to the Office Floor, where there is room for one: bots never buy a meeting
     // table on their own (it is not in their decor list), so this places it the way a player would,
     // then forces daily standups on. The next one gathers everyone round it live.
-    id: 'site-loop-meeting', title: 'Landing page loop: a standup round the meeting table', query: 'seed=26&speed=1', seconds: 24, warmup: 0.5,
+    id: 'site-loop-meeting', title: 'Landing page loop: a standup round the meeting table', query: 'seed=26&speed=1', seconds: 26, warmup: 0.5,
     setup: `(async () => { await ${PLAY({
       weeks: 300, until: 's.office.stage >= 1 && s.staff.length >= 8',
       after: `${IN_OFFICE}
@@ -441,12 +441,12 @@ export const ITEMS = [
     })}; ${CLEAN}; })()`,
     // The week the table is placed can raise a decision (a poaching offer, say) that holds the office still
     // under its card: answer whichever one it is in the first seconds.
-    actions: [...CLEAR_EARLY, ...CHOOSE_WHEN(null, 0, 0.3, 24, 0.4), ...DISMISS_AT([2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18], { escape: false }), ...CAMLOG(24)],
+    actions: [...CLEAR_EARLY, ...CHOOSE_WHEN(null, 0, 0.3, 26, 0.4), ...DISMISS_AT([2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18], { escape: false }), ...CAMLOG(26)],
     screenshots: [8.5, 12, 15, 18],
     // Everyone is seated by 10s and the exchange over the table follows from about 16s. Cropped on the
     // table (it sits in a back corner, so the full frame reads as mostly empty), with room above for
     // the speech bubbles.
-    out: [LOOP('meeting', 15.5, 8, { x: 950 / 1920, y: 240 / 1080, w: 800 / 1920, h: 450 / 1080 })],
+    out: [LOOP('meeting', 16.5, 8, { x: 950 / 1920, y: 240 / 1080, w: 800 / 1920, h: 450 / 1080 })],
   },
   {
     id: 'site-loop-waffle', title: 'Landing page loop: the Waffle Party', query: 'seed=1&speed=1', seconds: 30,
@@ -530,9 +530,9 @@ export const ITEMS = [
     // The rack's bounds grow with its smoke, so the aim point is taken once, when it appears.
     camera: [{ at: 0, target: { js: `(window.__rackAt ??= (${BOX('rack_hot')})() ?? undefined)` }, zoom: 2.8 }],
     screenshots: [10, 14, 18],
-    // Cropped round the smoking rack and the bill card at native pixels, from the stretch where the
+    // Cropped round the smoking rack and the bill card, from the stretch where the
     // card keeps its incident footer (so the blend at the loop point never changes the card).
-    out: [{ ...LOOP('automation', 11.0, 4.3, { x: 0, y: 0.09, w: 0.79, h: 0.79 }, 29), xfade: 0.8 }],
+    out: [{ ...LOOP('automation', 11.0, 4.3, { x: 0.2396, y: 0.0185, w: 0.7083, h: 0.7083 }, 29), xfade: 0.8 }],
   },
 
   // New on the page: Yak, the Office Space nods, and decisions you can see.
