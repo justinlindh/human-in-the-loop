@@ -103,6 +103,7 @@ export const ICONS = {
   'item.disk_duplicator': I('🗄️', 'Office shop item card', 30),
   'item.retail_shelf': I('📚', 'Office shop item card', 30),
   'item.trophy_case': I('🏆', 'Office shop item card', 30),
+  'item.fridge': { ...I('🧊', 'Office shop item card', 30), alias: 'item.water_cooler' },
   'research.eval_harness': I('🧪', 'Internal tools card', 26),
   'research.agent_sandbox': I('📦', 'Internal tools card', 26),
   'research.observability': I('🔭', 'Internal tools card', 26),

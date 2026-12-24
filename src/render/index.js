@@ -343,7 +343,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     const stage = state.officeStage ?? 0;
     const moving = !firstStage && pendingUpgrade;
     const swoopIn = moving && stage !== office.current?.stage ? swoops.beforeMove() : null;
-    if (office.setStage(stage, { animate: moving, expansion: state.office?.expansion ?? 0, wait: swoopIn?.wait ?? 0 })) {
+    if (office.setStage(stage, { animate: moving, expansion: state.office?.expansion ?? 0, ...swoopIn })) {
       stageJustBuilt = true;
       surroundings?.setStage(stage, office.current.L);
       rig.setBounds(office.bounds, true, moving);

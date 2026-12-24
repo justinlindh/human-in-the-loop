@@ -9,6 +9,7 @@ import { stageLayout, createNav, placedTransform, footprint, tileCenter, spansMe
 import { surfaceMaterial, surfaceTexture, carpetColor, metreUV, matSheet } from './surfaces.js';
 import { eraArtActive, eraArtCrt, throwbackCrt } from './era-art.js';
 import { createLedBatch } from './led-batch.js';
+import { crateFloor } from './crate-floor.js';
 import { SEEN_THROUGH, seeThrough, boardPanel, hidesSomeone, stepPanel, createBoardSheets } from './see-through.js';
 
 const T = 0.2;            // wall thickness
@@ -821,6 +822,8 @@ export function makeColumns(L, columns) {
 }
 const ENTER_S = 0.9;           // moving office: the new one comes down onto the old one's spot
 const DROP_OVER = 3.0;         // metres above the old office's walls the new one starts
+const DROP_FILMED = 26;        // and with a camera down on the street, so that it falls into the picture from above,
+const FALLING = 0.43;          // already this far through its fall
 const LAND_AT = 0.8;           // share of ENTER_S spent falling; the rest is the landing squash
 
 function buildStage(stageIdx, screens, expansion = 0) {
@@ -1045,7 +1048,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     return out;
   }
 
-  function setStage(stage, { animate = false, expansion = 0, wait = 0 } = {}) {
+  function setStage(stage, { animate = false, expansion = 0, wait = 0, back = false } = {}) {
     const ex = stage === 2 ? expansion : 0;
     if (cur && cur.key === `${stage}:${ex}`) return false;
     const next = buildStage(stage, screens, ex);
@@ -1073,20 +1076,32 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     if (animate) {
       // The new office comes down onto the old one's spot from just above its roof, pressing it
       // flat; dust on landing.
-      cur.dropFrom = leaving.s.L.wallH + DROP_OVER;
+      cur.dropFrom = leaving.s.L.wallH + (wait ? DROP_FILMED : DROP_OVER);
       cur.root.position.y = cur.dropFrom;
       // wait: seconds before it starts to come down (a camera on its way); it stays out of sight.
       cur.enterT = -wait;
       cur.root.visible = !wait;
+      // The camera sees it from below, from the far side when back.
+      if (wait) {
+        cur.crate = crateFloor({ w: cur.L.W + 2 * T + 0.3, d: cur.L.D + 2 * T + 0.3, y: -SLAB - 0.01, back });
+        cur.root.add(cur.crate.mesh);
+      }
     } else if (grow) {
       spawnDust(cur.L);
     }
     return true;
   }
   // The camera it waited for isn't coming (or has gone): it comes down now.
-  function dropNow() { if (cur?.enterT < 0) cur.enterT = 0; }
+  function dropNow() {
+    if (!(cur?.enterT < 0)) return;
+    cur.enterT = 0;
+    cur.dropFrom += DROP_OVER - DROP_FILMED;
+    uncrate(cur);
+  }
+  function uncrate(s) { s.crate?.dispose(); delete s.crate; }
 
   function disposeStage(s) {
+    uncrate(s);
     holder.remove(s.root);
     s.columnSet?.dispose();
     s.sheets.dispose();
@@ -1156,8 +1171,9 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
   function endDrop() {
     if (leaving) { disposeStage(leaving.s); leaving = null; }
     if (cur?.enterT === undefined) return;
+    uncrate(cur);
     delete cur.enterT;
-    delete cur.dropFrom;   // it never lands: no dust, no thump
+    delete cur.dropFrom;  // it never lands: no dust, no thump
     cur.root.visible = true;
     cur.root.position.y = 0;
     cur.root.scale.setScalar(1);
@@ -1763,8 +1779,8 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       if (cur.enterT >= 0) cur.root.visible = true;
       const q = Math.min(1, Math.max(0, cur.enterT) / ENTER_S);
       // Falls for the first LAND_AT of the time, speeding up, then squashes on the landing.
-      const f = Math.min(1, q / LAND_AT);
-      cur.root.position.y = cur.dropFrom * (1 - f * f);
+      const f = Math.min(1, q / LAND_AT), fallen = cur.crate ? FALLING + (1 - FALLING) * f : f;
+      cur.root.position.y = cur.dropFrom * (1 - fallen * fallen);
       if (leaving) {
         const top = leaving.s.L.wallH + 0.1;
         const sy = Math.max(0.001, Math.min(1, cur.root.position.y / top));
@@ -1774,7 +1790,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       }
       const land = f >= 1 ? Math.sin(((q - LAND_AT) / (1 - LAND_AT)) * Math.PI) * 0.05 : 0;
       cur.root.scale.set(1 + land * 0.5, 1 - land, 1 + land * 0.5);
-      if (f >= 1 && !cur.landed) { cur.landed = true; spawnDust(cur.L); onLanded(); }
+      if (f >= 1 && !cur.landed) { cur.landed = true; uncrate(cur); spawnDust(cur.L); onLanded(); }
       if (q >= 1) { cur.root.position.y = 0; cur.root.scale.setScalar(1); delete cur.enterT; }
     }
     if (dust) {
