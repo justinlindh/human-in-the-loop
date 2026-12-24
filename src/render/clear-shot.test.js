@@ -40,7 +40,7 @@ describe('the moment camera behind a panel', () => {
   beforeEach(() => { vi.stubGlobal('addEventListener', () => {}); vi.stubGlobal('removeEventListener', () => {}); clock = vi.spyOn(performance, 'now').mockReturnValue(1e6); });
   afterEach(() => { rig.dispose(); vi.unstubAllGlobals(); clock.mockRestore(); });
   // Where the moment shows on screen, in CSS px, after its glide.
-  const shown = (w, h, panels, more = {}) => {
+  const shown = (w, h, panels, more = {}, midway = null) => {
     rig = createCameraRig(canvas);
     rig.setBounds(new THREE.Box3(new THREE.Vector3(-6, 0, -5), new THREE.Vector3(6, 3, 5)));
     rig.resize(w, h);
@@ -49,6 +49,7 @@ describe('the moment camera behind a panel', () => {
     play(0.1);
     cam.hold('m', { ...AT, ...more }, { zoom: 2.6 });
     play(5);
+    if (midway) { midway(); play(5); }
     rig.camera.updateMatrixWorld();
     const across = rig.camera.right - rig.camera.left;
     const v = new THREE.Vector3(AT.x, 0.6, AT.z).project(rig.camera);
@@ -96,6 +97,19 @@ describe('the moment camera behind a panel', () => {
     expect(phone.back).toBeLessThan(0.02);
     const { boxes: _, ...wide } = shown(1280, 720, [], { upright }), { boxes: __, ...plain } = shown(1280, 720, []);
     expect(wide).toEqual(plain);
+  });
+
+  it('frames a wide window with its own shot, whichever way the window was before', () => {
+    const upright = { ...AT, y: 0.6, across: 4, see: [{ dx: 0, dy: 0, w: 4, h: 3 }] };
+    const wide = { ...AT, y: 0.6, across: 6, see: [{ dx: 0, dy: 0, w: 2, h: 1.5 }] };
+    const desktop = shown(1280, 720, [], { upright, wide });
+    expect(shown(1280, 720, []).across).toBeGreaterThan(7);
+    expect(desktop.across).toBeCloseTo(6, 1);
+    expect(desktop.back).toBeLessThan(0.02);
+    expect(shown(390, 844, [], { upright, wide }).across).toBeCloseTo(4, 1);
+    const turned = shown(390, 844, [], { upright, wide }, () => rig.resize(844, 390));
+    expect(turned.across).toBeCloseTo(6, 1);
+    expect(turned.back).toBeLessThan(0.02);
   });
 
   // Films an upright shot, changes something at every point of the look at the panels (so whichever
