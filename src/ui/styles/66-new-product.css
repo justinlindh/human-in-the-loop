@@ -44,9 +44,11 @@
 }
 @media (max-height: 500px) {
   .hitl .nx-risks { max-height: 14vh; }
-  /* Sideways every line of height shows more of a picture, so the mark's strip is the foot's top padding. */
-  .hitl .nx-bar { padding-top: 0; }
-  .hitl .nx-bar > .more-below { margin-bottom: -0.2em; }
+  /* Sideways every line of height shows more of a picture, so the mark is an arrow in Start's row, between
+     the figures and the warning key. */
+  .hitl .nx-bar > .more-below { order: 1; width: auto; height: auto; align-self: center; }
+  .hitl .nx-bar > .more-below span { font-size: 0; padding: 0 0.3rem; line-height: 1.4rem; }
+  .hitl .nx-bar > .more-below span::after { content: '\25BE'; font-size: 0.9rem; }
 }
 /* Shorter still, a bar of two rows covers the pictures: the warning key, the figures and Start share one, and
    what only describes the choice makes way. */

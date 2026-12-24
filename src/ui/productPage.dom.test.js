@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createProductPage, costWords } from './productPage.js';
+import { createProductPage, costWords, causeCost } from './productPage.js';
 import { needRows, numberOn } from './next/model.js';
 import { game, addProduct, addStaff } from '../../tests/sim/helpers.js';
 import { customerChange, productCauses } from '../sim/causes.js';
@@ -59,6 +59,14 @@ describe('a failing product\'s page', () => {
     expect(priced.length).toBeGreaterThan(1);
     expect([...document.querySelectorAll('.nx-cost')].map((e) => e.textContent)).toEqual(priced.map((c) => costWords(c.cost)));
     expect(document.querySelector('.nx-overlap').textContent).toBe("These overlap, so don't add them up.");
+  });
+
+  it('says a boxed cause with no amount loses no sales, unless it is urgent', () => {
+    const boxed = { boxed: { installed: 100 } };
+    expect(causeCost(boxed, { cost: null, urgent: false })).toBe('loses no sales this year: everyone who wants it has a copy');
+    expect(causeCost(boxed, { cost: null, urgent: true })).toBeNull();
+    expect(causeCost({}, { cost: null, urgent: false })).toBeNull();
+    expect(causeCost(boxed, { cost: { amount: 850, per: 'week', kind: 'upTo' }, urgent: false })).toContain('over the next year');
   });
 
   it('words an amount as a cost, by the unit it comes in', () => {
