@@ -767,6 +767,27 @@ export const ITEMS = [
     publish: true,
   },
 
+  // The landing page's loops of training and of Energy, cut from the two staged moments above.
+  {
+    id: 'site-loop-training', title: 'Landing page loop: back from training', query: 'seed=1&speed=1', seconds: 27, warmup: 2, audio: true,
+    setup: TRAINEES(400, 's.office.stage === 1 && s.staff.length >= 8'),
+    actions: [...CLEAR_EARLY, ...SEND_ON_COURSE,
+      { at: 12.5, js: `dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: true } }))` },
+      ...CHOOSE_WHEN(null, 0, 3, 18, 1)], screenshots: [22],
+    out: [{ ...LOOP('training', 19.1, 6.2), xfade: 0.6 }],
+  },
+  {
+    id: 'site-loop-tired', title: 'Landing page loop: running low on Energy', query: 'mock=floor&time=day&speed=1', seconds: 20, warmup: 1, record: '3840x2160',
+    setup: `(async () => {
+      const p = window.__HITL.state.staff.find((x) => x.assignment?.type === 'project' && !x.remote);
+      if (!p) throw new Error('capture: nobody is at work on a project');
+      p.mood = 'ok'; p.strain = 80; window.__tired = p.id;
+      ${TURN(FACES.floor)} ${CLEAN};
+      const st = document.createElement('style'); st.textContent = '.hitl-stat:not(.hitl-banner) { display: none !important; }'; document.head.append(st); })()`,
+    actions: [...OPEN(), ...FOLLOW(`() => { let o = null; window.__hitlRender.scene.traverse((x) => { if (!o && x.userData.staffId === window.__tired) o = x.parent; }); return o ? o.getWorldPosition(new o.position.constructor()) : null; }`, 4.5, 0.5, 20)], screenshots: [12],
+    out: [{ ...LOOP('tired', 11, 8, { x: 0.27, y: 0.14, w: 0.5, h: 0.5 }), xfade: 0.8 }],
+  },
+
   // docs/features/office.md, Desk sets: three desks bought one after another, each putting itself together.
   {
     id: 'moment-desk-build', title: 'Office: desks putting themselves together', query: 'seed=1&speed=0', seconds: 8, warmup: 1.5,
