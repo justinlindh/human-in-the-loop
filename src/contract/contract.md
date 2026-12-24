@@ -13,6 +13,7 @@ dispatch(state, action) -> { ok, reason?, events: SimEvent[], ...extra }   // im
 dateOf(week) -> { year, yearIndex, week, quarter }
 productAppeal(state, product) -> number
 oversightRequired(state) -> hours; oversightProvided(state) -> hours
+checkingCost(state) -> dollars a week   // what the checking of the agents adds to their cost (#3087): below zero when good checkers save money, exactly 0 with no automation. Already part of weeklyCosts(state).automation, so never add it again
 securityPosture(state) -> 0..100
 scoreRun(state) -> { score, valuation, breakdown }
 loadGame(storage) -> { ok, state?, reason?, notice? }   // notice: a message to toast after a successful load (src/save/save.js)
@@ -1073,6 +1074,22 @@ needsSignals(state).runwayWeeks                          // whole weeks until ca
 - Delayed cash always sits at the top level of a `later` entry's effects. A `gamble` or other conditional inside a `later` entry carries no cash; an uncertain delayed amount is not allowed in data, so every delayed cash change is known in advance and announced.
 - `committed` is the only view of `scheduled` the UI gets; other scheduled payloads stay hidden.
 - The CFO advisor's runway uses the same calculation as `runwayWeeks`, so the two always agree. When committed cash shortened it, the advisor's line says "counting cash already committed".
+
+## Earlier offices (#2574)
+
+A new Classic company moves to its next office as soon as it can afford it. Every other start waits for the dates, and so does a company founded without the mark below.
+
+```js
+state.founding.earlyOffices   // true on a new Classic company and on a company taken over from one; absent otherwise
+officeStage(state, index)     // OFFICE_STAGES[index] with this company's own upgradeCost and gate, or undefined past the last stage
+```
+
+- **The mark is set once,** when the company is founded. It never changes during a game, and loading never adds it: a save without it keeps the shared prices, dates and exit figure to its end, whether its company was founded or taken over.
+- **What it changes:** the price and the needs of the Office Floor and the HQ (`early` on the stage in `src/data/office.js`), and `exitMrr`, which is `B.earlyOffices.exitMrrMult` times as high for going public and for selling alike. Rent, floor plans, desks, the HQ's expansion steps and the score stay as they are.
+- **For readers:** a stage's price and needs come from `officeStage`, never from `OFFICE_STAGES`, and the exit figure comes from `exitMrr`. `officeGateReason` takes a stage index or an entry of `OFFICE_STAGES`, and answers with this company's own gate. It also takes any object with a `gate` (`officeStage`'s result, an HQ expansion step, a single need), and uses that gate as given. Everything else about a stage can still be read from `OFFICE_STAGES`.
+- **A gate may have no `week`.** Then there is no date to show, and nothing says when the office becomes available.
+- Only the sim reads `founding.earlyOffices`. UI and render never branch on it.
+- Saves: nothing to migrate.
 
 ## What a choice does (#2248)
 

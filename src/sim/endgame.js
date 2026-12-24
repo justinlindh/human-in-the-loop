@@ -159,7 +159,7 @@ registerSystem('history', historySystem, 95);
 // Use the founding start, so a Classic company's takeover keeps its original exit bars.
 export function exitMrr(state, base) {
   const start = B.eraStarts[state.founding?.startEra ?? 'classic'] ?? B.eraStarts.classic;
-  return Math.round(base * start.exitMrrMult);
+  return Math.round(base * start.exitMrrMult * (state.founding?.earlyOffices ? B.earlyOffices.exitMrrMult : 1));
 }
 
 // Why an IPO is not available yet, or null when it is.

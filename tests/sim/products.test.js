@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { dispatch, productAppeal } from '../../src/sim/index.js';
+import { dispatch, officeStage, productAppeal } from '../../src/sim/index.js';
 import { productsSystem, categoryShare, totalMrr } from '../../src/sim/products.js';
 import { economySystem } from '../../src/sim/economy.js';
 import { makeCtx } from '../../src/sim/registry.js';
@@ -195,8 +195,8 @@ describe('actions', () => {
   it('upgradeOffice waits for its gate, then needs cash', () => {
     const s = game();
     s.cash = 1e7;
-    expectFail(expect, dispatch, s, { type: 'upgradeOffice' }, 'Available from 2021 · Q1 · Wk 1');
-    s.week = 104;
+    expectFail(expect, dispatch, s, { type: 'upgradeOffice' }, 'Available from 2020 · Q1 · Wk 1');
+    s.week = officeStage(s, 1).gate.week;
     expectFail(expect, dispatch, s, { type: 'upgradeOffice' }, 'Needs 2 launches');
     s.stats.launches = 2;
     expectFail(expect, dispatch, s, { type: 'upgradeOffice' }, 'Needs 6 people');
@@ -209,7 +209,7 @@ describe('actions', () => {
     const res = dispatch(s, { type: 'upgradeOffice' });
     expect(res.ok).toBe(true);
     expect(s.officeStage).toBe(1);
-    expect(s.cash).toBe(1e7 - OFFICE_STAGES[1].upgradeCost);
+    expect(s.cash).toBe(1e7 - officeStage(s, 1).upgradeCost);
     expect(res.events).toContainEqual({ type: 'officeUpgrade', stage: 1 });
     dispatch(s, { type: 'upgradeOffice' });
     expectFail(expect, dispatch, s, { type: 'upgradeOffice' }, 'Needs 28 people');

@@ -3,16 +3,16 @@
 // New pip. Both clear for good for that office once the player opens Office while the move is
 // possible, or taps Later. They never open anything or pause the game. Whether a move is possible
 // is the Office panel's own test: the sim's officeGateReason passes and the cash covers it.
-import { officeGateReason } from '../sim/products.js';
-import { OFFICE_STAGES } from '../data/office.js';
+import { officeGateReason, officeStage } from '../sim/products.js';
 import { fmtMoney } from './dom.js';
+import { leftAfter } from './officeLeft.js';
 import { companyKey } from './saveKey.js';
 
 const STABLE_WEEKS = 2;
 const seenKey = (company) => `hitl.office.promoted.${company}`;
 
 export function moveAvailable(s) {
-  const next = OFFICE_STAGES[s?.officeStage + 1];
+  const next = s ? officeStage(s, s.officeStage + 1) : null;
   return next && !officeGateReason(s, next) && s.cash >= next.upgradeCost ? next : null;
 }
 
@@ -53,9 +53,11 @@ export function createOfficePrompt() {
     rows(s) {
       const next = current(s);
       if (!next) return [];
+      const low = leftAfter(s, { ...s, officeStage: s.officeStage + 1 }, next.upgradeCost);
+      const gets = low ? `leaves ${low.weeks} in the bank` : 'has room for more people';
       return [{
         key: `office-move-${s.officeStage}`, icon: 'office', text: `You can move to the ${next.name}`,
-        note: `It costs ${fmtMoney(next.upgradeCost)} and has room for more people. There's no hurry.`, verb: 'See the office',
+        note: `It costs ${fmtMoney(next.upgradeCost)} and ${gets}. There's no hurry.`, verb: 'See the office',
         go: ['office'], later: { label: 'Later', run: () => markSeen(s) },
       }];
     },

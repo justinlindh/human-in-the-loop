@@ -27,8 +27,9 @@ describe('era takeover', () => {
       for (const s of [original, loaded.state]) {
         expect(s.founding.startEra).toBeUndefined();
         expect(s.era.id).toBe(startEra);
-        const ipo = Math.round(B.ipoMrr * B.eraStarts.classic.exitMrrMult);
-        const offer = Math.round(B.acquisitionOfferMrr * B.eraStarts.classic.exitMrrMult);
+        const mult = B.eraStarts.classic.exitMrrMult * B.earlyOffices.exitMrrMult;
+        const ipo = Math.round(B.ipoMrr * mult);
+        const offer = Math.round(B.acquisitionOfferMrr * mult);
         expect(exitMrr(s, B.ipoMrr)).toBe(ipo);
         expect(exitMrr(s, B.acquisitionOfferMrr)).toBe(offer);
         s.week = B.retireFromWeek;
