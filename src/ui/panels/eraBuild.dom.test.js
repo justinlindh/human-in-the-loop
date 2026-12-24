@@ -18,21 +18,17 @@ function mount(state, arg) {
   return root;
 }
 
-describe('the New Product category grid in an early chapter', () => {
-  it('shows what the sim outlook lists, and dates a locked tile by the chapter that opens it', () => {
+describe('the New Product kinds of app in an early chapter', () => {
+  it('shows what the sim outlook lists, and dates a later kind by the chapter that opens it', () => {
     const s = createGame({ seed: 11, startEra: 'preinternet' });
     const outlook = categoryOutlook(s);
-    const root = mount(s);
-    const tiles = [...root.querySelectorAll('.tiles.cats .tile')];
-    expect(tiles).toHaveLength(outlook.length);
+    const kinds = mount(s).querySelector('[data-options="category"]');
     const locked = outlook.filter((o) => !o.unlocked);
     expect(locked.length).toBeGreaterThan(0);
-    for (const o of locked) {
-      const tile = tiles.find((t) => t.classList.contains('locked') && t.querySelector('.ts').textContent === o.arrives);
-      expect(tile, o.id).toBeTruthy();
-      expect(tile.disabled).toBe(true);
-    }
-    expect(root.querySelector('.tiles.cats').textContent).not.toMatch(/\b(19|20)\d\d\b/);
+    expect(kinds.querySelectorAll('.nx-tile')).toHaveLength(outlook.length - locked.length);
+    const later = kinds.querySelector('.nx-later').textContent;
+    for (const o of locked) expect(later, o.id).toContain(`(${o.arrives.toLowerCase()})`);
+    expect(later).not.toMatch(/\b(19|20)\d\d\b/);
   });
 });
 

@@ -15,20 +15,21 @@ function open(level) {
   const panel = buildPanel(ctx, { preset: { category: m.unlockedCategories[0], angle: m.unlockedAngles[0] } });
   document.body.append(panel.el);
   panel.update(state, true);
-  document.querySelectorAll('.buildside .picker .on, .buildside .picker input:checked').forEach((x) => x.click());
+  document.querySelectorAll('.picker .on').forEach((x) => x.click());
   panel.update(state, true);
   return { state, panel };
 }
-const summary = () => document.querySelector('.summary');
+const blockwhy = () => document.querySelector('.blockwhy').textContent;
+const start = () => document.querySelector('.nx-figures .go');
 
 it('asks for a person, loudly, when nothing automates the build', () => {
   open(0);
-  expect(summary().querySelector('.blockwhy').textContent).toMatch(/Pick at least one person/);
-  expect(summary().querySelector('.go').disabled).toBe(true);
+  expect(blockwhy()).toMatch(/Pick at least one person/);
+  expect(start().disabled).toBe(true);
 });
 
 it('lets an empty team start when engineering automation is on, and says who builds it', () => {
   open(1);
-  expect(summary().querySelector('.blockwhy').textContent).toMatch(/will build this/);
-  expect(summary().querySelector('.go').disabled).toBe(false);
+  expect(blockwhy()).toMatch(/will build this/);
+  expect(start().disabled).toBe(false);
 });

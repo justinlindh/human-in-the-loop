@@ -74,14 +74,11 @@ describe('what your products bring in', () => {
     expect(document.querySelectorAll('.yp-row')).toHaveLength(2);
   });
 
-  it('opens on the form with no product, when asked for, and in the classic interface', () => {
+  it('opens on the form with no product, and when asked for', () => {
     open(game(1));
     expect(document.querySelector('.yp')).toBeNull();
     document.body.replaceChildren();
     open(company(), { view: 'new' });
-    expect(document.querySelector('.yp')).toBeNull();
-    document.body.replaceChildren();
-    open(company(), undefined, { closeDrawer: undefined });
     expect(document.querySelector('.yp')).toBeNull();
   });
 

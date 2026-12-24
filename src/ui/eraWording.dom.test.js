@@ -11,7 +11,7 @@ afterEach(() => { document.body.replaceChildren(); });
 
 const outage = (p, kind) => ({ productId: p.id, kind, severity: 3, weeks: 1, unrecoverable: false, responderIds: [], etaWeeks: 2, cost: { cash: 0, brand: 0, customers: 0 }, cause: '', misread: false });
 
-const trayText = (s) => needList(s, { full: true }).find((n) => n.key === 'outage')?.text ?? '';
+const trayText = (s) => needList(s).find((n) => n.key === 'outage')?.text ?? '';
 
 it('the outage row on NEEDS YOU names a boxed product by what is wrong with its disks', () => {
   const s = game(1);
