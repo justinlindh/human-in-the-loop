@@ -24,7 +24,7 @@ describe.concurrent('observed pacing arguments and metadata', () => {
 
   it('finds every measurement hook it relies on in the game source', () => {
     expect(missingHooks()).toEqual([]);
-    expect(Object.keys(HOOK_SITES).sort()).toEqual(['src/main.js', ...['advisor', 'chat', 'dom', 'hud', 'incident', 'toasts'].map((x) => `src/ui/${x}.js`)]);
+    expect(Object.keys(HOOK_SITES).sort()).toEqual(['src/main.js', ...['advisor', 'chat', 'dom', 'incident', 'toasts'].map((x) => `src/ui/${x}.js`)]);
   });
 
   it('names the file and the missing hook when one is removed', () => {

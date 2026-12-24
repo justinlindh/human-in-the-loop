@@ -10,7 +10,7 @@
 //                   "Restart" prompt takes it live; a save from the old version loads; a launch with the
 //                   network off shows no prompt and no error; an update cut off midway leaves the old
 //                   version working and resumes later
-// npm run pwa-check -- [--out shots/pwa] [--ui old|next] [--keep]
+// npm run pwa-check -- [--out shots/pwa] [--keep]
 import { chromium } from 'playwright';
 import { createServer } from 'node:http';
 import { execFileSync } from 'node:child_process';
@@ -23,9 +23,6 @@ import { waitForBoot } from './lib/boot.js';
 const argv = process.argv.slice(2);
 const arg = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 && argv[i + 1] ? argv[i + 1] : d; };
 const OUT = arg('out', 'shots/pwa');
-// Which interface every launch asks for; without it, the build's own default.
-const UI = arg('ui', '');
-if (argv.includes('--ui') && !['old', 'next'].includes(UI)) { console.error('pwa-check: --ui takes old or next'); process.exit(2); }
 mkdirSync(OUT, { recursive: true });
 const GL = glMode();
 holdRenderLock(GL);
@@ -144,7 +141,7 @@ const openPage = async (ctx, installed) => {
   page.cdp = await ctx.newCDPSession(page);
   return page;
 };
-const launch = async (page) => { await page.goto(base + (UI ? `?ui=${UI}` : ''), { waitUntil: 'domcontentloaded', timeout: 90000 }); await waitForBoot(page); };
+const launch = async (page) => { await page.goto(base,{ waitUntil: 'domcontentloaded', timeout: 90000 }); await waitForBoot(page); };
 // Settings opens from the title screen's menu button.
 const openSettings = (page) => page.locator('button[aria-label="Menu and settings"]').evaluate((el) => el.click());
 const reload = async (page) => { await page.reload({ waitUntil: 'domcontentloaded', timeout: 90000 }); await waitForBoot(page); };

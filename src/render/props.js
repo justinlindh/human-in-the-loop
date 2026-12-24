@@ -211,6 +211,7 @@ export function createProps(office, screens = null) {
         // A desk rebuilt in place (an era's dressing) may have something new where the prop sat on
         // its top: the prop finds its spot again.
         if (desk && f.obj && desk.obj !== f.obj && e.obj.userData.deskRect) { dispose(e.obj); live.delete(k); moved = true; replace = true; continue; }
+        if (e.obj.userData.deskRect) e.obj.visible = !office.waiting?.(f.deskId);
         if (desk) {
           follow(e.obj, desk);
           const r = e.obj.userData.rect;
