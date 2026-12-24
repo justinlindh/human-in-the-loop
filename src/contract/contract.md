@@ -834,8 +834,8 @@ Dinner for whoever stays late. It only matters while Crunch Mode is on; without 
 
 - Item `fridge`: furniture, 1x1, `unique` (a second one is refused with 'You already have one'), from the first office on, sold in every era, `frontFrom: 1`, price `B.fridge.price`, one level.
 - Effect `crunchStrain`, through itemBonus: Crunch Mode's extra tiredness (`B.crunchStrain`) is multiplied by 1 + its value, for the whole company. `B.fridge.crunchStrain` is negative. Ordinary work, outages and the Meaning that Crunch Mode costs don't change.
-- `fridgeSign(state)` returns `null | 0 | 1 | 2 | 3`, for the sign on the door: 0 is put up, 1 has a footnote, 2 has a changelog, 3 is taken down. It is null without a fridge, and before the sign goes up. Render reads it and keeps no copy.
-- Jokes and small talk that mention the fridge play only while the company owns one. If it's sold halfway through the sign's story, the next part waits for a new fridge. Without one, people can talk about not having one.
+- The sign on the door follows `state.flags.talk.jokes.joke_fridge_sign.step`: 0 before the first part (the door is bare), 1 put up, 2 has a footnote, 3 has a changelog, 4 taken down. When a company doesn't carry the joke, the entry is missing and the door shows the first sign all the time. Render reads it and keeps no copy.
+- Jokes and small talk that mention the fridge play only while the company owns one. If it's sold halfway through the sign's story, the step stays where it is and the next part waits for a new fridge. Without one, people can talk about not having one.
 - Saves: nothing to migrate.
 
 ## AI job interviews (#670)
