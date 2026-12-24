@@ -133,13 +133,14 @@ const LIVE = { screen: (u) => u.screen, rug: (u) => u.rug, glow: (u) => u.noc?.g
 
 // model: an unmerged piece (office.js buildPlacedModel). Returns its parts by name, each a group with
 // one mesh per material, in the piece's own frame, and the meshes whose material follows whoever sits
-// there, as [mesh, its name in the piece's userData].
+// there, as [mesh, its name in the piece's userData]. The operations center's alarm light is left out: the
+// real one shows it only while something is wrong.
 export function kitOf(model) {
   const { part: partOf } = kitFor(model.userData.kind, model.userData.model);
   model.updateMatrixWorld(true);
   const parts = {}, follow = [], box = new THREE.Box3();
   model.traverse((o) => {
-    if (!o.isMesh || !o.visible) return;
+    if (!o.isMesh || !o.visible || o === model.userData.noc?.beacon) return;
     const own = Object.keys(LIVE).find((k) => o === LIVE[k](model.userData));
     for (const g of shells(o.geometry)) {
       const name = own === 'rug' ? 'mat' : partOf(o, box.copy(g.boundingBox).applyMatrix4(o.matrixWorld));
@@ -172,7 +173,7 @@ export function stepAt(step, t) {
 // parent: what the furniture stands in. puff(x, z, size): dust on the floor.
 export function createAssembly({ parent, puff }) {
   const live = [];
-  let ahead = [];   // geometries still to cut before anyone buys the furniture
+  let ahead = [];   // before anyone buys the furniture: models still to build, and geometries to cut
 
   function pose(a) {
     for (const [name, part] of Object.entries(a.parts)) {
