@@ -96,32 +96,21 @@ export function createOffice({ root, getRenderer }) {
       const box = boxOf(m, r);
       return box && anchor(m, box);
     });
-    spots.forEach((spot, i) => spot && move(layer.children[i], spot[0], spot[1] + (layer.children[i].drop ?? 0)));
+    spots.forEach((spot, i) => spot && move(layer.children[i], ...spot));
   }
 
-  // A person's words that would lie on the bar, the keys, the folded list or the camera buttons stand just
-  // below instead.
-  function clearBar(el, x, y) {
-    const b = el.firstElementChild.getBoundingClientRect();
-    let top = b.top;
-    const layerEl = root.closest('.hitl') ?? root;
-    for (const sel of ['.nx-top', '.nx-keys', '.nx-needs.nx-folded', '.fp-walk', '.camrot']) {
-      const c = layerEl.querySelector(sel)?.getBoundingClientRect();
-      if (c?.width && b.left < c.right && b.right > c.left && top < c.bottom && top + b.height > c.top) top = c.bottom + 4;
-    }
-    el.drop = Math.ceil(top - b.top);
-    if (el.drop) move(el, x, y + el.drop);
-  }
-
-  // The marks draw above the incident card, so one that would lie over it is left out. Hidden by
+  // The marks draw above the interface, so one that would lie over the incident card, the bar, the keys,
+  // the needs list or the camera buttons is left out: the needs list offers the same things. Hidden by
   // visibility: it keeps its box, to be measured again.
   function clearCard() {
-    const card = root.closest('.hitl')?.querySelector('.inccard')?.getBoundingClientRect();
+    const layerEl = root.closest('.hitl') ?? root;
+    const taken = ['.inccard', '.nx-top', '.nx-keys', '.nx-needs', '.fp-walk', '.camrot']
+      .map((sel) => layerEl.querySelector(sel)?.getBoundingClientRect()).filter((r) => r?.width);
     const over = marks.map((_, i) => {
       const el = layer.children[i];
-      if (!card?.width || el.hidden) return false;
+      if (!taken.length || el.hidden) return false;
       const b = el.firstElementChild.getBoundingClientRect();
-      return b.left < card.right && b.right > card.left && b.top < card.bottom && b.bottom > card.top;
+      return taken.some((c) => b.left < c.right && b.right > c.left && b.top < c.bottom && b.bottom > c.top);
     });
     over.forEach((covered, i) => {
       const el = layer.children[i];
@@ -146,10 +135,7 @@ export function createOffice({ root, getRenderer }) {
       if (m.seat) return placeSeat(el, m, r, now, cam);
       const box = boxOf(m, r);
       setHidden(el, !box);
-      if (!box) return;
-      const [x, y] = anchor(m, box);
-      move(el, x, y);
-      clearBar(el, x, y);
+      if (box) move(el, ...anchor(m, box));
     });
     clearCard();
   }
