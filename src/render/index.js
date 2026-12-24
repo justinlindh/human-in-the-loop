@@ -363,12 +363,13 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     noc = nocLook(state);
     screens.setNoc(noc, q === 'low');
     const changed = office.setPlaced(state.office?.placed ?? []);
-    // Furniture with steps of its own (assemble.js KITS) puts itself together when it is bought;
-    // everything else drops in whole, as all of it does on Low or with reduced motion.
+    // Furniture with steps of its own (assemble.js KITS) puts itself together when it is bought or
+    // upgraded; everything else drops in whole, as all of it does on Low or with reduced motion.
     const whole = q === 'low' || !!lessMotion?.matches;
     if (stageJustBuilt) kitsCut = false;
     if (!whole && !kitsCut) { assembly.prepare(office.samples(Object.keys(KITS))); kitsCut = true; }
-    if (!stageJustBuilt) for (const c of changed) if (whole || !c.isNew || !assembly.start(c.obj, kindOf(c.obj.userData.itemId), () => office.unmerged(c.id))) fx.pop(c.obj);
+    else if (!whole && changed.some((c) => c.isNew && kindOf(c.obj.userData.itemId) === 'desk')) assembly.add(office.samples(['desk']));
+    if (!stageJustBuilt) for (const c of changed) if (whole || !assembly.start(c.obj, kindOf(c.obj.userData.itemId), () => office.unmerged(c.id))) fx.pop(c.obj);
     if (swoopIn) swoops.move();
     props?.sync(state);
     // Placement validity depends on cash, the week, and what is placed; recheck when any changes.
@@ -435,6 +436,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     get training() { return staff?.training ?? null; },
     // Checks: the promotion and legend scenes (growth-scene.js), their debug.
     get growthScenes() { return staff?.growthScenes ?? null; },
+    // Checks: the giant check for the first $1M month (million.js), its debug.
+    get million() { return staff?.million ?? null; },
     get flying() { return fly.active ? { t: +fly.t.toFixed(2), warnings: fly.warnings.slice() } : null; },
     setRig(on) { setRigEnabled(on); },
     // Speed 0 or a menu pause freezes the diorama (camera and build mode keep working).
