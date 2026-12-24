@@ -20,7 +20,7 @@
 import { ASSETS, entryFor } from './loader.js';
 import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, ROTATE_BEDS, ERA_EXTRAS, DEAL_CUES, DEAL_BOX, DEAL_GAP_S, musicKey, radioKey, isRadioKey, CROSSFADE_BARS, PAUSE_LOWPASS, PAUSE_GAIN, MOOD,
   VOICE_VARIANTS, VOICE, GROUP_CUES, isFirstLaunch, resignReason, isWarmExit, WORLD, PROP_CUES,
-  MUSIC_NIGHT, MUSIC_NIGHT_SECONDS, isMusicNightDecision, MUSIC_BARS, PLAYLIST_MIN_S, PLAYLIST_LOOKAHEAD_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, MOMENT_HITS, MOMENT_SCENES, SILENT_MOMENTS, AFTER_STINGERS, FOCUS_KEEP, SPOTLIGHT_KEEP, SPOTLIGHT_DEFAULT, OFFICE_PROP_CUES, OFFICE_PROP_LOOPS, FRIDGE_HUM, AGENTS, TRAINING, OFFICE_LANDING_MAX_S, LAUNCH_END_SLACK_S, LAUNCH_STING_AFTER_S, BEADS, RED } from './manifest.js';
+  MUSIC_NIGHT, MUSIC_NIGHT_SECONDS, isMusicNightDecision, MUSIC_BARS, PLAYLIST_MIN_S, PLAYLIST_LOOKAHEAD_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, MOMENT_HITS, MOMENT_SCENES, SILENT_MOMENTS, AFTER_STINGERS, FOCUS_KEEP, SPOTLIGHT_KEEP, SPOTLIGHT_DEFAULT, OFFICE_PROP_CUES, OFFICE_PROP_LOOPS, FRIDGE_HUM, AGENTS, TRAINING, OFFICE_LANDING_MAX_S, LAUNCH_END_SLACK_S, LAUNCH_STING_AFTER_S, BEADS, RED, OUTAGE_ALARM_S } from './manifest.js';
 import { B } from '../sim/balance.js';
 
 function mulberry32(seed) {
@@ -135,7 +135,15 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
     }
     return out;
   }
-  const tagged = (cmds) => cmds.map((c) => (c.op === 'play' ? { ...c, tag: 'launch' } : c));
+  // The incident that opens an outage sounds the whole alarm instead of the short piece of it, and one
+  // that arrives on top of that alarm adds nothing.
+  function incidentCue(state, t) {
+    const since = t - (lastCue.get('sfx.outage') ?? -1e9);
+    if (since < OUTAGE_ALARM_S) return null;
+    if (state?.outage && hadOutage === false && since >= CUES['sfx.outage'].cooldown && allowed('sfx.outage')) return 'sfx.outage';
+    return 'sfx.incident';
+  }
+  const tagged = (cmds) =>cmds.map((c) => (c.op === 'play' ? { ...c, tag: 'launch' } : c));
   function launchDue(state, t) {
     if (!launch) return [];
     const out = [];
@@ -410,7 +418,8 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
         if (e.type === 'gameOver' && ending) continue;
         if (e.type === 'incident' && !e.caught && alarm && !alarm.held) { alarm.held = { state }; continue; }
         const rule = ON_EVENT[e.type];
-        const id = typeof rule === 'function' ? rule(e, state) : rule;
+        let id = typeof rule === 'function' ? rule(e, state) : rule;
+        if (id === 'sfx.incident') id = incidentCue(state, t);
         if (id && !seen.has(id)) { seen.add(id); if (AFTER_STINGERS.has(id)) after.push(id); else out.push(...playCue(id, t, { speed })); }
         // The office stinger is still to come (officeLanded): a cue waiting on stingers waits for it too.
         if (e.type === 'officeUpgrade') stingerEnd = Math.max(stingerEnd, t + OFFICE_LANDING_MAX_S + (entryFor(CUES['stinger.office'].files[0])?.duration ?? 0));
@@ -659,7 +668,8 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
       if (!state?.staff || ctx.title) return out;
       // Outage start and end.
       const outage = !!state.outage;
-      if (hadOutage !== null && outage !== hadOutage) out.push(...playCue(outage ? 'sfx.outage' : 'sfx.fixed', t));
+      // A filmed first alarm sounds it itself, when the screen turns red.
+      if (hadOutage !== null && outage !== hadOutage && !(outage && alarm)) out.push(...playCue(outage ? 'sfx.outage' : 'sfx.fixed', t));
       hadOutage = outage;
       // Burnout: once per episode, from last week's moods.
       for (const p of state.staff) {
@@ -744,7 +754,8 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
       const held = alarm?.held;
       alarm = null;
       if (!held) return [];
-      const out = playCue(ON_EVENT.incident({ type: 'incident', caught: false }, held.state), t, { speed: speedNow });
+      const full = held.state?.outage && t - (lastCue.get('sfx.outage') ?? -1e9) >= CUES['sfx.outage'].cooldown;
+      const out = playCue(full ? 'sfx.outage' : ON_EVENT.incident({ type: 'incident', caught: false }, held.state), t, { speed: speedNow });
       // The shot is still up, so its spotlight must not hold off the grumble it is showing.
       if (voiceMomentOk(t)) out.push(...incidentBark(held.state, t, { inScene: spotlight?.kind === 'first_alarm' }));
       return out;
