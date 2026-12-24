@@ -41,6 +41,19 @@ const cmd = { op: 'dance', file: 'musicNight/sad_lofi', gain: 0.75, at: 0.4, duc
   after: [{ op: 'play', cue: 'voice.bark', at: 0.2 }, { op: 'duck', key: 'cheer', on: false, at: 1.9 }] };
 
 describe('ducked playback', () => {
+  it('moves a playback that has drifted and leaves one in step alone', () => {
+    const t = setup({ readyAfterMs: 0 });
+    t.ducked.play({ op: 'moment', id: 'm', file: 'x', gain: 1, at: 0, duck: null }, { pausable: true });
+    t.advance(1000);
+    t.ducked.seek(() => true, 1.02, 0.05);
+    expect(t.ctx.sources).toHaveLength(1);
+    t.ducked.seek(() => true, 1.25, 0.05);
+    expect(t.ctx.sources).toHaveLength(2);
+    expect(t.ctx.sources[0].stopped).toBe(true);
+    expect(t.ctx.sources[1].offset).toBe(1.25);
+    expect(t.ducked.positions(() => true)[0].at).toBeCloseTo(1.25);
+  });
+
   it('holds the duck while a delivered track decodes, then plays the real one and holds for its length', () => {
     const t = setup({ readyAfterMs: 1000 });
     t.ducked.play(cmd, { wait: true, pausable: true });

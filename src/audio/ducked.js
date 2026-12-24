@@ -10,6 +10,7 @@
 
 const WAIT_MS = 3000;
 const STEP_MS = 250;
+const SEEK_FADE = 0.02;
 const LOOKAHEAD = 0.2;   // s before an `after` command is due that it gets scheduled
 
 export function createDucked(ctx, loader, { mix, out, run, later = setTimeout }) {
@@ -23,6 +24,7 @@ export function createDucked(ctx, loader, { mix, out, run, later = setTimeout })
     const g = ctx.createGain();
     g.gain.value = pb.c.gain;
     src.connect(g).connect(out(pb.c));
+    pb.gain = g.gain;
     src.startAt = at;
     src.start(at, pb.offset);
     pb.src = src;
@@ -100,6 +102,23 @@ export function createDucked(ctx, loader, { mix, out, run, later = setTimeout })
         mix.endHold(pb.holdId, now);
         queue = queue.filter((q) => q.owner !== pb);
         active.delete(pb);
+      }
+    },
+    // Moves a sounding playback to `to` seconds into its buffer when it is more than `tolerance` off,
+    // over a short crossfade.
+    seek(match, to, tolerance) {
+      const now = ctx.currentTime;
+      for (const pb of active) {
+        if (!pb.src || pb.paused || !match(pb.c) || to >= pb.buffer.duration) continue;
+        if (Math.abs(pb.offset + Math.max(0, now - pb.startAt) - to) <= tolerance) continue;
+        const old = { src: pb.src, gain: pb.gain };
+        pb.offset = to;
+        startSource(pb, now);
+        old.gain.setValueAtTime?.(pb.c.gain, now);
+        old.gain.linearRampToValueAtTime?.(0, now + SEEK_FADE);
+        pb.gain.setValueAtTime?.(0, now);
+        pb.gain.linearRampToValueAtTime?.(pb.c.gain, now + SEEK_FADE);
+        try { old.src.stop(now + SEEK_FADE); } catch { /* already ended */ }
       }
     },
     // Where each matching pausable playback is in its buffer, in seconds, and whether it is paused.

@@ -724,6 +724,31 @@ describe('audio director', () => {
     expect(levels(d.update(s, 4, { ...running, effects: false }))[0]).toBeGreaterThan(0);
   });
 
+  it('lines the countdown sound up with its scene after a slow first frame', () => {
+    const d = createDirector();
+    const s = { ...state(), flags: { y2k: { stage: 'rollover' } } };
+    const running = { speed: 1, running: true };
+    d.update(s, 2, running);
+    d.moment({ phase: 'start', key: 'y2k_rollover', id: 'y2k-1' }, 2);
+    // The scene counts the 0.25 s frame it started in, so its clock leads a sound started now.
+    let t = 2.25, scene = 0.25;
+    const syncs = [];
+    const step = (dt, ctx = running) => {
+      syncs.push(...d.update(s, t, ctx).filter((c) => c.op === 'momentSync'));
+      t += dt; if (ctx.running) scene += dt;
+    };
+    step(0.25);
+    while (scene < 3) step(0.1);
+    expect(syncs.length).toBeGreaterThan(0);
+    for (const c of syncs) { expect(c.to).toBeGreaterThanOrEqual(1.2); expect(c.to).toBeLessThanOrEqual(1.52); }
+    syncs.length = 0;
+    step(0.1, { speed: 1, running: false });
+    step(0.1, { speed: 1, running: false });
+    while (scene < 12) step(0.25);
+    expect(syncs.length).toBeGreaterThan(0);
+    for (const c of syncs) { expect(c.to).toBeGreaterThanOrEqual(9.55); expect(c.to).toBeLessThanOrEqual(9.82); }
+  });
+
   it('cheers a quick post that lands and winces at one that backfires', () => {
     const d = createDirector();
     const s = state();
