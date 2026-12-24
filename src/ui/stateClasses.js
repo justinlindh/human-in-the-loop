@@ -2,7 +2,8 @@
 // rooted on the layer makes the browser restyle far more of the page on every change inside it.
 const FLAGS = Object.entries({
   's-drawer': ':scope > .panel-wrap > .panel, :scope > .modal-back.generic',
-  's-capshow': ':scope > .moment-cap.show',
+  's-inc': ':scope > .inccard',
+  's-capshow':':scope > .moment-cap.show',
   's-spotcap': ':scope > .moment-cap.spot.show',
   's-small': '.nx[data-size="small"]',
   's-building': '.nx.nx-building',

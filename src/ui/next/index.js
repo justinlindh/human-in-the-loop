@@ -30,6 +30,8 @@ import { createChatChrome } from './chatChrome.js';
 import { createNewsLines } from './newsLines.js';
 import { chatApp } from '../../data/early-eras.js';
 import { createOffice } from './office.js';
+import { calmLayout, createCalm } from './calm.js';
+import './calm.css';
 import { nextDesk, needsDesk, hireBlocker } from '../panels/hire.js';
 import { createMeter } from './beads.js';
 import { listCap } from './listCap.js';
@@ -136,10 +138,12 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const bulb = ui.advisorButton;
   bulb?.classList.remove('btn', 'small');
   bulb?.classList.add('nx-btn');
-  const time = h('div.nx-time', null,
-    h('div.nx-frame.nx-keys', { 'data-occludes': '' }, ...speedBtns, bulb, mail,
-      h('button.nx-btn', { type: 'button', 'aria-label': 'Settings', text: '☰', onclick: () => ui.openSettings() })),
-    stopped);
+  // Pressing it is calm.js's: the settings, or on an upright phone what is behind the key.
+  const menuKey = h('button.nx-btn.nx-menukey', { type: 'button', 'aria-label': 'Menu', 'aria-expanded': 'false', text: '☰' });
+  const keys = h('div.nx-frame.nx-keys', { 'data-occludes': '' }, ...speedBtns, bulb, mail, menuKey);
+  const time = h('div.nx-time', null, keys, stopped);
+  const calm = createCalm({ layer, root, top, time, keys, menuKey, bulb, mail, mailCount,
+    openSettings: () => ui.openSettings(), openNumbers });
   const launchNote = createLaunchNote({
     open: (productId) => ui.openLaunch(productId),
     dismiss: (productId) => ui.act({ type: 'dismissLaunchNote', productId }),
@@ -151,6 +155,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const left = ui.leftNeeds;
   let allRows = false;
   let unfolded = false;
+  // The dangers the upright list has already opened for.
+  let alarmed = new Set();
   const needs = h('div.nx-frame.nx-needs', { 'data-occludes': '' });
   let needsSig = '';
 
@@ -326,6 +332,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     const small = !phoneLayout() && (innerWidth < 1400 || innerHeight < 700);
     const size = phoneLayout() ? 'phone' : small ? 'small' : 'desktop';
     if (root.dataset.size !== size) { root.dataset.size = size; needsSig = ''; }
+    calm.set(calmLayout(size));
+    calm.update();
     // An upright tablet has no room for the keys beside the bar.
     toggleClass(root, 'nx-narrow', size === 'small' && innerWidth < 1024);
     const q = controls.getQuality?.() === 'low' ? 'low' : 'high';
@@ -376,14 +384,16 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       if (under && under !== barUnder) { barUnder = under; layer.style.setProperty('--topbar-h', `${under}px`); }
       // On an upright tablet the keys drop below the bar, which is taller while it carries its calendar row.
       const bar = Math.round(top.offsetTop + top.offsetHeight + 6);
-      if (size === 'small' && bar !== barFoot) { barFoot = bar; layer.style.setProperty('--nx-bar-foot', `${bar}px`); }
+      if ((size === 'small' || calm.on) && bar !== barFoot) { barFoot = bar; layer.style.setProperty('--nx-bar-foot', `${bar}px`); }
       clearNews();
       // A filmed scene's caption and its Skip stand just above the menu.
       const up = Math.round(layer.clientHeight - menu.offsetTop);
       // A hidden menu has no place to measure from.
       if (menu.offsetHeight && up > 0 && up !== menuUp) { menuUp = up; layer.style.setProperty('--nx-menu-up', `${up}px`); }
       // Below the desktop width the news line stands over the menu in the caption's way, so it goes above that too.
-      const cap = size !== 'desktop' && chatList.offsetHeight ? Math.round(layer.clientHeight - yak.offsetTop) : up;
+      // Upright, a row of keys stands over the menu, and the news over that.
+      const over = calm.on ? up + 52 : up;
+      const cap = size !== 'desktop' && chatList.offsetHeight ? Math.max(over, Math.round(layer.clientHeight - yak.offsetTop)) : over;
       if (menu.offsetHeight && cap > 0 && cap !== capUp) { capUp = cap; layer.style.setProperty('--nx-cap-up', `${cap}px`); }
       // The top bar stops short of the keys, however many there are.
       const wide = time.firstElementChild.offsetWidth;
@@ -402,7 +412,10 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const under2 = `${Math.round(time.offsetTop + time.offsetHeight + 6)}px`;
       if (builds.el.style.top !== under2) builds.el.style.top = under2;
       const bare = innerWidth > 480 ? barUnder + 6 : time.offsetTop + time.offsetHeight + (builds.el.hidden ? 0 : builds.el.offsetHeight + 6);
-      const clear = head ? needs.offsetTop + head.offsetHeight + 8 : bare;
+      // Upright, a folded list is at the bottom and clears nothing at the top; an open one hangs from here.
+      const atFoot = calm.on && needs.classList.contains('nx-folded');
+      if (calm.on) layer.style.setProperty('--nx-list-top', `${Math.round(bare)}px`);
+      const clear = head && !atFoot ? needs.offsetTop + head.offsetHeight + 8 : bare;
       if (size === 'phone' && clear !== phoneClear) { phoneClear = clear; layer.style.setProperty('--nx-clear', `${clear}px`); }
       // Upright, the turn and Walk buttons are the only way to turn the view by touch, so they stand under
       // whatever hangs from the top.
@@ -505,6 +518,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       if (`${low}|${note}` !== moreSig) {
         moreSig = `${low}|${note}`;
         toggleClass(more, 'nx-low', !!low.length);
+        // With nothing low and nothing waiting, the key says only "Numbers", which the upright bar itself does.
+        toggleClass(more, 'nx-plain', !low.length && !note.length);
         more.replaceChildren(...(low.length ? low.map((t) => h('b', { text: t })) : [h('b', { text: 'Numbers' })]),
           ...(low.length ? [] : note.map((t) => h('span', { text: t }))));
         more.setAttribute('aria-label', `Company numbers. ${[...low.map((t) => t.replace('▼', 'down ')), ...note].join('. ')}`);
@@ -518,6 +533,14 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const danger = rows.find((r) => r.tone === 'danger' && !(r.go?.[0] === 'product' && r.go[1] === shown));
       setHidden(redline, !danger);
       if (danger) setText(redline, danger.note ? `${danger.title}. ${danger.note}` : danger.title);
+      // Upright, new danger opens the list once. An outage already has its card.
+      if (calm.on) {
+        const alarms = rows.filter((r) => r.tone === 'danger' && !(r.key === 'outage' && !ui.incidentHidden?.())).map((r) => r.key);
+        if (alarms.some((k) => !alarmed.has(k))) { unfolded = true; needsSig = ''; }
+        else if (alarmed.size && !alarms.length) unfolded = false;
+        alarmed = new Set(alarms);
+      }
+      toggleClass(needs, 'nx-alarm', rows.some((r) => r.tone === 'danger'));
       const folded = question.open || !!drawerClose() || (size !== 'desktop' && !unfolded);
       const nsig = `${folded}|${!!ui.incidentHidden?.()}|${rows.map((r) => `${r.key}${r.title}${r.note}${r.verb}`).join(',')}`;
       if (nsig !== needsSig) { needsSig = nsig; renderNeeds(s, rows, folded); officeSig = ''; }
@@ -536,7 +559,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       // It sits just above the menu bar, wherever this size puts that.
       // An upright phone's chat sits on the menus and the tip goes above it, clear of "Show me".
       const floor = size === 'phone' && innerHeight > 500 && yak.offsetHeight ?Math.min(menu.offsetTop, yak.offsetTop) : menu.offsetTop;
-      if (!tips.el.hidden) tips.el.style.bottom = `${root.offsetHeight - floor + 10}px`;
+      if (!tips.el.hidden) tips.el.style.bottom = `${root.offsetHeight - (calm.on ? Math.min(floor, menu.offsetTop - 52) : floor) + 10}px`;
     }
     const osig = [watched, running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), left.signature(s), s.week, beforeFirstProduct(s), picked()?.join(), deskOffer(s), peopleOpen()].join('|');
     if (osig !== officeSig) {
@@ -587,12 +610,23 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
         const down = under.length ? Math.min(...under) - card.offsetTop : floor;
         crowded = needs.classList.contains('nx-folded') && whole - (down - 8) > 8;
         room = `${Math.max(0, crowded ? floor : whole - (down - 56) <= 8 ? down - 56 : Math.min(down - 8, floor))}px`;
+        if (calm.on) {
+          // The row over the menu is always left clear; the news over it waits where it would hide a cost.
+          const row = [needs.classList.contains('nx-folded') ? needs : null, yakKey].filter((el) => el?.offsetHeight).map((el) => el.offsetTop);
+          // A scene's Skip stands there too, and the card never runs under it.
+          const skip = layer.querySelector(':scope > .moment-cap.show');
+          const stops = skip?.offsetHeight ? [...row, skip.offsetTop] : row;
+          const foot = Math.min(menu.offsetTop - 52, ...stops) - card.offsetTop - 8;
+          const free = Math.min(foot, down - 8);
+          crowded = needs.classList.contains('nx-folded') && whole - free > 8 && free < foot;
+          room = `${Math.max(0, crowded ? foot : free)}px`;
+        }
       }
       if (room !== card.style.maxHeight) card.style.maxHeight = room;
     }
     toggleClass(layer, 'nx-cardfirst', crowded);
     let cap = '';
-    if (root.dataset.size !== 'desktop') {
+    if (root.dataset.size !== 'desktop' && !calm.on) {
       const news = yak.classList.contains('nx-small-open') ? null : yak;
       const tops = [news, call].filter(underNeeds).map((el) => el.offsetTop);
       if (tops.length) cap = listCap(needs, Math.min(...tops) - needs.offsetTop - 8, innerWidth <= 480);
@@ -690,7 +724,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     // The game's news, which today's interface toasts, is a line in the chat here.
     // urgent (a warning) and important (news with no other home: an unlock, a company moment) wait until they
     // have been readable, under a panel or not. Routine news passes by as an ordinary line.
-    news(text, s, action, { urgent = false, important = false, soon = false, stillTrue } = {}) { seedChat(s); say({ from: 'News', text, action }, s, { news: true, keep: urgent || important || soon, urgent, soon, stillTrue }); freshen(); },
+    news(text, s, action, { urgent = false, important = false, soon = false, stillTrue } = {}) { seedChat(s); if (calm.on && !layer.classList.contains('nx-chat') && yakLevel() !== 'off') unread++;say({ from: 'News', text, action }, s, { news: true, keep: urgent || important || soon, urgent, soon, stillTrue }); freshen(); },
     // Whether the player can read this award in the chat: only a full screen shows the chat's lines.
     showsAward: (e) => root.dataset.size === 'desktop' && chatCarriesAward(e),
     handles,

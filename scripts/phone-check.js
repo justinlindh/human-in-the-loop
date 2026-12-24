@@ -397,12 +397,14 @@ const hudOverlaps = (page) => page.evaluate(() => {
     if (k === 'menu' && el && !next) el = el.parentElement;
     if (!el || !shown(el)) continue;
     const r = el.getBoundingClientRect();
-    if (r.width > 2 && r.height > 2) boxes.push({ k, r });
+    if (r.width > 2 && r.height > 2) boxes.push({ k, r, el });
   }
   // The bar and the menu are always up, so fewer means the selectors matched nothing.
   const out = ['topbar', 'menu'].filter((k) => !boxes.some((b) => b.k === k)).map((k) => `no ${k} to measure`);
   for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
     const a = boxes[i].r, b = boxes[j].r;
+    // An upright phone's keys stand inside its bar.
+    if (boxes[i].el.contains(boxes[j].el)) continue;
     const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
     if (w > 2 && h > 2) out.push(`${boxes[i].k}/${boxes[j].k} ${Math.round(w)}x${Math.round(h)}`);
   }
@@ -606,6 +608,8 @@ const CHECKS = {
       for (const o of out) fails.push(`${when}, top bar: ${o}`);
       const under = await page.evaluate(() => {
         const a = document.querySelector('.nx-top').getBoundingClientRect(), b = document.querySelector('.nx-keys').getBoundingClientRect();
+        // An upright phone's keys stand inside the bar, which is no covering.
+        if (document.querySelector('.nx-top').contains(document.querySelector('.nx-keys'))) return false;
         return b.width > 0 && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
       });
       if (under) fails.push(`${when}: the keys cover the top bar`);
@@ -639,17 +643,35 @@ const CHECKS = {
     await bar('outage');
     await reach('menu', '.nx-item', 4);
     await reach('keys', '.nx-keys .nx-btn', 3);
-    await reach('advisors', '.nx-keys .advbtn');
+    // An upright phone keeps the advisors behind the menu key, and Walk and the turn buttons behind a camera key.
+    const calm = async () => !!await page.$('.hitl.nx-calm');
+    const turns = async (when) => {
+      try { await tap(page.locator('.nx-cam')); await wait(page, 300); } catch { fails.push(`${when}: the camera key cannot be tapped`); return; }
+      await reach(`turn buttons ${when}`, '.camrot-b', 2);
+      await tap(page.locator('.nx-cam'));
+      await wait(page, 300);
+    };
+    if (await calm()) {
+      try {
+        await tap(page.locator('.nx-menukey'));
+        await wait(page, 300);
+        await reach('advisors and settings behind the menu key', '.nx-morepop .nx-btn', 2);
+        await tap(page.locator('.nx-menukey'));
+        await wait(page, 300);
+      } catch { fails.push('the menu key cannot be tapped'); }
+    } else await reach('advisors', '.nx-keys .advbtn');
     await reach('needs list', '.nx-needhead');
     await reach('outage card', '.inccard .incfoot button');
-    if (page.viewportSize().width <= 480) await reach('turn buttons under the outage card', '.camrot-b', 2);
+    if (await calm()) await turns('with the outage card up');
     await reach('menu after the card', '.nx-item', 4);
     if (await page.$('.nx[data-size="phone"]')) await reach('chat button', '.nx-yakkey');
     // What a phone's bar has no room for is one press away.
     if (await page.$('.nx[data-size="phone"]')) {
-      await reach('company numbers key', '.nx-numbers');
+      // An upright phone's bar opens them itself, and shows their key only while the key has something to flag.
+      const way = await calm() && !await page.locator('.nx-numbers:visible').count() ? '.nx-name' : '.nx-numbers';
+      await reach('way to the company numbers', way);
       try {
-        await tap(page.locator('.nx-numbers'));
+        await tap(page.locator(way));
         await wait(page, 600);
         await shot('next-numbers');
         if (!await page.locator('.nx-sheet').count()) fails.push('the company numbers key opens nothing');
@@ -707,8 +729,12 @@ const CHECKS = {
     await wait(page, 800);
     await shot('next-needs');
     await reach('needs list buttons', '.nx-needs .nx-acts .nx-btn');
-    // Upright, these are the only way to turn the view by touch, and the list and outage card hang above them.
-    if (page.viewportSize().width <= 480) await reach('turn buttons under the list', '.camrot-b', 2);
+    // Upright, these are the only way to turn the view by touch. An open list lies over the row until folded.
+    if (await calm()) {
+      await press('the needs heading', page.locator('.nx-needhead:visible'));
+      await turns('with the list folded');
+      await press('the needs heading', page.locator('.nx-needhead:visible'));
+    } else if (page.viewportSize().width <= 480) await reach('turn buttons under the list', '.camrot-b', 2);
     const asked = await page.evaluate(async () => {
       const { raiseDecision } = await import('/src/sim/events.js');
       const s = window.__HITL.state;

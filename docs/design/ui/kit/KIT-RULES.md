@@ -38,6 +38,9 @@ The look: cream, softly moulded pieces in a deep green frame, lit like the offic
 ## Moulded pictures
 Only on menus, alerts, costs, empty states and the person asking. One kind of message, one picture, always the same. Everything else is a flat icon, and an icon stands alone only for pause, the advisors' lightbulb, mail, menu and close.
 
+## The upright phone
+One bar at the top (name and date, cash, the week, then pause, one speed key and the menu), a thin line for what is being built, and one row above the menu: what needs you, chat, camera. Everything between is the office. What is used rarely goes behind a key, at most two presses away, and the key carries a dot when it holds something new. A figure is never cut: the bar grows a row. A danger opens the list by itself. Every key is at least 44px.
+
 ## Words
 Say what pressing does: "Give Bo work", not "Bo is idle". Two or three words on a button. One job, one name: "Send help" on an alert, a label or a product; "Send" beside a person. Company or lab, never "startup".
 
