@@ -31,6 +31,8 @@
 .hitl.nxt .nx-p-row b { font-size: 0.95em; }
 .hitl.nxt .nx-p-title, .hitl.nxt .nx-p-who > .nx-p-doing { min-width: 0; font-size: 0.8em; }
 .hitl.nxt .nx-p-energy { flex: none; display: flex; }
+.hitl.nxt .nx-p-face { position: relative; flex: none; display: flex; margin-right: 4px; }
+.hitl.nxt .nx-p-face > [data-icon^="mood."] { position: absolute; right: -6px; bottom: -5px; }
 
 /* A person's page: how they are, what would help, their skills, and the rest behind two buttons. */
 .hitl.nxt .nx-pp { display: flex; flex-direction: column; gap: 0.6em; }
