@@ -8,6 +8,7 @@ function fakeCtx() {
     sources,
     createBufferSource() { const s = { buffer: null, startAt: null, offset: 0, stopped: false, connect: (n) => n, start(t, off = 0) { this.started = t; this.offset = off; }, stop(t) { this.stopped = true; this.stoppedAt = t; } }; sources.push(s); return s; },
     createGain() { return { gain: { value: 1 }, connect: (n) => n }; },
+    createBuffer: (ch, length, rate) => ({ kind: 'silent', duration: length / rate }),
   };
 }
 
@@ -19,7 +20,7 @@ function setup({ delivered = true, readyAfterMs = null } = {}) {
     meta: () => (delivered ? { file: 'music_night/sad_lofi.ogg', duration: 17.78 } : null),
     ready: () => delivered && readyAfterMs !== null && elapsed >= readyAfterMs,
     preload() {},
-    get: (id) => (loader.ready(id) ? { kind: 'real', duration: 17.78 } : { kind: 'placeholder', duration: 16 }),
+    get: (id) => (loader.ready(id) ? { kind: 'real', duration: 17.78 } : delivered ? null : { kind: 'placeholder', duration: 16 }),
   };
   const holds = new Map();
   let n = 0;
@@ -66,21 +67,29 @@ describe('ducked playback', () => {
     expect(t.holds()[0].to).toBeCloseTo(1.4 + 17.78);
   });
 
-  it('falls back to the placeholder after about 3 s and times everything to it', () => {
+  it('gives up after about 3 s: silent to the expected length, the music left up', () => {
     const t = setup({ readyAfterMs: null });
     t.ducked.play(cmd, { wait: true, pausable: true });
     for (let i = 0; i < 12; i++) t.advance(250);
     expect(t.ctx.sources).toHaveLength(1);
     const src = t.ctx.sources[0];
-    expect(src.buffer.kind).toBe('placeholder');
+    expect(src.buffer.kind).toBe('silent');
     expect(t.timers).toHaveLength(0);
-    expect(t.holds()[0].to).toBeCloseTo(src.startAt + 16);
+    expect(t.holds()[0].to).toBeCloseTo(src.startAt);
     // The cheer waits in the queue until it is nearly due, then goes out with absolute times.
     t.ducked.pump();
     expect(t.ran).toHaveLength(0);
-    t.ctx.currentTime = src.startAt + 15.9;
+    t.ctx.currentTime = src.startAt + 17.7;
     t.ducked.pump();
-    expect(t.ran.map((c) => c.at)).toEqual([0.2, 1.9].map((x) => expect.closeTo(src.startAt + 16 + x, 5)));
+    expect(t.ran.map((c) => c.at)).toEqual([0.2, 1.9].map((x) => expect.closeTo(src.startAt + 17.78 + x, 2)));
+  });
+
+  it('drops a stinger whose file never comes and lets the music back', () => {
+    const t = setup({ readyAfterMs: null });
+    t.ducked.play({ op: 'play', file: 'stingers/feat', gain: 1, at: 0, duck: 'stinger' }, { wait: true });
+    for (let i = 0; i < 12; i++) t.advance(250);
+    expect(t.ctx.sources).toHaveLength(0);
+    expect(t.holds()[0].to).toBeCloseTo(t.ctx.currentTime);
   });
 
   it('plays at once when no track is delivered', () => {

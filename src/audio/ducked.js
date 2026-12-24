@@ -30,7 +30,7 @@ export function createDucked(ctx, loader, { mix, out, run, later = setTimeout })
     pb.src = src;
     pb.startAt = at;
     pb.end = at + pb.buffer.duration - pb.offset;
-    mix.endHold(pb.holdId, pb.end);
+    mix.endHold(pb.holdId, pb.silent ? at : pb.end);
     if (pb.c.after?.length) queue.push({ at: pb.end, cmds: pb.c.after, owner: pb });
     if (!pb.started) { pb.started = true; pb.onStart?.(src); }
     return src;
@@ -44,7 +44,15 @@ export function createDucked(ctx, loader, { mix, out, run, later = setTimeout })
       return null;
     }
     try {
-      const pb = { c, holdId: id, buffer: loader.get(c.file), offset: 0, paused: false, pausable, onStart, started: false };
+      let buffer = loader.get(c.file);
+      // A file that never came: a sound with nothing timed to it is dropped. One that has (the dance
+      // and its cheer) runs silently to its expected length, and leaves the music up.
+      const silent = !buffer;
+      if (silent) {
+        if (!c.after?.length && !onStart) { mix.endHold(id, ctx.currentTime); return null; }
+        buffer = ctx.createBuffer(1, Math.ceil(8000 * (c.expect ?? 0.1)), 8000);
+      }
+      const pb = { c, holdId: id, buffer, silent, offset: 0, paused: false, pausable, onStart, started: false };
       // A tagged playback is tracked so stop() can reach it; only a pausable one pauses.
       if (pausable || c.tag) active.add(pb);
       const at = Math.max(ctx.currentTime, c.at + waited / 1000);

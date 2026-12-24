@@ -5,7 +5,10 @@
 
 import { createDirector } from './director.js';
 import { createMixer } from './mixer.js';
-import { createLoader, shortSounds } from './loader.js';
+import { createLoader, shortSounds, ALERTS } from './loader.js';
+
+// How late a one-shot may still play, in seconds, when its file was not decoded in time.
+const LATE_S = { effect: 0.6, voice: 1, alert: 3 };
 import { createLoops } from './loops.js';
 import { createDucked } from './ducked.js';
 import { createFrameClock } from './frameclock.js';
@@ -105,12 +108,50 @@ export function createAudio({ quality = 'high' } = {}) {
     src.onended = () => taggedSources.delete(src);
   }
 
-  function startMusic(cmd, waited = 0) {
+  // One-shots waiting for their file to decode, so a 'stop' reaches them too.
+  const waiting = new Set();
+  // Plays fn now, or once the file for id decodes if that takes no more than `late` seconds.
+  function soon(id, tag, late, fn) {
+    if (!loader.meta(id)?.file || loader.ready(id)) { fn(); return; }
+    const asked = ctx.currentTime, w = { tag };
+    waiting.add(w);
+    loader.whenReady(id, (ok) => {
+      if (!waiting.delete(w) || !ok || ctx.currentTime - asked > late) return;
+      try { fn(); } catch { /* a failed sound never breaks the game */ }
+    });
+  }
+
+  // A bark from its bank's takes, or the synthesized one for a bank with no file.
+  function bark(c) {
+    const meta = loader.meta(c.file);
+    const takes = meta?.emotions?.[c.emotion] ?? meta?.emotions?.happy;
+    const at = Math.max(c.at, ctx.currentTime);
+    let dur, played = { emotion: c.emotion, takeIndex: null };
+    if (loader.ready(c.file) && takes?.length) {
+      // A cheer passes a take index so voices sharing an emotion say different lines.
+      const ti = Number.isInteger(c.take) ? c.take % takes.length : 0;
+      const [off, d] = takes[ti];
+      keepTagged(playBuffer(loader.get(c.file), 'voice', c.gain, at, { offset: off, duration: d }), c.tag);
+      dur = d;
+      played = { emotion: meta.emotions[c.emotion] ? c.emotion : 'happy', takeIndex: ti };
+    } else {
+      const buf = loader.get(`${c.file}#${c.emotion}`);
+      keepTagged(playBuffer(buf, 'voice', c.gain, at), c.tag);
+      dur = buf.duration;
+    }
+    // A single bark ducks the music while it sounds.
+    if (c.duckKey === 'voice') mix.hold('voice', at, at + dur);
+    // Faces follow the voice: one event per bark that plays, with its loudness envelope.
+    dispatchEvent(new CustomEvent('hitl:voice', { detail: voiceDetail(c, { ...played, seconds: dur, startsIn: at - ctx.currentTime }) }));
+  }
+
+  let musicAsk = 0; // the latest music command, so a bed that decodes late never replaces a newer one
+  function startMusic(cmd) {
     const id = `music/${cmd.bed}`;
-    // A delivered bed that is still decoding: wait for it (up to 3 s) rather than start the placeholder.
-    if (loader.meta(id)?.file && !loader.ready(id) && waited < 3000) {
-      loader.preload([id]);
-      setTimeout(() => { if (director.musicState.bed === cmd.bed) startMusic(cmd, waited + 250); }, 250);
+    const ask = ++musicAsk;
+    // A delivered bed that is still decoding starts when it has; until then whatever plays stays.
+    if (loader.meta(id)?.file && !loader.ready(id)) {
+      loader.whenReady(id, (ok) => { if (ok && ask === musicAsk && director.musicState.bed === cmd.bed) startMusic(cmd); });
       return;
     }
     const buf = loader.get(id);
@@ -146,32 +187,15 @@ export function createAudio({ quality = 'high' } = {}) {
       try {
         if (c.op === 'play') {
           if (c.cue === 'voice.bark') {
-            const meta = loader.meta(c.file);
-            const takes = meta?.emotions?.[c.emotion] ?? meta?.emotions?.happy;
-            if (meta?.file && !loader.ready(c.file)) loader.preload([c.file]);
-            let dur, played = { emotion: c.emotion, takeIndex: null };
-            if (loader.ready(c.file) && takes?.length) {
-              // A cheer passes a take index so voices sharing an emotion say different lines.
-              const ti = Number.isInteger(c.take) ? c.take % takes.length : 0;
-              const [off, d] = takes[ti];
-              keepTagged(playBuffer(loader.get(c.file), 'voice', c.gain, c.at, { offset: off, duration: d }), c.tag);
-              dur = d;
-              played = { emotion: meta.emotions[c.emotion] ? c.emotion : 'happy', takeIndex: ti };
-            } else {
-              const buf = loader.get(`${c.file}#${c.emotion}`);
-              keepTagged(playBuffer(buf, 'voice', c.gain, c.at), c.tag);
-              dur = buf.duration;
-            }
-            // A single bark ducks the music while it sounds.
-            if (c.duckKey === 'voice') mix.hold('voice', Math.max(ctx.currentTime, c.at), Math.max(ctx.currentTime, c.at) + dur);
-            // Faces follow the voice: one event per bark that plays, with its loudness envelope.
-            dispatchEvent(new CustomEvent('hitl:voice', { detail: voiceDetail(c, { ...played, seconds: dur, startsIn: c.at - ctx.currentTime }) }));
+            soon(c.file, c.tag, LATE_S.voice, () => bark(c));
           } else if (c.duck) {
-            ducked.play(c);
+            ducked.play(c, { wait: true });
           } else {
-            keepTagged(playBuffer(loader.get(c.file), c.bus, c.gain, c.at, { rate: c.rate }), c.tag);
+            const late = ALERTS.includes(c.file) ? LATE_S.alert : LATE_S.effect;
+            soon(c.file, c.tag, late, () => keepTagged(playBuffer(loader.get(c.file), c.bus, c.gain, c.at, { rate: c.rate }), c.tag));
           }
         } else if (c.op === 'stop') {
+          for (const w of waiting) if (w.tag === c.tag) waiting.delete(w);
           ducked.stop((x) => x.tag === c.tag);
           for (const [src, tag] of taggedSources) if (tag === c.tag) { taggedSources.delete(src); src.stop(); }
         } else if (c.op === 'music') startMusic(c);
