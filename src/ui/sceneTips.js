@@ -81,6 +81,7 @@ export function createSceneTips({ tooltips, getRenderer, getState, isBlocked }) 
     const x = e.clientX, y = e.clientY;
     press = {
       x, y, timer: setTimeout(() => {
+        if (e.defaultPrevented) return;   // the press ended a filmed shot
         const hit = pickAt(x, y);
         if (keyOf(hit)) { tooltips.showScene(anchor(hit), 'touch'); eaten = true; }
       }, LONG_MS),
