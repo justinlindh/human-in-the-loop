@@ -887,7 +887,8 @@ export async function runUseChecks(R, S, itemIds, { dt = 1 / 30 } = {}) {
       group = [group[0], ids[k++ % ids.length]];
       if (!R.perks.send(group, pid, { dur: 30 })) { results.push({ name: `use:${e?.itemId ?? pid}`, pass: false, reason: 'not sent' }); continue; }
     }
-    for (let i = 0; i < 600 && group.some((w) => R.perks.peek(w)?.path); i++) step(1);
+    // Up to 40 s: one of a pair may first wait for the other to pass, then walk the length of the office.
+    for (let i = 0; i < 1200 && group.some((w) => R.perks.peek(w)?.path); i++) step(1);
     step(20);
     // Distance from each person to the model's front face, in the item's frame; the worst one counts.
     e.obj.updateMatrixWorld(true);
