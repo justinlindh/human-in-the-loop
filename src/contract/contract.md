@@ -485,6 +485,7 @@ customerPrice(state, category) -> { base, pays, sizeOff, salesAdd }   // pure ex
 ```
 
 - **The price a customer pays is always shown.** Prices slip as monthly revenue grows, and good salespeople win part of that back. Wherever UI shows a category's price, it shows `pays`, with a reason for each of `sizeOff` and `salesAdd` that is 1% or more. It never works a price out itself. A boxed product keeps its fixed price and has no such reason.
+- **Support matters more to a bigger company.** Over the same range of monthly revenue as the price (`B.companySize`), customers whose tickets go unanswered leave up to twice as fast. Where UI warns that support can't keep up, it says that customers are leaving because of it.
 
 - **Level:** each level means more work done and better know-how (`B.levelOutput`, `B.knowHow`). Nobody has a speed or a know-how number of their own, so no screen shows one: not on a person, a candidate, in Compare or on the training card. A person's page says what a level does. The company's Know-how meter (`institutionalKnowledge`) stays.
 - **The main skill counts in every job.** Support uses `polish`, sales uses `features`, marketing uses `novelty`, and security and checking the agents use `reliability`. Project work uses the skills as before.
