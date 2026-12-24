@@ -53,7 +53,8 @@ describe('interface pictures', () => {
     for (const id of Object.keys(MODELS)) sharp('topics', `model.${id}`);
   });
   it('has one for everyone a product can be for', () => {
-    for (const who of ['everybody', 'fans', 'companies']) sharp('topics', `audience.${who}`);
+    const listed = JSON.parse(readFileSync(resolve(ROOT, 'public/icons/topics/manifest.json'), 'utf8'));
+    for (const id of ['audience.everybody', 'audience.fans', 'audience.companies']) { sharp('topics', id); expect(listed[id]?.file, id).toBe(`topics/${id}.webp`); }
   });
   it('has a face for every mood the staff table can show', () => {
     for (const mood of ['ok', 'coasting', 'burnout', 'away']) sharp('topics', `mood.${mood}`);

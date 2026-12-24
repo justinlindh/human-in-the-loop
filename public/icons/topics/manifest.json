@@ -51,6 +51,18 @@
   "file": "topics/angle.workflow.webp",
   "size": 44
  },
+ "audience.companies": {
+  "file": "topics/audience.companies.webp",
+  "size": 56
+ },
+ "audience.everybody": {
+  "file": "topics/audience.everybody.webp",
+  "size": 56
+ },
+ "audience.fans": {
+  "file": "topics/audience.fans.webp",
+  "size": 56
+ },
  "cat.accounting": {
   "file": "topics/cat.accounting.webp",
   "size": 30
