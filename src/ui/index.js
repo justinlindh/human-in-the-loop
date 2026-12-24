@@ -410,7 +410,8 @@ export function createUI({ root, getState, dispatch, controls }) {
   const stopWatch = createStopWatch({ getState, getSpeed: () => controls.getSpeed?.() ?? 1 });
   ctx.pathPicked = stopWatch.pathPicked;
   const swoopFade = createSwoopFade(layer, () => !!(popups.open || announcer.open || getState()?.pendingDecision || getState()?.gameOver) && !gameover.veiled, () => gameover.veiled);
-  const whatsNew = createWhatsNew({ layer, sfx, version: BUILD_VERSION });
+  const whatsNew = createWhatsNew({ layer, sfx, version: BUILD_VERSION,
+    note: next ? { id: 'new-interface', text: 'The game has a new interface. To get the old screens back, turn on Classic interface in Settings.' } : null });
   const settings = createSettings({ layer, controls, sfx, getState, toast: (text, tone) => toasts.push(text, tone), whatsNew, classicShown: () => !next });
   watchFullscreen(layer);
   ui.openSettings = () => settings.open();
