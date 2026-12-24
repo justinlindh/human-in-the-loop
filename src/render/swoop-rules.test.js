@@ -122,6 +122,23 @@ describe('which moments get a swoop', () => {
     expect(r.want('goodbye')).toBe(true);
   });
 
+  it('films one worst incident in a game, never close behind another swoop or a training scene', () => {
+    const r = game();
+    r.scene();   // the incident itself
+    expect(r.want('first_alarm')).toBe(true);
+    for (const [first, wait] of [['launch', SWOOP_GAP_S], ['training', SCENE_GAP_S], ['growth_scene', SCENE_GAP_S]]) {
+      r.played(first);
+      r.tick(wait - 1);
+      expect(r.want('first_alarm')).toBe(false);
+      r.tick(1);
+      expect(r.want('first_alarm')).toBe(true);
+    }
+    r.played('first_alarm');
+    expect(r.want('training')).toBe(false);
+    r.tick(SWOOP_GAP_S);
+    expect(r.want('first_alarm')).toBe(false);
+  });
+
   it('films nothing it has no rule for', () => {
     expect(game().want('standup')).toBe(false);
   });
