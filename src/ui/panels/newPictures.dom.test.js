@@ -125,4 +125,22 @@ describe('the new product chosen by picture', () => {
     expect(p.leaving.join(' ')).toMatch(/leaves One\..*(ships \d+ wk later|stops)/);
     expect(JSON.stringify(s)).toBe(before);
   });
+
+  it('counts the warnings on one line, maintenance first, and opens them', () => {
+    const s = createGame({ seed: 11 });
+    const [a, b] = s.staff;
+    a.assignment = { type: 'sales', targetId: null };
+    b.role = 'engineer';
+    b.assignment = { type: 'maintenance', targetId: null };
+    const { root, panel } = mount(s);
+    for (const row of root.querySelectorAll('.picker .pick:not(.on)')) row.click();
+    panel.update(s, true);
+    const key = root.querySelector('.nx-riskkey');
+    expect(key.hidden).toBe(false);
+    expect(key.querySelector('.nx-riskline').textContent).toContain('leaves maintenance');
+    expect(key.querySelector('.nx-riskmore').textContent).toMatch(/\+\d+ more/);
+    key.click();
+    expect(key.getAttribute('aria-expanded')).toBe('true');
+    expect(root.querySelector('.nx-risks').classList.contains('open')).toBe(true);
+  });
 });
