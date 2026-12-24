@@ -36,6 +36,20 @@ export const SHIM = `(() => {
   };
 })();`;
 
+// Waits for the game and renderer (with `playing`, for a game under way). Loading (models, fonts) runs
+// on real promises; frames keep the page's own timers moving. Throws, naming any boot error, if they
+// are not up within `timeout` real milliseconds.
+export async function waitForBoot(page, { playing = false, timeout = 120000 } = {}) {
+  const until = Date.now() + timeout;
+  while (!(await page.evaluate((p) => !!((p ? window.__HITL?.playing : window.__HITL) && window.__hitlRender?.ready), playing))) {
+    const bootError = await page.evaluate(() => window.__HITL_BOOT_ERROR ?? null);
+    if (bootError) throw new Error(`the game failed to boot: ${bootError}`);
+    if (Date.now() > until) throw new Error(`the game had not booted ${timeout / 1000} s after the page loaded`);
+    await page.evaluate(() => window.__frame(1));
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
 // A page on `base` with the shim installed and `snapshotFile` waiting in localStorage, loaded once the
 // game and renderer are ready. Returns { page, errors }; nothing has been continued yet.
 export async function openLoopPage(browser, base, snapshotFile, { width = 1280, height = 800, quality = 'medium', query } = {}) {
@@ -46,13 +60,8 @@ export async function openLoopPage(browser, base, snapshotFile, { width = 1280, 
   await page.addInitScript((list) => { for (const [k, v] of list) localStorage.setItem(k, v); }, await snapshotEntries(snapshotFile));
   const params = new URLSearchParams(query);
   if (!params.has('quality')) params.set('quality', quality);
-  await page.goto(`${base}?${params}`, { waitUntil: 'load' });
-  // Loading (models, fonts) runs on real promises; frames keep the page's own timers moving.
-  for (let i = 0; i < 1200; i++) {
-    if (await page.evaluate(() => !!(window.__HITL && window.__hitlRender?.ready))) break;
-    await page.evaluate(() => window.__frame(1));
-    await new Promise((r) => setTimeout(r, 50));
-  }
+  await page.goto(`${base}?${params}`, { waitUntil: 'load', timeout: 90000 });
+  await waitForBoot(page);
   // The caller continues the snapshot; it plays on with the switches the index was built with.
   await pinIndexPacing(page);
   return { page, errors };
