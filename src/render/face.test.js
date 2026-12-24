@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { EYES, BROWS, AGES, IRIS } from './look.js';
 import { PALETTE, SKINS } from './palette.js';
+import { createLighting } from './lighting.js';
+import { bakedMaterial } from './bake.js';
 import { createFaceGeometry, eyeColors, faceWeights, faceMetrics, bakeFace, closeEyes, EXPRESSIONS, EYE_SHAPES, MORPHS, OPEN_MOUTHS } from './face.js';
 
 const geo = createFaceGeometry({ ink: { color: new THREE.Color(0.1, 0.1, 0.1) }, shine: { color: new THREE.Color(1, 1, 1) } });
@@ -155,27 +157,38 @@ describe('face', () => {
   const Y = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b + 0.05, contrast = (a, b) => Math.max(Y(a), Y(b)) / Math.min(Y(a), Y(b));
   it('has eyes that stand off every skin in every eye colour, and never one dark patch', () => {
     const ink = new THREE.Color(PALETTE.eye);
-    for (const s of SKINS) for (const k of IRIS) {
-      const skin = new THREE.Color(s), own = new THREE.Color(PALETTE[k]), { iris, ring, white } = eyeColors(skin, own), who = `${s} ${k}`;
-      if (!white) {
-        // The whole dark eye against the skin does it, in the colours as they are.
-        expect(contrast(ink, skin), who).toBeGreaterThan(3.5);
+    // Plain light, then an outage's red light by day and by night, on the side of a face toward the sun.
+    const l = createLighting(new THREE.Scene()), sh = { uniforms: {}, vertexShader: '', fragmentShader: '' }, half = new THREE.Color();
+    bakedMaterial().onBeforeCompile(sh);
+    l.setAlarm(1);
+    const red = (t) => { l.setTimeOfDay(t); half.copy(l.hemi.color).lerp(l.hemi.groundColor, 0.5).multiplyScalar(l.hemi.intensity); return l.sun.color.clone().multiplyScalar(l.sun.intensity * 0.6).add(half).add(sh.uniforms.uLeast.value).multiplyScalar(1 / Math.PI); };
+    const LIGHTS = { plain: new THREE.Color(1, 1, 1), 'red day': red(0.5), 'red night': red(0.95) };
+    expect(LIGHTS['red night'].r).toBeGreaterThan(LIGHTS['red night'].g * 1.8);
+    const softer = [];
+    for (const s of SKINS) for (const k of IRIS) for (const [light, by] of Object.entries(LIGHTS)) {
+      const skin = new THREE.Color(s), own = new THREE.Color(PALETTE[k]), { iris, ring, white } = eyeColors(skin, own), who = `${s} ${k} ${light}`;
+      const seen = (a, b) => contrast(a.clone().multiply(by), b.clone().multiply(by));
+      // White, iris and dark eye are three separate things on everybody.
+      expect(seen(iris, white), who).toBeGreaterThan(1.7);
+      expect(seen(iris, ink), who).toBeGreaterThan(light === 'plain' ? 1.5 : 1.2);
+      if (!ring) {
+        // The ring is as dark as the eye, and the skin is light enough for it.
+        expect(seen(ink, skin), who).toBeGreaterThan(3.5);
         expect(iris, who).toBe(own);
-        expect(ring, who).toBe(null);
         continue;
       }
-      expect(contrast(white, skin), who).toBeGreaterThan(3.5);
-      expect(contrast(iris, skin), who).toBeGreaterThan(1.7);
-      expect(contrast(iris, white), who).toBeGreaterThan(1.7);
-      expect(Y(ring), who).toBeLessThan(Y(skin));
+      softer.push(s);
+      expect(seen(white, ring), who).toBeGreaterThan(2.5);
+      expect(seen(skin, ring), who).toBeGreaterThan(1);
+      if (Y(skin) < 0.2) expect(seen(iris, skin), who).toBeGreaterThan(light === 'plain' ? 1.7 : 1.3);
     }
-    expect(eyeColors(new THREE.Color(SKINS.at(-1)), ink).white).toBeTruthy();
+    expect([...new Set(softer)]).toEqual(SKINS.slice(2));
   });
 
-  it('shows the white on a dark skin only, round an eye of the same size, and never through a shut lid', () => {
-    const c = (v) => ({ color: new THREE.Color(v, v, v) }), plain = { ink: c(0.1), shine: c(1) };
-    const g = createFaceGeometry({ ...plain, white: c(0.8), ring: c(0.05) }), of = (geo, id) => geo.userData.ranges[id];
-    expect(of(geo, 'white1')).toBe(undefined);
+  it('shows the white round the eye, never through a shut lid, and draws a light eye the same size', () => {
+    const c = (v) => ({ color: new THREE.Color(v, v, v) }), plain = { ink: c(0.1), shine: c(1), white: c(0.8), ring: c(0.05) };
+    const g = createFaceGeometry(plain, null, { light: true }), of = (geo, id) => geo.userData.ranges[id];
+    expect(g.index.count).toBeLessThan(geo.index.count);
     const size = (geo) => { const [a, b] = of(geo, 'eye1'), box = new THREE.Box3(); for (let i = a; i < b; i++) box.expandByPoint(new THREE.Vector3().fromBufferAttribute(geo.attributes.position, i)); return box.getSize(new THREE.Vector3()).toArray(); };
     expect(size(g)).toEqual(size(geo));
     const depth = (w) => { const p = bakeFace(g, w).attributes.position, mid = (id) => { const [a, b] = of(g, id); let z = -9; for (let i = a; i < b; i++) z = Math.max(z, p.getZ(i)); return z; }; return mid('white1') - mid('eye1'); };

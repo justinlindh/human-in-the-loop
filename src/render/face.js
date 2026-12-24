@@ -11,10 +11,11 @@ import * as THREE from 'three';
 // createFaceGeometry(colors, head?, type?) -> BufferGeometry with morphAttributes.position, in MORPHS
 //   order: the shapes a face blends between. It is not drawn itself.
 //   colors: { ink: { color, roughness, metalness, tint }, shine: { ... }, and the iris, mouth, brow, skin,
-//   mark, mole, blush and stubble the same way } (any left out takes ink's colour). white and ring, for a
-//   skin an ink eye would sink into: a crescent of white low in the eye, and the eye's rim and lid line.
+//   mark, mole, blush and stubble the same way } (any left out takes ink's colour). white: a crescent
+//   low in the eye. ring: the eye's rim and lid line, for a skin an ink ring would sink into.
 //   head: the head part's mesh, whose front the face is laid on.
 //   type: { eyes, brow, age, marks, beard, side }, as look.js picks them; side 1 or -1 places a mole.
+//   light: draw the eye with fewer triangles.
 // EXPRESSIONS: name -> { morph: weight }. MORPHS: the morph target names.
 // faceWeights(name, out?) -> Float32Array of MORPHS.length weights for an expression.
 // bakeFace(geometry, weights) -> a copy to draw, with those weights applied and no morph targets.
@@ -29,7 +30,8 @@ const MZ = -0.082, MW = 0.036, MH = 0.0078;     // mouth centre, half-width, lin
 const BROW = { z: 0.088, inner: 0.05, outer: 0.112, h: 0.0085 };   // below most fringes
 const LID = { inner: 0.2, outer: 1.06, w: 0.3 };   // the lid line's ends, in half-turns, and its width against the eye
 const WHITE = { out: 0.95, w: 0.19 };    // its outer edge and thickness, as shares of the way out to the rim
-const RINGS = 3, SEGS = 16, MOUTH_N = 13, BROW_N = 5, IRIS_N = 11, LID_N = 9, WHITE_N = 9;
+const RINGS = [1 / 3, 2 / 3, 1];         // the eye's rings of points; a light face leaves out the inner one
+const SEGS = 16, MOUTH_N = 13, BROW_N = 5, IRIS_N = 11, LID_N = 9, WHITE_N = 9;
 
 // The front of the head as a grid of surface depths read off the head part, so the face lies on
 // whatever shape is modelled. Without a head part the face sits on a plain ellipsoid.
@@ -108,16 +110,19 @@ export const EXPRESSIONS = {
   eyeroll: { roll: 1, lookUp: 0.9, lookX: 0.4, browSkew: 1, frown: 0.25 },
 };
 
-// The colours of an eye on a skin (THREE.Colors in linear light) -> { iris, ring, white }. Against a dark
-// skin a near-black eye with a brown iris is one dark patch, so there the ring and the lid line are a
-// deeper shade of the skin, the white shows, and an iris too near the skin is brightened. A brown one
-// would turn pink on the way, so past BRIGHTEN times its own brightness it goes toward honey instead.
-const DARK_SKIN = 0.18, RING = 0.36, IRIS_OVER = 2.4, BRIGHTEN = 1.6;   // brightness; share of the skin's; times the skin's
+// The colours of an eye on a skin (THREE.Colors in linear light) -> { iris, ring, white }; a null ring
+// is as dark as the eye. A near-black eye with a brown iris is one dark patch on any skin that is dark
+// itself, or turns dark in an outage's red light. There the ring and the lid line are a deeper shade of
+// the skin, and an iris too near the ink, or too near a dark skin, is brightened. A brown one would turn
+// pink on the way, so past BRIGHTEN times its own brightness it goes toward honey instead.
+const RING_SKIN = 0.5, DARK_SKIN = 0.18;                     // skins under these brightnesses
+const RING = 0.36, IRIS_OVER = 2.4, IRIS_LEAST = 0.11, BRIGHTEN = 1.6;   // shares of the skin's brightness, a brightness, and a share of the iris's
 const EYE_WHITE = new THREE.Color('#efe7dc'), HONEY = new THREE.Color('#e2a558');
 const bright = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 export function eyeColors(skin, iris) {
-  if (bright(skin) >= DARK_SKIN) return { iris, ring: null, white: null };
-  const least = IRIS_OVER * bright(skin), own = iris.clone().multiplyScalar(THREE.MathUtils.clamp(least / bright(iris), 1, BRIGHTEN));
+  const b = bright(skin);
+  if (b >= RING_SKIN) return { iris, ring: null, white: EYE_WHITE };
+  const least = b < DARK_SKIN ? IRIS_OVER * b : IRIS_LEAST, own = iris.clone().multiplyScalar(THREE.MathUtils.clamp(least / bright(iris), 1, BRIGHTEN));
   return { iris: own.lerp(HONEY, Math.max(0, (least - bright(own)) / (bright(HONEY) - bright(own)))), ring: skin.clone().multiplyScalar(RING), white: EYE_WHITE };
 }
 
@@ -185,13 +190,13 @@ function eyeAt(s, m) {
 function eye(s, m) {
   const at = eyeAt(s, m), pts = [];
   pts.push(at(0, 0));
-  for (let r = 1; r <= RINGS; r++) for (let i = 0; i < SEGS; i++) pts.push(at(r / RINGS, (i / SEGS) * Math.PI * 2));
+  for (const r of V.rings) for (let i = 0; i < SEGS; i++) pts.push(at(r, (i / SEGS) * Math.PI * 2));
   return pts;
 }
 function eyeTris(base) {
   const t = [];
   for (let i = 0; i < SEGS; i++) t.push([base, base + 1 + i, base + 1 + ((i + 1) % SEGS)]);
-  for (let r = 1; r < RINGS; r++) for (let i = 0; i < SEGS; i++) {
+  for (let r = 1; r < V.rings.length; r++) for (let i = 0; i < SEGS; i++) {
     const a = base + 1 + (r - 1) * SEGS + i, b = base + 1 + (r - 1) * SEGS + ((i + 1) % SEGS);
     const c = a + SEGS, d = b + SEGS;
     t.push([a, c, d], [a, d, b]);
@@ -224,7 +229,7 @@ function iris(s, m) {
   const pts = [], half = m === 'lidHalf' ? 0.75 : 1, sink = EYE_SHUT.has(m) ? 0.02 : 0;
   const dx = m === 'lookX' ? 0.009 : 0, dz = m === 'lookUp' ? 0.009 : m === 'lookDown' ? -0.006 : 0;
   // A bright iris shows every speck of the eye under it, which swells as it opens wide.
-  const lift = V.white ? (m === 'wide' ? 0.0046 : 0.0026) : 0.002;
+  const lift = m === 'wide' ? 0.0046 : 0.0026;
   for (let i = 0; i < IRIS_N; i++) {
     const u = i / (IRIS_N - 1), a = Math.PI * (1.08 + 0.84 * u), outer = 0.8;
     for (const r of [outer, outer - 0.34 * Math.sin(Math.PI * u)]) {
@@ -390,9 +395,9 @@ function features() {
     still(`crowA${s}`, 'mark', crease([s * 0.142, 0.012], [s * 0.156, 0.018], [s * 0.168, 0.03]), creaseTris);
     still(`crowB${s}`, 'mark', crease([s * 0.142, -0.006], [s * 0.156, -0.01], [s * 0.168, -0.02]), creaseTris);
   }
-  for (const s of [-1, 1]) list.push({ eye: s, pts: (m) => eye(s, m), tris: eyeTris, color: 'ink', rim: 1 + (RINGS - 1) * SEGS, id: `eye${s}` });
+  for (const s of [-1, 1]) list.push({ eye: s, pts: (m) => eye(s, m), tris: eyeTris, color: 'ink', rim: 1 + (V.rings.length - 1) * SEGS, id: `eye${s}` });
   for (const s of [-1, 1]) {
-    if (V.white) list.push({ eye: s, pts: (m) => white(s, m), tris: (b) => stripTris(b, WHITE_N, true), color: 'white', id: `white${s}` });
+    list.push({ eye: s, pts: (m) => white(s, m), tris: (b) => stripTris(b, WHITE_N, true), color: 'white', id: `white${s}` });
     list.push({ eye: s, pts: (m) => iris(s, m), tris: (b) => stripTris(b, IRIS_N, true), color: 'iris', id: `iris${s}` });
     list.push({ eye: s, pts: (m) => glint(s, m), tris: shineTris, color: 'shine', id: `glint${s}` });
     list.push({ eye: s, pts: (m) => lid(s, m), tris: (b) => lidTris(b, s < 0), color: 'ring', id: `lid${s}` });
@@ -425,7 +430,7 @@ function frontOf(head) {
 
 export function createFaceGeometry(colors, head = null, type = {}) {
   front = head ? frontOf(head) : null;
-  V = { ...faceType(type), white: !!colors.white };
+  V = { ...faceType(type), rings: RINGS.slice(type.light ? 1 : 0) };
   const mixed = new THREE.Color();
   const feats = features().map((f) => (f.eye ? { ...f, pts: (m) => f.pts(m).map((p) => eyeType(f.eye, p)) } : f));
   const pos = [], nor = [], col = [], surf = [], idx = [];
