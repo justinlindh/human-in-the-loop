@@ -124,6 +124,12 @@ describe('the first question from whoever paid', () => {
   it('the cards promise one dinner and a push for growth, nothing about automation', () => {
     expect(FUNDING.family.pressure).toBe('Sooner or later, someone at dinner asks how the company is doing.');
     expect(FUNDING.preseed.pressure).toBe('Investors push for growth. They have a deck about it.');
+    const [, family, investor] = EVENTS.founding_funding.choices;
+    expect(family.hint).toMatch(/^More time, and questions at dinner\. /);
+    expect(investor.hint).toMatch(/^They know people\. They will want growth\. /);
+    for (const text of [...Object.values(FUNDING).flatMap((f) => [f.desc, f.pressure]), ...EVENTS.founding_funding.choices.flatMap((c) => [c.hint, c.outcome])]) {
+      expect(text).not.toMatch(/automat/i);
+    }
   });
 
   it.each(CASES)('%s: a first %s is never small enough for a Yak prompt', (funding, id) => {

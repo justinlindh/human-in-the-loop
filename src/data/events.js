@@ -961,7 +961,7 @@ const list = [
     choices: [
       { label: 'We are', hint: `Your savings and a credit card. Nobody to answer to. ${fundingHint('bootstrapped')}`, effects: { funding: 'bootstrapped' }, outcome: 'You both agree not to look at the balance on weekends.' },
       { label: 'Friends and family', hint: `More time, and questions at dinner. ${fundingHint('family')}`, agree: true, effects: { funding: 'family' }, outcome: 'An aunt signs first. She wants to know when it will be finished.' },
-      { label: 'An investor', hint: `They know people. They will want growth, and later automation. ${fundingHint('preseed')}`, agree: true, effects: { funding: 'preseed' }, outcome: 'The money lands on a Friday. The first question about growth lands on Monday.' },
+      { label: 'An investor', hint: `They know people. They will want growth. ${fundingHint('preseed')}`, agree: true, effects: { funding: 'preseed' }, outcome: 'The money lands on a Friday. The first question about growth lands on Monday.' },
     ],
   },
   // Purpose: the mission, and the decisions that test it
