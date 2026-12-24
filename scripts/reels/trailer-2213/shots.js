@@ -1,0 +1,93 @@
+// The #2213 rough cuts' shots. Each is a capture item recorded through the real game, with the same
+// two founders (their faces and names) put into its save.
+//   node scripts/capture.js --manifest scripts/reels/trailer-2213/shots.js --size 1280x720 --fps 30 --only <ids>
+import { CLEAN, CLEAR_EARLY, FOLLOW, ITEMS as CAPTURE, PIN_PACING, PLAY } from '../../capture-manifest.js';
+import { ITEMS as MEDIA } from '../../feature-media/manifest.js';
+
+const PLAIN = `(() => { const st = document.createElement('style'); st.textContent = '#ui, #ui * { visibility: hidden !important; } .hitl-lbl, .hitl-leads { display: none !important; }'; document.head.append(st); })()`;
+
+// The founders of a fresh classic game, copied onto the loaded game's founders and reloaded.
+// The game's own music and voices are off: the cut lays its own bed and narrator over the game's sounds.
+const CAST = `dispatchEvent(new CustomEvent('hitl:audioSettings', { detail: { master: 1, muted: false, bus: { music: 0, voice: 0 } } })); await (async () => {
+  const S = window.__HITL.state;
+  if (!S?.staff?.some((p) => p.founder)) return;
+  const sim = await import('/src/sim/index.js'); const b = await import('/src/sim/bots.js'); const { saveGame } = await import('/src/save/save.js');
+  const c = sim.createGame({ seed: 1, startEra: 'classic' });
+  for (let n = 0; n < 8; n++) { b.botDecide('balanced', c); b.botTurn('balanced', c); sim.tick(c); }
+  const cast = c.staff.filter((p) => p.founder);
+  S.staff.filter((p) => p.founder).forEach((p, i) => { if (cast[i]) { p.appearance = structuredClone(cast[i].appearance); p.name = cast[i].name; } });
+  if (!saveGame(S, localStorage)) throw new Error('could not save the recast game');
+  const r = window.__HITL.controls.continueGame(); if (!r.ok) throw new Error('refused ' + r.reason);
+})()`;
+
+// The moment caption's Skip button is interface, not story.
+const FILM = `${CLEAN}; document.getElementById('clean-shot').textContent += ' #ui .mcap-skip { display: none !important; }'`;
+const recast = (item) => ({ ...item, setup: `(async () => { ${item.setup ? `await ${item.setup};` : ''} ${PIN_PACING} ${CAST}; ${FILM}; })()` });
+// A shot with no decision card over it.
+const noCard = (it) => ({ ...it, setup: `(async () => { await ${it.setup}; document.getElementById('clean-shot').textContent += ' .modal.decision { display: none !important; }'; })()` });
+const from = (list, id) => { const it = list.find((i) => i.id === id); if (!it) throw new Error(`no item ${id}`); return it; };
+
+const DESK = `() => { const who = window.__HITL.state.staff.find((p) => p.founder); let at = null; window.__hitlRender.scene.traverse((o) => { if (!at && o.userData.staffId === who.id) at = o.parent.getWorldPosition(new o.position.constructor()); }); if (at) window.__desk ??= at; return window.__desk ?? null; }`;
+// The founder's desk in one era, framed the same way every time.
+const desk = (id, era, seconds, mutate = '') => ({
+  id, title: id, query: 'seed=1&speed=0&eras&time=day', warmup: 2, seconds,
+  setup: `(async () => {
+    ${PIN_PACING}
+    const sim = await import('/src/sim/index.js'); const b = await import('/src/sim/bots.js'); const { saveGame } = await import('/src/save/save.js');
+    const s = sim.createGame({ seed: 1, startEra: '${era}' });
+    for (let n = 0; n < 8 && !s.gameOver; n++) { b.botDecide('balanced', s); b.botTurn('balanced', s); sim.tick(s); }
+    b.botDecide('balanced', s); s.asks = []; s.pendingDecision = null;
+    ${mutate}
+    if (!saveGame(s, localStorage)) throw new Error('save');
+    const r = window.__HITL.controls.continueGame(); if (!r.ok) throw new Error('refused ' + r.reason);
+    ${CAST}; ${PLAIN};
+  })()`,
+  actions: [...CLEAR_EARLY, ...FOLLOW(DESK, 8, 0.2, seconds)],
+});
+const ALONE = 's.staff = [s.staff.find((p) => p.founder)];';
+
+// The founder's desk in the HQ in the agents era: the plant where the garage had it (the desk that
+// stood there comes out), everyone else gone.
+const hq = (id, seconds, camera) => ({
+  id, title: id, query: 'seed=1&speed=0&eras&time=day', warmup: 2, seconds, camera,
+  setup: `(async () => {
+    ${PIN_PACING}
+    const sim = await import('/src/sim/index.js'); const b = await import('/src/sim/bots.js'); const { saveGame } = await import('/src/save/save.js');
+    const run = (s, n) => { for (let i = 0; i < n && !s.gameOver; i++) { s.cash = Math.max(s.cash, 2e7); b.botDecide('balanced', s); b.botTurn('balanced', s); sim.tick(s); } };
+    const s = sim.createGame({ seed: 1, startEra: 'agents' });
+    run(s, 8);
+    for (let i = 0; i < 700 && s.office.stage < 2 && !s.gameOver; i++) run(s, 1);
+    run(s, 120);
+    b.botDecide('balanced', s); s.cash = 1e9; s.asks = []; s.pendingDecision = null;
+    const me = s.staff.find((p) => p.founder);
+    s.staff = [me];
+    sim.dispatch(s, { type: 'buyItem', itemId: 'office_robot' });
+    const desk = s.office.placed.find((d) => d.id === me.deskId);
+    const at = { x: desk.x, y: desk.y + 2 };
+    s.office.placed = s.office.placed.filter((p) => !(p !== desk && p.x === at.x && p.y === at.y));
+    s.office.placed.push({ id: 'trailer_plant', itemId: 'plant', level: 1, ...at, rot: 0 });
+    if (!saveGame(s, localStorage)) throw new Error('save');
+    const r = window.__HITL.controls.continueGame(); if (!r.ok) throw new Error('refused ' + r.reason);
+    ${CAST}; ${PLAIN};
+  })()`,
+  actions: [...CLEAR_EARLY],
+});
+
+export const ITEMS = [
+  hq('hq-desk', 7, [{ at: 0, target: { js: `(${DESK})()` }, zoom: 8 }, { at: 7, target: { js: `(${DESK})()` }, zoom: 8 }]),
+  hq('hq-pull', 8, [{ at: 0, target: { js: `(${DESK})()` }, zoom: 8 }, { at: 1.5, target: { js: `(${DESK})()` }, zoom: 8 }, { at: 7, target: { js: `(${DESK})()` }, zoom: 1.3, ease: 'inOut' }]),
+  ...['1-3-garage-opening', '5-1-first-launch', '5-5-burnout-resign', 'share-printer', 'trail-hire', 'trail-build'].map((id) => recast(from(CAPTURE, id))),
+  ...['moment-user-test', 'site-loop-launch', 'site-loop-incident', 'site-cheque', 'site-loop-automation', 'era-arrival', 'moment-desk-build', 'growth-late', 'moment-printer'].map((id) => recast(from(MEDIA, id))),
+  noCard(recast(from(MEDIA, 'site-loop-move'))),
+  { ...noCard(recast(from(MEDIA, 'site-loop-era'))), id: 'agents-arrive' },
+  desk('d1990', 'preinternet', 8, ALONE),
+  desk('d1990b', 'preinternet', 6),
+  desk('d1999', 'dotcom', 8),
+  desk('d2008', 'web2', 4),
+  { id: 'million', title: 'million', query: 'seed=1&speed=1&time=day', warmup: 2, seconds: 12,
+    setup: `(async () => { await ${PLAY({ weeks: 20 })}; ${CAST}; ${FILM}; const C = await import('/src/render/checks.js'); window.__stage = () => C.setupMillion(window.__hitlRender, window.__HITL.state); })()`,
+    actions: [...CLEAR_EARLY, { at: 2, js: 'window.__stage()' }] },
+  { id: 'goodbye', title: 'goodbye', query: 'seed=1&speed=1&time=day', warmup: 2, seconds: 10,
+    setup: `(async () => { await ${PLAY({ weeks: 60 })}; ${CAST}; ${PLAIN}; const C = await import('/src/render/checks.js'); window.__stage = () => C.setupGoodbye(window.__hitlRender, window.__HITL.state); })()`,
+    actions: [...CLEAR_EARLY, { at: 2, js: 'window.__stage()' }] },
+];
