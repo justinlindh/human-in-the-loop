@@ -1521,6 +1521,9 @@ const CHECKS = {
       await tap(page.locator('.nx-slot-team:visible').first());
     } catch { return { fails: ['New Product cannot be opened'] }; }
     await page.evaluate(() => document.querySelectorAll('.nx-pictures .picker .pick:not(.on)').forEach((b) => b.click()));
+    // The team is picked; the kinds of app are the pictures the bar must leave in view.
+    await tap(page.locator('.nx-slot:visible').first());
+    await wait(page, 400);
     // Whether the middle of the element is the element itself, so nothing lies over it and it is on screen.
     const shown = (sel) => page.evaluate((q) => {
       const e = [...document.querySelectorAll(q)].find((n) => n.getBoundingClientRect().height);
