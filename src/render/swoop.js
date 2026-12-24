@@ -424,15 +424,16 @@ export function alarmShot({ stars, yaw, ok = () => true }) {
       const near = at(0.62, 0.82 * side, 1.1), last = at(0.64, 0.77 * side, 1.1), face = at(-0.04, 0, eye[1]);
       if (!ok(from, scr, who) || !ok(from, eye, who) || !ok(near, eye, who)) continue;
       // To the side away from the overhead view it goes over the top of them, as the walls stand there.
-      const over = (t) => (side === sides[0] ? [] : [{ t, pos: at(0.1, out * 0.7 * side, 3.2), look: between(0.5), fov: 42 }]);
+      const away = side !== sides[0], over = (y) => ({ pos: at(0.1, out * 0.7 * side, y), look: between(0.5), fov: 42 });
       return { who, side, keys: [
         { t: 0, overhead: true },
-        ...over(ALARM.in - ALARM.over),
+        ...(away ? [{ t: ALARM.in - ALARM.over, ...over(3.2) }] : []),
         { t: ALARM.in, pos: from, look: between(0.45), fov: 42 },
         { t: ALARM.dread, pos: held, look: between(0.38), fov: 40 },
         { t: ALARM.close, pos: near, look: face, fov: 42 },
         { t: ALARM.leave, pos: last, look: face, fov: 40 },
-        ...over(ALARM.leave + ALARM.over),
+        // Straight up first: the way back from here is through the screens.
+        { t: ALARM.leave + ALARM.over, ...over(away ? 3.2 : 2.4) },
         { t: ALARM.seconds, overhead: true },
       ] };
     }

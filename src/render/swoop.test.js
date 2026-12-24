@@ -263,6 +263,18 @@ describe('the first of the worst incidents', () => {
     });
   });
 
+  it('leaves over the top of the desks, not through a screen', () => {
+    const TOP = 1.4, LEAVING = Array.from({ length: 85 }, (_, i) => ALARM.leave + i / 60);
+    each((d) => {
+      const rig = fakeRig(), { who, side, keys } = alarmShot(d), { seat, screen } = d.stars[who];
+      rig.yaw = d.yaw;
+      rig.camera.position.set(28 * Math.sin(d.yaw), 22, 28 * Math.cos(d.yaw)); rig.camera.lookAt(0, 0, 0); rig.camera.updateMatrixWorld();
+      const path = createSwoop({ rig }).along(keys, LEAVING).map((k) => k.pos);
+      const desk = { x: (seat.x + screen.x) / 2, z: (seat.z + screen.z) / 2 }, away = (p) => Math.hypot(p[0] - desk.x, p[2] - desk.z);
+      for (const p of path) if (p[1] < TOP) expect(away(p), `side ${side}`).toBeLessThan(away(path[0]) + 0.35);
+    });
+  });
+
   it('films somebody else when the first cannot be seen, and nobody when none can', () => {
     each((d) => {
       expect(alarmShot({ ...d, ok: (p, q, i) => i === 1 }).who).toBe(1);
