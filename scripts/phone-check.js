@@ -293,6 +293,8 @@ async function openGame(browser, deviceName, log, extraQuery = '') {
 async function openGameOnce(browser, deviceName, extraQuery = '') {
   const ctx = await browser.newContext({ ...DEVICES[deviceName] });
   await ctx.addInitScript(INIT);
+  // The one-time line about the new interface would otherwise open a card over every title screen.
+  await ctx.addInitScript(() => localStorage.setItem('hitl.whatsnew.note', 'new-interface'));
   await ctx.addInitScript(FINGER);
   const page = await ctx.newPage();
   const errors = [];
