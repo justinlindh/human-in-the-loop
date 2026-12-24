@@ -17,6 +17,7 @@ const click = (text) => {
 };
 
 it('founds in two taps, leaves who pays to the game, and starts the very game shown behind the card', () => {
+  window.happyDOM.setURL('http://localhost/?ui=old');
   vi.spyOn(Math, 'random').mockReturnValue(0.25);
   const layer = document.createElement('div');
   document.body.append(layer);

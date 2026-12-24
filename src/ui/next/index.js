@@ -31,17 +31,26 @@ import { chatApp } from '../../data/early-eras.js';
 import { createOffice } from './office.js';
 import { nextDesk, needsDesk, hireBlocker } from '../panels/hire.js';
 import { createMeter } from './beads.js';
+import { listCap } from './listCap.js';
 import { companySheet, fallenNumbers, SAYS } from './companySheet.js';
 import { icon } from '../icons.js';
 import { BOT_ICON } from '../chat.js';
 import { countsAsNew } from '../yakCount.js';
-import { yakLevel } from '../settings.js';
+import { yakLevel, loadSettings } from '../settings.js';
 import { mailOn, unreadCount } from '../mail.js';
 
 const picture = import.meta.glob('./assets/*.webp', { eager: true, query: '?url', import: 'default' });
 const img = (name, size, cls = '') => h(`img${cls ? `.${cls}` : ''}`, { src: picture[`./assets/${name}.webp`], width: size, height: size, alt: '' });
 
-export const nextWanted = (search = globalThis.location?.search) => new URLSearchParams(search ?? '').get('ui') === 'next';
+// Everybody gets this interface. `?ui=old` in the address, or the stored `classicUi` setting, brings the
+// classic one back; the address wins. The setting is read once per page: an interface is built once, so a
+// change made in another tab waits for a reload.
+let classicStored;
+export const nextWanted = (search = globalThis.location?.search) => {
+  const ui = new URLSearchParams(search ?? '').get('ui');
+  classicStored ??= !!loadSettings().classicUi;
+  return ui === 'next' || (ui !== 'old' && !classicStored);
+};
 
 const MENUS = [
   { id: 'build', name: 'Products', pic: 'menu-products' },
@@ -268,7 +277,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   let partyUntil = 0;
   let measured = -Infinity;
   let barUnder = 0;
-  let phoneClear = 0;
+  let phoneClear = 0, turnUnder = 0;
   let keysUnder = 0;
   let keysWide = 0;
   let notedTop = 0;
@@ -367,8 +376,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const up = Math.round(layer.clientHeight - menu.offsetTop);
       // A hidden menu has no place to measure from.
       if (menu.offsetHeight && up > 0 && up !== menuUp) { menuUp = up; layer.style.setProperty('--nx-menu-up', `${up}px`); }
-      // On a phone the news line stands over the menu, so the caption goes above that too.
-      const cap = size === 'phone' && chatList.offsetHeight ? Math.round(layer.clientHeight - yak.offsetTop) : up;
+      // Below the desktop width the news line stands over the menu in the caption's way, so it goes above that too.
+      const cap = size !== 'desktop' && chatList.offsetHeight ? Math.round(layer.clientHeight - yak.offsetTop) : up;
       if (menu.offsetHeight && cap > 0 && cap !== capUp) { capUp = cap; layer.style.setProperty('--nx-cap-up', `${cap}px`); }
       // The top bar stops short of the keys, however many there are.
       const wide = time.firstElementChild.offsetWidth;
@@ -389,6 +398,13 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const bare = innerWidth > 480 ? barUnder + 6 : time.offsetTop + time.offsetHeight + (builds.el.hidden ? 0 : builds.el.offsetHeight + 6);
       const clear = head ? needs.offsetTop + head.offsetHeight + 8 : bare;
       if (size === 'phone' && clear !== phoneClear) { phoneClear = clear; layer.style.setProperty('--nx-clear', `${clear}px`); }
+      // Upright, the turn and Walk buttons are the only way to turn the view by touch, so they stand under
+      // whatever hangs from the top.
+      if (size === 'phone' && innerWidth <= 480) {
+        const hung = [time, builds.el, needs, layer.querySelector('.inccard')].filter((el) => el?.offsetHeight);
+        const turn = Math.round(Math.max(...hung.map((el) => el.offsetTop + el.offsetHeight)) + 6);
+        if (hung.length && turn !== turnUnder) { turnUnder = turn; layer.style.setProperty('--nx-turn', `${turn}px`); }
+      }
     }
     // A menu holding a panel the player hasn't opened yet carries a dot.
     const fresh = [...(ui.newMenus ?? [])].map(menuFor);
@@ -546,11 +562,25 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   let needsCap = '';
   const underNeeds = (el) => el?.offsetHeight && el.offsetLeft < needs.offsetLeft + needs.offsetWidth && needs.offsetLeft < el.offsetLeft + el.offsetWidth;
   function clearNews() {
+    const call = layer.querySelector(':scope > .callgrid');
+    // Upright, the outage card stops above what rises from the bottom, and scrolls. It gives the turn
+    // buttons a row too when that costs it no more than padding: its costs stay in view.
+    const card = layer.querySelector('.inccard');
+    if (card) {
+      let room = '';
+      const under = [yak, call].filter((el) => el?.offsetHeight).map((el) => el.offsetTop);
+      if (innerWidth <= 480 && under.length) {
+        const down = Math.min(...under) - card.offsetTop;
+        const whole = card.scrollHeight + card.offsetHeight - card.clientHeight;
+        room = `${Math.max(0, whole - (down - 56) <= 20 ? down - 56 : down - 8)}px`;
+      }
+      if (room !== card.style.maxHeight) card.style.maxHeight = room;
+    }
     let cap = '';
     if (root.dataset.size !== 'desktop') {
       const news = yak.classList.contains('nx-small-open') ? null : yak;
-      const tops = [news, layer.querySelector(':scope > .callgrid')].filter(underNeeds).map((el) => el.offsetTop);
-      if (tops.length) cap = `${Math.max(0, Math.min(...tops) - needs.offsetTop - 8)}px`;
+      const tops = [news, call].filter(underNeeds).map((el) => el.offsetTop);
+      if (tops.length) cap = listCap(needs, Math.min(...tops) - needs.offsetTop - 8, innerWidth <= 480);
     }
     if (cap === needsCap) return;
     needsCap = cap;
@@ -589,9 +619,9 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     for (const e of (s.chatLog ?? []).slice(-3)) say(e, s);
   }
 
-  // On a phone the whole block is too far off to read faces, so an office opens closer in: once for each
-  // office a company moves into, after the camera has settled on it. A question lifts the office clear of
-  // the card, and puts it back.
+  // On an upright phone the whole block is too far off to read faces, so an office opens closer in: once
+  // for each office a company moves into, after the camera has settled on it. A question lifts the office
+  // clear of the card, and puts it back. Sideways the bar and menu leave too little height to close in.
   const CLOSER = 2.4, LIFT = 0.16, SETTLE_MS = 2500;
   let framed = null, office0 = null, officeAt = 0, lifted = null;
   function frameOffice(s, now) {
@@ -599,6 +629,12 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     const r = controls.renderer ?? controls.getRenderer?.();
     const v = r?.view?.();
     if (!v) return;
+    if (innerWidth > innerHeight) {
+      // A phone turned on its side goes back out; upright again, it closes in again.
+      if (framed) r.easeTo(v.x, v.z, v.zoom / CLOSER, 6);
+      framed = office0 = lifted = null;
+      return;
+    }
     const key = `${s.companyName}|${s.officeStage}`;
     if (key !== office0) { office0 = key; officeAt = now; }
     if (framed !== key && now - officeAt > SETTLE_MS) {
