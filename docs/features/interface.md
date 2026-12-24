@@ -37,7 +37,7 @@ The game opens on the new screens, described first, one heading per screen or pa
 
 ## Launch notes
 
-- A launch that gets no card of its own leaves a small note under the time keys (on an upright phone, on its own line there): the product "launched", its score and the reason for it. It stays until dismissed, never stops the clock, and pressing it opens the full launch card, as does pressing the office's launch sign, and either way the note goes. Its close button drops it. On a phone it is out of the way while a question or a panel is open. With several waiting, the newest shows with a "+N" count for the rest. A note goes when its product is shut down or sold.
+- A launch that gets no card of its own leaves a small note under the time keys (on an upright phone, on its own line there): the product "launched", its score and the reason for it. It stays until dismissed, never stops the clock, and pressing it opens the full launch card, as does pressing the office's launch sign, and either way the note goes. Its close button drops it. On a phone it is out of the way while a question or a panel is open, and on an upright phone also while the outage card is up or the needs list is open; it comes back afterwards. An upright phone too short for the outage card above the news lets the news line, its button and the lockdown call wait out of sight, so the card's costs stay in view. With several waiting, the newest shows with a "+N" count for the rest. A note goes when its product is shut down or sold.
 
 ## Chat
 
