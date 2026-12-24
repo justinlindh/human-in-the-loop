@@ -182,8 +182,8 @@ function eyeAt(s, m) {
     if (m === 'lookX') x += 0.0075;
     if (m === 'lookUp') z += 0.008;
     if (m === 'lookDown') z -= 0.009;
-    // Rolled up: only the top of the eye shows under the lid, a dome with a flat lower edge.
-    if (m === 'roll' && z < 0) z *= 0.12;
+    // Rolled up: the dark of the eye goes up under the lid, and the rim stays open round the white.
+    if (m === 'roll' && z < 0) z *= rho < 0.8 ? 0.12 : 0.75;
     return [s * EX + x, EZ + z, out];
   };
 }
@@ -240,12 +240,14 @@ function iris(s, m) {
   return pts;
 }
 // The white of the eye, round the lower half of it outside the iris, thickest at the bottom. It is all
-// that is left to see in a hollow stare.
+// that is left to see in a hollow stare. When the eyes roll it fills the eye up to the dark.
 function white(s, m) {
-  const at = eyeAt(s, m), sink = EYE_SHUT.has(m) && m !== 'dull' ? 0.02 : 0, pts = [];
+  const at = eyeAt(s, m), sink = EYE_SHUT.has(m) && m !== 'dull' && m !== 'roll' ? 0.02 : 0, pts = [];
   for (let i = 0; i < WHITE_N; i++) {
     const u = i / (WHITE_N - 1), a = Math.PI * (0.94 + 1.12 * u), inner = WHITE.out - WHITE.w * Math.sin(Math.PI * u) ** 0.6;
-    for (const r of [WHITE.out, inner]) pts.push(at(r, a, dome(r * r, 0.0024) - sink));
+    pts.push(at(WHITE.out, a, dome(WHITE.out ** 2, 0.0024) - sink));
+    if (m === 'roll') pts.push([s * EX + EYE[0] * WHITE.out * Math.cos(a), EZ + EYE[1] * (0.18 - 0.3 * Math.sin(a) ** 2), 0.0078]);
+    else pts.push(at(inner, a, dome(inner * inner, 0.0024) - sink));
   }
   return pts;
 }
@@ -525,7 +527,7 @@ export function faceMetrics(geo, w) {
   const inner = (b[0][1] + b[1][1]) / 2, outer = (b[b.length - 2][1] + b[b.length - 1][1]) / 2;
   const basisBrow = BROW.z + HEAD_C;
   const e = ys(R['eye-1']);
-  const eyeYs = e.map((q) => q[1]), eyeXs = e.map((q) => q[0]);
+  const eyeYs = e.map((q) => q[1]), eyeXs = e.map((q) => q[0]), darkYs = eyeYs.slice(0, -SEGS);   // the dark is all inside the rim
   const sh = ys(R['shine-1']);
   const shineR = Math.max(...sh.slice(1).map((q) => Math.hypot(q[0] - sh[0][0], q[1] - sh[0][1])));
   return {
@@ -536,6 +538,6 @@ export function faceMetrics(geo, w) {
     browLift: +(((inner + outer) / 2) - basisBrow).toFixed(4),
     lidGap: +(Math.max(...eyeYs) - Math.min(...eyeYs)).toFixed(4),
     gazeX: +(((Math.max(...eyeXs) + Math.min(...eyeXs)) / 2) + EX).toFixed(4),
-    gazeY: +(((Math.max(...eyeYs) + Math.min(...eyeYs)) / 2) - (HEAD_C + EZ)).toFixed(4),
+    gazeY: +(((Math.max(...darkYs) + Math.min(...darkYs)) / 2) - (HEAD_C + EZ)).toFixed(4),
   };
 }
