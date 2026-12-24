@@ -1,7 +1,7 @@
 import { B } from './balance.js';
 import { registerSystem } from './registry.js';
 import { chance, pick } from './rng.js';
-import { removeStaff, endMentorshipsOf, staffMods, makeCandidate } from './staff.js';
+import { resignFrom, endMentorshipsOf, staffMods, makeCandidate } from './staff.js';
 import { avg } from './util.js';
 import { emitChat } from './chat.js';
 import { itemBonus } from './bonus.js';
@@ -48,7 +48,7 @@ export function moveOnSystem(ctx) {
   if (!p) return;
   emitChat(ctx, { person: p, text: pick(rng, isPeriod(state) ? PERIOD_FAREWELLS : FAREWELLS) });
   endMentorshipsOf(state, p);
-  removeStaff(state, p);
+  resignFrom(state, p);
   const friend = referFriend(ctx, p);
   ctx.emit({ type: 'resign', staffId: p.id, name: p.name, fired: false, reason: 'moved_on' });
   ctx.emit({ type: 'toast', tone: 'good', text: `${p.name} ${pick(rng, isPeriod(state) ? PERIOD_MOVE_REASONS : REASONS)}${friend}` });
@@ -102,7 +102,7 @@ export function attritionSystem(ctx) {
   const who = rival ?? incumbentFor(pick(rng, state.market.unlockedCategories), state).name;
   emitChat(ctx, { person: p, text: pick(rng, GOODBYES).replaceAll('{who}', who) });
   endMentorshipsOf(state, p);
-  removeStaff(state, p);
+  resignFrom(state, p);
   state.stats.resignations++;
   const friend = referFriend(ctx, p);
   ctx.emit({ type: 'resign', staffId: p.id, name: p.name, fired: false, reason: 'poached' });

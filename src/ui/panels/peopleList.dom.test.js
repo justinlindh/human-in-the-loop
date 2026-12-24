@@ -46,6 +46,16 @@ describe('the people list', () => {
     expect(face(s.staff[2] ?? s.staff[0]).dataset.icon).toBe('mood.ok');
   });
 
+  it('never gives a worn-out person the smile', () => {
+    const s = game();
+    Object.assign(s.staff[0], { mood: 'ok', strain: 95 });
+    const list = peopleList({ getState: () => s }, { openCard: () => {}, compare: () => {} });
+    list.update(s, true);
+    const face = list.el.querySelector(`[data-staff="${s.staff[0].id}"] [data-icon^="mood."]`);
+    expect(face.dataset.icon).toBe('mood.coasting');
+    expect(face.getAttribute('aria-label')).toBe('Worn out');
+  });
+
   it('says why someone is away', () => {
     const s = game();
     const p = s.staff[1];
