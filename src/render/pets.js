@@ -112,7 +112,7 @@ function buildPet(species, look) {
 // pet looks for passers.
 const PET_GREET = { petCooldownS: 18, minM: 0.56, maxM: 1.05, roomM: 0.7, staffCooldownS: 25, scanS: 0.15 };
 
-export function createPets({ office, recs, emote: staffEmote, parent, getProps = () => null, loose = null, resumeWalk, low = () => false, gone = () => {}, robotAt = () => null, alarmed = () => false }) {
+export function createPets({ office, recs, emote: staffEmote, parent, getProps = () => null, loose = null, resumeWalk, low = () => false, gone = () => {}, robotAt = () => null, alarmed = () => false, filming = () => false }) {
   const pets = new Map();       // pet id -> rec
   const pens = [];
   const staffCooldown = new Map();
@@ -483,7 +483,8 @@ export function createPets({ office, recs, emote: staffEmote, parent, getProps =
       } else {
         r.t -= dt;
         arrive(r);
-        if (r.knockT > 0 && (r.knockT -= dt) <= 0 && r.mode === 'knock' && r.perch && r.y > 0.3) {
+        // Not while a scene has the camera: a pen on the floor beside its people looks like it hangs in the air.
+        if (r.knockT > 0 && !filming() && (r.knockT -= dt) <= 0 && r.mode === 'knock' && r.perch && r.y > 0.3) {
           knockPen(pawSpot(r.perch), r.mug);
           r.mug = null;
           petEmote(r, 'sparkle', 1.2);

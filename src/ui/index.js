@@ -157,8 +157,6 @@ export function createUI({ root, getState, dispatch, controls }) {
     currentMenu: () => menu.current,
     controls,
     sfx,
-    // Panels lay themselves out the new screen's way.
-    next: true,
     meaningLog: new Map(),
     modal: null,
     // A simple modal card for panel-owned dialogs (career paths, training). Returns a close function.

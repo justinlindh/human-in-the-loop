@@ -150,7 +150,7 @@ export function createGameOver({ layer, controls, sfx, act, onHold = () => {}, p
     layer.classList.add('ended');
     // The office's own labels hang outside this layer. A class on the body, because a `body:has` rule would
     // be matched again on every change anywhere in the page.
-    document.body.classList.toggle('hitl-ended-next', layer.classList.contains('nxt'));
+    document.body.classList.add('hitl-ended-next');
     sfx(g.won ? 'fanfare' : 'gameover');
     if (veiled) timers.push(pAfter(FADE_MS, () => { veiled = false; }));
     lines.forEach((el, i) => timers.push(pAfter(900 + i * 1100, () => { el.classList.add('in'); sfx('blip'); })));

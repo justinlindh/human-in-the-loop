@@ -15,7 +15,7 @@ function view() {
   for (let i = 0; i < 8; i++) addDesk(state, `spare${i}`);
   state.officeStage = 2;
   state.cash = 1e7;
-  const ctx = { next: true, getState: () => state, act: vi.fn(() => ({ ok: true })), sfx: vi.fn(), toast: vi.fn(), open: vi.fn() };
+  const ctx = { getState: () => state, act: vi.fn(() => ({ ok: true })), sfx: vi.fn(), toast: vi.fn(), open: vi.fn() };
   const v = hireView(ctx);
   document.body.append(v.el);
   v.update(state, true);
