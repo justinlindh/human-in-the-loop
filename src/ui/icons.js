@@ -1,7 +1,7 @@
 // Every icon in the UI goes through icon(name). Names map to emoji stand-ins until the
 // custom set in public/icons/ exists. ICONS also records where each icon appears and its
 // display size in px at 1080p (the overlay scales sizes with the window).
-import { CATEGORIES, MODELS } from './content.js';
+import { CATEGORIES } from './content.js';
 import { REACTION_GLYPH } from './tools/glyphs.js';
 
 const I = (glyph, where, size = 16) => ({ glyph, where, size });
@@ -213,10 +213,6 @@ export const reactionIcon = (emo) => REACTION_GLYPH[emo] ?? null;
 // Category icons come from the content data's stand-in emoji.
 for (const c of CATEGORIES) ICONS[`cat.${c.id}`] = I(c.icon ?? '📦', 'Build category tile', 30);
 
-const ANGLE_GLYPHS = { boxed: '📦', web: '🌐', mobile: '📱', api: '🔌', freemium: '🎁', onprem: '🗄️', copilot: '🧑‍✈️', summarizer: '📝', workflow: '🔀', agent: '🤖', native: '✨', voice: '🎙️', vertical: '🎯' };
-for (const [id, glyph] of Object.entries(ANGLE_GLYPHS)) ICONS[`angle.${id}`] = I(glyph, 'New product: approach picture', 44);
-for (const m of MODELS) ICONS[`model.${m.id}`] = I(m.name[0], 'New product: model picture', 44);
-
 const warned = new Set();
 
 // Art from public/icons: manifest.json lists the sub-manifests to merge (glyphs, objects), each
@@ -320,6 +316,9 @@ export function icon(name, { size, title } = {}) {
   if (title) el.dataset.tip = title;
   return el;
 }
+
+// Whether public/icons has a picture for this name (false until the manifests have loaded).
+export const hasArt = (name) => ART.has(name);
 
 // Names in the registry that still fall back to an emoji.
 export function iconFallbacks() {

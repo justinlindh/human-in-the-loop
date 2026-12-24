@@ -3,7 +3,7 @@
 import { h, setText, setClass, setHidden, toggleClass, fmtMoney, dateOf } from '../dom.js';
 import { ANGLES, MODELS, B, MODEL, CATEGORY, ANGLE, trendMult, trendPct } from '../content.js';
 import { stars, ideaBy, portrait } from '../widgets.js';
-import { icon } from '../icons.js';
+import { icon, hasArt } from '../icons.js';
 import { categoryOutlook } from '../../sim/market.js';
 import { modelCostPerCustomer } from '../../sim/economy.js';
 import { compatibilityMult } from '../../sim/web2.js';
@@ -12,6 +12,11 @@ import { moreBelow } from '../moreBelow.js';
 
 const SIZE_NAME = { small: 'Small', medium: 'Medium', large: 'Large' };
 const FACES = 3;
+// Approaches and models with no picture in public/icons show one of these.
+const ANGLE_STAND_IN = { boxed: '📦', web: '🌐', mobile: '📱', api: '🔌', freemium: '🎁', onprem: '🗄️', copilot: '🧑‍✈️', summarizer: '📝', workflow: '🔀', agent: '🤖', native: '✨', voice: '🎙️', vertical: '🎯' };
+const picture = (name, standIn, size) => (hasArt(name) ? icon(name, { size }) : h('span.nx-standin', { text: standIn }));
+const anglePic = (id, size) => picture(`angle.${id}`, ANGLE_STAND_IN[id] ?? '?', size);
+const modelPic = (id, size) => picture(`model.${id}`, MODEL[id]?.name[0] ?? '?', size);
 
 const trendNote = (mult) => (mult === 1 ? null : `${mult > 1 ? 'going up' : 'going down'} ${trendPct(mult)}`);
 const trendMark = (mult) => (mult === 1 ? null : h(`span.nx-ptrend.${mult > 1 ? 'up' : 'down'}`, null, icon(mult > 1 ? 'arrow.up' : 'arrow.down', { size: 12 })));
@@ -83,7 +88,7 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
     const credit = form.category ? ideaBy(s, `${form.category}:${a.id}`) : null;
     const said = [a.blurb, a.agentic ? 'People have to check it.' : null, trendNote(trendMult(s, 'angle', a.id)), credit ? `${credit}'s idea` : null].filter(Boolean).join(' · ');
     if (form.angle === a.id) about.angle = said;
-    made.push(tile(form.angle === a.id, false, pick('angle', a.id), icon(`angle.${a.id}`, { size: 44 }), a.name, null, said,
+    made.push(tile(form.angle === a.id, false, pick('angle', a.id), anglePic(a.id, 44), a.name, null, said,
       fit !== undefined ? stars(fit) : null, trendMark(trendMult(s, 'angle', a.id))));
   }
 
@@ -98,7 +103,7 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
       !ok ? null : m.complianceOk ? 'passes compliance' : cat?.compliance ? 'fails compliance, and buyers here will balk' : 'fails compliance',
     ].filter(Boolean).join(' · ');
     if (form.model === m.id) about.model = said;
-    return tile(form.model === m.id, !ok, pick('model', m.id), icon(`model.${m.id}`, { size: 44 }), `${m.name} v${ms.version ?? 1}`, price, said);
+    return tile(form.model === m.id, !ok, pick('model', m.id), modelPic(m.id, 44), `${m.name} v${ms.version ?? 1}`, price, said);
   }) : [];
 
   // How big
@@ -111,8 +116,8 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
   });
 
   const kindSlot = slot('category', 'Kind of app', cat ? icon(`cat.${cat.id}`, { size: 40 }) : '?', cat?.name ?? 'Kind?');
-  const madeSlot = slot('angle', 'Approach', form.angle ? icon(`angle.${form.angle}`, { size: 40 }) : '?', ANGLE[form.angle]?.name ?? 'Made how?');
-  const modelSlot = modelNeeded ? slot('model', 'Model', icon(`model.${form.model}`, { size: 40 }), MODEL[form.model]?.name ?? 'Model?') : null;
+  const madeSlot = slot('angle', 'Approach', form.angle ? anglePic(form.angle, 40) : '?', ANGLE[form.angle]?.name ?? 'Made how?');
+  const modelSlot = modelNeeded ? slot('model', 'Model', modelPic(form.model, 40), MODEL[form.model]?.name ?? 'Model?') : null;
   const sizeSlot = slot('size', 'Size', icon(`size.${form.size}`, { size: 40 }), SIZE_NAME[form.size]);
   const teamSlot = slot('team', 'Team', null, '');
   const nameSlot = h('button.nx-nameslot', { type: 'button', onclick: () => open('name') }, h('span', { text: 'Called' }), h('b'), icon('dice', { size: 18 }));
