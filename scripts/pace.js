@@ -23,7 +23,7 @@ import * as bots from '../src/sim/bots.js';
 import { needsAnswer, opensEarly } from '../src/sim/asks.js';
 const { createGame, tick, dispatch } = simApi;
 import { EVENTS } from '../src/data/events.js';
-import { createPacer, createAttention, outsideClock,WEEK_SECONDS, readSeconds } from '../src/pacing.js';
+import { createPacer, createAttention, outsideClock, markPressing,WEEK_SECONDS, readSeconds } from '../src/pacing.js';
 import { B } from '../src/sim/balance.js';
 import { speechMax } from '../src/render/speech-budget.js';
 import { createYakPacer, importantChat } from '../src/yak-pacing.js';
@@ -529,7 +529,7 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
       const decision = !!state.pendingDecision && !aside;
       const out = clock.tick(frame, {
         aside,
-        running, held, speed, asks, expiry: queued && !!B.pacing?.askExpiry,
+        running, held, speed, asks: markPressing(state, asks), expiry: queued && !!B.pacing?.askExpiry,
         openExpiry: !!B.pacing?.shownExpiry,
         drought: B.pacing?.droughtRule ? { pending: !!state.droughtPending, queued } : null,
         shown: [
