@@ -561,7 +561,9 @@ export function createUI({ root, getState, dispatch, controls }) {
     // Phones hide toasts while a card is up (the stylesheet reads this class).
     if (layer.classList.contains('popup-open') !== !!popups.open) layer.classList.toggle('popup-open', !!popups.open);
     toasts.prune();
-    toasts.setHidden(swoopFade.hiding || (PHONE.matches && (buildMode.on || !!popups.open)));
+    // An upright phone's camera keys stand where the notices do; an open panel shows them in its own strip.
+    const camOut = layer.classList.contains('nx-camopen') && !layer.classList.contains('s-drawer');
+    toasts.setHidden(swoopFade.hiding || (PHONE.matches && (buildMode.on || !!popups.open || camOut)));
     toasts.setWeek(state.week);
     advisors.update(state);
     // The office move's New pip follows its Needs you row, as a mark that opening Office takes off.

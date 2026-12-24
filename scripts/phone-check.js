@@ -717,8 +717,13 @@ const CHECKS = {
     await reach('keys', '.nx-keys .nx-btn', 3);
     // An upright phone keeps the advisors behind the menu key, and Walk and the turn buttons behind a camera key.
     const calm = async () => !!await page.$('.hitl.nx-calm');
-    const turns = async (when) => {
+    const turns = async (when, { warn = false } = {}) => {
       try { await tap(page.locator('.nx-cam')); await wait(page, 300); } catch { fails.push(`${when}: the camera key cannot be tapped`); return; }
+      // A warning raised while the keys are out outlasts its own time, and shows once they are put away.
+      if (warn) {
+        await page.evaluate(() => window.__HITL_UI.toast('Raised behind the camera keys', 'bad'));
+        await wait(page, 10000);
+      }
       await reach(`turn buttons ${when}`, '.camrot-b', 2);
       const hit = await page.evaluate(() => {
         const count = document.querySelector('.nx-yakkey .nx-badge')?.getBoundingClientRect();
@@ -739,6 +744,7 @@ const CHECKS = {
       if (under) fails.push(`${when}: a tip or a notice covers the camera's keys`);
       await tap(page.locator('.nx-cam'));
       await wait(page, 300);
+      if (warn && !await page.locator('.toasts .toast', { hasText: 'Raised behind the camera keys' }).count()) fails.push(`${when}: a warning raised behind the camera's keys was lost`);
     };
     if (await calm()) {
       try {
@@ -842,7 +848,7 @@ const CHECKS = {
     // Upright, these are the only way to turn the view by touch. An open list lies over the row until folded.
     if (await calm()) {
       await press('the needs heading', page.locator('.nx-needhead:visible'));
-      await turns('with the list folded');
+      await turns('with the list folded', { warn: true });
       await press('the needs heading', page.locator('.nx-needhead:visible'));
     } else if (page.viewportSize().width <= 480) await reach('turn buttons under the list', '.camrot-b', 2);
     const asked = await page.evaluate(async () => {
