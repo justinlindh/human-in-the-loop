@@ -38,7 +38,7 @@ export function resumeFirstTest(state) {
     return;
   }
   startFirstTest(state, builds.reduce((a, b) => (b.progress / b.pointsNeeded > a.progress / a.pointsNeeded ? b : a)));
-  card?.choices.forEach((c, i) => { c.hint = periodText(state, EVENTS[EVENT_ID].choices[i].hint); });
+  card?.choices.forEach((c, i) => { c.hint = periodText(state, firstTestHint(state, EVENTS[EVENT_ID].choices[i])); });
 }
 
 // What the stranger did, for the card's result line.
@@ -52,6 +52,24 @@ export function answerFirstTest(state, answer) {
   if (answer === 'watch') j.pointsNeeded *= 1 + B.firstTest.fixWork;
   if (answer === 'skip') j.pointsNeeded = Math.max(j.progress, j.pointsNeeded * (1 - B.firstTest.skipWork));
 }
+
+const workDone = (project) => !!project && project.progress >= project.pointsNeeded;
+
+// Whether a project's work is done and only its unasked question keeps it from launching.
+export const awaitsFirstTest = (state, project) => workDone(project) && project.userTest?.fixed === null
+  && (state.asks ?? []).some((a) => a.ref?.eventId === EVENT_ID);
+
+// Whether a finished build holds its launch this week for its question. Cards and open menus can keep the question
+// waiting while the company pays its people, so it holds for holdWeeks at most from the week the work was done.
+export function holdFirstLaunch(state, project) {
+  if (!awaitsFirstTest(state, project)) return false;
+  state.flags.firstLaunchHeld ??= state.week;
+  return state.week - state.flags.firstLaunchHeld < B.firstTest.holdWeeks;
+}
+
+// A choice's hint while the test is open: its doneHint once the product's work is done.
+export const firstTestHint = (state, choice) => (choice.doneHint && firstTestDone(state) ? choice.doneHint : choice.hint);
+export const firstTestDone = (state) => workDone(openTest(state));
 
 // A project that ends before its question was shown takes the question with it.
 export function endFirstTest(state, project) {
