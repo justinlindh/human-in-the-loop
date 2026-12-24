@@ -193,9 +193,10 @@ export const STAGE_ONLY = `(() => { const st = document.createElement('style'); 
 // Yak stays, alone, for a shot whose subject is a Yak thread.
 export const YAK_ONLY = `(() => { const st = document.createElement('style'); st.textContent = '#ui .topbar, #ui .tray, #ui .toasts, #ui .tray-toggle, #ui .menu, #ui .camrot, #ui .camhint, #ui .fp-walk, ${HUD_HIDE_BUT_YAK} { display: none !important; } '; document.head.append(st); })()`;
 // Answers `eventId` (null: any decision) with `choice` once its card has been up `read` seconds, by
-// pressing the choice's number key as a player would; checked every half second from `from` to `to`.
+// pressing the choice's number key as a player would, then Enter where the key only previews the
+// choice (a company-sized question); checked every half second from `from` to `to`.
 export const CHOOSE_WHEN = (eventId, choice, from, to, read = 3) => Array.from({ length: Math.round((to - from) * 2) }, (_, i) => ({ at: from + i / 2,
-  js: `(() => { const H = window.__HITL; const d = H.state.pendingDecision; if (!d || (${JSON.stringify(eventId)} && d.eventId !== ${JSON.stringify(eventId)})) return; window.__seen ??= performance.now(); if (performance.now() - window.__seen >= ${read * 1000}) { ${KEY(String(choice + 1), `Digit${choice + 1}`)}; window.__seen = undefined; } })()` }));
+  js: `(() => { const H = window.__HITL; const d = H.state.pendingDecision; if (!d || (${JSON.stringify(eventId)} && d.eventId !== ${JSON.stringify(eventId)})) return; window.__seen ??= performance.now(); if (performance.now() - window.__seen >= ${read * 1000}) { ${KEY(String(choice + 1), `Digit${choice + 1}`)}; if (H.state.pendingDecision === d) ${KEY('Enter')}; window.__seen = undefined; } })()` }));
 // Logs where the camera looks every frame into the index.json marks ('camlog'), so a cut's largest
 // step and largest change between steps can be measured (scripts/reels/camstats.mjs).
 export const CAMLOG = (seconds) => [
