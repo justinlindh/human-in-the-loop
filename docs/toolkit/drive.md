@@ -1,5 +1,5 @@
 ---
-tool: `node scripts/tools/drive.mjs (--mock <m> | --seed <N> [--play <bot>:<weeks> [--until '<js>']]) [--setup '<js>' | --setup-file <f>] [--steps '<json>' | --steps-file <f>] [--sizes desktop,small,phone] [--out <dir>] [--clip] [--json <f>]`
+tool: `node scripts/tools/drive.mjs (--mock <m> | --seed <N> [--play <bot>:<weeks> [--until '<js>']]) [--setup '<js>' | --setup-file <f>] [--steps '<json>' | --steps-file <f>] [--sizes desktop,small,phone] [--out <dir>] [--clip] [--json <f>] [--cpu <rate>]`
 section: browser
 who: ui, art, reviewer
 covers: scripts/tools/drive.mjs scripts/tools/drive.test.sh scripts/tools/ui-surfaces.mjs tests/tools/drive-storage.test.js tests/tools/ui-surfaces.test.js
@@ -11,6 +11,7 @@ The shared form of the one-off playwright scripts: it starts vite, launches Chro
 - **Steps** (JSON array, run at every size): `{"click": "<css>", "text": "<regex>", "nth": 0, "optional": true, "timeout": ms}` (visible matches only; a tap on touch sizes), `{"dismiss": true}` (closes info cards and takes an open decision's first accepted choice), `{"menu": "staff"}` (opens that menu's panel: its key on the menu bar, then its tab when it shares a key with others, as `marketing` does with Products), `{"answer": 0}` (presses that choice on the open question card, counting greyed-out ones, and Agree where the card asks for it; it fails if that choice is greyed out), `{"press": "Escape"}`, `{"wait": ms}`, `{"waitFor": "<js>", "timeout": ms}`, `{"tick": n}`, `{"speed": n}`, `{"dispatch": {...}}`, `{"eval": "<js>", "as": "key"}`, `{"count": "<css>", "as": "key"}`, `{"expect": "<js>", "msg": "..."}`, `{"shot": "name"}`.
 - **Founding:** a company founded on the title screen has no weeks until its first product starts (`?seed` and `--mock` games run at once).
 - **Game clock:** the page's clocks (weeks, Yak, the day) run in fixed 1/64 s logic steps, so game time follows the wall clock at any frame rate (a frame owes at most one second of catch-up). `H.step(seconds)` in a `--setup` or `eval` runs those same steps by hand with no drawing and returns how many it took: `H.step(17)` at speed 1 is two weeks.
+- **Slow device:** `--cpu 4` slows each page's CPU four times (Chrome's CPU throttling) for the steps, after the load, `--play` and `--setup`, to time frames or responses as a slower device would. It slows the page's scripts and layout, not the GPU. The times also move with the machine's load, so compare runs made together. A rate under 1 exits 2.
 - **Sizes:** `desktop` 1920x1080, `laptop` 1440x900, `small` 1024x640, `hd720`, `phone` 390x844 with touch, or `WxH` and `WxHt` (touch).
 - **Output:** `<out>/<name>-<shot>-<size>.png` (default `shots/drive/drive-...`); `--clip` records a WebM per size; `--json <file>` writes the eval, count, expect and setup results. A flag that takes a value and gets none (a bare `--json` or `--out`) exits 2.
 
