@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { describe, it, expect } from 'vitest';
 import { assignmentOptions, mentorOf, menteeOf, mentoringText } from './common.js';
+import { game } from '../../../tests/sim/helpers.js';
 
-const person = (id, name, seniority, extra = {}) => ({ id, name, seniority, role: 'engineer', mood: 'ok', assignment: { type: 'maintenance', targetId: null }, ...extra });
+const person = (id, name, seniority, extra = {}) => ({ id, name, seniority, role: 'engineer', mood: 'ok', traits: [], skills: { building: 50, craft: 50, rigor: 50, ideas: 50 }, strain: 0, meaning: 80, assignment: { type: 'maintenance', targetId: null }, ...extra });
 const company = (mentor = {}, junior = {}) => ({
-  projects: [], products: [], policies: {}, flags: {},
+  ...game(1),
   staff: [person('s', 'Sam Lee', 'senior', { menteeId: 'j', ...mentor }), person('j', 'Priya Rao', 'junior', junior)],
 });
 
