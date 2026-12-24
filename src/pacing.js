@@ -1,4 +1,5 @@
 import { B } from './sim/balance.js';
+import { awaitsFirstTest } from './sim/first-test.js';
 
 // The game's real-time clock and event pacing. Pure (no DOM), shared by main.js and scripts/pace.js
 // so the pacing simulator measures exactly what players experience.
@@ -8,7 +9,7 @@ export const WEEK_SECONDS = 8.0;
 // Paced events are released across this fraction of the week, leaving a quiet beat before the next tick.
 export const SPREAD = 0.85;
 // Events that land the moment they happen; everything else trickles out across the week.
-export const IMMEDIATE = new Set(['decision', 'incident', 'launch', 'gameOver', 'officeUpgrade', 'standup', 'era', 'unlock', 'goal', 'incidentResolved']);
+export const IMMEDIATE = new Set(['decision', 'incident', 'launch', 'gameOver', 'officeUpgrade', 'standup', 'era', 'unlock', 'goal', 'incidentResolved', 'resign']);
 // What training gives someone, and the growth events that tell the same news.
 const LANDING = new Set(['trainingLanded', 'skillTrained', 'levelUp', 'promoted', 'traitEarned']);
 // Seconds per logic step of the game loop (createFrameClock). Small enough that no step spans a pacer
@@ -400,6 +401,7 @@ export const ATTENTION_DEFAULTS = {
   panelBreath: 5,     // running real seconds after a panel closes before a question opens ...
   panelBreathEmergency: 3, // ... or an emergency
   followUpGap: 5,       // play seconds after the last card closes before a follow-up opens
+  launchBreath: 1,      // stands in for panelBreath and followUpGap while a launch waits for the ask
   bigWaitCap: 150,      // most extra play seconds the next everyday ask waits for big ones that came early
   sceneWait: 25,        // most play seconds questions wait for an incident scene that does not stop the clock
 };
@@ -407,6 +409,12 @@ const RANK = { emergency: 0, normal: 1, low: 2 };
 
 // A pending decision the clock treats as never having happened: no quiet, gap or beat follows it.
 export const outsideClock = (decision) => decision?.eventId === 'founding_funding';
+
+// The queued asks with `pressing` set on the one a finished launch is waiting for. A launch waits only a few
+// weeks, so a menu or card closed late must not use them up.
+export const markPressing = (state, asks) => (state.projects?.some((p) => awaitsFirstTest(state, p))
+  ? asks.map((a) => (a.ref?.eventId === 'first_user_test' ? { ...a, pressing: true } : a))
+  : asks);
 
 export function createAttention(cfg = {}) {
   const c = { ...ATTENTION_DEFAULTS, ...cfg };
@@ -473,6 +481,7 @@ export function createAttention(cfg = {}) {
     // (`panelBreathEmergency` for an emergency), and the wait still does not count.
     // A follow-up (an ask from the same attack as the last one presented, or a `rush` ask) opens
     // `followUpGap` after the last card closes, ahead of every other ask and past the gap and the quiet.
+    // A `pressing` ask (markPressing) needs only `launchBreath` after a panel or a card.
     // `scene` is { on, filming } while an incident is being shown: no ask opens and none's wait counts.
     // When it ends, the attack's ask that arrived during it opens at once, ahead of a rush one. A scene
     // that is not `filming` (the clock runs) holds them for `sceneWait` play seconds at most.
@@ -535,7 +544,7 @@ export function createAttention(cfg = {}) {
       }
       if (!running || modal || decisionOpen || panel || sceneHolds || !asks.length) return out;
       const live = asks.filter((a) => !out.expire.includes(a.id));
-      const settled = (a) => sincePanel >= (a.priority === 'emergency' ? c.panelBreathEmergency : c.panelBreath);
+      const settled = (a) => sincePanel >= (a.pressing ? c.launchBreath : a.priority === 'emergency' ? c.panelBreathEmergency : c.panelBreath);
       const present = (a) => {
         out.present = a.id;
         lastAsk = t; lastEvent = t; lastAttack = a.attackId ?? null;
@@ -550,8 +559,9 @@ export function createAttention(cfg = {}) {
         return present(shownByScene);
       }
       // The same attack's ask first, then one that cannot wait. While it waits, nothing else goes ahead.
-      const followUp = live.find((a) => a.attackId && a.attackId === lastAttack) ?? live.find((a) => a.rush);
-      if (followUp) return sinceCard >= c.followUpGap && settled(followUp) ? present(followUp) : out;
+      const followUp = live.find((a) => a.attackId && a.attackId === lastAttack)
+        ?? live.find((a) => a.pressing) ?? live.find((a) => a.rush);
+      if (followUp) return sinceCard >= (followUp.pressing ? c.launchBreath : c.followUpGap) && settled(followUp) ? present(followUp) : out;
       if (!quietOver()) return out;
       // Questions that wait for an answer go ahead of everyday ones, oldest first; above 1x those that may
       // open early lead them. Dated ones come next, ahead of the rest.

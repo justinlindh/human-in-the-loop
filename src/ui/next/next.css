@@ -5,7 +5,7 @@
 .hitl.nxt > .topbar, .hitl.nxt > .tray, .hitl.nxt > .bottom > .menu { display: none !important; }
 .hitl.nxt:not(.nx-chat) > .bottom .chat { display: none !important; }
 /* In a small window the menu has the bottom corner, so the open chat stands above it. */
-.hitl.nxt:has(.nx[data-size="small"]) > .bottom { bottom: 100px; }
+.hitl.nxt.s-small.s-small > .bottom { bottom: 100px; }
 .hitl.title-mode .nx, .hitl.ended .nx { display: none; }
 
 .hitl .nx { position: absolute; inset: 0; pointer-events: none; font-family: var(--font-words); color: var(--ink); font-size: var(--text-body); line-height: 1.25; z-index: 5; }
@@ -26,6 +26,7 @@
 .hitl .nx .nx-date { font-size: var(--text-note); color: var(--frame-soft); }
 .hitl .nx .nx-money { position: relative; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .hitl .nx .nx-figrow { display: flex; align-items: baseline; gap: var(--space-2); white-space: nowrap; }
+.hitl .nx .nx-teamrow { display: flex; align-items: center; gap: var(--space-1, 4px); white-space: nowrap; }
 .hitl .nx .nx-runway { font-size: var(--text-note); font-weight: 700; }
 .hitl .nx .nx-runway.nx-warn { color: var(--debt-ink); }
 .hitl .nx .nx-runway.nx-bad { color: var(--danger); }
@@ -80,11 +81,37 @@
 .hitl .nx-c-fame { --bead-on: var(--yellow); }
 .hitl .nx-jump i { transition: none !important; }
 @media (prefers-reduced-motion: reduce) { .hitl .nx-wire i { transition: none !important; } }
+/* The strip takes the width the figures give the bar, and shows as many dates as fit, soonest first. */
+.hitl .nx .nx-calendar { width: 0; min-width: 100%; }
 .hitl .nx .nx-calendar { grid-column: 1 / -1; display: flex; gap: var(--space-5); align-items: center; padding: var(--space-1) var(--space-5) var(--space-2); border-top: 2px solid var(--line); font-size: var(--text-note); font-weight: 700; white-space: nowrap; overflow: hidden; min-height: 2em; }
 .hitl .nx .nx-calendar span::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 6px; border-radius: 50%; background: var(--frame); vertical-align: -1px; }
 .hitl .nx .nx-date-mark.nx-t-money::before { background: var(--debt) !important; }
 .hitl .nx .nx-date-mark.nx-t-good::before { background: var(--stamina) !important; }
 .hitl .nx .nx-date-mark.nx-t-news::before { background: var(--knowhow) !important; }
+
+/* ---------- company numbers ---------- */
+/* A phone's key stands in the bar's empty room; elsewhere the calendar carries the way in. */
+.hitl .nx .nx-numbers { display: none; }
+.hitl .nx[data-size="phone"] .nx-numbers { display: flex; flex-direction: column; justify-content: center; align-items: center; grid-column: 1; grid-row: 2; justify-self: end; min-height: var(--size-hit); padding: 0 var(--space-3); margin-bottom: var(--space-1); font-size: var(--text-note); line-height: 1.15; }
+.hitl .nx[data-size="phone"] .nx-numbers span { font-weight: 400; }
+.hitl .nx[data-size="phone"] .nx-numbers.nx-low b { color: var(--bad); }
+.hitl .nx .nx-about { flex: none; min-height: 28px; padding: 0 var(--space-3); margin-bottom: var(--edge-button); font-size: var(--text-note); }
+/* The card is as narrow as a small pop-up, with its print at full size. */
+.hitl .modal.nx-sheetmodal { font-size: 1em; }
+.hitl .nx-sheet { display: flex; flex-direction: column; gap: var(--space-2); }
+.hitl .nx-sheet h3 { margin: var(--space-2) 0 0; }
+.hitl .nx-sheet .nx-cs-row { display: flex; justify-content: space-between; gap: var(--space-4); align-items: baseline; }
+.hitl .nx-sheet .nx-cs-fig { min-height: var(--size-hit); align-items: center; padding: var(--space-1) var(--space-3); border: 0; border-radius: var(--radius-row); background: var(--well); box-shadow: var(--sunken); font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.hitl .nx-sheet .nx-cs-says { padding: 0 var(--space-3); font-size: var(--text-note); }
+.hitl .nx-sheet .nx-cs-row.nx-bad b,.hitl .nx-sheet .nx-cs-effect .nx-bad { color: var(--bad); }
+.hitl .nx-sheet .nx-cs-effect .nx-good { color: var(--good); }
+.hitl .nx-sheet .nx-cs-effect { background: var(--well); box-shadow: var(--sunken); border-radius: var(--radius-row); padding: var(--space-2) var(--space-3); }
+
+/* The key shares the money's row, so the bar grows no taller. */
+.hitl .nx[data-size="phone"] .nx-top .nx-money { grid-column: 1; grid-row: 2; align-self: center; }
+/* A figure in the millions leaves the key its room. */
+.hitl .nx[data-size="phone"] .nx-counter.nx-long { font-size: var(--text-body); letter-spacing: 0; padding-inline: var(--space-2); }
+.hitl .nx[data-size="phone"] .nx-numbers { padding-inline: var(--space-2); }
 
 /* ---------- time ---------- */
 .hitl .nx .nx-time { z-index: 5; position: absolute; right: 16px; top: 14px; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-3); }
@@ -116,6 +143,7 @@
 .hitl .nx[data-size="desktop"] .nx-m-debt .nx-rate { grid-row: 3; grid-column: 1 / -1; font-size: var(--text-label); }
 .hitl .nx .nx-needs { position: absolute; left: 16px; top: 168px; width: 372px; max-height: calc(100% - 168px - 320px); overflow-y: auto; padding: 0; background: var(--paper); border: 6px solid var(--frame); }
 .hitl .nx .nx-needhead { pointer-events: auto; display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: var(--size-hit); border: 0; background: none; font: inherit; color: var(--ink); padding: var(--space-2) var(--space-3); text-align: left; cursor: pointer; }
+.hitl .nx .nx-fold { margin-left: auto; font-size: var(--text-name); }
 .hitl .nx .nx-count { flex: none; width: 2em; height: 2em; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--ink); background: var(--turn-tint); font-weight: 700; }
 .hitl .nx .nx-row { display: flex; gap: var(--space-3); padding: var(--space-3); border-top: 2px solid var(--line); }
 .hitl .nx .nx-row > img { flex: none; width: var(--size-alert-picture); height: var(--size-alert-picture); object-fit: contain; }
@@ -140,8 +168,10 @@
 .hitl .nx-inmenu .nx-inwhat { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .hitl .nx-inmenu .nx-inwhat span { font-size: var(--text-note); }
 .hitl .nx-inmenu .nx-inbtn { flex: none; min-height: 40px; background: var(--turn); }
-/* Something behind this menu has not been opened yet. The corner opposite the count. */
-.hitl .nx .nx-item.nx-new::after { content: ''; position: absolute; left: 2px; top: -6px; width: 1em; height: 1em; border-radius: 50%; background: var(--danger); border: 2px solid var(--on-dark); }
+/* Something behind this menu has not been opened yet: news, not trouble, so not the danger colour. The corner
+   opposite the count. */
+.hitl.nxt .panel .section-new { background: var(--frame-soft); border: 2px solid var(--frame-edge); }
+.hitl .nx .nx-item.nx-new::after { content: ''; position: absolute; left: 2px; top: -6px; width: 1em; height: 1em; border-radius: 50%; background: var(--frame-soft); border: 2px solid var(--frame-edge); }
 /* A one-sentence tip over the menu bar, and the menu it is about ringed. */
 .hitl .nx .nx-item.nx-pointed { outline: 3px solid var(--turn); outline-offset: 2px; }
 .hitl .nx .nx-tip { pointer-events: auto; position: absolute; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: var(--space-3); width: max-content; max-width: min(34em, calc(100% - 16px)); padding: var(--space-2) var(--space-3); font-weight: 700; background: var(--paper); color: var(--ink); border: 4px solid var(--frame); z-index: 4; }
@@ -174,10 +204,12 @@
 .hitl .nx .nx-line span { display: block; overflow-wrap: anywhere; }
 .hitl .nx .nx-line .nx-morenews { flex: none; margin-left: auto; font-size: var(--text-note); white-space: nowrap; }
 /* The words keep a readable column; buttons that do not fit beside it go underneath. */
-.hitl .nx .nx-line:has(.nx-morenews) { flex-wrap: wrap; row-gap: var(--space-1); }
-.hitl .nx .nx-line:has(.nx-morenews) > div:not(.nx-face) { flex: 1 1 11em; }
+.hitl .nx .nx-line.nx-hasmore { flex-wrap: wrap; row-gap: var(--space-1); }
+.hitl .nx .nx-line.nx-hasmore > div:not(.nx-face) { flex: 1 1 11em; }
 /* What a menu's mark was about, at the top of the panel it opens. */
 .hitl.nxt .nx-newnote { margin-bottom: 0.45em; padding: 0.45em 0.65em; border-radius: 0.7em; background: #ffe9ad; font-size: 0.9em; line-height: 1.35; }
+/* On a phone the notes start as one line, pressed to open them. */
+.hitl.nxt button.nx-newnote.fold { display: block; width: 100%; min-height: 40px; border: 0; font-weight: 700; text-align: left; cursor: pointer; }
 .hitl.nx-asking .nx .nx-lines, .hitl.nx-asking .nx .nx-mascot { display: none; }
 .hitl.nx-asking .nx .nx-yak { width: auto; }
 
@@ -199,7 +231,7 @@
 .hitl .nx[data-size="phone"] .nx-yak.nx-small-open { width: auto; max-height: 50%; }
 .hitl.nx-asking .nx .nx-small { display: none; }
 /* A phone has no room for what is being built beside an open small question. */
-.hitl .nx[data-size="phone"]:has(.nx-small-open) .nx-builds { display: none; }
+.hitl.s-smallopen .nx[data-size="phone"] .nx-builds { display: none; }
 @media (max-height: 420px), (max-width: 480px) and (max-height: 700px) {
   .hitl .nx[data-size="phone"] .nx-yak.nx-small-open { padding: 3px; }
   .hitl .nx .nx-yak.nx-small-open .nx-small { margin-bottom: 0; }
@@ -211,14 +243,14 @@
   .hitl .nx .nx-small .nx-who img, .hitl .nx .nx-small .nx-who .nx-face { display: none; }
 }
 /* A question wins over a scene's caption, which would lie over it anywhere narrower than a desktop. */
-.hitl.nxt:not(:has(> .panel-wrap > .panel, > .modal-back.generic)):has(.nx:not([data-size="desktop"]) .nx-small:not([hidden])) > .moment-cap { visibility: hidden; }
+.hitl.nxt:not(.s-drawer.s-drawer).s-smallcard.s-smallcard.s-smallcard.s-smallcard > .moment-cap { visibility: hidden; }
 /* On a phone the question takes the room of the needs list and the outage card, so a red warning is said on
    its own line, which the question leaves clear. */
-.hitl.nxt:has(.nx[data-size="phone"] .nx-small-open) > .inccard { display: none; }
-.hitl.nxt .nx[data-size="phone"]:has(.nx-small-open):has(.nx-redline:not([hidden])) .nx-redline { display: flex; }
-.hitl.nxt .nx[data-size="phone"]:has(.nx-small-open):has(.nx-redline:not([hidden])) .nx-needs { display: none; }
+.hitl.nxt.s-smallopen-phone.s-smallopen-phone.s-smallopen-phone > .inccard { display: none; }
+.hitl.nxt.s-smallopen.s-redline.s-redline .nx[data-size="phone"] .nx-redline { display: flex; }
+.hitl.nxt.s-smallopen.s-redline.s-redline .nx[data-size="phone"] .nx-needs { display: none; }
 @media (max-width: 480px) {
-  .hitl.nxt .nx[data-size="phone"]:has(.nx-redline:not([hidden])) .nx-yak.nx-small-open { max-height: min(60%, calc(100% - var(--nx-keys, 11em) - 140px)); }
+  .hitl.nxt.s-redline.s-redline .nx[data-size="phone"] .nx-yak.nx-small-open { max-height: min(60%, calc(100% - var(--nx-keys, 11em) - 140px)); }
 }
 /* What happens unanswered holds to the foot of the box. */
 .hitl .nx[data-size="phone"] .nx-small .nx-if { position: sticky; bottom: -3px; background: var(--paper); }
@@ -240,7 +272,7 @@
   .hitl .nx .nx-small .nx-who div:not(.nx-face) { min-height: 0; overflow-y: auto; }
 }
 @media (min-width: 481px) and (max-height: 500px) and (pointer: coarse) {
-  .hitl.nxt .nx[data-size="phone"]:has(.nx-small-open):has(.nx-redline:not([hidden])) .nx-redline { top: auto; bottom: 92px; right: auto; width: 354px; }
+  .hitl.nxt.s-smallopen.s-redline.s-redline .nx[data-size="phone"] .nx-redline { top: auto; bottom: 92px; right: auto; width: 354px; }
 }
 
 /* ---------- a filmed scene's caption and Skip ---------- */
@@ -383,6 +415,8 @@
 .hitl .nx[data-size="small"] .nx-calendar { padding: 0 var(--space-3); min-height: 1.6em; }
 .hitl .nx[data-size="small"] .nx-time { right: 8px; top: 6px; }
 .hitl .nx[data-size="small"] .nx-needs, .hitl .nx[data-size="phone"] .nx-needs { left: 8px; top: 96px; width: 360px; max-height: calc(100% - 220px); }
+/* The bar grows when its figures wrap, and the list starts under it, so a loan payment stays in view. */
+.hitl .nx[data-size="small"] .nx-needs { top: calc(var(--topbar-h, 7em) + 6px); max-height: calc(100% - var(--topbar-h, 7em) - 130px); }
 .hitl .nx[data-size="small"] .nx-menu { bottom: 8px; left: 8px; transform: none; }
 .hitl .nx[data-size="small"] .nx-yak { left: 8px; bottom: 100px; width: auto; }
 .hitl .nx[data-size="small"] .nx-lines, .hitl .nx[data-size="small"] .nx-mascot { display: none; }
@@ -418,11 +452,23 @@
 .hitl .nx[data-size="phone"] .nx-stat { grid-column: 2; grid-row: 2 / span 2; padding-right: var(--space-2); }
 .hitl .nx[data-size="phone"] .nx-time { left: 6px; right: 6px; top: 118px; flex-direction: row; justify-content: space-between; flex-wrap: wrap; }
 .hitl .nx[data-size="phone"] .nx-needs { left: 6px; right: 6px; width: auto; top: 182px; max-height: calc(100% - 374px); }
+/* The line saying why the game is paused takes a row under an upright phone's keys. */
+@media (max-width: 480px) { .hitl .nx[data-size="phone"].nx-told .nx-needs { margin-top: 36px; } }
 .hitl .nx[data-size="phone"] .nx-menu { left: 5px; right: 5px; bottom: 5px; transform: none; justify-content: space-evenly; gap: 2px; padding: var(--space-1); }
 .hitl .nx[data-size="phone"] .nx-item { font-size: var(--text-label); height: 66px; }
 .hitl .nx[data-size="phone"] .nx-item img { width: 40px; height: 40px; }
 /* Ahead of the sideways rules below, which narrow it. */
 .hitl .nx[data-size="phone"] .nx-yak { left: 6px; right: 6px; width: auto; bottom: 92px; }
+
+/* Upright, the video call takes the whole width and stands on top of the news line. */
+@media (max-width: 480px) {
+  .hitl.nxt .callgrid { left: 6px; right: 6px; width: auto; bottom: calc(var(--nx-cap-up, 92px) + 8px); }
+  .hitl.nxt .callgrid.folded { left: auto; }
+  .hitl.nxt .callgrid.folded .cgtiles { display: none; }
+  .hitl.nxt .cgtiles { grid-template-columns: repeat(5, 1fr); }
+  /* An open small decision stands where the call would. */
+  .hitl.nxt.s-smallopen-phone .callgrid { visibility: hidden; }
+}
 
 /* Sideways a question reaches up to the bar, so the stopped sign sits in the empty middle of the bar. */
 @media (orientation: landscape) and (max-height: 500px) {
@@ -449,24 +495,40 @@
   .hitl.nxt .camrot { top: calc(var(--topbar-h, 4.6em) + 86px); }
   .hitl.nxt .fp-walk { top: calc(var(--topbar-h, 4.6em) + 140px); }
 }
+/* Where Walk stands over the turn buttons, it clears their height. */
+@media (min-width: 481px) and (min-height: 501px), (min-width: 481px) and (pointer: fine) {
+  .hitl.nxt .fp-walk { bottom: calc(0.9em + 60px); }
+}
+/* A sideways phone has no height under the turn buttons, so Walk stands beside them. */
+@media (min-width: 481px) and (max-height: 500px) and (pointer: coarse) {
+  .hitl.nxt .fp-walk { top: calc(var(--topbar-h, 4.6em) + 86px); right: calc(0.6em + 108px); }
+}
+/* Upright, the turn and Walk buttons share a row under whatever hangs from the top. */
+@media (max-width: 480px) {
+  .hitl.nxt .camrot { top: var(--nx-turn, calc(var(--topbar-h, 4.6em) + 86px)); }
+  .hitl.nxt .fp-walk { top: var(--nx-turn, calc(var(--topbar-h, 4.6em) + 86px)); right: calc(0.6em + 108px); }
+}
 /* Upright, the outage card hangs below the keys. Sideways it takes the room beside them, under the needs list, ends above the menu and scrolls. */
 @media (max-width: 480px) {
-  .hitl.nxt .inccard { top: var(--nx-clear, 12em); }
+  .hitl.nxt .inccard { top: var(--nx-clear, 12em); overflow-y: auto; touch-action: pan-y; }
+}
+@media (max-width: 480px), (min-width: 481px) and (max-height: 500px) and (pointer: coarse) {
+  /* The card scrolls when it is taller than the room, so its buttons hold to the bottom edge. */
+  .hitl.nxt .inccard .incfoot { position: sticky; bottom: -0.6em; margin-bottom: -0.1em; background: var(--paper); flex: none; }
 }
 @media (min-width: 481px) and (max-height: 500px) and (pointer: coarse) {
   /* Sideways there is no height under the keys: the needs list takes the room beside them, and the chat stays under the keys. */
   .hitl .nx[data-size="phone"] .nx-needs { left: auto; right: 6px; top: calc(var(--topbar-h, 7em) + 6px); width: min(21em, calc(100% - 392px)); max-height: calc(100% - var(--topbar-h, 7em) - 92px); }
   .hitl .nx[data-size="phone"] .nx-yak { right: auto; width: 372px; }
+  /* The chat starts past Yak's key, and ends short of the needs list. A small question keeps the width. */
+  .hitl .nx[data-size="phone"] .nx-yak:not(.nx-small-open) { width: calc(366px - var(--size-key)); padding: 3px; }
   /* A news line has only the height left under the keys, so it is all words; a longer one still scrolls. */
-  .hitl .nx[data-size="phone"] .nx-yak:not(.nx-small-open) { padding: 3px; }
   .hitl .nx[data-size="phone"] .nx-yak:not(.nx-small-open) .nx-lines { padding: var(--space-1) var(--space-2); max-height: calc(100dvh - var(--nx-keys, 11em) - 104px); overflow-y: auto; touch-action: pan-y; pointer-events: auto; line-height: 1.2; }
   .hitl .nx[data-size="phone"] .nx-yak:not(.nx-small-open) .nx-line.nx-news :is(b, img, .nx-face) { display: none; }
-  .hitl .nx[data-size="phone"] .nx-yak:not(.nx-small-open) .nx-line:has(.nx-morenews) > div:not(.nx-face) { flex-basis: 6em; }
+  .hitl .nx[data-size="phone"] .nx-yak:not(.nx-small-open) .nx-line.nx-hasmore > div:not(.nx-face) { flex-basis: 6em; }
   /* An open small question needs height, which the keys on the left don't leave, so it takes the right. */
   .hitl .nx[data-size="phone"] .nx-yak.nx-small-open { left: auto; right: 6px; width: min(420px, calc(100% - 350px)); max-height: calc(100% - 92px); z-index: 1; }
   .hitl.nxt .inccard { left: auto; width: min(21em, calc(100% - 392px)); top: var(--nx-clear, 8em); max-height: calc(100% - var(--nx-clear, 8em) - 84px); overflow-y: auto; touch-action: pan-y; z-index: 6; }
-  /* The card scrolls when it is taller than the room, so its buttons hold to the bottom edge. */
-  .hitl.nxt .inccard .incfoot { position: sticky; bottom: -0.6em; margin-bottom: -0.1em; background: var(--paper); flex: none; }
 }
 .hitl .nx[data-size="phone"] .nx-lines .nx-line:not(:last-child), .hitl .nx[data-size="phone"] .nx-mascot { display: none; }
 .hitl .nx[data-size="phone"] .nx-lines { min-height: 0; }
@@ -499,6 +561,6 @@
 /* The narrowest phones have no width for both: an open small question takes the button's place. */
 @media (max-width: 359px) {
   .hitl .nx[data-size="phone"] .nx-yak.nx-small-open { left: 6px; }
-  .hitl .nx[data-size="phone"]:has(.nx-yak.nx-small-open) .nx-yakkey.nx-btn:not([hidden]) { display: none; }
+  .hitl.s-smallopen.s-smallopen .nx[data-size="phone"] .nx-yakkey.nx-btn:not([hidden]) { display: none; }
 }
 .hitl .nx[data-size="small"] .nx-name { font-size: var(--text-note); }

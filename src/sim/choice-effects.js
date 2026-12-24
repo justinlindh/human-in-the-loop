@@ -9,6 +9,7 @@ import { weeklyCosts } from './economy.js';
 import { STATS } from './staff.js';
 import { equityKept, fundingKept } from './endgame.js';
 import { applyEffects, checkCondition, freeMentor } from './effects.js';
+import { firstTestDone } from './first-test.js';
 import { promptChoices } from './prompts.js';
 import { mailChoices } from './mail.js';
 import { EVENTS } from '../data/events.js';
@@ -16,7 +17,7 @@ import { ITEMS } from '../data/items.js';
 import { MODIFIER_KEYS } from '../data/modifiers.js';
 
 // Points added to a meter that runs from 0 to 100, kept in `field` (the effect's own key when absent). sign -1:
-// the label runs the other way from the effect (strain up is stamina down). Listed in the order applyEffects
+// the label runs the other way from the effect (strain up is Energy down). Listed in the order applyEffects
 // applies them, which matters when two of them meet a full or empty meter.
 const POINTS = {
   brand: { label: 'Brand', who: 'company' },
@@ -26,8 +27,8 @@ const POINTS = {
   teamMeaning: { label: 'Meaning', who: 'team', field: 'meaning' },
   meaning: { label: 'Meaning', who: 'person' },
   knowledge: { label: 'Knowledge', who: 'person' },
-  strain: { label: 'Stamina', who: 'person', sign: -1 },
-  teamStrain: { label: 'Stamina', who: 'team', field: 'strain', sign: -1 },
+  strain: { label: 'Energy', who: 'person', sign: -1 },
+  teamStrain: { label: 'Energy', who: 'team', field: 'strain', sign: -1 },
   hype: { label: 'Hype', who: 'product' },
   health: { label: '', who: 'product' }, // part() words it
 };
@@ -52,7 +53,8 @@ export const MEASURED = {
   mission: ['Your mission is set', null], adoptPet: ['A pet joins the office', true], win: ['The game ends', null],
   openOffer: ['An offer to buy the company opens', null], efficiencyCuts: null, dotcom: null, preinternet: null,
   moonshot: null, lastBet: null, aiInterview: null, legacyPolish: null, resign: null, funding: null,
-  userTest: (v) => ({ watch: ['A week later, with better reviews', null], skip: ['Launches about a week sooner', true] }[v] ?? null),
+  userTest: (v, state) => ({ watch: ['A week later, with better reviews', null],
+    skip: [firstTestDone(state) ? 'Launches right away' : 'Launches about a week sooner', true] }[v] ?? null),
 };
 // The share of the final score left after equity given away and the company's funding.
 const scoreKept = (state) => equityKept(state) * fundingKept(state);
@@ -196,7 +198,7 @@ function measure(cur, fx, subjectId, source, vars, inWeeks) {
   if (after.flags.preinternet?.cdCredit && !state.flags.preinternet?.cdCredit) add('batch', 'Copies in the next batch', B.preinternet.cdCapacity * 100, 'pct');
 
   for (const [k, v] of certain) {
-    const words = typeof MEASURED[k] === 'function' ? MEASURED[k](v) : MEASURED[k];
+    const words = typeof MEASURED[k] === 'function' ? MEASURED[k](v, state) : MEASURED[k];
     if (words) out.push(part(k, words[0], { inWeeks, good: words[1] }));
   }
   const weekly = after.flags.moonshot?.weekly;

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { B } from '../../src/sim/balance.js';
 import { jobSuggestions, dispatch } from '../../src/sim/index.js';
 import { assertFinite, runBot } from '../../src/sim/bots.js';
+import { supportLoad } from '../../src/sim/products.js';
 import { game, addStaff, addProduct, snapshot } from './helpers.js';
 
 const IDLE = { type: 'idle', targetId: null };
@@ -16,7 +17,7 @@ function company() {
   return s;
 }
 const person = (s, role = 'engineer', seniority = 'mid', over = {}) => addStaff(s, role, seniority,
-  { mood: 'ok', remote: false, traits: [], stamina: 100, strain: 0, meaning: 80, assignment: IDLE, ...over });
+  { mood: 'ok', remote: false, traits: [], strain: 0, meaning: 80, assignment: IDLE, ...over });
 const project = (s, over = {}) => {
   const j = { id: `j${s.nextId++}`, kind: 'new', name: 'Legalese', category: 'email', angle: 'faster', size: 'medium', pointsNeeded: 1000, progress: 0,
     stats: { features: 0, polish: 0, reliability: 0, novelty: 0 }, productId: null, startedWeek: s.week, bankedHype: 0, agentEffort: 0, ...over };
@@ -37,7 +38,7 @@ describe('jobSuggestions', () => {
     expect(snapshot(s)).toBe(before);
     assertFinite(out);
     expect(out.map((x) => x.group)).toEqual(ORDER);
-    expect(types(out)).toEqual(['maintenance', 'project', 'mentor']);
+    expect(types(out)).toEqual(['support', 'project', 'mentor']);
     expect(out[1].assignment).toEqual({ type: 'project', targetId: j.id });
     for (const x of out) {
       expect(Object.keys(x).sort()).toEqual(['assignment', 'change', 'group', 'label', 'worse']);
@@ -56,6 +57,7 @@ describe('jobSuggestions', () => {
     const p = person(s, 'engineer', 'senior');
     person(s, 'engineer', 'junior', { name: 'Ana Lima' });
     addProduct(s, { customers: 100000 });
+    s.automation.support.level = supportLoad(s).need / B.autoSupportHours;
     const j = project(s);
     let out = jobSuggestions(s, p.id);
     expect(out[0]).toMatchObject({ label: 'Maintenance', worse: [] });
@@ -78,6 +80,31 @@ describe('jobSuggestions', () => {
     addProduct(s, { customers: 9000 });
     person(s, 'engineer', 'senior', { assignment: { type: 'maintenance', targetId: null } });
     expect(jobSuggestions(s, p.id).find((x) => x.group === 'run').assignment.type).toBe('support');
+  });
+
+  it('puts support first while it is short, however much more upkeep needs someone', () => {
+    const s = company();
+    const p = person(s, 'engineer', 'mid', { founder: true });
+    person(s, 'engineer', 'junior', { name: 'Ana Lima', assignment: { type: 'support', targetId: null } });
+    addProduct(s, { customers: 9000 });
+    project(s);
+    const { have, need } = supportLoad(s);
+    s.automation.support.level = 0.9 * (need - have) / B.autoSupportHours;
+    expect(supportLoad(s).have).toBeLessThan(need);
+    const out = jobSuggestions(s, p.id);
+    expect(types(out)).toEqual(['support', 'project', 'mentor']);
+    expect(out[0].change[0].label).toBe('Tickets covered');
+  });
+
+  it('keeps the widest gap first once support is covered', () => {
+    const s = company();
+    const p = person(s, 'engineer', 'mid', { founder: true });
+    addProduct(s, { customers: 9000 });
+    project(s);
+    s.automation.support.level = supportLoad(s).need / B.autoSupportHours;
+    const out = types(jobSuggestions(s, p.id));
+    expect(out[0]).toBe('maintenance');
+    expect(out).not.toContain('support');
   });
 
   it('suggests nothing that would change nothing, and fewer than three when fewer would help', () => {
@@ -117,7 +144,7 @@ describe('jobSuggestions', () => {
     const p = person(s, 'support', 'mid', { strain: 80 });
     expect(types(jobSuggestions(s, p.id))).not.toContain('sabbatical');
     s.policies.sabbatical = true;
-    expect(jobSuggestions(s, p.id).find((x) => x.assignment.type === 'sabbatical').change[0]).toMatchObject({ label: 'Strain', from: 80 });
+    expect(jobSuggestions(s, p.id).find((x) => x.assignment.type === 'sabbatical').change[0]).toMatchObject({ label: 'Energy', from: 20, to: 100 });
     p.strain = 5;
     expect(types(jobSuggestions(s, p.id))).not.toContain('sabbatical');
   });

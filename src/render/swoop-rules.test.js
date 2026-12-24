@@ -51,6 +51,25 @@ describe('which moments get a swoop', () => {
     }
   });
 
+  it('keeps a minute of play between a career path or a legend and every other full scene', () => {
+    for (const kind of ['printer_jam', 'office_move', 'launch', 'launch_again', 'training', 'growth_scene']) {
+      const r = game();
+      r.played(kind);
+      r.tick(SCENE_GAP_S - 1);
+      expect(r.want('growth_scene')).toBe(false);
+      r.tick(1);
+      expect(r.want('growth_scene')).toBe(true);
+    }
+    for (const kind of ['printer_jam', 'training']) {
+      const r = game();
+      r.played('growth_scene');
+      r.tick(SCENE_GAP_S - 1);
+      expect(r.want(kind)).toBe(false);
+      r.tick(1);
+      expect(r.want(kind)).toBe(true);
+    }
+  });
+
   it('starts no ten minute wait with a training scene', () => {
     const r = game();
     r.played('training');
@@ -83,6 +102,24 @@ describe('which moments get a swoop', () => {
     expect(r.want('launch')).toBe(true);
     r.tick(1);
     expect(r.want('launch_again')).toBe(true);
+  });
+
+  it('films one goodbye in a game, never close behind another swoop, a training scene or a big scene', () => {
+    const r = game();
+    expect(r.want('goodbye')).toBe(true);
+    for (const [first, wait] of [[() => r.played('printer_jam'), SWOOP_GAP_S], [() => r.played('training'), SCENE_GAP_S], [() => r.scene(), SCENE_GAP_S]]) {
+      first();
+      r.tick(wait - 1);
+      expect(r.want('goodbye')).toBe(false);
+      r.tick(1);
+      expect(r.want('goodbye')).toBe(true);
+    }
+    r.played('goodbye');
+    expect(r.want('training')).toBe(false);
+    r.tick(SWOOP_GAP_S);
+    expect(r.want('goodbye')).toBe(false);
+    r.setGame(2);
+    expect(r.want('goodbye')).toBe(true);
   });
 
   it('films nothing it has no rule for', () => {

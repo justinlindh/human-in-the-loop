@@ -2,7 +2,7 @@ import { B } from './balance.js';
 import { clamp } from './util.js';
 import { chance, pick } from './rng.js';
 import { registerSystem } from './registry.js';
-import { staffMods, mentorOf, removeStaff } from './staff.js';
+import { staffMods, mentorOf, onSickLeave, resignFrom } from './staff.js';
 import { automationExposure, oversightRequired, oversightProvided } from './automation.js';
 import { liveProducts } from './projects.js';
 import { CHATTER } from '../data/chatter.js';
@@ -47,12 +47,13 @@ export function weeklyMeaning(state, p) {
   return recovery - drain * Math.max(0, 1 + modifierBonus(state, 'meaningDrain')) - grind - crunch;
 }
 
-// The mood someone at work is in, from their meaning and strain. Burnout comes from emptiness (meaning) or
-// exhaustion (strain); exhaustion lets go once strain has eased.
+// Whether someone is too strained to be anything but burnt out. It starts at strainBurnout, and for someone already
+// burnt out it lets go only once strain has eased below strainRecoveredBelow.
+const isExhausted = (p) => (p.strain ?? 0) >= (p.mood === 'burnout' ? B.strainRecoveredBelow : B.strainBurnout);
+
+// The mood someone at work is in. Burnout comes from emptiness (meaning) or exhaustion (strain).
 export function moodOf(p) {
-  const strain = p.strain ?? 0;
-  const exhausted = strain >= B.strainBurnout || (p.mood === 'burnout' && strain >= B.strainRecoveredBelow);
-  return p.meaning < B.burnoutBelow || exhausted ? 'burnout' : p.meaning < B.coastingBelow ? 'coasting' : 'ok';
+  return p.meaning < B.burnoutBelow || isExhausted(p) ? 'burnout' : p.meaning < B.coastingBelow ? 'coasting' : 'ok';
 }
 
 export function meaningSystem(ctx) {
@@ -61,15 +62,24 @@ export function meaningSystem(ctx) {
   state.ops.oversightProvided = oversightProvided(state);
 
   // Deltas use this week's staff before anyone moods or leaves.
-  const deltas = state.staff.map((p) => (p.mood === 'away' ? B.meaningRecovery.sabbatical : weeklyMeaning(state, p)));
+  const deltas = state.staff.map((p) => (onSickLeave(state, p) ? 0 : p.mood === 'away' ? B.meaningRecovery.sabbatical : weeklyMeaning(state, p)));
+  // Weeks in a row each person has been burnt out from low Energy; a week away or recovered starts it again. Someone
+  // burnt out on low Meaning counts only once they are exhausted too, or once Meaning is no longer what holds them there.
+  const worn = state.flags.wornOutWeeks ?? {};
+  const fromEnergy = (p) => p.strain >= B.strainBurnout || worn[p.id] > 0 || p.meaning >= B.burnoutBelow;
+  state.flags.wornOutWeeks = {};
   state.staff.forEach((p, i) => {
     p.meaning = clamp(p.meaning + deltas[i], 0, 100);
     if (p.mood === 'away') return;
     const prev = p.mood;
+    const exhausted = isExhausted(p);
     p.mood = moodOf(p);
     p.burnoutWeeks = p.mood === 'burnout' ? p.burnoutWeeks + 1 : 0;
+    if (exhausted && fromEnergy(p)) state.flags.wornOutWeeks[p.id] = (worn[p.id] ?? 0) + 1;
     if (p.mood === 'burnout' && prev !== 'burnout') {
-      ctx.emit({ type: 'toast', text: `${p.name} is running on empty.`, tone: 'warn', topic: 'mood', subjectId: p.id, short: 'Running on empty' });
+      // Someone exhausted never recovers at work, so the news says what helps.
+      ctx.emit({ type: 'toast', text: exhausted ? `${p.name} is burnt out and needs time off to recover.` : `${p.name} is running on empty.`,
+        tone: 'warn', topic: 'mood', subjectId: p.id, short: exhausted ? 'Burnt out, needs time off' : 'Running on empty' });
     } else if (p.mood === 'coasting' && prev === 'ok') {
       ctx.emit({ type: 'toast', text: `${p.name} seems checked out lately.`, tone: 'warn', topic: 'mood', subjectId: p.id, short: 'Checked out lately' });
     }
@@ -97,7 +107,7 @@ export function meaningSystem(ctx) {
     emitChat(ctx, { person: p, text: line, kind: 'farewell' });
     ctx.emit({ type: 'resign', staffId: p.id, name: p.name, fired: false, reason: 'burnout' });
     ctx.emit({ type: 'toast', text: `${p.name} resigned.`, tone: 'bad' });
-    removeStaff(state, p);
+    resignFrom(state, p);
     state.stats.resignations++;
   }
 

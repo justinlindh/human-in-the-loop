@@ -359,8 +359,10 @@ export const ITEMS = [
     // The company's first launch, filmed by the game's own camera: no camera path here, so it stays on.
     id: 'site-loop-launch', title: 'Landing page: the first launch', query: 'seed=1&speed=1', seconds: 22, warmup: 0.5, audio: true,
     setup: `(async () => { await ${PRE_UNTIL({ weeks: 60, bot: 'balanced', hit: "(c, ev) => ev.some((e) => e.type === 'launch')" })}; ${CLEAN}; })()`,
-    actions: [...CLEAR_EARLY, ...CAMLOG(22)], screenshots: [6, 9, 11, 13],
-    out: [{ path: 'moments/launch.mp4', size: '1280x720', from: 6, seconds: 7.2, loop: 'none' }],
+    // The reviews card and the Marketing unlock are closed as soon as the film ends, which leaves the
+    // launch sign over the founders.
+    actions: [...CLEAR_EARLY, ...[12.8, 13, 13.3, 13.6, 14, 14.5, 15, 16].map((at) => ({ at, js: `(() => { for (const b of document.querySelectorAll('button')) if (b.getClientRects().length && ['Nice!', 'Got it'].includes(b.textContent.trim())) b.click(); })()` })), ...CAMLOG(22)], screenshots: [11, 14, 16, 19],
+    out: [{ path: 'moments/launch.mp4', size: '1280x720', from: 7, seconds: 11, loop: 'none' }],
   },
   {
     id: 'site-hq-night', title: 'Landing page: the HQ at night', ...OFFICE(500, HQ, 'night', FACES.hq), still: true,
@@ -419,18 +421,20 @@ export const ITEMS = [
   {
     // A real incident on the Office Floor: the alarm, and the nearest people run to the servers. A
     // decision the same week freezes the office, so it is answered quickly.
-    id: 'site-loop-incident', title: 'Landing page loop: an incident', query: 'seed=2&speed=1', seconds: 16, warmup: 0.5,
+    id: 'site-loop-incident', title: 'Landing page loop: an incident', query: 'seed=11&speed=1', seconds: 22, warmup: 0.5,
     setup: `(async () => { await ${PRE_UNTIL({ weeks: 500, hit: INCIDENT_ON_FLOOR, prep: IN_OFFICE })}; ${CLEAN}; })()`,
-    actions: [...CLEAR_EARLY, ...DISMISS_AT([3, 5, 7, 9, 11, 13], { escape: false }), ...CHOOSE_WHEN(null, 1, 1, 16, 0.5), ...CAMLOG(16)],
-    screenshots: [8, 10, 12],
+    actions: [...CLEAR_EARLY, ...DISMISS_AT([3, 5, 7, 9, 11, 13, 15, 17, 19], { escape: false }), ...CHOOSE_WHEN(null, 1, 1, 22, 0.5), ...CAMLOG(22)],
+    screenshots: [14, 17, 20],
     camera: [{ at: 0, target: EASED(`${RESPONDERS_AT.js} ?? ${DENSE_AT().js}`), zoom: 2.3 }],
-    out: [LOOP('incident', 8.8, 7)],
+    // The loop starts once the follow camera has settled on the responders, so both ends of the join
+    // show the same view.
+    out: [LOOP('incident', 13.5, 7, undefined, 27)],
   },
   {
     // A real seed grown to the Office Floor, where there is room for one: bots never buy a meeting
     // table on their own (it is not in their decor list), so this places it the way a player would,
     // then forces daily standups on. The next one gathers everyone round it live.
-    id: 'site-loop-meeting', title: 'Landing page loop: a standup round the meeting table', query: 'seed=26&speed=1', seconds: 26, warmup: 0.5,
+    id: 'site-loop-meeting', title: 'Landing page loop: a standup round the meeting table', query: 'seed=26&speed=1', seconds: 30, warmup: 0.5,
     setup: `(async () => { await ${PLAY({
       weeks: 300, until: 's.office.stage >= 1 && s.staff.length >= 8',
       after: `${IN_OFFICE}
@@ -443,10 +447,10 @@ export const ITEMS = [
     // under its card: answer whichever one it is in the first seconds.
     actions: [...CLEAR_EARLY, ...CHOOSE_WHEN(null, 0, 0.3, 26, 0.4), ...DISMISS_AT([2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18], { escape: false }), ...CAMLOG(26)],
     screenshots: [8.5, 12, 15, 18],
-    // Everyone is seated by 10s and the exchange over the table follows from about 16s. Cropped on the
-    // table (it sits in a back corner, so the full frame reads as mostly empty), with room above for
-    // the speech bubbles.
-    out: [LOOP('meeting', 16.5, 8, { x: 950 / 1920, y: 240 / 1080, w: 800 / 1920, h: 450 / 1080 })],
+    // Everyone is seated by 10s and the exchange over the table follows from about 16s. The loop takes
+    // the stretch after the trend chip has left the crop's edge. Cropped on the table (it sits in a back
+    // corner, so the full frame reads as mostly empty), with room above for the speech bubbles.
+    out: [LOOP('meeting', 21, 7, { x: 950 / 1920, y: 240 / 1080, w: 800 / 1920, h: 450 / 1080 })],
   },
   {
     id: 'site-loop-waffle', title: 'Landing page loop: the Waffle Party', query: 'seed=1&speed=1', seconds: 30,
@@ -530,9 +534,9 @@ export const ITEMS = [
     // The rack's bounds grow with its smoke, so the aim point is taken once, when it appears.
     camera: [{ at: 0, target: { js: `(window.__rackAt ??= (${BOX('rack_hot')})() ?? undefined)` }, zoom: 2.8 }],
     screenshots: [10, 14, 18],
-    // Cropped round the smoking rack and the bill card, from the stretch where the
-    // card keeps its incident footer (so the blend at the loop point never changes the card).
-    out: [{ ...LOOP('automation', 11.0, 4.3, { x: 0.2396, y: 0.0185, w: 0.7083, h: 0.7083 }, 29), xfade: 0.8 }],
+    // Cropped round the smoking rack and the bill card, from after the incident footer has left
+    // the card (so the blend at the loop point never changes the card) and people have stopped walking.
+    out: [{ ...LOOP('automation', 16.5, 4.3, { x: 0.2396, y: 0.0185, w: 0.7083, h: 0.7083 }, 29), xfade: 0.8 }],
   },
 
   // New on the page: Yak, the Office Space nods, and decisions you can see.

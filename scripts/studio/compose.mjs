@@ -136,7 +136,7 @@ export function compose(input) {
     if (![0, 1, 2].includes(build)) problems.push(`${where}: build must be 0, 1 or 2`);
     const seated = p.seat != null, standing = p.at != null;
     if ((seated && standing) || (!seated && !standing && p.use == null)) problems.push(`${where}: give exactly one of seat (a desk id) or at (a tile position)`);
-    const rec = { id: p.id, name: p.id, role: 'engineer', seniority: 'mid', level: 1, xp: 0, skills: { features: 50, polish: 50, reliability: 50, novelty: 50 }, speed: 1, meaning: 60, stamina: 60, knowledge: 30, traits: [], assignment: { type: 'idle', targetId: null }, mood: 'ok', burnoutWeeks: 0, sabbaticalWeeksLeft: 0, salary: 1000, hiredWeek: 0, founder: false, path: null, pathPending: false, legend: false, record: {}, appearance: { skin: 2, hair: 3, hairColor: '#a3442f', shirt: '#2f3a4a', pants: '#8a7f6a', accessory: 'none', ...(p.look ?? {}), build } };
+    const rec = { id: p.id, name: p.id, role: 'engineer', seniority: 'mid', level: 1, xp: 0, skills: { features: 50, polish: 50, reliability: 50, novelty: 50 }, speed: 1, meaning: 60, strain: 40, knowledge: 30, traits: [], assignment: { type: 'idle', targetId: null }, mood: 'ok', burnoutWeeks: 0, sabbaticalWeeksLeft: 0, salary: 1000, hiredWeek: 0, founder: false, path: null, pathPending: false, legend: false, record: {}, appearance: { skin: 2, hair: 3, hairColor: '#a3442f', shirt: '#2f3a4a', pants: '#8a7f6a', accessory: 'none', ...(p.look ?? {}), build } };
     state.staff.push(rec);
     byId.set(p.id, { rec, entry: p });
     if (seated) {

@@ -139,6 +139,8 @@ function normalize(state) {
     for (const p of list) for (const [k, v] of Object.entries(STAFF_DEFAULTS())) if (!(k in p)) p[k] = v;
     for (const p of list) p.voice ??= voiceFor(p);
     for (const p of list) ensureRecord(p);
+    // Older saves held a second tiredness meter that nothing reads; Energy comes from strain alone.
+    for (const p of list) delete p.stamina;
   }
   if (B.boombox.enabled) for (const p of state.staff) p.taste ??= tasteFor(state, p.id);
   // Launch credit used to live in flags.shippedBy; it now lives on each person's record.
@@ -159,6 +161,11 @@ function normalize(state) {
   // A product saved before review bases were kept is measured from its score.
   for (const p of state.products) p.reviewBase ??= p.score;
   for (const p of state.products) { p.causeOrder ??= []; p.releaseFreshness ??= null; p.scoreReason ??= null; p.scoreParts ??= null; }
+  for (const p of state.products) p.launchNote ??= false;
+  // Without a record of the categories launched in, they are those of every product but the ones from before a takeover
+  // and the ones bought with a company, which have no reviews and no reason for their score.
+  const launched = (p) => (p.reviews?.length || p.scoreReason) && p.launchedWeek > (state.founding?.takeoverWeek ?? -1);
+  state.flags.launchedIn ??= Object.fromEntries(state.products.filter(launched).map((p) => [p.category, true]));
   // A company saved before menus arrived one by one has them all, and shows no tips.
   if (!('tipsSeen' in state)) {
     state.tipsSeen = null;

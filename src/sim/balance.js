@@ -92,7 +92,6 @@ export const B = {
   meaningCatchBonus: 12, meaningAwardBonus: 8, meaningLaunchBonus: 4,
   coastingBelow: 35, burnoutBelow: 15, coastingOutput: 0.6, burnoutOutput: 0.2,
   resignChance: { coasting: 0.01, burnout: 0.07 }, burnoutWeeksBeforeResign: 3, sabbaticalWeeks: 4,
-  staminaDrainWorking: 0.6, staminaRecovery: 1.2, staminaLowBelow: 25,
   knowledgeGainWorking: 0.5, knowledgeGainMentee: 1.0, newHireKnowledge: 10,
   ikBaseline: 1.35, ikPerProduct: 0.68,
   debtFromEngAuto: 0.8, debtFromQaAuto: 0.35, debtFromOpsAuto: 0.3, debtPerProduct: 0.04,
@@ -109,6 +108,8 @@ export const B = {
   pointsGrowthPerYear: 0.1, expectationGrowth: 0.1, expectationYearsCap: 5, reviewNoise: 0.9, balancePenaltyBelow: 0.08, balancePenalty: 0.8,
   qualityBase: 0.5, autoQualityBase: 0.3, autoQualityPerCap: 0.6, autoAssistQuality: 0.9,
   reviewBase: 6.1, reviewScale: 4.1, fitScoreScale: 3.3, reviewsReliabilityBonus: 0.1, updateDropWarn: 0.5,
+  // A new product scoring `hit` or more, or under `flop`, gets the launch card wherever it launches (launch-note.js).
+  launchCard: { hit: 9, flop: 5 },
   // The line that says why a launch scored what it did, in review points: from `good` up a new product names what
   // helped it, below that whatever cost it `heldBack` or more; an update that moved by `same` or less is about as good
   // as the last version; a part that did less than `noticed` is never named.
@@ -198,6 +199,9 @@ export const B = {
   },
   // How many left rows of the "things need you" list a save keeps, and the longest key one may have.
   needsLeft: { max: 100, keyLength: 80 },
+  // When the list first suggests a hire: this many weeks after the first launch, once the cash lasts this many
+  // weeks with the cheapest candidate on the payroll. Only the interface reads these.
+  firstHire: { afterLaunchWeeks: 8, runwayWeeks: 52 },
   // How many of the office's own decisions a save keeps, newest ones (office-log.js).
   officeLog: { kept: 40 },
   // The latest week the Office and Company menus arrive, and the team size that brings Office before that (menus.js).
@@ -213,6 +217,8 @@ export const B = {
   incentiveMusicEvery: 3,
   // desk_squeeze: weeks to add a promised desk, and the poster's meaning lost when it never comes.
   deskPromiseWeeks: 4, deskPromiseBroken: 3,
+  // idleLineWeeks: how many weeks in a row someone with nothing to do talks about it, in Yak and at standups.
+  idleLineWeeks: 4,
   chatLogSize: 80, eventGraceWeeks: 10, decisionGapWeeks: 3, reactionMax: 6, chatMemory: 24,
   readMinimumSeconds: 2.5, readSecondsPerWord: 0.25, readFadeSeconds: 0.4,
   // readSeconds in src/pacing.js: a line's hold at 1x, its cap, the reading-speed floor, and the shortening at 2x and 4x.
@@ -263,12 +269,17 @@ export const B = {
   // apart, how much more it must take than last time, and how often in a game. closing: the fewest customers its
   // closing sets free that are worth a mention.
   rivalNews: { share: 0.1, people: 100, weeks: 52, more: 0.05, max: 3, closing: 20 },
-  strainTiredBelow: 35, strainFromTired: 3, strainUnderstaffed: 2, strainPerCrunch: 25, strainOnCall: 3, strainOnCallWeeks: 8, strainSlack: 1, strainSlackMax: 3,
-  strainRecoverWorking: 1.5, strainRestedAbove: 60, strainRecoverRest: 5, strainRecoverAway: 20, noCrunchStrainMult: 0.5, noCrunchOutput: -0.03,
+  // Energy is 100 minus strain. strainWork is what a normal week at work costs before any extra load, and
+  // strainRecoverWorking what the same week gives back. Output drops from strainOutputFrom, evenly, by up to
+  // strainOutputPenalty at 100.
+  strainWork: 2.5, strainUnderstaffed: 2, strainPerCrunch: 25, strainOnCall: 3, strainOnCallWeeks: 8, strainSlack: 1, strainSlackMax: 3,
+  strainRecoverWorking: 1.5, strainRecoverRest: 5, strainRecoverAway: 20, noCrunchStrainMult: 0.5, noCrunchOutput: -0.03,
   crunchOutput: 0.15, crunchStrain: 1.5, crunchMeaningDrain: 0.3,
-  strainWarn: 60, strainBurnout: 85, strainRecoveredBelow: 55, strainOutputPenalty: 0.3, timeOffWeeks: 2,
-  vacationWeeks: 2, vacationFirstAfter: 20, vacationMaxShare: 0.15, vacationPostponeWeeks: 4, vacationMaxPostpones: 2,
-  vacationPostponeStrain: 6, vacationStamina: 60,
+  strainWarn: 60, strainBurnout: 85, strainRecoveredBelow: 55, strainOutputFrom: 30, strainOutputPenalty: 0.3, timeOffWeeks: 2,
+  // Someone burnt out from low Energy for `after` weeks in a row is signed off sick for `weeks`.
+  sickLeave: { after: 4, weeks: 3 },
+  vacationWeeks: 1, vacationFirstAfter: 20, vacationMaxShare: 0.15, vacationPostponeWeeks: 4, vacationMaxPostpones: 2,
+  vacationPostponeStrain: 6,
   incentiveEveryWeeks: 8, musicNightDancers: [3, 5], waffleLaunches: 20, waffleLevel: 20, waffleCooldownWeeks: 156, incentiveWinnerMeaning: 6, incentiveEnvy: 1, incentiveOutput: 0.06, incentiveFatigue: 0.01,
   awardProductScore: 8, awardAiScore: 8.5, awardWorkplaceStaff: 10, awardWorkplaceMeaning: 78, awardWorkplaceStreak: 2, awardTrustedIncidents: 0, awardAiHype: 15, awardWorkplacePride: 1, awardTrustedBrand: 2,
   recordEngPointsPerFeature: 8, recordDesignPointsPerFeature: 120, recordPointsPerPr: 30, recordTicketHours: 2, recordCustomersPerDeal: 25,
@@ -295,7 +306,7 @@ export const B = {
   postsEnabled: true,
   posts: {
     cooldownWeeks: 2, repeatWeeks: 8, newsWeeks: 2, replyWeeks: 2, lowMorale: 30, pizzaPerHead: 25,
-    pepTalk: 2, meme: 2, pizza: 3, pizzaStamina: 10, news: 3, backfire: 1, scare: 2, memeBackfire: 3, blame: 1, fixHealth: 3,
+    pepTalk: 2, meme: 2, pizza: 3, pizzaEnergy: 10, news: 3, backfire: 1, scare: 2, memeBackfire: 3, blame: 1, fixHealth: 3,
   },
   // The boombox: its price, and the recovery bonus for desks within radius while it plays. While it plays, at
   // most one taste remark per tasteGapWeeks (tasteChance a week once the gap has passed), and a swapChance a
@@ -307,8 +318,9 @@ export const B = {
     shownExpiry: true, droughtRule: true, smallDecisions: true, firstTest: true,
   },
   // The first user test under B.pacing.firstTest: the share of the project's work that fixing the problem adds and
-  // skipping the test saves, and the points a fixed problem adds to every review.
-  firstTest: { fixWork: 0.1, skipWork: 0.1, reviewBonus: 1 },
+  // skipping the test saves, and the points a fixed problem adds to every review. Once the work is done, the launch
+  // waits holdWeeks at most for a question that has not opened yet, and goes ahead at once under a cash warning.
+  firstTest: { fixWork: 0.1, skipWork: 0.1, reviewBonus: 1, holdWeeks: 3 },
   // The attention clock, in real seconds: `gap` is the least running play between two asks (`gapFast` above
   // 1x speed), `launchGap` the least between two launch cards (`launchGapFast` above 1x), `quiet` the hush
   // after a modal or beat, `expiry` how long a low-priority ask waits before it resolves to its default, and at
@@ -324,13 +336,14 @@ export const B = {
   // another waits emergencyGapShare of the fast gap after the first was presented. A card from the attack last
   // presented, or a rush card, opens followUpGap seconds of running play after the last card closes. After a
   // panel the player opened closes, an ask waits panelBreath real seconds of running play, an emergency
-  // panelBreathEmergency. Above 1x a question that never expires may open after the 1x gap, and the next
-  // everyday ask then waits longer by the time it came early, bigWaitCap seconds of running play at most.
+  // panelBreathEmergency. While a finished first launch waits for its question, that question needs only
+  // launchBreath after a panel or a card. Above 1x a question that never expires may open after the 1x gap, and
+  // the next everyday ask then waits longer by the time it came early, bigWaitCap seconds of running play at most.
   attention: {
     gap: 90, gapFast: 150, launchGap: 90, launchGapFast: 150, quiet: 45, expiry: 180, momentWindow: 300, momentCap: 25, watchWindow: 600, watchStretch: 180, yakGap: 20,
     botGapWeeks: 11, botExpiryWeeks: 22, staleWeeks: 52, queueCap: 3, openExpiry: 120,
     drought: 240, botDroughtWeeks: 30, emergencyGapShare: 0.5, followUpGap: 5,
-    panelBreath: 5, panelBreathEmergency: 3, bigWaitCap: 150,
+    panelBreath: 5, panelBreathEmergency: 3, launchBreath: 1, bigWaitCap: 150,
   },
   // Under B.pacing.askRates the game shows about 0.4 asks per running minute at 1x in all. The staff-prompt
   // roll is cut. Random events still roll at randomEventChance; cardChance is the share that becomes a card,

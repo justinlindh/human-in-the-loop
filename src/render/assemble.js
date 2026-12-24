@@ -1,20 +1,24 @@
 import * as THREE from 'three';
 import { mergeStatic } from './prims.js';
+import { LEVELS } from './assemble-levels.js';
 
-// A bought desk puts itself together: its legs land, the drawers slide under, the top drops on, then
-// the screen, the keys and the chair, each with a click. It is only a look: the real desk is in its
-// place from the first frame, shrunk to nothing while a stand-in cut from the same model plays there,
-// so nothing waits for it and the next piece can go down at once.
+// Bought furniture puts itself together. A desk's legs land, the drawers slide under, the top drops on,
+// then the screen, the keys and the chair; a bookshelf fills up shelf by shelf; a whiteboard is hung on
+// its legs and written on; a foosball table gets its rods. Pieces that come in levels do it again at each
+// upgrade (assemble-levels.js). It is only a look: the real piece is in its place from the first frame,
+// shrunk to nothing while a stand-in cut from the same model plays there, so nothing waits for it and the
+// next piece can go down at once.
 
 const TOP_Y = 0.5;               // metres: everything of a desk below this holds the top up
 const LAND_S = 0.13;             // seconds a part gives as it lands
-const HIDDEN = 0.001;            // the real desk's scale meanwhile
+const HIDDEN = 0.001;            // the real piece's scale meanwhile
 const MAX = 3;                  // stand-ins at once; a piece bought past that drops in whole
+export const BUILD_S = 1.3;      // seconds from the first part to the real piece taking over
 
-// Per part: when it sets off, how long it takes, where it comes from (metres, in the desk's frame) and
-// how far it is turned on the way. `rolls`: along the floor, slowing down; `spreads`: out from its middle;
-// the rest speed up and stop dead.
-export const DESK_STEPS = {
+// Per part: when it sets off, how long it takes, where it comes from (metres, in the piece's frame, its
+// front toward +z) and how far it is turned on the way. `rolls`: along the floor or a shelf, slowing down;
+// `spreads`: out from its middle; the rest speed up and stop dead.
+const DESK_STEPS = {
   mat: { at: 0, s: 0.22, from: [0, 0, 0], spreads: true, rolls: true },
   divider: { at: 0, s: 0.24, from: [0, 0.5, 0] },
   legs: { at: 0, s: 0.24, from: [0, 0.55, 0] },
@@ -24,7 +28,30 @@ export const DESK_STEPS = {
   keys: { at: 0.76, s: 0.2, from: [0, 0.4, 0.12] },
   chair: { at: 0.72, s: 0.48, from: [0, 0, 0.75], turn: 2.2, rolls: true },
 };
-export const DESK_S = 1.3;
+const BOOKSHELF_STEPS = {
+  frame: { at: 0, s: 0.26, from: [0, 0.6, 0] },
+  shelves: { at: 0.24, s: 0.24, from: [0, 0, 0.45], rolls: true },
+  row0: { at: 0.42, s: 0.24, from: [0, 0.05, 0.5], rolls: true },
+  row1: { at: 0.56, s: 0.24, from: [0, 0.05, 0.5], rolls: true },
+  row2: { at: 0.7, s: 0.24, from: [0, 0.05, 0.5], rolls: true },
+  row3: { at: 0.84, s: 0.24, from: [0, 0.05, 0.5], rolls: true },
+};
+const WHITEBOARD_STEPS = {
+  legs: { at: 0, s: 0.24, from: [0, 0.55, 0] },
+  board: { at: 0.24, s: 0.28, from: [0, 0.7, 0], tilt: 0.18 },
+  pens: { at: 0.54, s: 0.2, from: [0, 0.4, 0.1] },
+  sketch: { at: 0.66, s: 0.3, from: [0, 0, 0], spreads: true, rolls: true },
+  notes: { at: 0.92, s: 0.2, from: [0.1, 0.12, 0.45], tilt: 0.3 },
+};
+const ROD = 0.55;                // metres a foosball rod starts out from its place, on its handle's side
+const FOOSBALL_STEPS = {
+  legs: { at: 0, s: 0.24, from: [0, 0.55, 0] },
+  table: { at: 0.24, s: 0.28, from: [0, 0.7, 0], tilt: 0.18 },
+  rod0: { at: 0.54, s: 0.26, from: [0, 0, ROD], rolls: true },
+  rod1: { at: 0.65, s: 0.26, from: [0, 0, -ROD], rolls: true },
+  rod2: { at: 0.76, s: 0.26, from: [0, 0, ROD], rolls: true },
+  rod3: { at: 0.87, s: 0.26, from: [0, 0, -ROD], rolls: true },
+};
 
 // A mesh's connected shells, each a geometry of its own with its box. Cut once per geometry: models share theirs.
 const cut = new WeakMap();
@@ -70,17 +97,53 @@ function deskPart(o, box) {
   return inside(o, ['era_crt_desk']) && z < 0.02 ? 'screen' : 'keys';
 }
 
-// model: an unmerged desk (office.js buildPlacedModel). Returns its parts by name, each a group with
-// one mesh per material, in the desk's own frame, and the meshes whose material follows whoever sits
-// there, as [mesh, its name in the desk's userData].
-export function deskKit(model) {
+const SHELF_TOPS = [0.47, 0.83, 1.2];   // metres: the undersides of the bookshelf's loose shelves
+function bookshelfPart(o, box) {
+  const wide = box.max.x - box.min.x > 0.8, y = (box.min.y + box.max.y) / 2;
+  if (box.min.y < 0.12 || box.min.y > 1.5) return 'frame';
+  if (wide) return 'shelves';
+  return `row${SHELF_TOPS.filter((top) => y > top).length}`;
+}
+
+function whiteboardPart(o, box) {
+  const x = (box.min.x + box.max.x) / 2, w = box.max.x - box.min.x, flat = box.max.z - box.min.z < 0.01;
+  if (box.min.y < 0.53) return 'legs';
+  if (w > 0.6) return 'board';
+  if (!flat) return 'pens';
+  return x > 0.3 && w < 0.15 && box.max.y < 1.1 ? 'notes' : 'sketch';
+}
+
+function foosballPart(o, box) {
+  for (let i = 0; i < 4; i++) if (inside(o, [`foosball_rod${i}`])) return `rod${i}`;
+  return box.min.y < 0.1 ? 'legs' : 'table';
+}
+
+// By kind of furniture (office.js kindOf), or by model for what comes in levels: its steps, which part a
+// loose shell belongs to (box: in the piece's frame), the part whose landing raises dust, and how much of it.
+export const KITS = {
+  desk: { steps: DESK_STEPS, part: deskPart, lands: 'legs', dust: 0.7 },
+  bookshelf: { steps: BOOKSHELF_STEPS, part: bookshelfPart, lands: 'frame', dust: 0.6 },
+  whiteboard: { steps: WHITEBOARD_STEPS, part: whiteboardPart, lands: 'legs', dust: 0.6 },
+  foosball: { steps: FOOSBALL_STEPS, part: foosballPart, lands: 'legs', dust: 0.6 },
+  ...LEVELS,
+};
+const kitFor = (kind, model) => KITS[kind] ?? KITS[model];
+// What a piece lights up with that changes while it goes up, as the real one has it.
+const LIVE = { screen: (u) => u.screen, rug: (u) => u.rug, glow: (u) => u.noc?.glow };
+
+// model: an unmerged piece (office.js buildPlacedModel). Returns its parts by name, each a group with
+// one mesh per material, in the piece's own frame, and the meshes whose material follows whoever sits
+// there, as [mesh, its name in the piece's userData]. The operations center's alarm light is left out: the
+// real one shows it only while something is wrong.
+export function kitOf(model) {
+  const { part: partOf } = kitFor(model.userData.kind, model.userData.model);
   model.updateMatrixWorld(true);
   const parts = {}, follow = [], box = new THREE.Box3();
   model.traverse((o) => {
-    if (!o.isMesh || !o.visible) return;
-    const own = ['screen', 'rug'].find((k) => o === model.userData[k]);
+    if (!o.isMesh || !o.visible || o === model.userData.noc?.beacon) return;
+    const own = Object.keys(LIVE).find((k) => o === LIVE[k](model.userData));
     for (const g of shells(o.geometry)) {
-      const name = own === 'rug' ? 'mat' : deskPart(o, box.copy(g.boundingBox).applyMatrix4(o.matrixWorld));
+      const name = own === 'rug' ? 'mat' : partOf(o, box.copy(g.boundingBox).applyMatrix4(o.matrixWorld));
       const m = new THREE.Mesh(g, o.material);
       m.applyMatrix4(o.matrixWorld);
       m.castShadow = o.castShadow; m.receiveShadow = o.receiveShadow; m.renderOrder = o.renderOrder;
@@ -110,22 +173,22 @@ export function stepAt(step, t) {
 // parent: what the furniture stands in. puff(x, z, size): dust on the floor.
 export function createAssembly({ parent, puff }) {
   const live = [];
-  let ahead = [];   // geometries still to cut before anyone buys a desk
+  let ahead = [];   // before anyone buys the furniture: models still to build, and geometries to cut
 
   function pose(a) {
     for (const [name, part] of Object.entries(a.parts)) {
-      const step = DESK_STEPS[name], at = stepAt(step, a.t);
-      part.visible = !!at;
-      if (!at) continue;
+      const step = a.kit.steps[name], at = stepAt(step, a.t);
+      part.visible = !!at && !(step.wall && a.obj.userData.wallDown);
+      if (!part.visible) continue;
       const left = 1 - at.k, foot = part.userData.foot;
       part.rotation.set(0, (step.turn ?? 0) * left, (step.tilt ?? 0) * left);
       const wide = step.spreads ? at.k : 1 + at.give * 0.3;
       part.scale.set(wide, 1 - at.give, wide);
-      // Turned and squashed about the middle of its own underside, not the desk's.
+      // Turned and squashed about the middle of its own underside, not the whole piece's.
       part.position.copy(foot).multiply(part.scale).applyEuler(part.rotation).negate().add(foot);
       part.position.x += step.from[0] * left; part.position.y += step.from[1] * left; part.position.z += step.from[2] * left;
     }
-    for (const [m, own] of a.follow) m.material = a.obj.userData[own].material;
+    for (const [m, own] of a.follow) m.material = LIVE[own](a.obj.userData).material;
   }
 
   function end(a, show) {
@@ -136,41 +199,43 @@ export function createAssembly({ parent, puff }) {
   }
 
   return {
-    // models: desks as they would be bought now, unmerged. Their pieces are cut one a frame, so the
-    // first desk bought doesn't stop for it.
-    prepare(models) {
-      const all = new Set();
-      for (const m of models) m.traverse((o) => { if (o.isMesh && o.visible && !cut.has(o.geometry)) all.add(o.geometry); });
-      ahead = [...all];
-    },
-    // obj: the placed desk, already standing; model: the same desk with its pieces apart. False when
-    // too many are going up already.
-    start(obj, model) {
-      if (live.length >= MAX) return false;
-      const { parts, follow } = deskKit(model), group = new THREE.Group();
+    // models: functions that build the furniture as it would be bought now, unmerged. One is built or one
+    // of its pieces cut a frame, so the first one bought doesn't stop for it.
+    prepare(models) { ahead = [...models]; },
+    // obj: the placed piece, already standing; kind: what it is (office.js kindOf); model(): the same one
+    // with its pieces apart. False when there are no steps for it, or too many are going up already.
+    start(obj, kind, model) {
+      const kit = kitFor(kind, obj.userData.model);
+      if (!kit || live.length >= MAX) return false;
+      const { parts, follow } = kitOf(model()), group = new THREE.Group();
       group.name = 'assembly';
       group.add(...Object.values(parts));
       group.position.copy(obj.position); group.quaternion.copy(obj.quaternion);
       parent().add(group);
-      const a = { obj, group, parts, follow, t: 0 };
+      const a = { obj, kit, group, parts, follow, t: 0 };
       obj.scale.setScalar(HIDDEN);
       live.push(a);
       pose(a);
       return true;
     },
-    // dt: wall-clock seconds, so a desk bought while the game is paused still goes up.
+    // dt: wall-clock seconds, so a piece bought while the game is paused still goes up.
     update(dt) {
-      if (ahead.length) shells(ahead.pop());
+      const next = ahead.shift();
+      if (typeof next === 'function') {
+        const all = new Set();
+        next().traverse((o) => { if (o.isMesh && o.visible && !cut.has(o.geometry)) all.add(o.geometry); });
+        ahead.unshift(...all);
+      } else if (next) shells(next);
       for (const a of [...live]) {
         const before = a.t;
         a.t += dt;
         // Being sold (its own shrinking has started), hidden for a move, or rebuilt with the office:
         // the stand-in has nothing to stand for.
         const sold = a.obj.scale.x !== HIDDEN;
-        if (a.t >= DESK_S || sold || !a.obj.parent || !a.obj.visible) { end(a, !sold); continue; }
+        if (a.t >= BUILD_S || sold || !a.obj.parent || !a.obj.visible) { end(a, !sold); continue; }
         a.group.position.copy(a.obj.position); a.group.quaternion.copy(a.obj.quaternion);
-        const lands = DESK_STEPS.legs.at + DESK_STEPS.legs.s;
-        if (before < lands && a.t >= lands) puff(a.obj.position.x, a.obj.position.z, 0.7);
+        const first = a.kit.steps[a.kit.lands], lands = first.at + first.s;
+        if (before < lands && a.t >= lands) puff(a.obj.position.x, a.obj.position.z, a.kit.dust);
         pose(a);
       }
     },

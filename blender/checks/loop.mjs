@@ -24,12 +24,12 @@
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
 import { glMode, holdRenderLock, launchChromium } from '../../scripts/lib/gl.js';
-import { resolveTarget, snapshotEntries } from '../../scripts/events/load.js';
+import { resolveTarget, ensureIndex, snapshotEntries } from '../../scripts/events/load.js';
 import * as indexPlay from '../../scripts/events/play.js';
 // An older checkout's index has no pin to match.
 const pinIndexPacing = (page) => indexPlay.pinIndexPacing?.(page);
 import { simHash, indexDir, readIndex } from '../../scripts/events/lib.js';
-import { spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fmtTrace, fmtActor, ACTOR_JS } from './diag.mjs';
@@ -43,8 +43,10 @@ const seconds = Number(opt('seconds', 30));
 const MOVE_M = 0.3;
 // The state before the tick of the first moment in seed 1's balanced run that matches a find.js
 // --where predicate: the index keeps no snapshot of a moment with no decision, such as a launch.
-function scannedTarget(where) {
-  const r = spawnSync(process.execPath, [fileURLToPath(new URL('../../scripts/events/find.js', import.meta.url)), '--where', where, '--bot', 'balanced', '--seed', '1', '--limit', '1', '--json'], { encoding: 'utf8' });
+// It runs beside the other checks' page loads, so it must not block this process's dev server.
+async function scannedTarget(where) {
+  const args = [fileURLToPath(new URL('../../scripts/events/find.js', import.meta.url)), '--where', where, '--bot', 'balanced', '--seed', '1', '--limit', '1', '--json'];
+  const r = await new Promise((done) => execFile(process.execPath, args, { encoding: 'utf8', maxBuffer: 1 << 25 }, (error, stdout, stderr) => done({ status: error ? error.code : 0, stdout, stderr, error })));
   if (r.status !== 0 && r.status !== 1) throw new Error(`find.js: ${(r.stderr || r.stdout || r.error?.message || '').trim().slice(0, 200)}`);
   const [row] = JSON.parse(r.stdout || '[]');
   return row ? { file: row.snapshotFile, row } : null;
@@ -52,7 +54,7 @@ function scannedTarget(where) {
 const jobs = Number(opt('jobs', 4));
 if (!Number.isInteger(jobs) || jobs < 1) { console.error(`loop: --jobs wants a whole number of at least 1, not ${opt('jobs')}`); process.exit(2); }
 
-import { SHIM } from './loop-page.mjs';
+import { SHIM, waitForBoot } from './loop-page.mjs';
 
 // A clean pass is recorded with every file its pages requested and its own import graph; a rerun with
 // the same flags and sim (the indexed snapshots come from it) skips while all of those are unchanged.
@@ -68,6 +70,8 @@ const requested = new Set();
 
 const mode = glMode({ argv });
 holdRenderLock(mode);
+// Before the server: building blocks this process, and a page load it serves would time out.
+ensureIndex();
 const server = await createServer({ server: { port: 0, strictPort: false }, logLevel: 'error' });
 await server.listen();
 const base = server.resolvedUrls.local[0];
@@ -100,13 +104,8 @@ try {
     page.on('pageerror', (e) => errors.push(e.message));
     await page.addInitScript(SHIM);
     await page.addInitScript((list) => { for (const [k, v] of list) localStorage.setItem(k, v); }, await snapshotEntries(target.file));
-    await page.goto(`${base}?quality=medium`, { waitUntil: 'load' });
-    // Loading (models, fonts) runs on real promises; frames keep the page's own timers moving.
-    for (let i = 0; i < 1200; i++) {
-      if (await page.evaluate(() => !!(window.__HITL && window.__hitlRender?.ready))) break;
-      await page.evaluate(() => window.__frame(1));
-      await new Promise((r) => setTimeout(r, 50));
-    }
+    await page.goto(`${base}?quality=medium`, { waitUntil: 'load', timeout: 90000 });
+    await waitForBoot(page);
     await pinIndexPacing(page);
     const res = await page.evaluate(({ seconds, moveM }) => {
       const H = window.__HITL, R = window.__hitlRender;
@@ -172,12 +171,8 @@ try {
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => { if (m.type() === 'warning') warnings.push(m.text()); });
     await page.addInitScript(SHIM);
-    await page.goto(`${base}?seed=1&quality=low`, { waitUntil: 'load' });
-    for (let i = 0; i < 1200; i++) {
-      if (await page.evaluate(() => !!(window.__HITL?.playing && window.__hitlRender?.ready))) break;
-      await page.evaluate(() => window.__frame(1));
-      await new Promise((r) => setTimeout(r, 50));
-    }
+    await page.goto(`${base}?seed=1&quality=low`, { waitUntil: 'load', timeout: 90000 });
+    await waitForBoot(page, { playing: true });
     const r = await page.evaluate(async () => {
       const H = window.__HITL, R = window.__hitlRender, S = () => H.state;
       const { B } = await import('/src/sim/balance.js');
@@ -301,7 +296,7 @@ try {
     const skipping = !!(scene.skip || scene.fast);
     const name = `real spotlight${scene.skip ? ' skipped' : scene.fast ? ' at 4x' : ''}`;
     try {
-      target = scene.where ? scannedTarget(scene.where) : resolveTarget({ event: `${scene.query} --pre` });
+      target = scene.where ? await scannedTarget(scene.where) :resolveTarget({ event: `${scene.query} --pre` });
       if (scene.where) { if (!target) why = `no run matches ${scene.where}`; }
       else if (!target.row?.preTick) { why = 'no pre-tick snapshot'; target = null; }
       else target.file = join(indexDir(simHash()), 'snapshots', target.row.preTick);
@@ -314,12 +309,8 @@ try {
       page.on('console', (m) => { if (m.type() === 'warning') warnings.push(m.text()); });
       await page.addInitScript(SHIM);
       await page.addInitScript((list) => { for (const [k, v] of list) localStorage.setItem(k, v); }, await snapshotEntries(target.file));
-      await page.goto(`${base}?quality=medium`, { waitUntil: 'load' });
-      for (let i = 0; i < 1200; i++) {
-        if (await page.evaluate(() => !!(window.__HITL && window.__hitlRender?.ready))) break;
-        await page.evaluate(() => window.__frame(1));
-        await new Promise((r) => setTimeout(r, 50));
-      }
+      await page.goto(`${base}?quality=medium`, { waitUntil: 'load', timeout: 90000 });
+      await waitForBoot(page);
       await pinIndexPacing(page);
       const r = await page.evaluate(async (scene) => {
         const H = window.__HITL, R = window.__hitlRender, S = () => H.state;

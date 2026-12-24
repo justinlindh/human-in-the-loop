@@ -27,6 +27,8 @@ import { makeTemp } from './tmp.mjs';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const PARTS = ['balance', 'exits', 'full'];
 const INPUTS = ['src/sim', 'src/data', 'src/save', 'src/contract', 'tests/sim', 'package-lock.json', 'vite.config.js'];
+// What one part's tests depend on beyond those.
+const MORE_INPUTS = { full: ['src/pacing.js', 'scripts/pace.js'] };
 const cache = join(homedir(), '.cache', 'hitl-ci');
 const stateDir = () => process.env.HITL_IDLE_DIR || join(cache, 'idle-tests');
 const queueDir = () => process.env.HITL_REMOTE_QUEUE || join(cache, 'remote-balance-queue');
@@ -69,9 +71,9 @@ function writeJson(file, value) {
   renameSync(`${file}.tmp`, file);
 }
 
-// The sim inputs of a commit: two commits with the same key would play the same games.
-function inputsKey(sha) {
-  const ids = INPUTS.map((p) => git('rev-parse', `${sha}:${p}`) ?? '-');
+// A part's inputs at a commit: two commits with the same key would give it the same result.
+function inputsKey(sha, part) {
+  const ids = [...INPUTS, ...(MORE_INPUTS[part] ?? [])].map((p) => git('rev-parse', `${sha}:${p}`) ?? '-');
   return createHash('sha256').update(ids.join('\n')).digest('hex').slice(0, 32);
 }
 
@@ -211,10 +213,10 @@ export async function main(argv) {
 
   const file = join(stateDir(), 'state.json');
   const state = { done: {}, causes: {}, ...readJson(file, {}) };
-  const key = inputsKey(sha);
   let hash;
   let unjudged = 0;
   for (const part of PARTS) {
+    const key = inputsKey(sha, part);
     if (state.done[part]?.key === key) continue;
     if (part === 'balance') {
       hash = balanceHash(sha);

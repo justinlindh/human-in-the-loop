@@ -102,7 +102,7 @@ export function openJobs(state, p) {
   const strain = round(p.strain ?? 0);
   if (strain >= B.strainWarn) {
     const after = Math.max(0, strain - B.strainRecoverAway * B.sabbaticalWeeks);
-    add('people', 'sabbatical', 'Sabbatical', strain / 100, [], null, { label: 'Strain', from: strain, to: after, unit: 'points' });
+    add('people', 'sabbatical', 'Sabbatical', strain / 100, [], null, { label: 'Energy', from: 100 - strain, to: 100 - after, unit: 'points' });
   }
   return out.filter((x) => x.gap > 0 && offeredTo(p, x.assignment.type) && !validateAssignment(state, p, x.assignment)
     && !(p.assignment.type === x.assignment.type && (p.assignment.targetId ?? null) === x.assignment.targetId));
@@ -113,19 +113,22 @@ const offeredTo = (p, type) => type === 'hardProblem' || type === 'sabbatical' |
 
 const GROUPS = ['run', 'build', 'people'];
 
+// Support is only open while it is short, and then it goes ahead of every other gap: unanswered customers leave.
+const byNeed = (a, b) => (b.assignment.type === 'support') - (a.assignment.type === 'support') || b.gap - a.gap;
+
 export function jobSuggestions(state, staffId) {
   const p = state.staff.find((x) => x.id === staffId);
   if (!p || p.mood === 'away') return [];
   const before = meters(state);
   const jobs = [];
-  for (const { moves, extra, ...job } of openJobs(state, p).sort((a, b) => b.gap - a.gap)) {
+  for (const { moves, extra, ...job } of openJobs(state, p).sort(byNeed)) {
     const moved = { ...p, assignment: job.assignment };
     if (job.assignment.type === 'sabbatical') moved.mood = 'away';
     const { better, worse } = compare(before, meters({ ...state, staff: state.staff.map((x) => (x === p ? moved : x)) }));
     const change = extra ? [extra] : moves.filter((k) => better[k]).map((k) => better[k]);
     if (change.length) jobs.push({ ...job, change, worse: Object.values(worse) });
   }
-  // The widest gap in each group first, then whatever else would help.
+  // The most needed job in each group first, then whatever else would help.
   const lead = GROUPS.map((g) => jobs.find((x) => x.group === g)).filter(Boolean);
   const picked = [...lead, ...jobs.filter((x) => !lead.includes(x))].slice(0, B.jobs.shown);
   return picked.map(({ gap, ...x }) => x).sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group));

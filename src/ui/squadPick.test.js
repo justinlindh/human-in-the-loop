@@ -108,7 +108,7 @@ it('the cohesion bar shows the 0..1 cohesion as a share of its width', () => {
   s.squads[1].cohesion = 1;
   const strip = createSquadStrip({ ctx, picked: new Set(), pool, targetProjectId: 'jA', onChange() {} });
   document.body.append(strip.el);
-  const widths = [...document.querySelectorAll('.sqcoh i')].map((i) => i.style.width);
+  const widths = [...document.querySelectorAll('.sqchipcoh i')].map((i) => i.style.width);
   expect(widths).toEqual(['50%', '100%']);
 });
 

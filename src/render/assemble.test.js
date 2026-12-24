@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { DESK_S, DESK_STEPS, stepAt } from './assemble.js';
+import { BUILD_S, KITS, stepAt } from './assemble.js';
 
 // Desks bought in every office and in the years of the big grey monitors, on the studio engine.
 const ROOT = resolve(__dirname, '../..');
@@ -13,12 +13,20 @@ function play() {
   const { createMockSim } = await at('src/dev/mockSim.js');
   const S0 = createMockSim({ scenario: 'floor', seed: 7 }).state;
   const { R, clock } = await createRuntime({ state: S0, quality: 'medium' });
-  const { deskKit, isCut } = await at('src/render/assemble.js');
+  const { kitOf, isCut, KITS } =await at('src/render/assemble.js');
   const { buildPlacedModel } = await at('src/render/office.js');
   const run = (S, seconds, each) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.render(1 / 30, { draw: false }); each?.((i + 1) / 30); } };
   const kits = () => { const out = []; R.scene.traverse((o) => { if (o.name === 'assembly') out.push(o); }); return out; };
-  const real = (id) => { let f = null; R.scene.traverse((o) => { if (o.userData.placedId === id) f = o; }); return f; };
+  const real = (id) => { let f = null; R.scene.traverse((o) => { if (o.userData.kind === 'placed' && o.userData.placedId === id) f = o; }); return f; };
   const round = (b) => [...b.min.toArray(), ...b.max.toArray()].map((v) => +v.toFixed(3));
+  // How many triangles of something are on show, drawn by itself or along with the furniture round it.
+  const shown = (o) => {
+    let n = 0;
+    if (o.isMesh && (o.visible || o.userData.drawnByBatch)) n = (o.geometry.index ?? o.geometry.attributes.position).count / 3;
+    else if (!o.visible) return 0;
+    for (const c of o.children) n += shown(c);
+    return n;
+  };
   const buy = (S, id, x) => S.office.placed.push({ id, itemId: 'desk', level: 1, x, y: 1, rot: 0 });
   const out = { offices: {} };
   for (const [name, scenario, era] of [['garage', 'garage'], ['floor', 'floor'], ['hq', 'hq'], ['old', 'floor', 'preinternet']]) {
@@ -35,14 +43,42 @@ function play() {
       const k = kits()[0], d = k && real('new1');
       if (k) { up = t; last = k; shrunk &&= d.scale.x < 0.01; same &&= shows(k, d.userData.screen.material) && shows(k, d.userData.rug.material); }
     });
-    const model = buildPlacedModel({ itemId: 'desk', level: 1 }, S.officeStage, null, 2, S.era.id), { parts } = deskKit(model);
+    const model = buildPlacedModel({ itemId: 'desk', level: 1 }, S.officeStage, null, 2, S.era.id), { parts } = kitOf(model);
     const played = last.children.map((p) => p.name.replace('kit_', '')).sort();
     const whole = new THREE.Box3(), kit = new THREE.Box3();
     whole.setFromObject(model); for (const p of Object.values(parts)) kit.expandByObject(p);
     out.offices[name] = { before, uncut, up, shrunk, parts: played, same, whole: round(whole), kit: round(kit), after: kits().length, scale: real('new1').scale.x };
   }
   const S = createMockSim({ scenario: 'floor', seed: 7 }).state;
-  run(S, 2);
+  run(S, 14);
+  out.others = {};
+  // Bought one after the other; those with levels upgraded in place.
+  for (const key of Object.keys(KITS).filter((k) => k !== 'desk')) {
+    const [, itemId, level] = /^(.+)_l([123])$/.exec(key) ?? [null, key, 1];
+    const model = buildPlacedModel({ itemId, level: +level }, S.officeStage, null, 0, S.era.id);
+    let uncut = 0, last = null;
+    // A flat patch of floor is made anew for each one, and is a single piece anyway.
+    model.traverse((o) => { if (o.isMesh && o.visible && o.geometry.type !== 'PlaneGeometry' && !isCut(o.geometry)) uncut++; });
+    const { parts } = kitOf(model);
+    const owned = S.office.placed.find((p) => p.id === 'my_' + itemId);
+    if (owned) owned.level = +level; else S.office.placed.push({ id: 'my_' + itemId, itemId, level: +level, x: 1, y: 1, rot: 0 });
+    let standIn = 0;
+    run(S, 2, () => { last = kits()[0] ?? last; if (kits()[0]) standIn = shown(last); });
+    // The alarm light on the wall of screens stays off until something is wrong.
+    model.userData.noc?.beacon?.removeFromParent();
+    const whole = new THREE.Box3().setFromObject(model), kit = new THREE.Box3();
+    for (const p of Object.values(parts)) kit.expandByObject(p);
+    out.others[key] = { uncut, standIn, finished: shown(real('my_' + itemId)), played: last?.children.map((p) => p.name.replace('kit_', '')).sort(), whole: round(whole), kit: round(kit), after: kits().length, scale: real('my_' + itemId).scale.x };
+  }
+  // The operations center upgraded in every view: its wall of screens, on the real one and on the stand-in.
+  const big = S.office.placed.find((p) => p.id === 'my_noc');
+  out.views = [];
+  for (let turn = 0; turn < 4; turn++) {
+    big.level = 2; run(S, 2); big.level = 3; run(S, 0.5);
+    const down = !!real('my_noc').userData.wallDown;
+    out.views.push({ down, shown: kits()[0].children.filter((p) => p.visible && /wall|screens0/.test(p.name)).length });
+    run(S, 2); R.rotateView(1); run(S, 1);
+  }
   for (let i = 0; i < 5; i++) buy(S, 'many' + i, 1 + i);
   run(S, 0.2); out.many = kits().length;
   S.office.placed = S.office.placed.filter((p) => p.id !== 'many0');
@@ -90,6 +126,30 @@ describe('a bought desk', () => {
     expect(out.offices.old.parts).toEqual(['chair', 'divider', 'drawers', 'keys', 'legs', 'mat', 'screen', 'top']);
   });
 
+  it('is not the only one: everything else with steps goes up from all of its parts, at every level', () => {
+    for (const id of Object.keys(KITS).filter((k) => k !== 'desk')) {
+      const o = out.others[id];
+      expect(o.played, id).toEqual(Object.keys(KITS[id].steps).sort());
+      expect(o.after, id).toBe(0);
+      expect(o.scale, id).toBe(1);
+      expect(o.uncut, id).toBe(0);
+      o.whole.forEach((v, i) => expect(o.kit[i], `${id} ${i}`).toBeCloseTo(v, 2));
+    }
+  });
+
+  it('shows in its last frame exactly what the finished piece shows', () => {
+    for (const [id, o] of Object.entries(out.others)) {
+      expect(o.finished, id).toBeGreaterThan(100);
+      expect(o.standIn, id).toBe(o.finished);
+    }
+  });
+
+  it('leaves out what is as tall as a wall in the views where the real piece does', () => {
+    expect(out.views.some((v) => v.down)).toBe(true);
+    expect(out.views.some((v) => !v.down)).toBe(true);
+    for (const v of out.views) expect(v.shown).toBe(v.down ? 0 : 2);
+  });
+
   it('drops in whole when several go up at once, stops when it is sold, and never plays on Low', () => {
     expect(out.many).toBe(3);
     expect(out.sold).toBe(2);
@@ -98,6 +158,8 @@ describe('a bought desk', () => {
   });
 });
 
-it('has every part in place before the desk takes over', () => {
-  for (const s of Object.values(DESK_STEPS)) expect(stepAt(s, DESK_S - 0.05)).toMatchObject({ k: 1 });
+describe.each(Object.keys(KITS))('a bought %s', (kind) => {
+  it('has every part in place before the real one takes over', () => {
+    for (const s of Object.values(KITS[kind].steps)) expect(stepAt(s, BUILD_S - 0.05)).toMatchObject({ k: 1 });
+  });
 });

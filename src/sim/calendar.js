@@ -118,7 +118,8 @@ export function annualSystem(ctx) {
       const again = best.id === state.flags.potyWinner;
       state.flags.potyWinner = best.id;
       const both = aiWinner(state) === best;
-      const title = `Product of the Year${again ? ' again' : ''}${both ? `${again ? ',' : ''} and Best AI Feature` : ''}`;
+      // Kept short: with the longest name in product-names.js it still has to fit the party's caption.
+      const title = `Product of the Year${again ? ' again' : ''}${both ? ' + Best AI' : ''}`;
       ctx.emit({ type: 'award', text: `${title}: ${best.name}` });
       ctx.emit({ type: 'celebrate', staffId: null, cause: `${title}: ${best.name}` });
       const saasie = both ? 'Saasies for Product of the Year and Best AI Feature both go' : 'Saasie for Product of the Year goes';
