@@ -482,10 +482,14 @@ personKnowHow(p) -> 0..100          // pure export from src/sim/index.js: how we
 customerPrice(state, category) -> { base, pays, sizeOff, salesAdd }   // pure export from src/sim/index.js: what a customer of a new product in this category pays a month
 // base: the category's price; pays: what a customer really pays now, in dollars with cents
 // sizeOff: 0..1, the share the company's size takes off; salesAdd: 0..1, the share its salespeople add
+forSaleIncome(state, targetId) -> number | null   // pure export from src/sim/index.js: what a company in state.market.forSale would really bring in a year at yours, in dollars, after the price rule at your size with this deal added; null when there is no such company
+flags.sizeEaseWeek: number   // saved; the week a save from before the size rule was loaded; absent in every other company
 ```
 
 - **The price a customer pays is always shown.** Prices slip as monthly revenue grows, and good salespeople win part of that back. Wherever UI shows a category's price, it shows `pays`, with a reason for each of `sizeOff` and `salesAdd` that is 1% or more. It never works a price out itself. A boxed product keeps its fixed price and has no such reason.
 - **Support matters more to a bigger company.** Over the same range of monthly revenue as the price (`B.companySize`), customers whose tickets go unanswered leave up to twice as fast. Where UI warns that support can't keep up, it says that customers are leaving because of it.
+- **A save from before the size rule eases into it.** The first load of one without the rule sets `flags.sizeEaseWeek`, once. Over the next 13 weeks, the company's size grows from nothing to its full value, for the price and for unanswered support alike. In the first of those weeks, one important Yak message says that customers have started to haggle and by how much at most, unless that is under 1%. A new company never has the flag, and nothing changes for it.
+- **A company for sale promises what it brings in.** UI shows "Revenue a year" and "Pays back in" from `forSaleIncome`, not from the listed revenue. The asking price and the customers are as listed.
 
 - **Level:** each level means more work done and better know-how (`B.levelOutput`, `B.knowHow`). Nobody has a speed or a know-how number of their own, so no screen shows one: not on a person, a candidate, in Compare or on the training card. A person's page says what a level does. The company's Know-how meter (`institutionalKnowledge`) stays.
 - **The main skill counts in every job.** Support uses `polish`, sales uses `features`, marketing uses `novelty`, and security and checking the agents use `reliability`. Project work uses the skills as before.
