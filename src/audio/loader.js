@@ -36,6 +36,13 @@ export function entryFor(id) {
   return null;
 }
 
+// The interface and effect sounds to decode before anything asks for them: a sound first asked for
+// when it plays is heard as its stand-in. The training sounds are left out, as the director loads
+// them once someone is in training.
+export const shortSounds = () => ['sfx', 'ui']
+  .flatMap((kind) => Object.keys(ASSETS[kind] ?? {}).map((name) => `${kind}/${name}`))
+  .filter((id) => !id.startsWith('sfx/train_'));
+
 let opusOk = null;
 function url(file) {
   if (opusOk === null) {
