@@ -29,7 +29,7 @@ function setup({ engineers = 3, designers = 1 } = {}) {
   addDesks(s, 10);
   s.staff = [];
   const members = [];
-  for (let i = 0; i < engineers; i++) members.push(addStaff(s, 'engineer', 'mid', { knowledge: 20 + 20 * i }));
+  for (let i = 0; i < engineers; i++) members.push(addStaff(s, 'engineer', 'mid', { level: 2 + 5 * i }));
   for (let i = 0; i < designers; i++) members.push(addStaff(s, 'designer', 'mid'));
   const r = dispatch(s, { type: 'createSquad', name: 'Core', memberIds: members.map((p) => p.id) });
   const squad = s.squads.find((x) => x.id === r.squadId);

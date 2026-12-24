@@ -8,6 +8,7 @@ import { EARNED_TRAITS } from '../data/traits.js';
 import { ROLES } from '../data/roles.js';
 import { lockedReason } from './unlocks.js';
 import { eraOnlyAllowsText } from './eras.js';
+import { menteeOf } from './staff.js';
 import { purchaseProblem, findSpot, placeNow, upgradeProblem, upgradeNow, layoutOf } from './office.js';
 
 // Why an item cannot be bought and placed automatically right now, or null. Used by events that buy things.
@@ -89,7 +90,7 @@ export function onLevelUp(ctx, p) {
 export function progressRecords(ctx, p) {
   ensureRecord(p);
   if (p.mood !== 'away') {
-    if (p.assignment.type === 'mentor') p.record.mentorWeeks++;
+    if (menteeOf(ctx.state, p)) p.record.mentorWeeks++;
     if (p.assignment.type === 'hardProblem') p.record.hardProblemWeeks++;
   }
   for (const e of EARNED_TRAITS) {

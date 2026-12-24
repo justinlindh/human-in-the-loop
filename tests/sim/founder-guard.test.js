@@ -68,7 +68,7 @@ describe('issue #2033: repeats on the same person', () => {
     const ev = EVENTS.junior_asks_mentor;
     expect(carefulChoice(s, ev, open(ev), junior.id)).not.toBe(defaultChoiceOf(ev));
     expect(chosen(quietly(s, 'junior_asks_mentor', junior.id))).toBe(carefulChoice(s, ev, open(ev), junior.id));
-    for (const p of s.staff) if (p.assignment.type === 'mentor') p.assignment = { type: 'idle', targetId: null };
+    for (const p of s.staff) p.menteeId = null;
     expect(chosen(quietly(s, 'junior_asks_mentor', junior.id))).toBe(defaultChoiceOf(ev));
   });
 
@@ -77,7 +77,7 @@ describe('issue #2033: repeats on the same person', () => {
     const other = addStaff(s, 'engineer', 'junior', { remote: false });
     const ev = EVENTS.junior_asks_mentor;
     quietly(s, 'junior_asks_mentor', junior.id);
-    for (const p of s.staff) if (p.assignment.type === 'mentor') p.assignment = { type: 'idle', targetId: null };
+    for (const p of s.staff) p.menteeId = null;
     expect(chosen(quietly(s, 'junior_asks_mentor', other.id))).toBe(carefulChoice(s, ev, open(ev), other.id));
   });
 

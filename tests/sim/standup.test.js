@@ -94,6 +94,7 @@ describe('a daily standup', () => {
     const s = office();
     const p = s.staff[0];
     const base = outputMult(s, p);
+    for (let i = 0; i < 5; i++) addProduct(s);
     const ik = institutionalKnowledge(s);
     s.policies.daily_standups = true;
     expect(outputMult(s, p) / base).toBeCloseTo(1 + B.standupDailyOutput);
@@ -109,6 +110,7 @@ describe('an async standup', () => {
     const s = office(4);
     const p = s.staff[0];
     const base = outputMult(s, p);
+    for (let i = 0; i < 5; i++) addProduct(s);
     const ik0 = institutionalKnowledge(s);
     s.policies.daily_standups = true;
     const ikDaily = institutionalKnowledge(s);
@@ -283,26 +285,26 @@ describe('standup variety', () => {
 
 describe('standups at the meeting table (#974)', () => {
   const table = (s) => { s.office.placed.push({ id: `t${s.nextId++}`, itemId: 'meeting_table', level: 1, x: 0, y: 100, rot: 0 }); return s; };
-  const knowledgeAfter = (s) => {
-    for (const p of s.staff) p.knowledge = 40;
+  const xpAfter = (s) => {
+    for (const p of s.staff) p.xp = 40;
     const st = run(s).find((e) => e.type === 'standup');
-    return { st, k: new Map(s.staff.map((p) => [p.id, p.knowledge])) };
+    return { st, xp: new Map(s.staff.map((p) => [p.id, p.xp])) };
   };
 
   it('a daily standup at a meeting table teaches everyone who speaks a little', () => {
     const s = table(office(4));
     s.policies.daily_standups = true;
-    const { st, k } = knowledgeAfter(s);
+    const { st, xp } = xpAfter(s);
     const spoke = new Set(st.lines.map((l) => l.staffId));
-    for (const p of s.staff) expect(k.get(p.id), p.name).toBe(spoke.has(p.id) ? 40 + B.meetingTableKnowledge : 40);
+    for (const p of s.staff) expect(xp.get(p.id), p.name).toBe(spoke.has(p.id) ? 40 + B.meetingTableXp : 40);
   });
 
-  it('without a table, or with async standups, nobody gains knowledge from it', () => {
+  it('without a table, or with async standups, nobody learns from it', () => {
     const bare = office(4);
     bare.policies.daily_standups = true;
-    expect([...knowledgeAfter(bare).k.values()].every((v) => v === 40)).toBe(true);
+    expect([...xpAfter(bare).xp.values()].every((v) => v === 40)).toBe(true);
     const async = table(office(4));
     async.policies.async_standups = true;
-    expect([...knowledgeAfter(async).k.values()].every((v) => v === 40)).toBe(true);
+    expect([...xpAfter(async).xp.values()].every((v) => v === 40)).toBe(true);
   });
 });

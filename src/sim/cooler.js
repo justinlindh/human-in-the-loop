@@ -4,13 +4,13 @@ import { isIn } from './props.js';
 import { shortText } from './util.js';
 
 const within = (cells, [x, y], radius) => cells.some(([cx, cy]) => Math.max(Math.abs(cx - x), Math.abs(cy - y)) <= radius);
-const topOf = (members) => Math.max(...members.map((p) => p.knowledge));
+const topOf = (members) => Math.max(...members.map((p) => p.level));
 
 // The water cooler's knowledgeShare (#1640), run by the knowledge system each week. Each placed cooler's crowd
 // is the staff in the office whose seats are within B.cooler.radius of it; someone in reach of two coolers
-// stays only in the crowd with the higher top. In a crowd of two or more, each member closes B.cooler.share of
-// the gap to the crowd's most knowledgeable member, at most B.cooler.maxGain. Not an item bonus, so
-// B.itemBonusCap does not apply.
+// stays only in the crowd with the higher top. In a crowd of two or more, each member gains B.cooler.share xp
+// for every level the crowd's most experienced member is above them, at most B.cooler.maxGain. Not an item bonus,
+// so B.itemBonusCap does not apply.
 export function coolerShare(ctx) {
   const { state } = ctx;
   const coolers = state.office.placed.filter((p) => p.itemId === 'water_cooler');
@@ -30,11 +30,11 @@ export function coolerShare(ctx) {
   const gained = new Map();
   for (const crowd of crowds) {
     crowd.top = topOf(crowd.members);
-    crowd.expert = crowd.members.find((p) => p.knowledge === crowd.top);
+    crowd.expert = crowd.members.find((p) => p.level === crowd.top);
     for (const p of crowd.members) {
-      const gain = Math.min(maxGain, share * (crowd.top - p.knowledge));
+      const gain = Math.min(maxGain, share * (crowd.top - p.level));
       if (gain <= 0) continue;
-      p.knowledge = Math.min(100, p.knowledge + gain);
+      p.xp += gain;
       gained.set(p, gain);
     }
   }

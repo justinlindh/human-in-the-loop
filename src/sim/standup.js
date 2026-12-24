@@ -2,7 +2,7 @@ import { B } from './balance.js';
 import { chance, createRng, int, pick, shuffle } from './rng.js';
 import { registerSystem } from './registry.js';
 import { emitChat } from './chat.js';
-import { mentorOf } from './staff.js';
+import { menteeOf, mentorOf } from './staff.js';
 import { STANDUP, STANDUP_EXCHANGES } from '../data/standup.js';
 import { eraAllowsText, eraLines } from './eras.js';
 
@@ -51,11 +51,9 @@ function lineFor(ctx, p, outageSpeakers) {
       return fill(choose(key, undefined, pct >= 5), { project: j.name, pct });
     }
   }
-  if (a.type === 'mentor') {
-    const m = state.staff.find((x) => x.id === a.targetId);
-    if (m) return fill(choose('mentor'), { mentee: first(m) });
-  }
-  // A mentee talks about learning about half the time, and about their actual work the rest.
+  // A mentor and their junior talk about that about half the time, and about their actual work the rest.
+  const mentee = menteeOf(state, p);
+  if (mentee && chance(rng, 0.5)) return fill(choose('mentor'), { mentee: first(mentee) });
   if (p.seniority === 'junior' && mentorOf(state, p) && chance(rng, 0.5)) return fill(choose('mentee'));
   if (a.type === 'hardProblem') return fill(choose('hardProblem'));
   if (a.type === 'oversight') return fill(choose('oversight'));
@@ -157,7 +155,7 @@ export function standupSystem(ctx) {
     // Round a meeting table, everyone in the meeting hears how the rest of the system works.
     if (state.office.placed.some((i) => i.itemId === 'meeting_table')) {
       const attending = new Set(lines.map((l) => l.staffId));
-      for (const p of state.staff) if (attending.has(p.id)) p.knowledge = Math.min(100, p.knowledge + B.meetingTableKnowledge);
+      for (const p of state.staff) if (attending.has(p.id)) p.xp += B.meetingTableXp;
     }
   } else {
     // Async updates are easy to skip: about half the speakers actually post.

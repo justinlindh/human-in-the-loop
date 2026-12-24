@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { dispatch, jobAfterLeave } from '../../src/sim/index.js';
 import { applyEffects } from '../../src/sim/effects.js';
 import { makeCtx } from '../../src/sim/registry.js';
-import { defaultAssignment, removeStaff, staffUpkeep } from '../../src/sim/staff.js';
+import { defaultAssignment, staffUpkeep } from '../../src/sim/staff.js';
 import { vacationSystem } from '../../src/sim/strain.js';
 import { TRAINING } from '../../src/data/training.js';
 import { loadGame, saveGame } from '../../src/save/save.js';
@@ -25,18 +25,17 @@ function company() {
   s.week = 60;
   s.cash = 1e6;
   const p = addStaff(s, 'engineer', 'senior');
-  const junior = addStaff(s, 'engineer', 'junior');
   const { ok, reason, projectId } = dispatch(s, { type: 'startProject', kind: 'new', category: s.market.unlockedCategories[0], angle: 'web', model: null, size: 'medium', name: 'Slowly' });
   expect(ok, reason).toBe(true);
-  return { s, p, junior, projectId };
+  return { s, p, projectId };
 }
 const timeOff = (s, p) => expect(dispatch(s, { type: 'timeOff', staffId: p.id }).ok).toBe(true);
 
 describe('people come back from time off to the job they had (#2666)', () => {
-  for (const type of ['project', 'maintenance', 'oversight', 'mentor', 'hardProblem', 'support', 'sales', 'security', 'marketing', 'idle']) {
+  for (const type of ['project', 'maintenance', 'oversight', 'hardProblem', 'support', 'sales', 'security', 'marketing', 'idle']) {
     it(type, () => {
-      const { s, p, junior, projectId } = company();
-      const had = job(type, { project: projectId, mentor: junior.id }[type] ?? null);
+      const { s, p, projectId } = company();
+      const had = job(type, type === 'project' ? projectId : null);
       expect(dispatch(s, { type: 'assign', staffId: p.id, assignment: had }).ok).toBe(true);
       timeOff(s, p);
       expect(p.assignment.type).toBe('sabbatical');
@@ -110,19 +109,6 @@ describe('when the old job is gone, they take their usual one', () => {
     const c = away(({ projectId }) => job('project', projectId));
     dispatch(c.s, { type: 'cancelProject', projectId: c.projectId });
     usual(c);
-  });
-
-  it('the junior left, moved up, or has another mentor', () => {
-    const mentoring = () => away(({ junior }) => job('mentor', junior.id));
-    const left = mentoring();
-    removeStaff(left.s, left.junior);
-    usual(left);
-    const grown = mentoring();
-    grown.junior.seniority = 'mid';
-    usual(grown);
-    const taken = mentoring();
-    addStaff(taken.s, 'engineer', 'senior').assignment = job('mentor', taken.junior.id);
-    usual(taken);
   });
 });
 

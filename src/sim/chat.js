@@ -11,6 +11,7 @@ import { ITEMS } from '../data/items.js';
 import { incumbentFor } from '../data/incumbents.js';
 import { eraLines } from './eras.js';
 import { talkSystem } from './talk.js';
+import { menteeOf, mentorOf } from './staff.js';
 
 const REACTIONS = {
   win: ['🎉', '🚀', '👏', '🔥', '💯'],
@@ -119,8 +120,8 @@ export function fillChat(state, rng, text, { speaker = null, product = null, pos
 
 function chatterKey(state, p) {
   if (automationExposure(state, p) > 0.5) return 'automated';
-  if (p.assignment.type === 'mentor') return 'mentor';
-  if (p.seniority === 'junior' && state.staff.some((m) => m.assignment.type === 'mentor' && m.assignment.targetId === p.id)) return 'junior';
+  if (menteeOf(state, p)) return 'mentor';
+  if (p.seniority === 'junior' && mentorOf(state, p)) return 'junior';
   if (p.assignment.type === 'oversight') return 'overseer';
   if (p.mood === 'coasting') return 'coasting';
   if (p.mood === 'burnout') return 'burnout';

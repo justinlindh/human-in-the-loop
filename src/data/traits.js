@@ -40,7 +40,7 @@ export const NEVER_HIRED = new Set(['natural_mentor', 'percussive', 'legacy_whis
 // Traits people earn from experience rather than arrive with.
 export const EARNED_TRAITS = [
   { trait: 'legacy_whisperer', counter: 'compatibleLaunches', threshold: B.web2.legacyLaunches, when: (p) => p.role === 'engineer' && p.seniority === 'senior' },
-  { trait: 'natural_mentor', counter: 'mentorWeeks', threshold: 20 },
+  { trait: 'natural_mentor', counter: 'mentorWeeks', threshold: 40 },
   { trait: 'paranoid', counter: 'catches', threshold: 3 },
   { trait: 'visionary', counter: 'hardProblemWeeks', threshold: 20 },
 ];

@@ -4,7 +4,7 @@ import { registerAction, registerSystem } from './registry.js';
 import { policyCost } from './economy.js';
 import { totalMrr } from './products.js';
 import { runway } from './needs.js';
-import { mentorOf, validateAssignment } from './staff.js';
+import { hasMentor, mentorProblem, personKnowHow, validateAssignment } from './staff.js';
 import { trainReason } from './training.js';
 import { POLICIES } from '../data/policies.js';
 import { freeBuilders } from './projects.js';
@@ -57,11 +57,11 @@ function observe(state) {
   if (debtTier) add('debt', 'tech', Math.min(2, debtTier), debtTier, ADVICE_LINES.debt[debtTier], {},
     `Messy code: ${Math.round(state.comprehensionDebt)}`, { panel: 'ops' });
 
-  const holders = state.staff.filter((p) => holdsKnowledge(p) && p.mood !== 'away' && p.knowledge > 0);
+  const holders = state.staff.filter((p) => holdsKnowledge(p) && p.mood !== 'away');
   if (holders.length >= A.busFactorMinHolders) {
-    const total = holders.reduce((a, p) => a + p.knowledge, 0);
-    const top = holders.reduce((a, p) => (p.knowledge > a.knowledge ? p : a));
-    const share = top.knowledge / total;
+    const total = holders.reduce((a, p) => a + personKnowHow(p), 0);
+    const top = holders.reduce((a, p) => (personKnowHow(p) > personKnowHow(a) ? p : a));
+    const share = personKnowHow(top) / total;
     const tier = A.busFactorShare.filter((x) => share >= x).length;
     if (tier) add(`busFactor:${top.id}`, 'tech', tier, tier, ADVICE_LINES.busFactor[tier], { name: first(top) },
       `${first(top)} holds ${Math.round(share * 100)}% of what the team knows`, { panel: 'staff', arg: top.id });
@@ -101,7 +101,7 @@ function observe(state) {
       left < 0 ? `${p.name}: migration overdue` : `${p.name}: migration due in ${left} weeks`, { panel: 'reports', arg: p.id });
   }
 
-  const juniors = state.staff.filter((p) => p.seniority === 'junior' && p.mood !== 'away' && !mentorOf(state, p));
+  const juniors = state.staff.filter((p) => p.seniority === 'junior' && p.mood !== 'away' && !hasMentor(state, p));
   if (juniors.length >= A.unmentoredJuniors) add('juniors', 'people', 1, 1, ADVICE_LINES.juniors[1], { count: juniors.length },
     `${juniors.length} juniors without a mentor`, { panel: 'staff' });
 
@@ -119,7 +119,7 @@ const idleSquads = (state) => (state.squads ?? []).filter((sq) => sq.memberIds.l
   && sq.benchUntil === null && state.week - sq.postedWeek >= B.squadIdleWeeks);
 
 // Whether the staff screen offers someone a job.
-export const offered = (p, type) => ['project', 'idle'].includes(type) || (type === 'mentor' ? p.seniority !== 'junior' : (ROLE_JOBS[p.role] ?? ROLE_JOBS_FALLBACK).includes(type));
+export const offered = (p, type) => ['project', 'idle'].includes(type) || (ROLE_JOBS[p.role] ?? ROLE_JOBS_FALLBACK).includes(type);
 // Nobody away, burned out or coasting gets suggested for more work.
 const UNFIT = new Set(['away', 'burnout', 'coasting']);
 
@@ -130,7 +130,7 @@ function someoneFor(state, job, fits = () => true) {
   return state.staff
     .filter((p) => !UNFIT.has(p.mood) && fits(p) && offered(p, job.type) && !validateAssignment(state, p, job)
       && !(p.assignment.type === job.type && (p.assignment.targetId ?? null) === (job.targetId ?? null)))
-    .sort((x, y) => busy(x) - busy(y) || x.knowledge - y.knowledge || (x.id < y.id ? -1 : 1))[0];
+    .sort((x, y) => busy(x) - busy(y) || personKnowHow(x) - personKnowHow(y) || (x.id < y.id ? -1 : 1))[0];
 }
 
 // Two or three things the player could do about a topic, each a real action open to them now, named with
@@ -152,7 +152,10 @@ function optionsFor(state, a) {
   const building = (kind, productId) => state.projects.some((j) => j.kind === kind && (productId === undefined || j.productId === productId));
   const [topic, id] = a.key.split(':');
   const person = (pid) => state.staff.find((p) => p.id === pid);
-  const unmentored = state.staff.filter((p) => p.seniority === 'junior' && p.mood !== 'away' && !mentorOf(state, p));
+  const unmentored = state.staff.filter((p) => p.seniority === 'junior' && p.mood !== 'away' && !hasMentor(state, p));
+  // Whether to suggest someone as this junior's mentor: up to it, and not mentoring anyone yet.
+  const couldMentor = (p, junior) => !UNFIT.has(p.mood) && !p.menteeId && !mentorProblem(state, p, junior.id);
+  const pairUp = (p, junior) => opt(`Have ${first(p)} mentor ${first(junior)}`, 'staff', p.id, { focus: 'mentor', menteeId: junior.id });
   switch (topic) {
     case 'runway': {
       putOn('sales', 'sales');
@@ -195,8 +198,8 @@ function optionsFor(state, a) {
     }
     case 'busFactor': {
       const p = person(id);
-      const mentee = unmentored.find((j) => p && !UNFIT.has(p.mood) && !validateAssignment(state, p, { type: 'mentor', targetId: j.id }));
-      if (mentee) assign(`Have ${first(p)} mentor ${first(mentee)}`, p, { type: 'mentor', targetId: mentee.id });
+      const mentee = unmentored.find((j) => p && couldMentor(p, j));
+      if (mentee) pairUp(p, mentee);
       if (!state.policies.daily_standups && !state.policies.async_standups && isUnlocked(state, 'policy.daily_standups')) opt('Switch on standups, so knowledge gets shared', 'policies', 'daily_standups');
       // Working the same job as the one who knows it: another pair of hands on their project or their beat.
       const work = p && ['project', 'maintenance', 'security'].includes(p.assignment.type) ? p.assignment : null;
@@ -211,8 +214,8 @@ function optionsFor(state, a) {
     }
     case 'juniors': {
       const junior = unmentored[0];
-      const senior = someoneFor(state, { type: 'mentor', targetId: junior.id }, (p) => p.seniority === 'senior');
-      if (senior) assign(`Have ${first(senior)} mentor ${first(junior)}`, senior, { type: 'mentor', targetId: junior.id });
+      const senior = state.staff.filter((p) => p.seniority === 'senior' && couldMentor(p, junior)).sort((a, b) => b.level - a.level)[0];
+      if (senior) pairUp(senior, junior);
       if (policyOpen('apprenticeship')) opt('Switch on the Apprenticeship Program', 'policies', 'apprenticeship');
       const student = unmentored.find((p) => !trainReason(state, p.id));
       if (student) opt(`Send ${first(student)} to training`, 'staff', student.id, { focus: 'training' });

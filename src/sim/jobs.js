@@ -9,7 +9,7 @@ import { oversightProvided, oversightRequired } from './automation.js';
 import { cyberChance, securityPosture } from './incidents.js';
 import { weeklyHype } from './marketing.js';
 import { weeklyMeaning } from './meaning.js';
-import { juniorLearning, mentorOf, validateAssignment } from './staff.js';
+import { juniorLearning, validateAssignment } from './staff.js';
 import { offered } from './advisors.js';
 import { eraAtLeast } from './eras.js';
 
@@ -93,9 +93,6 @@ export function openJobs(state, p) {
     add('build', 'marketing', 'Marketing', room, liveProducts(state).filter((x) => x.hype < 10 * (x.score + B.wrapperGap)).map((x) => `marketing:${x.id}`));
   }
 
-  const juniors = state.staff.filter((x) => x.seniority === 'junior' && x.mood !== 'away' && x.id !== p.id);
-  const alone = juniors.filter((x) => !mentorOf(state, x));
-  if (alone.length) add('people', 'mentor', `Mentor ${first(alone[0])}`, alone.length / juniors.length, [`mentor:${alone[0].id}`], alone[0].id);
   const meaning = round(weeklyMeaning(state, p), 1);
   const onHard = round(weeklyMeaning(state, { ...p, assignment: { type: 'hardProblem', targetId: null } }), 1);
   if (onHard > meaning) add('people', 'hardProblem', 'Hard problem', 1 - p.meaning / 100, [], null, { label: 'Meaning a week', from: meaning, to: onHard, unit: 'points' });

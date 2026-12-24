@@ -8,7 +8,7 @@ import { game, addStaff, withItem } from './helpers.js';
 describe('natural attrition', () => {
   it('unhappy, underpaid, and rival-courted people are likelier to leave; perks and good policies keep them', () => {
     const s = game(2);
-    const p = addStaff(s, 'engineer', 'mid', { meaning: 80, mood: 'ok' });
+    const p = addStaff(s, 'engineer', 'mid', { meaning: 80, mood: 'ok', traits: [], salary: B.salary.mid });
     const base = attritionRisk(s, p);
     expect(attritionRisk(s, { ...p, meaning: 30, mood: 'coasting' })).toBeGreaterThan(base * 2);
     expect(attritionRisk(s, { ...p, salary: p.salary * 0.8 })).toBeGreaterThan(base);

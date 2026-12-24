@@ -32,10 +32,10 @@ function randomAction(r, s, type) {
   const ids = () => [...s.staff.map((p) => p.id), ...s.candidates.map((c) => c.id), ...s.products.map((p) => p.id), ...s.projects.map((j) => j.id), 'nope', null, undefined, 42];
   const any = (arr) => pick(r, arr);
   const words = ['engineering', 'qa', 'vibes', 'content', 'conference', 'skywriting', 'pair', 'apprenticeship', 'nope', 'new', 'update', 'migration', 'refactor', 'craft', 'weird', 'small', 'large', 'huge', 'email', 'legal', 'agent', 'vertical', 'chatgbt', 'mistrale'];
-  const assignTypes = ['project', 'maintenance', 'oversight', 'mentor', 'hardProblem', 'support', 'sabbatical', 'idle', 'napping'];
+  const assignTypes = ['project', 'maintenance', 'oversight', 'hardProblem', 'support', 'sabbatical', 'idle', 'napping'];
   return {
     type,
-    candidateId: any(ids()), staffId: any(ids()), productId: any(ids()), projectId: any(ids()), targetId: any(ids()),
+    candidateId: any(ids()), staffId: any(ids()), productId: any(ids()), projectId: any(ids()), targetId: any(ids()), menteeId: any(ids()),
     assignment: chance(r, 0.9) ? { type: any(assignTypes), targetId: any(ids()) } : null,
     kind: any(words), name: any(['X', '', null]), category: any(words), angle: any(words), model: any(words), size: any(words),
     fn: any(words), level: any([0, 0.3, 1, 7, -1, 'lots', NaN]), id: any(words), on: chance(r, 0.5),

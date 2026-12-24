@@ -12,7 +12,7 @@ describe('security posture', () => {
   it('rises with security staff and an audit, falls with debt', () => {
     const s = game();
     const p0 = securityPosture(s);
-    addStaff(s, 'security', 'senior', { traits: [], speed: 1 });
+    addStaff(s, 'security', 'senior', { traits: [] });
     const p1 = securityPosture(s);
     expect(p1).toBeGreaterThan(p0);
     s.cash = 1e6;
@@ -66,7 +66,7 @@ describe('rogue agents', () => {
     const s = game();
     s.automation.support = { level: 1, model: 'chatgbt' };
     const bare = rogueRisk(s, 'support');
-    addStaff(s, 'engineer', 'mid', { traits: [], speed: 1, assignment: { type: 'oversight', targetId: null } });
+    addStaff(s, 'engineer', 'mid', { traits: [], assignment: { type: 'oversight', targetId: null } });
     expect(rogueRisk(s, 'support')).toBeLessThan(bare);
     s.comprehensionDebt = 80;
     expect(rogueRisk(s, 'support')).toBeGreaterThan(rogueRisk({ ...s, comprehensionDebt: 0 }, 'support'));
@@ -76,7 +76,7 @@ describe('rogue agents', () => {
     const s = game();
     s.automation.engineering = { level: 1, model: 'chatgbt' };
     expect(catchChance(s)).toBe(0);
-    for (let i = 0; i < 3; i++) addStaff(s, 'engineer', 'mid', { traits: [], speed: 1, assignment: { type: 'oversight', targetId: null } });
+    for (let i = 0; i < 3; i++) addStaff(s, 'engineer', 'mid', { traits: [], assignment: { type: 'oversight', targetId: null } });
     expect(catchChance(s)).toBeCloseTo(B.catchBase);
     s.staff.at(-1).traits = ['red_teamer'];
     expect(catchChance(s)).toBeCloseTo(Math.min(B.catchMax, B.catchBase + 0.2));
@@ -86,7 +86,7 @@ describe('rogue agents', () => {
     const s = game(2);
     s.automation = Object.fromEntries(Object.keys(s.automation).map((fn) => [fn, { level: 1, model: 'grokk' }]));
     addProduct(s, { customers: 1000 });
-    const eye = addStaff(s, 'engineer', 'mid', { traits: ['red_teamer'], speed: 1, meaning: 50, assignment: { type: 'oversight', targetId: null } });
+    const eye = addStaff(s, 'engineer', 'mid', { traits: ['red_teamer'],meaning: 50, assignment: { type: 'oversight', targetId: null } });
     const ev = [];
     for (let i = 0; i < 400 && (s.stats.caught === 0 || s.stats.incidents === s.stats.caught); i++) {
       ev.push(...run(s, 1));
@@ -178,19 +178,19 @@ describe('cyber attacks', () => {
 });
 
 describe('outages', () => {
-  it('is unrecoverable without knowledgeable engineers and high debt, recoverable after knowledge rises', () => {
+  it('is unrecoverable with green engineers and high debt, recoverable once they are experienced', () => {
     const s = game();
     const p = addProduct(s);
-    for (const f of s.staff) f.knowledge = 5;
+    for (const f of s.staff) f.level = 1;
     s.comprehensionDebt = 90;
     startOutage(makeCtx(s), { productId: p.id, kind: 'db_wipe', severity: 5 });
     expect(s.outage.unrecoverable).toBe(true);
     run(s, 3);
     expect(s.outage.weeks).toBe(3);
     expect(s.outage.unrecoverable).toBe(true);
-    for (const f of s.staff) f.knowledge = 100;
+    for (const f of s.staff) f.level = 15;
     s.comprehensionDebt = 20;
-    for (let i = 0; i < 3; i++) addStaff(s, 'engineer', 'senior', { knowledge: 100 });
+    for (let i = 0; i < 3; i++) addStaff(s, 'engineer', 'senior', { level: 15 });
     run(s, 1);
     expect(s.outage === null || s.outage.unrecoverable === false).toBe(true);
     run(s, 20);
@@ -201,7 +201,7 @@ describe('outages', () => {
     const s = game();
     const p = addProduct(s);
     s.comprehensionDebt = 0;
-    addStaff(s, 'engineer', 'senior', { knowledge: 80 });
+    addStaff(s, 'engineer', 'senior', { level: 10 });
     startOutage(makeCtx(s), { productId: p.id, kind: 'ransomware', severity: 3 });
     expect(s.outage.unrecoverable).toBe(false);
     const need = Math.max(1, Math.ceil(3 / Math.max(fixCapacity(s), 0.1)));
@@ -212,28 +212,28 @@ describe('outages', () => {
     expect(ev.some((e) => e.type === 'toast' && e.tone === 'good')).toBe(true);
   });
 
-  it('blameless postmortems turn outages into knowledge', () => {
+  it('blameless postmortems turn outages into experience', () => {
     const s = game();
     s.policies.blameless = true;
     const p = addProduct(s);
     const eng = s.staff.find((x) => x.role === 'engineer');
-    const k = eng.knowledge;
+    const { xp } = eng;
     startOutage(makeCtx(s), { productId: p.id, kind: 'db_wipe', severity: 1 });
     run(s, 5);
-    expect(eng.knowledge).toBe(k + 5);
+    expect(eng.xp).toBe(xp + B.blamelessXp);
   });
 
   it('only the few people who understand the system count toward a fix', () => {
     const s = game();
-    for (let i = 0; i < 3; i++) addStaff(s, 'engineer', 'senior', { knowledge: 90 });
+    for (let i = 0; i < 3; i++) addStaff(s, 'engineer', 'senior', { level: 13 });
     const three = fixCapacity(s);
-    for (let i = 0; i < 10; i++) addStaff(s, 'engineer', 'junior', { knowledge: 30 });
+    for (let i = 0; i < 10; i++) addStaff(s, 'engineer', 'junior', { level: 1 });
     expect(fixCapacity(s)).toBeCloseTo(three);
   });
 
   it('a sprawling product portfolio makes outages harder to fix', () => {
     const s = game();
-    for (let i = 0; i < 4; i++) addStaff(s, 'engineer', 'senior', { knowledge: 70 });
+    for (let i = 0; i < 4; i++) addStaff(s, 'engineer', 'senior', { level: 8 });
     const p = addProduct(s);
     s.comprehensionDebt = 0;
     startOutage(makeCtx(s), { productId: p.id, kind: 'db_wipe', severity: 5 });
@@ -258,7 +258,7 @@ describe('outages', () => {
     const s = game();
     const p = addProduct(s, { mrr: 5000 });
     s.comprehensionDebt = 90;
-    for (const f of s.staff) f.knowledge = 5;
+    for (const f of s.staff) f.level = 1;
     const c = makeCtx(s);
     startOutage(c, { productId: p.id, kind: 'db_wipe', severity: 5 });
     expect(s.pendingDecision.eventId).toBe('outage_unfixable');
@@ -275,7 +275,7 @@ describe('outages', () => {
     const s = game();
     const p = addProduct(s, { mrr: 5000 });
     s.comprehensionDebt = 90;
-    for (const f of s.staff) f.knowledge = 5;
+    for (const f of s.staff) f.level = 1;
     startOutage(makeCtx(s), { productId: p.id, kind: 'db_wipe', severity: 5 });
     const debt = s.comprehensionDebt;
     expect(dispatch(s, { type: 'resolveDecision', choice: 1 }).ok).toBe(true);

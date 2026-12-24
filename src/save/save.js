@@ -9,7 +9,7 @@ import { MODELS } from '../data/models.js';
 import { INCUMBENTS } from '../data/incumbents.js';
 import { GOALS } from '../data/goals.js';
 import { assignSeats } from '../sim/office.js';
-import { voiceFor } from '../sim/staff.js';
+import { defaultAssignment, mentorProblem, voiceFor } from '../sim/staff.js';
 import { ensureRecord } from '../sim/record.js';
 import { tasteFor } from '../sim/radio.js';
 import { needsAnswer } from '../sim/asks.js';
@@ -31,7 +31,7 @@ const REQUIRED_KEYS = [
 
 const STATE_DEFAULTS = () => ({ training: noTraining(), comboIdeas: {}, droughtPending: false, research: { done: [] }, modifiers: [], scheduled: [], chatLog: [], chatPrompts: [], mail: [], asks: [], firstAsksSeen: [], officeLog: [], needsLeft: {}, radio: { on: false, station: null }, advisors: { dismissed: {}, pushed: {}, lastPushWeek: null, noticed: {} }, lockdown: null, workPolicy: null, squads: [], pets: [], rival: null, purpose: null,
   debtFlow: { work: 0, automation: 0, products: 0, lowKnowledge: 0, seniors: 0, maintenance: 0, reviews: 0, oneOff: 0, net: 0 } });
-const STAFF_DEFAULTS = () => ({ path: null, pathPending: false, legend: false, record: { mentorWeeks: 0, catches: 0, hardProblemWeeks: 0 }, remote: false, call: null, strain: 0, growth: [], trainedWeek: null, training: null });
+const STAFF_DEFAULTS = () => ({ path: null, pathPending: false, legend: false, record: { mentorWeeks: 0, catches: 0, hardProblemWeeks: 0 }, remote: false, call: null, strain: 0, growth: [], trainedWeek: null, training: null, menteeId: null });
 
 const store = (storage) => storage ?? globalThis.localStorage;
 
@@ -141,6 +141,18 @@ function normalize(state) {
     for (const p of list) ensureRecord(p);
     // Older saves held a second tiredness meter that nothing reads; Energy comes from strain alone.
     for (const p of list) delete p.stamina;
+    // Speed and know-how were numbers of their own; both come from the level.
+    for (const p of list) { delete p.speed; delete p.knowledge; }
+  }
+  // Mentoring was a job, which someone away could be due to come back to. The mentor keeps their junior and goes to
+  // their role's usual job.
+  for (const p of state.staff) {
+    const waiting = state.flags[`returnTo_${p.id}`];
+    const old = [p.assignment, waiting].find((a) => a?.type === 'mentor');
+    if (!old) continue;
+    if (!mentorProblem(state, { ...p, mood: 'ok' }, old.targetId)) p.menteeId = old.targetId;
+    if (p.assignment === old) p.assignment = defaultAssignment(p);
+    else delete state.flags[`returnTo_${p.id}`];
   }
   if (B.boombox.enabled) for (const p of state.staff) p.taste ??= tasteFor(state, p.id);
   // Launch credit used to live in flags.shippedBy; it now lives on each person's record.

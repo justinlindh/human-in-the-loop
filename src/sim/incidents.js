@@ -1,9 +1,9 @@
 import { ensureRecord } from './record.js';
 import { B } from './balance.js';
 import { chance, int, next, pick } from './rng.js';
-import { avg, clamp, dateOf, calendarDate, sum, shortText } from './util.js';
+import { clamp, dateOf, calendarDate, sum, shortText } from './util.js';
 import { registerAction, registerSystem } from './registry.js';
-import { outputMult, staffMods } from './staff.js';
+import { outputMult, staffMods, jobSkill, personKnowHow } from './staff.js';
 import { oversightRequired, oversightProvided, overseers } from './automation.js';
 import { liveProducts } from './projects.js';
 import { totalMrr } from './products.js';
@@ -53,7 +53,7 @@ const onSecurity = (state) => state.staff.filter((p) => p.mood !== 'away' && p.a
 
 // Security posture broken into the pieces the Ops panel shows; total is securityPosture.
 export function postureParts(state) {
-  const staff = sum(onSecurity(state), (p) => avg(Object.values(p.skills)) * B.postureSecurityPerSkill * outputMult(state, p) / 10);
+  const staff = sum(onSecurity(state), (p) => B.posturePerPerson * jobSkill(p, 'reliability') * outputMult(state, p));
   const bonus = researchBonus(state, 'postureFlat') + sum(state.staff.filter((p) => p.mood !== 'away'), (p) => staffMods(p).postureFlat);
   const audit = state.security.auditBoost;
   const tooling = state.security.tooling ? B.postureTooling : 0;
@@ -95,7 +95,7 @@ export function cyberChance(state) {
 // Everyone present who can debug, best first, with how much they bring to a fix.
 export function fixRanking(state) {
   return state.staff.filter((p) => p.mood !== 'away' && (p.role === 'engineer' || p.founder))
-    .map((p) => ({ id: p.id, power: (p.knowledge / 100) * B.seniorityOutput[p.seniority] * (p.founder ? B.founderFixMult : 1) }))
+    .map((p) => ({ id: p.id, power: (personKnowHow(p) / 100) * B.seniorityOutput[p.seniority] * (p.founder ? B.founderFixMult : 1) }))
     .sort((a, b) => b.power - a.power);
 }
 
@@ -196,7 +196,7 @@ export function clearOutage(ctx, how) {
   delete state.flags.outageNotes;
   const engineers = state.staff.filter((x) => x.role === 'engineer');
   if (state.policies.blameless) {
-    for (const e of engineers) e.knowledge = Math.min(100, e.knowledge + B.blamelessKnowledge);
+    for (const e of engineers) e.xp += B.blamelessXp;
     helped.push('Blameless culture: every engineer learned from it');
   } else for (const e of engineers) e.meaning = Math.max(0, e.meaning - 5);
   ctx.emit({ type: 'toast', text: `${outageRecoveryLine(p, o.kind)}${how}.`, tone: 'good' });
@@ -408,7 +408,7 @@ export function writePostmortem(state, vars = null) {
   const people = ids.map((id) => state.staff.find((p) => p.id === id)).filter(Boolean);
   bumpDebt(state, -B.postmortemDebt);
   for (const p of people) {
-    p.knowledge = Math.min(100, p.knowledge + B.postmortemKnowledge);
+    p.xp += B.postmortemXp;
     if (!state.policies.blameless) p.meaning = Math.max(0, p.meaning - B.postmortemMeaning);
   }
   state.flags.postmortem = { staffIds: people.map((p) => p.id), untilWeek: state.week + B.postmortemWeeks };

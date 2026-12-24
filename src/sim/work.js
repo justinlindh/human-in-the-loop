@@ -18,8 +18,7 @@ function buildWeights(person) {
 
 // Raw weekly effort per stat: drives project progress. Skill does not speed work up.
 export function personEffort(state, person) {
-  const base = (B.basePoints + B.pointsPerLevel * person.level) * outputMult(state, person)
-    * (person.assignment.type === 'mentor' ? B.mentorOutputMult : 1);
+  const base = (B.basePoints + B.pointsPerLevel * person.level) * outputMult(state, person);
   const w = buildWeights(person);
   const out = zeroPoints();
   for (const st of STATS) out[st] = base * w[st];
@@ -92,10 +91,10 @@ export function planWork(state) {
         weekEffort[j.id].novelty += nov;
         weekStats[j.id].novelty += nov * skillFactor(p, 'novelty');
       }
-    } else if (p.role === 'engineer' && (t === 'maintenance' || t === 'mentor')) {
+    } else if (p.role === 'engineer' && t === 'maintenance') {
       const pts = personPoints(state, p);
       maintenance += pts.features + pts.reliability;
-      if (t === 'maintenance') credits.push({ person: p, pts, record: recordMaintenance });
+      credits.push({ person: p, pts, record: recordMaintenance });
     }
   }
 

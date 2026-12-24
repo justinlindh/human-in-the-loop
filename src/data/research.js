@@ -7,7 +7,7 @@ const rows = [
   ['ci_cd', 'CI/CD Pipeline', 'Every change tested and shipped the same way. +10% reliability, products wear out 20% slower when maintenance is short.', 450, null, { reliability: 0.1, healthDecay: -0.2 }],
   ['design_system', 'Design System', 'Shared components with opinions. +10% polish.', 350, null, { polish: 0.1 }],
   ['docs_culture', 'Docs Culture', 'People write things down. People who leave take less with them: 40% less messy code; institutional knowledge +10%.', 400, null, { departureDebt: -0.4, ik: 0.1 }],
-  ['onboarding_kit', 'Onboarding Kit', 'New hires start with a map. +15 starting knowledge.', 300, 'docs_culture', { newHireKnowledge: 15 }],
+  ['onboarding_kit', 'Onboarding Kit', 'New hires start with a map, and 60 XP. A junior starts a level up.', 300, 'docs_culture', { newHireXp: 60 }],
   ['squish', 'Squish', 'An unreasonably good compression trick. +5% reliability, products wear out 10% slower when maintenance is short.', 450, 'ci_cd', { reliability: 0.05, healthDecay: -0.1 }],
   ['red_team_suite', 'Red Team Suite', 'Attack yourself before someone else does. +10 security posture.', 600, null, { postureFlat: 10 }],
 ];

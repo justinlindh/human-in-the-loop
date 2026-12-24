@@ -356,7 +356,7 @@ describe('quietEvents: small events play out without a card', () => {
     B.pacing.askQueue = true;
     const s = company();
     const responder = s.staff[1];
-    const knowledge = responder.knowledge;
+    const { xp } = responder;
     s.flags.postmortemQueue = [{ eventId: 'incident_postmortem', week: s.week, kind: 'ransomware', label: 'ransomware', productId: s.products[0].id,
       severity: 4, weeks: 2, cost: { cash: 0, brand: 0, customers: 0 }, responderIds: [responder.id], helped: [], hurt: [] }];
     const ctx = makeCtx(s);
@@ -364,7 +364,7 @@ describe('quietEvents: small events play out without a card', () => {
     expect(s.pendingDecision).toBeNull();
     expect(s.asks).toEqual([]);
     expect(s.flags.postmortemQueue).toEqual([]);
-    expect(responder.knowledge).toBe(Math.min(100, knowledge + B.postmortemKnowledge));
+    expect(responder.xp).toBe(xp + B.postmortemXp);
     expect(ctx.events).toContainEqual(expect.objectContaining({ type: 'quietEvent', eventId: 'incident_postmortem', choice: 0 }));
     const line = s.chatLog.at(-1);
     expect(line).toMatchObject({ channel: 'incidents', text: 'Postmortem filed: ransomware. Lessons learned, allegedly.' });

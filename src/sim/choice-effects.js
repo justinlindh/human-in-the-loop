@@ -25,7 +25,6 @@ const POINTS = {
   fame: { label: 'Fame', who: 'company' },
   teamMeaning: { label: 'Meaning', who: 'team', field: 'meaning' },
   meaning: { label: 'Meaning', who: 'person' },
-  knowledge: { label: 'Knowledge', who: 'person' },
   strain: { label: 'Energy', who: 'person', sign: -1 },
   teamStrain: { label: 'Energy', who: 'team', field: 'strain', sign: -1 },
   hype: { label: 'Hype', who: 'product' },
@@ -63,7 +62,7 @@ const isRandom = (k, v) => k in RANDOM && (RANDOM[k] === null || RANDOM[k].inclu
 // Jokes and bookkeeping, with nothing to show beyond the hint.
 export const SILENT = ['chat', 'musicNight', 'robot', 'ownerFlag', 'deskPromise', 'gpuShortageWeeks'];
 // Everything choicePart reads itself.
-export const PLAIN = [...Object.keys(POINTS), 'cash', 'flag', 'customersPct', 'salaryPct', 'teamSalaryPct', 'awayWeeks', 'assign',
+export const PLAIN = [...Object.keys(POINTS), 'cash', 'flag', 'customersPct', 'salaryPct', 'teamSalaryPct', 'xp', 'awayWeeks', 'assign',
   'candidates', 'clones', 'modifier', 'later', 'followUp', 'cond', 'gamble'];
 
 const round = (n) => Math.round(n * 100) / 100;
@@ -164,11 +163,11 @@ function measure(cur, fx, subjectId, source, vars, inWeeks) {
   const on = targets(state, subjectId);
   for (const m of after.modifiers) if (!mods.has(m.id)) out.push(modifierPart({ ...m, weeks: m.untilWeek - state.week }, on, inWeeks));
 
-  // People: who leaves, who applies, and one part per different change in meaning or knowledge.
+  // People: who leaves, who applies, and one part per different change in meaning or experience.
   if (left.length) out.push(part('resign', 'Leaves the company', { who: 'people', whoIds: left, inWeeks, good: false }));
   add('candidates', 'Candidates', after.candidates.length - state.candidates.length, 'count');
   const staying = state.staff.filter((p) => now.has(p.id));
-  for (const [key, label] of [['meaning', 'Meaning'], ['knowledge', 'Knowledge']]) {
+  for (const [key, label] of [['meaning', 'Meaning'], ['xp', 'Experience']]) {
     out.push(...changes(key, label, staying, (p) => now.get(p.id)[key] - p[key], { who: 'people', inWeeks }));
   }
 
@@ -258,10 +257,11 @@ function partsOf(cur, fx, subjectId, source, vars, inWeeks = 0, depth = 0) {
     put('salary', 'Pay', who, { amount: pct, unit: 'pct' });
     put('payroll', 'Payroll', 'company', { amount: payroll(cur.s) - was, unit: 'cashPerWeek', goodWhen: 'down' });
   }
+  if (fx.xp) put('xp', 'Experience', 'person', { amount: fx.xp, unit: 'points' });
   if (fx.awayWeeks) put('awayWeeks', 'Time off', 'person', { weeks: fx.awayWeeks });
   if (fx.assign) {
     const person = state.staff.find((p) => p.id === subjectId);
-    const mentor = fx.assign.type === 'mentor' && person?.seniority === 'junior' ? freeMentor(state, person) : null;
+    const mentor = fx.assign.type === 'mentor' && person ? freeMentor(state, person) : null;
     if (mentor) out.push(part('assign', 'Becomes a mentor', { who: 'people', whoIds: [mentor.id], inWeeks }));
     else if (ASSIGN_LABELS[fx.assign.type]) put('assign', ASSIGN_LABELS[fx.assign.type], 'person', {});
   }

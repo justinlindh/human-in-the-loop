@@ -1,7 +1,7 @@
 import { B } from './balance.js';
 import { sum } from './util.js';
 import { registerAction } from './registry.js';
-import { outputMult, staffMods } from './staff.js';
+import { outputMult, staffMods, jobSkill } from './staff.js';
 import { FUNCTIONS } from './state.js';
 import { ROLES } from '../data/roles.js';
 import { MODELS } from '../data/models.js';
@@ -35,7 +35,7 @@ export function oversightRequired(state) {
 export const overseers = (state) => state.staff.filter((p) => p.mood !== 'away' && p.assignment.type === 'oversight');
 
 export function oversightProvided(state) {
-  return sum(overseers(state), (p) => B.oversightHoursPerPerson * outputMult(state, p) * staffMods(p).oversight)
+  return sum(overseers(state), (p) => B.oversightHoursPerPerson * jobSkill(p, 'reliability') * outputMult(state, p) * staffMods(p).oversight)
     * Math.max(0, 1 + modifierBonus(state, 'oversight') + itemBonus(state, 'oversight'));
 }
 
