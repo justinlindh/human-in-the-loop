@@ -47,7 +47,7 @@ it('skips a spotlight at top speed, but lets a filmed office move swoop', () => 
 
 it("keeps the goodbye's line in its shot, with no Skip, and lets it play at top speed", () => {
   const layer = document.createElement('div');
-  let spot = { key: 'goodbye-1', kind: 'goodbye', holds: true,caption: 'Raj leaves after nine years.' };
+  let spot = { key: 'goodbye-1', kind: 'goodbye', holds: true, caption: 'Raj leaves after nine years.' };
   const endSpotlight = vi.fn();
   const captions = createMomentCaptions(layer, { getRenderer: () => ({ spotlight: () => spot, endSpotlight }), getSpeed: () => 4 });
   captions.update();
@@ -59,5 +59,16 @@ it("keeps the goodbye's line in its shot, with no Skip, and lets it play at top 
   spot = null;
   captions.update();
   expect(captions.shown).toBeNull();
+  // It fades where it was, with its words; the next caption takes its usual place.
+  expect(el.classList.contains('in-shot')).toBe(true);
+  expect(el.textContent).toContain('Raj leaves after nine years.');
+  window.dispatchEvent(new CustomEvent('hitl:moment', { detail: { phase: 'start', id: 'm1', key: 'x', caption: 'The printer jams.' } }));
   expect(el.classList.contains('in-shot')).toBe(false);
+});
+
+it('shows nothing for a goodbye with no line', () => {
+  const layer = document.createElement('div');
+  const captions = createMomentCaptions(layer, { getRenderer: () => ({ spotlight: () => ({ key: 'goodbye-2', kind: 'goodbye', holds: true }) }) });
+  captions.update();
+  expect(captions.shown).toBeNull();
 });

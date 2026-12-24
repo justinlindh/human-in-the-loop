@@ -40,10 +40,13 @@ export function createMomentCaptions(layer, { getRenderer = () => null, getSpeed
     // The goodbye's line is part of its shot: it stays up through the camera swoop, with no Skip (any
     // press already ends the scene).
     const inShot = spot?.kind === 'goodbye';
-    toggleClass(el, 'in-shot', inShot);
+    // With no Skip to hold it open, a shot's caption with no line would be an empty box.
+    const showing = !!cur || !!result || (!!spot && (!inShot || !!text.textContent));
+    // While it fades out it keeps its place at the foot of the shot.
+    if (showing || inShot) toggleClass(el, 'in-shot', inShot);
     toggleClass(el, 'spot', !!spot && !inShot);
     toggleClass(el, 'bare', !!spot && !inShot && !cur && !text.textContent);
-    el.classList.toggle('show', !!cur || !!spot || !!result);
+    el.classList.toggle('show', showing);
     // Placed last: the line and Skip decide how wide it is.
     if (el.classList.contains('show')) { place(); measure(); }
   }
@@ -131,9 +134,11 @@ export function createMomentCaptions(layer, { getRenderer = () => null, getSpeed
   function syncSpotlight() {
     const next = getRenderer()?.spotlight?.() ?? null;
     if (next?.key === spot?.key) return;
+    // A shot's line fades out with its words.
+    const keep = spot?.kind === 'goodbye';
     spot = next;
     if (spot) { say(spot.caption || momentCaption(spot.kind)); }
-    else { cur = null; pClear(timer); say(''); }
+    else { cur = null; pClear(timer); if (!keep) say(''); }
     show();
   }
   addEventListener('hitl:spotlight', syncSpotlight);
