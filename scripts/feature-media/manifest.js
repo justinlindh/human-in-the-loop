@@ -192,6 +192,9 @@ const DECISION_PROPS = [
   ['last_bet', 'last_bet', 'whiteboard_scrawl', 5.5, true],
 ];
 
+// The interface keeps the full Yak folded until the small one's Reply is pressed. Safe to repeat.
+const OPEN_YAK = "document.querySelector('.chat.yak')?.getClientRects().length || document.querySelector('#ui .nx-yak button')?.click()";
+
 // The Yak reply prompt kinds of docs/features/yak.md (src/data/prompts.js).
 const YAK_PROMPTS = ['strain_vent', 'incident_blame', 'launch_hype', 'rival_itch', 'project_late', 'agent_prs', 'newhire_lost', 'coasting_check', 'support_swamped', 'lowcash_lunch', 'desk_squeeze', 'office_full', 'junior_pr'];
 
@@ -550,8 +553,7 @@ export const ITEMS = [
       ...CLEAR_EARLY, ...DISMISS_AT([4, 5, 6, 12, 18, 24, 28, 30, 31, 32, 32.5, 32.9], { escape: false }),
       // The launch results card (its button reads "Nice!") can land any time after the first 30 s of play.
       ...[36, 40, 44, 48, 52, 56, 58, 59, 59.4, 59.8].map((at) => ({ at, js: CLEAR_CARDS })), ...CHOOSE_WHEN('outage_unfixable', 2, 1, 64, 1), ...CHOOSE_WHEN(null, 0, 1, 64, 1),
-      // The new interface keeps the full Yak folded until the small one's Reply is pressed.
-      { at: 9.2, js: "document.querySelector('#ui .nx-yak button')?.click()" },
+      { at: 9.2, js: OPEN_YAK },
       { at: 9.5, js: CLICK_SEL('.chat.yak .ysz[aria-label="large size"]') },
       { at: 10, js: CLICK_SEL('.ypost-btn') },
       { at: 11, js: `(() => {
@@ -846,10 +848,11 @@ export const ITEMS = [
       window.__HITL.setSpeed?.(0);
       window.__HITL.emit((window.__HITL.state.chatLog ?? []).slice(-15));
     })()`,
-    actions: CLEAR_EARLY,
+    actions: [...CLEAR_EARLY, { at: 3.2, js: OPEN_YAK },
+      { at: 4.4, js: "(() => { if (!document.querySelector('.chat.yak')?.getClientRects().length) console.error('capture: the full Yak panel is not open'); })()" }],
     screenshots: [4.6], record: '3840x2160',
     // The chat panel sits in the bottom left corner; the 4K recording is cropped round it.
-    out: [{ path: `iface/${app}.webp`, size: '500x410', from: 4.6, crop: { x: 0, y: 0.81, w: 0.13, h: 0.19 } }],
+    out: [{ path: `iface/${app}.webp`, size: '342x400', from: 4.6, crop: { x: 0, y: 0.815, w: 0.089, h: 0.185 } }],
     publish: true,
   })),
 
@@ -940,12 +943,16 @@ export const ITEMS = [
       const r = window.__HITL.controls.continueGame();
       if (!r.ok) throw new Error('the game refused the era save: ' + (r.reason ?? ''));
       window.__HITL.setSpeed?.(0);
+      ${CLEAN};
     })()`,
     actions: [...CLEAR_EARLY, { at: 0.6, js: KEY('r', 'KeyR') }, { at: 1.4, js: CLICK_STARTS('Inventory') },
+      // The order buttons and their delivery line sit below the drawer's first screen.
+      { at: 2.0, js: "[...document.querySelectorAll('.modal-back.generic *')].find((e) => !e.children.length && e.textContent.includes('copies due'))?.scrollIntoView({ block: 'end' })" },
       // A refused order would leave the order buttons live with no delivery line.
       { at: 2.6, js: "(() => { const t = document.body.textContent; if (!t.includes('A batch is already on its way') || !t.includes('500 copies due')) console.error('capture: the Inventory tab does not show the 500 copies on order'); })()" }],
     screenshots: [3],
-    out: [{ path: 'iface/inventory.webp', size: '1230x562', from: 3, crop: { x: 0.18, y: 0.07, w: 0.64, h: 0.52 } }],
+    // The Company drawer down the right edge.
+    out: [{ path: 'iface/inventory.webp', size: '568x886',from: 3, crop: { x: 0.701, y: 0.11, w: 0.296, h: 0.82 } }],
     publish: true,
   },
 
@@ -961,11 +968,14 @@ export const ITEMS = [
       if (!r.ok) throw new Error('placeItem refused: ' + (r.reason ?? ''));
       // The mock's incident counters would sit over an empty log; the stage shows a company with no incidents.
       Object.assign(s.stats ??= {}, { incidents: 0, caught: 0, breaches: 0 });
+      ${CLEAN};
     })()`,
     actions: [...CLEAR_EARLY, { at: 0.6, js: KEY('o', 'KeyO') },
+      { at: 2.0, js: "document.querySelector('.nocside')?.scrollIntoView({ block: 'center' })" },
       { at: 2.2, js: "(() => { if (!document.querySelector('.nocside')?.getClientRects().length) console.error('capture: the NOC card is not showing'); })()" }],
     screenshots: [3],
-    out: [{ path: 'iface/noc.webp', size: '1286x648', from: 3, crop: { x: 0.165, y: 0.082, w: 0.67, h: 0.6 } }],
+    // The top of the Products drawer: the Ops tab and the NOC card.
+    out: [{ path: 'iface/noc.webp', size: '568x392',from: 3, crop: { x: 0.701, y: 0.118, w: 0.296, h: 0.362 } }],
     publish: true,
   },
 
@@ -1163,7 +1173,10 @@ export const ITEMS = [
     actions: [
       ...[0, 0.5, 1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18].map((at) => ({ at, js: CLEAR_CARDS })),
       ...CHOOSE_WHEN(null, 0, 1, 24, 1.5),
-      { at: 0.5, js: CLICK_SEL('.chat.yak .ysz[aria-label="large size"]') },
+      // Yak holds the lines about a scene while it plays, so a scene is skipped.
+      ...[4, 8, 12].map((at) => ({ at, js: "document.querySelector('#ui .mcap-skip')?.click()" })),
+      { at: 0.4, js: OPEN_YAK },
+      { at: 0.7, js: CLICK_SEL('.chat.yak .ysz[aria-label="large size"]') },
       ...Array.from({ length: 40 }, (_, i) => ({ at: 2 + i * 0.5, js: `(() => {
         const p = window.__HITL.state.chatPrompts.find((q) => q.kind === ${JSON.stringify(kind)});
         if (!p) return;
@@ -1185,7 +1198,7 @@ export const ITEMS = [
       })()` },
     ],
     screenshots: [22],
-    out: [{ path: `yak/${kind}.webp`, size: '640x747', from: 22, crop: { x: 0, y: 0.43, w: 0.27, h: 0.56 }, publishAs: `yak-${kind}` }],
+    out: [{ path: `yak/${kind}.webp`, size: '640x747', from: 22, crop: { x: 0, y: 0.418, w: 0.28, h: 0.582 }, publishAs: `yak-${kind}` }],
     publish: true,
   })),
 

@@ -3,7 +3,7 @@ import { PALETTE as P } from './palette.js';
 import { mat, color, glow, glass, paletteMaterial, setGlowBase } from './materials.js';
 import { dressNoc, nocObstacles } from './noc.js';
 import { ROLE_COLORS } from './palette.js';
-import { roundedBox, roundedCylinder, mesh, mergeStatic, batchMeshes } from './prims.js';
+import { roundedBox, roundedCylinder, mesh, mergeStatic, batchMeshes, spreadMerge } from './prims.js';
 import { getModel, hasModel, itemModelName } from './models.js';
 import { stageLayout, createNav, placedTransform, footprint, tileCenter, spansMeet } from './layout.js';
 import { surfaceMaterial, surfaceTexture, carpetColor, metreUV, matSheet } from './surfaces.js';
@@ -1064,7 +1064,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     unseen = true;
     placed.clear();
     eraQueue = [];
-    batch = null;
+    batch = coming = null;
     ledCache = null;
     holder.add(cur.root);
     updatePoster();
@@ -1152,10 +1152,23 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     });
   }
 
+  // Ends an office move that is still running, for a company whose office stands there from the start.
+  function endDrop() {
+    if (leaving) { disposeStage(leaving.s); leaving = null; }
+    if (cur?.enterT === undefined) return;
+    delete cur.enterT;
+    delete cur.dropFrom;   // it never lands: no dust, no thump
+    cur.root.visible = true;
+    cur.root.position.y = 0;
+    cur.root.scale.setScalar(1);
+    cur.root.updateMatrixWorld(true);   // the furniture is merged by these before the next frame is drawn
+  }
+
   // Takes out all the furniture at once, ahead of a setPlaced for another company: its items reuse the
   // same ids, and would otherwise slide over from where the last company had them.
   let cleared = false;
   function clearPlaced() {
+    endDrop();
     dropBatch();
     for (const { obj } of [...placed.values(), ...dying]) discardFurniture(obj);
     placed.clear();
@@ -1490,8 +1503,10 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
   // material while idle (desk screens, team mats) sit in a small batch of their own, which a swap
   // rebuilds on the spot without touching the rest.
   let batch = null;
+  let coming = null; // the batch being merged, a bit each frame; whatever is drawn now stays until it is whole
   let idleT = 0;
   const BATCH_AFTER = 0.5;
+  const POINTS = 20000;   // merged in one frame
   // Furniture none of which has been drawn (a new shell, another company) is merged before its first
   // frame rather than after BATCH_AFTER: a piece drawn on its own stays on the graphics card.
   let unseen = true;
@@ -1511,12 +1526,17 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
   }
   function dropBatch() {
     idleT = 0;
+    dropComing();
     if (!batch) return;
     for (const m of batch.members) { m.visible = true; m.userData.drawnByBatch = false; }
     for (const m of batch.swaps) { m.visible = true; m.userData.drawnByBatch = false; }
     disposeGroup(batch.group);
     if (batch.swapGroup) disposeGroup(batch.swapGroup);
     batch = null;
+  }
+  function dropComing() {
+    if (coming) disposeGroup(coming.merge.group);
+    coming = null;
   }
   function buildSwaps() {
     if (!batch.swaps.length) return;
@@ -1531,7 +1551,9 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     batch.swapGroup = null;
     buildSwaps();
   }
-  function buildBatch() {
+  // Starts merging everything that stands still.
+  function startBatch() {
+    dropComing();
     const members = [];
     const swaps = [];
     const owners = [];
@@ -1556,24 +1578,43 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       }
     }
     if (members.length + swaps.length < 2) return;
-    const group = batchMeshes(members, cur.furniture);
+    coming = { merge: spreadMerge(members, cur.furniture), members, swaps, owners };
+    cur.furniture.add(coming.merge.group);
+  }
+  // Puts it, whole, in place of what is drawn.
+  function swapBatch() {
+    const { merge, members, swaps, owners } = coming;
+    coming = null;
+    dropBatch();
+    merge.show();
     for (const m of members) { m.visible = false; m.userData.drawnByBatch = true; }
-    cur.furniture.add(group);
-    batch = { group, members, swaps, swapGroup: null, owners };
+    batch = { group: merge.group, members, swaps, swapGroup: null, owners };
     standingT = 0;
     piecesFreed = false;
     buildSwaps();
   }
+  function buildBatch() {
+    startBatch();
+    if (!coming) return;
+    coming.merge.step(Infinity);
+    swapBatch();
+  }
+  // Something hid or moved an item (build mode moving it, a pop).
+  const stirred = ({ owners }) => owners.some((o) => !o.visible || o.scale.x !== 1 || !o.parent);
   function updateBatch(dt) {
+    if ((batch && stirred(batch)) || (coming && stirred(coming))) { dropBatch(); return; }   // back to the originals
+    if (coming) {
+      // The frame after the last bit, which uploads it.
+      if (coming.whole) swapBatch(); else coming.whole = coming.merge.step(POINTS);
+      return;
+    }
     if (batch) {
-      // Something hid or moved an item (build mode moving it, a pop): fall back to the originals.
-      if (batch.owners.some((o) => !o.visible || o.scale.x !== 1 || !o.parent)) dropBatch();
-      else if (!piecesFreed && (standingT += dt) >= FREE_AFTER) freePieces();
+      if (!piecesFreed && (standingT += dt) >= FREE_AFTER) freePieces();
       return;
     }
     const busy = eraQueue.length || dying.length || [...placed.values()].some((e) => e.sliding || e.obj.scale.x !== 1);
     idleT = busy ? 0 : idleT + dt;
-    if (idleT >= BATCH_AFTER && placed.size) buildBatch();
+    if (idleT >= BATCH_AFTER && placed.size) startBatch();
   }
 
   // The wall a placed item's back is turned to, however far off it is.
