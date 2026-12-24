@@ -4,6 +4,8 @@ import { buildPanel } from './build.js';
 import { productMoney, totals, productProblems } from './yourProducts.js';
 import { cashLines } from '../cashBreakdown.js';
 import { newInventory } from '../../sim/boxed.js';
+import { dispatch } from '../../sim/index.js';
+import { MODEL } from '../content.js';
 import { game, addProduct } from '../../../tests/sim/helpers.js';
 
 beforeEach(() => document.body.replaceChildren());
@@ -84,6 +86,14 @@ describe('what your products bring in', () => {
     document.body.replaceChildren();
     open(company(), { view: 'new' });
     expect(document.querySelector('.yp')).toBeNull();
+  });
+
+  it('lists a new product being built, with the AI model it uses', () => {
+    const s = game(1);
+    expect(dispatch(s, { type: 'startProject', kind: 'new', name: 'Jotly', category: 'notes', angle: 'copilot', model: 'chatgbt', size: 'small' }).ok).toBe(true);
+    const { panel } = open(s, { projectId: s.projects[0].id });
+    panel.update(s);
+    expect(document.querySelector('.card.proj').textContent).toContain(MODEL.chatgbt.name);
   });
 
   it('says in words that a product is down', () => {

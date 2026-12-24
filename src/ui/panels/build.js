@@ -1,5 +1,5 @@
 import { h, setText, setWidth, setClass, fmtMoney, fmtNum, toggleClass } from '../dom.js';
-import { CATEGORIES, ANGLES, MODELS, B, CATEGORY, ROLES } from '../content.js';
+import { CATEGORIES, ANGLES, MODELS, B, CATEGORY, ROLES, MODEL } from '../content.js';
 import { portrait, liveView, tabs, confirmButton, moodFace } from '../widgets.js';
 import { faceOf } from './peopleList.js';
 import { icon } from '../icons.js';
