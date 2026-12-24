@@ -467,11 +467,25 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     yak.classList.add('nx-fresh');
   }
 
+  // On a small window or a phone the unfolded line rises into the needs list's room, so the list ends above it.
+  let needsCap = '';
+  function clearNews(fresh) {
+    let cap = '';
+    if (fresh && root.dataset.size !== 'desktop' && yak.offsetHeight && !yak.classList.contains('nx-small-open')
+      && yak.offsetLeft < needs.offsetLeft + needs.offsetWidth && needs.offsetLeft < yak.offsetLeft + yak.offsetWidth) {
+      cap = `${Math.max(0, yak.offsetTop - needs.offsetTop - 8)}px`;
+    }
+    if (cap === needsCap) return;
+    needsCap = cap;
+    needs.style.maxHeight = cap;
+  }
+
   // A kept line's time runs only while it can be read: not under a question, a card or a drawer.
   let readAt = 0;
   function readNews(now) {
     const el = newsLines.holding;
     toggleClass(yak, 'nx-fresh', !!el || now < freshUntil);
+    clearNews(!!el || now < freshUntil);
     const dt = Math.min(250, now - readAt);
     readAt = now;
     if (!el || !running() || question.open) return;
