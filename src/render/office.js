@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PALETTE as P } from './palette.js';
 import { mat, color, glow, glass, paletteMaterial, setGlowBase } from './materials.js';
 import { dressNoc, nocObstacles } from './noc.js';
+import { dressFridge, fridgeModel } from './fridge.js';
 import { ROLE_COLORS } from './palette.js';
 import { roundedBox, roundedCylinder, mesh, mergeStatic, batchMeshes, spreadMerge } from './prims.js';
 import { getModel, hasModel, itemModelName } from './models.js';
@@ -447,6 +448,7 @@ export function buildPlacedModel(p, stageIdx, screens = null, seed = 0, era = 'c
   else if (kind === 'rack') inner = getModel('server_rack');
   else if (kind === 'pingpong') inner = getModel('ping_pong_table');
   else if (kind === 'foosball') inner = getModel('foosball');
+  else if (kind === 'fridge') inner = getModel(fridgeModel(eraArtActive() ? artEra : era));
   else if (p.itemId === 'boombox' && hasModel(itemModelName('boombox', stageIdx + 1))) inner = getModel(itemModelName('boombox', stageIdx + 1));
   else if (hasModel(itemModelName(p.itemId, p.level))) inner = getModel(itemModelName(p.itemId, p.level));
   else inner = crate(f.w, f.h);
@@ -474,6 +476,7 @@ export function buildPlacedModel(p, stageIdx, screens = null, seed = 0, era = 'c
   g.userData.mouse = inner.userData.mouse ?? null;
   g.userData.rug = inner.userData.rug ?? null;
   if (p.itemId === 'noc') dressNoc(g, inner, f);
+  if (kind === 'fridge') dressFridge(g);
   // The office robot's charging pad, in item space (the robot parks on it).
   if (p.itemId === 'office_robot') g.userData.dock = new THREE.Vector3(0, 0, 0.1).applyMatrix4(g.userData.fit);
   return g;
@@ -1911,7 +1914,9 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
         const p = e.panel;
         if (!p) continue;
         const settled = e.obj.visible && !e.sliding && e.obj.scale.x === 1 && !buildMode;
-        const hides = settled && thin.length < cur.sheets.most && hidesSomeone(p.box, e.obj, camera, people);
+        // `leaf`: a door that stands open (fridge.js), where it is now.
+        const covers = () => hidesSomeone(p.box, e.obj, camera, people) || (!!p.leaf && hidesSomeone(p.leaf.box, p.leaf, camera, people));
+        const hides = settled && thin.length < cur.sheets.most && covers();
         if (!settled) Object.assign(p, { fade: 1, goal: 1, t: 0 });
         const less = settled && stepPanel(p, hides, dt);
         if (less) thin.push(e);

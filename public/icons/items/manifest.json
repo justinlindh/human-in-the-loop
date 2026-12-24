@@ -8,6 +8,7 @@
   "item.dotcom_banner": { "file": "items/server_rack.webp", "size": 30 },
   "item.espresso": { "file": "items/espresso.webp", "size": 30 },
   "item.foosball": { "file": "items/foosball.webp", "size": 30 },
+  "item.fridge": { "file": "items/fridge.webp", "size": 30 },
   "item.library": { "file": "items/library.webp", "size": 30 },
   "item.meeting_table": { "file": "items/meeting_table.webp", "size": 30 },
   "item.monitoring_wall": { "file": "items/monitoring_wall.webp", "size": 30 },

@@ -9,7 +9,7 @@ import * as THREE from 'three';
 const L1 = { level: 1, era: 'classic' }, L2 = { level: 2, era: 'classic' };
 export const PICTURES = {
   desk: L1, meeting_table: L1, whiteboard: L1, water_cooler: L1, plant: L1, bookshelf: L1, couch: L1, foosball: L1, ping_pong_table: L1,
-  disk_duplicator: L1, espresso: L1, arcade: L1, server_rack: L1, office_robot: L1, boombox: L1,
+  disk_duplicator: L1, espresso: L1, arcade: L1, server_rack: L1, office_robot: L1, boombox: L1, fridge: L1,
   retail_shelf: L2, plant_wall: L2, standing_desk: L2, whiteboard_wall: L2, library: L2, trophy_case: L2,
   noc: { level: 2, era: 'agents' }, monitoring_wall: { level: 3, era: 'agents' }, nap_pod: { level: 3, era: 'agents' },
 };
@@ -39,6 +39,8 @@ export async function itemMeshes(id) {
   g.position.set(0, 0, 0);
   // A wall board is pictured hung, without the legs it stands on away from a wall.
   g.getObjectByName(`${g.userData.model}_legs`)?.removeFromParent();
+  // The second sheet on a fridge door goes up later (src/render/fridge.js).
+  g.getObjectByName('fridge_log_screen')?.removeFromParent();
   if (id === 'office_robot') {
     const robot = getModel('robot');
     for (const name of ROBOT.drop) robot.getObjectByName(name)?.removeFromParent();
