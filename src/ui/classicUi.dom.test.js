@@ -16,6 +16,14 @@ const open = (classicShown, controls = {}) => {
 };
 
 describe('the Classic interface switch', () => {
+  it('is read once for the page, so another tab cannot half-change this one', async () => {
+    window.location.href = 'http://localhost/';
+    const { nextWanted } = await import('./next/index.js');
+    expect(nextWanted()).toBe(true);
+    localStorage.setItem('hitl.settings', JSON.stringify({ classicUi: true }));
+    expect(nextWanted()).toBe(true);
+  });
+
   it('saves the company, stores the choice and loads the page without ?ui', () => {
     window.location.href = 'http://localhost/?ui=next&seed=3';
     const replace = vi.spyOn(window.location, 'replace').mockImplementation(() => {});

@@ -415,6 +415,8 @@
 .hitl .nx[data-size="small"] .nx-calendar { padding: 0 var(--space-3); min-height: 1.6em; }
 .hitl .nx[data-size="small"] .nx-time { right: 8px; top: 6px; }
 .hitl .nx[data-size="small"] .nx-needs, .hitl .nx[data-size="phone"] .nx-needs { left: 8px; top: 96px; width: 360px; max-height: calc(100% - 220px); }
+/* The bar grows when its figures wrap, and the list starts under it, so a loan payment stays in view. */
+.hitl .nx[data-size="small"] .nx-needs { top: calc(var(--topbar-h, 7em) + 6px); max-height: calc(100% - var(--topbar-h, 7em) - 130px); }
 .hitl .nx[data-size="small"] .nx-menu { bottom: 8px; left: 8px; transform: none; }
 .hitl .nx[data-size="small"] .nx-yak { left: 8px; bottom: 100px; width: auto; }
 .hitl .nx[data-size="small"] .nx-lines, .hitl .nx[data-size="small"] .nx-mascot { display: none; }
