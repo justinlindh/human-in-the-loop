@@ -347,7 +347,10 @@ FIRST_TEST_PROBLEMS   // sim data, { [problem]: { stuck, work, fixed, notFixed }
 - **Watch in silence** (choice 0) sets `fixed: true` and adds `B.firstTest.fixWork` to the work the project needs. **Explain** (1) and **Skip** (2) set `fixed: false`. Explain raises team meaning, and Skip takes `B.firstTest.skipWork` off the work.
 - At launch, `fixed: true` adds `B.firstTest.reviewBonus` to every outlet's score, at most 10 each, before their mean is taken. `reviewBase` doesn't include it, so a later update keeps the bonus in `score`.
 - One quote at launch is about the problem: the highest score's after `fixed: true`, the lowest score's after `fixed: false`. Its score doesn't change.
-- The question never runs out. If the project is cancelled or finishes before the question was shown, the question goes away unseen, `fixed` stays null, and the launch doesn't mention the problem.
+- The question never runs out. If the project is cancelled before the question was shown, the question goes away unseen and `fixed` stays null.
+- A first product whose work is done holds its launch until the question has been shown, for `B.firstTest.holdWeeks` weeks at most from the week the work was done. After that it launches, the question goes away unseen, `fixed` stays null, and the launch doesn't mention the problem.
+- `awaitsFirstTest(state, project) -> boolean` (pure, from `src/sim/index.js`) is true while a project's work is done and the question is still waiting to be shown. ui says then what the launch waits for.
+- Once the work is done, Skip's hint and effect say that the product launches right away.
 - ui shows `work` as the project's current work while `fixed` is true and the project isn't finished.
 - Updates and later products never have a `userTest`. Old saves load a missing one as null, and a test that was already answered stays as it was.
 
@@ -662,14 +665,15 @@ state.outage = null | { productId, kind, severity, weeks, unrecoverable,
 - Old saves: an outage without these fields loads with `responderIds: []`, `etaWeeks: null`, zero costs and `cause: ''`.
 
 ```
-{ type: 'incidentResolved', productId, kind, severity, weeks, cost: { cash, brand, customers }, responderIds, helped: [text], hurt: [text] }
+{ type: 'incidentResolved', productId, kind, severity, wentDown /*bool*/, weeks, cost: { cash, brand, customers }, responderIds, helped: [text], hurt: [text] }
 ```
 
 - Fires when an outage clears, or in the same week for a severity 4 or 5 incident that takes nothing down (a breach, a phishing hit). Caught incidents never fire it.
+- `wentDown` is false when this incident took nothing down itself, including one that hits while another outage is already open. `weeks` is 0 then, and also for an outage fixed in its first week, so ui says "back up" and how long only when `wentDown` is true, and calls 0 weeks "within the week".
 - `helped` and `hurt` are short plain lines, e.g. 'Priya caught it early', 'Messy code (34) made this 1.9x harder to fix'.
 - The postmortem, by kind:
-  - Agent kinds: the SEV decision (same eventIds, `INCIDENT_EVENT[kind]`) is raised from `incidentResolved` instead of at the alarm, with `vars` carrying `incidentWeeks`, `incidentCost`, `incidentResponders`, `incidentHelped` and `incidentHurt` (the event's weeks, cost, responderIds, helped and hurt), so the summary and the write-up's responders survive a save and reload while the decision is pending. It keeps its first two choices, drops "Publish a public postmortem", and adds the two below.
-  - Security kinds: the decision stays at the alarm, since its choices respond to the attack (pay the ransom, restore from backups). The resolution card offers only the two below, as a small follow-up decision (`incident_postmortem`), whose `vars` carry the same five keys.
+  - Agent kinds: the SEV decision (same eventIds, `INCIDENT_EVENT[kind]`) is raised from `incidentResolved` instead of at the alarm, with `vars` carrying `incidentKind`, `incidentSeverity`, `incidentDown`, `incidentWeeks`, `incidentCost`, `incidentResponders`, `incidentHelped` and `incidentHurt` (the event's kind, severity, wentDown, weeks, cost, responderIds, helped and hurt; a decision saved without the first three shows neither the severity nor "back up"), so the summary and the write-up's responders survive a save and reload while the decision is pending. It keeps its first two choices, drops "Publish a public postmortem", and adds the two below.
+  - Security kinds: the decision stays at the alarm, since its choices respond to the attack (pay the ransom, restore from backups). The resolution card offers only the two below, as a small follow-up decision (`incident_postmortem`), whose `vars` carry the same keys.
   - "Write it up properly": responders respond `B.postmortemWeeks` (1) more week, tech debt -`B.postmortemDebt` (5), responders' knowledge +`B.postmortemKnowledge` (3), and each responder loses `B.postmortemMeaning` meaning unless Blameless Postmortems is on.
   - "Patch and move on": tech debt +`B.patchDebt` (3).
 
@@ -867,7 +871,7 @@ state.asks: [{ id, kind, priority, week, expiresWeek, defaultChoice, ref, attack
   // kind: 'decision' | 'prompt' | 'letter'; priority: 'emergency' | 'normal' | 'low'
   // attackId: string | null, the same on an attack's own card and on the rescue card ('outage_unfixable') for the outage it caused; null on every other ask,
   //   the attack's postmortem included. An outage no attack caused gives its rescue card an id of its own
-  // rush: true on an ask that is useless if it comes late ('outage_unfixable'), else false
+  // rush: true on an ask that is useless if it comes late ('outage_unfixable', and 'first_user_test' with `B.pacing.firstTest` on), else false
   // ref is sim-only (event id and subject, or mail template and context); ui and render read the other fields
 ```
 

@@ -60,7 +60,7 @@ export const EFFECT_KEYS = [
   'clones', 'priceHike', 'vendorOutage', 'migrateOff', 'modelBoost', 'cond', 'gamble',
   'later', 'modifier', 'followUp', 'awayWeeks', 'setAutomation', 'automationBump', 'pivot', 'teamSalaryPct',
   'consultants', 'clearOutage', 'postmortem', 'buyItem', 'upgradeItem', 'openOffer', 'workPolicy', 'adoptPet', 'rivalHit', 'rivalFate',
-  'mission', 'purpose', 'ransom', 'backupRestore', 'chat', 'teamStrain', 'efficiencyCuts', 'ownerFlag', 'strain', 'nocMode', 'robot', 'funding',
+  'mission', 'purpose', 'ransom', 'backupRestore', 'chat', 'teamStrain', 'efficiencyCuts', 'ownerFlag', 'strain', 'nocMode', 'robot', 'funding', 'userTest',
 ];
 
 // What a way of funding the company has over the founders' savings, in the words its card uses.
@@ -796,8 +796,10 @@ const list = [
     stage: { prop: 'visitor_chair', anchor: 'subjectDesk' },
     title: 'The first user test',
     text: 'A real person, found through a friend of a friend, is trying {company}\'s first product right now. They are already stuck. The founders are hiding out of sight.',
-    // Under B.pacing.firstTest it waits for an answer and changes the product (src/sim/first-test.js).
+    // Under B.pacing.firstTest it waits for an answer and changes the product (src/sim/first-test.js). It is no use
+    // after the launch, so it doesn't sit out the quiet time that follows a card.
     get noExpire() { return B.pacing.firstTest; },
+    get rush() { return B.pacing.firstTest; },
     get choices() { return B.pacing.firstTest ? FIRST_TEST_CHOICES : QUIET_TEST_CHOICES; },
   },
   // Ladder chunk: the lockdown, the work policy, office pets, and the rival

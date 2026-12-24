@@ -419,18 +419,20 @@ export const ITEMS = [
   {
     // A real incident on the Office Floor: the alarm, and the nearest people run to the servers. A
     // decision the same week freezes the office, so it is answered quickly.
-    id: 'site-loop-incident', title: 'Landing page loop: an incident', query: 'seed=2&speed=1', seconds: 16, warmup: 0.5,
+    id: 'site-loop-incident', title: 'Landing page loop: an incident', query: 'seed=11&speed=1', seconds: 22, warmup: 0.5,
     setup: `(async () => { await ${PRE_UNTIL({ weeks: 500, hit: INCIDENT_ON_FLOOR, prep: IN_OFFICE })}; ${CLEAN}; })()`,
-    actions: [...CLEAR_EARLY, ...DISMISS_AT([3, 5, 7, 9, 11, 13], { escape: false }), ...CHOOSE_WHEN(null, 1, 1, 16, 0.5), ...CAMLOG(16)],
-    screenshots: [8, 10, 12],
+    actions: [...CLEAR_EARLY, ...DISMISS_AT([3, 5, 7, 9, 11, 13, 15, 17, 19], { escape: false }), ...CHOOSE_WHEN(null, 1, 1, 22, 0.5), ...CAMLOG(22)],
+    screenshots: [14, 17, 20],
     camera: [{ at: 0, target: EASED(`${RESPONDERS_AT.js} ?? ${DENSE_AT().js}`), zoom: 2.3 }],
-    out: [LOOP('incident', 8.8, 7)],
+    // The loop starts once the follow camera has settled on the responders, so both ends of the join
+    // show the same view.
+    out: [LOOP('incident', 13.5, 7, undefined, 27)],
   },
   {
     // A real seed grown to the Office Floor, where there is room for one: bots never buy a meeting
     // table on their own (it is not in their decor list), so this places it the way a player would,
     // then forces daily standups on. The next one gathers everyone round it live.
-    id: 'site-loop-meeting', title: 'Landing page loop: a standup round the meeting table', query: 'seed=26&speed=1', seconds: 24, warmup: 0.5,
+    id: 'site-loop-meeting', title: 'Landing page loop: a standup round the meeting table', query: 'seed=26&speed=1', seconds: 26, warmup: 0.5,
     setup: `(async () => { await ${PLAY({
       weeks: 300, until: 's.office.stage >= 1 && s.staff.length >= 8',
       after: `${IN_OFFICE}
@@ -441,11 +443,12 @@ export const ITEMS = [
     })}; ${CLEAN}; })()`,
     // The week the table is placed can raise a decision (a poaching offer, say) that holds the office still
     // under its card: answer whichever one it is in the first seconds.
-    actions: [...CLEAR_EARLY, ...CHOOSE_WHEN(null, 0, 0.3, 24, 0.4), ...DISMISS_AT([2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18], { escape: false }), ...CAMLOG(24)],
+    actions: [...CLEAR_EARLY, ...CHOOSE_WHEN(null, 0, 0.3, 26, 0.4), ...DISMISS_AT([2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18], { escape: false }), ...CAMLOG(26)],
     screenshots: [8.5, 12, 15, 18],
-    // People start walking over around 8.5s and are seated by 10s; the dialogue lands by 14s. Cropped
-    // on the table (it sits in a back corner, so the full frame reads as mostly empty).
-    out: [LOOP('meeting', 8.5, 8, { x: 950 / 1920, y: 300 / 1080, w: 800 / 1920, h: 450 / 1080 })],
+    // Everyone is seated by 10s and the exchange over the table follows from about 16s. Cropped on the
+    // table (it sits in a back corner, so the full frame reads as mostly empty), with room above for
+    // the speech bubbles.
+    out: [LOOP('meeting', 16.5, 8, { x: 950 / 1920, y: 240 / 1080, w: 800 / 1920, h: 450 / 1080 })],
   },
   {
     id: 'site-loop-waffle', title: 'Landing page loop: the Waffle Party', query: 'seed=1&speed=1', seconds: 30,
@@ -529,7 +532,7 @@ export const ITEMS = [
     // The rack's bounds grow with its smoke, so the aim point is taken once, when it appears.
     camera: [{ at: 0, target: { js: `(window.__rackAt ??= (${BOX('rack_hot')})() ?? undefined)` }, zoom: 2.8 }],
     screenshots: [10, 14, 18],
-    // Cropped round the smoking rack and the bill card at native pixels, from the stretch where the
+    // Cropped round the smoking rack and the bill card, from the stretch where the
     // card keeps its incident footer (so the blend at the loop point never changes the card).
     out: [{ ...LOOP('automation', 11.0, 4.3, { x: 0.2396, y: 0.0185, w: 0.7083, h: 0.7083 }, 29), xfade: 0.8 }],
   },
@@ -1131,6 +1134,20 @@ export const ITEMS = [
       { at: 8, js: `(() => { if (!window.__hitlRender.props.current().some((p) => p.prop === 'rack_hot')) console.error('capture: the rack_hot is not up'); })()` }],
     screenshots: [8],
     out: [{ path: 'decisions/agent_runaway_spend.webp', size: '1280x720', from: 8 }],
+    publish: true,
+  },
+
+  // docs/features/decisions.md, The agent version of the invoices: a quiet event. The pinned game
+  // raises its own runaway-spend card first, which would hold the week, so any card is answered and
+  // the camera finds the poster once the event puts it up.
+  {
+    id: 'decision-agent_invoice', title: 'Decision prop: agent_invoice', query: 'seed=6&speed=1', still: true, warmup: 0.5,
+    setup: `(async () => { await ${PIN_LOAD('cloud', { eventId: 'agent_invoice', subjectId: null })}; ${STAGE_ONLY}; ${NO_SAY}; })()`,
+    actions: [...OPEN(), ...FOLLOW(['invoice'], 5.5, 0, 30, 0, true),
+      ...Array.from({ length: 28 }, (_, i) => ({ at: i + 1.2, js: `(() => { const H = window.__HITL; if (H.state.pendingDecision) H.dispatch({ type: 'resolveDecision', choice: 0 }); })()` })),
+      { at: 22, js: `(() => { if (!window.__hitlRender.props.current().some((p) => p.prop === 'invoice')) console.error('capture: the invoice is not up'); })()` }],
+    screenshots: [22],
+    out: [{ path: 'decisions/agent_invoice.webp', size: '1280x720', from: 22 }],
     publish: true,
   },
 

@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { needsYou } from './hud.js';
+import { standing, comesBack } from './needs.js';
+import { needRows } from './next/model.js';
 import { game, addProduct } from '../../tests/sim/helpers.js';
 import { B } from '../sim/balance.js';
 import { weeklyRevenue, weeklyCosts } from '../sim/economy.js';
@@ -63,6 +65,42 @@ describe('NEEDS YOU business warnings', () => {
     const weak = needsYou(s).filter((n) => n.key.startsWith('weak:'));
     expect(weak).toHaveLength(1);
     expect(weak[0]).toMatchObject({ key: 'weak:2', text: '2 products keep breaking', verb: 'Pick someone' });
+  });
+
+  it('names whoever is burnt out, unhappy or without a desk, and leads to them or to a desk', () => {
+    const s = burning();
+    const [a, b] = s.staff;
+    a.mood = 'burnout';
+    b.mood = 'coasting';
+    b.deskId = null;
+    const mine = () => needRows(s).filter((r) => /^(burnout|coasting|deskless):/.test(r.key));
+    expect(mine()).toMatchObject([
+      { key: `burnout:${a.id}`, go: ['staff', { staffId: a.id }], quick: { action: { type: 'timeOff', staffId: a.id } } },
+      { key: `coasting:${b.id}`, go: ['staff', { staffId: b.id }] },
+      { key: `deskless:${b.id}`, verb: 'Get a desk', go: ['office', { focus: 'desk' }] },
+    ]);
+    // The older screens' list leaves these to the people panel.
+    expect(keys(s).some((k) => k.startsWith('burnout:'))).toBe(false);
+  });
+
+  it('folds several people in the same trouble into one row, and drops it when left', () => {
+    const s = burning();
+    for (const p of s.staff) p.mood = 'burnout';
+    const [row] = needRows(s).filter((r) => r.key.startsWith('burnout:'));
+    expect(row).toMatchObject({ title: `${s.staff.length} people are burnt out`, go: ['staff'], leave: s.staff.map((p) => `burnout:${p.id}`) });
+    expect(row.quick).toBeUndefined();
+    expect(needRows(s, [], (k) => k.startsWith('burnout:')).some((r) => r.key.startsWith('burnout:'))).toBe(false);
+  });
+
+  it('owes a left person row again only once their trouble is over', () => {
+    const s = burning();
+    const [a] = s.staff;
+    a.mood = 'coasting';
+    const key = `coasting:${a.id}`;
+    expect(comesBack(key)).toBe(true);
+    expect(standing(s).has(key)).toBe(true);
+    a.mood = 'content';
+    expect(standing(s).has(key)).toBe(false);
   });
 
   it('ranks money, upkeep and failing products above the project nags', () => {

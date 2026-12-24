@@ -1,9 +1,10 @@
 import { B } from './balance.js';
 import { clamp } from './util.js';
 import { registerSystem } from './registry.js';
-import { raiseDecision } from './events.js';
+import { fillText, raiseDecision } from './events.js';
 import { cardWaiting } from './asks.js';
 import { eraAtLeast } from './eras.js';
+import { sideRng } from './rng.js';
 
 // How far Purpose sits from neutral, -1..1 (0 when there is no mission yet).
 export const purposeLift = (state) => (state.purpose ? clamp((state.purpose.value - 50) / 50, -1, 1) : 0);
@@ -11,6 +12,10 @@ export const purposeLift = (state) => (state.purpose ? clamp((state.purpose.valu
 export function setMission(state, mission) {
   state.purpose = { value: B.purposeStart[mission] ?? 50, mission, tests: [] };
 }
+
+// An event's title as the player saw it, to keep with the test. subjectId and vars are the decision's own; without
+// vars the company of today fills it in, on dice of its own.
+export const testTitle = (state, title, subjectId = null, vars = null) => fillText(state, sideRng(state.seed, 'purpose', state.week), title, subjectId, vars);
 
 // Moves Purpose by the delta the decision gives this mission (or `default`), and records the test.
 export function testPurpose(state, deltas, text) {

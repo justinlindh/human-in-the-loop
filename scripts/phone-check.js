@@ -601,6 +601,17 @@ const CHECKS = {
         return b.width > 0 && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
       });
       if (under) fails.push(`${when}: the keys cover the top bar`);
+      // A phone's bar has no room for them; wherever the name and date show, they show whole.
+      const cut = await page.evaluate(() => {
+        const out = [];
+        const name = document.querySelector('.nx-name'), date = document.querySelector('.nx-date');
+        // Tall letters overflow a tight line box by a few pixels; a hidden line overflows it by most of one.
+        if (name?.offsetWidth && (name.scrollWidth > name.clientWidth + 1
+          || name.scrollHeight - name.clientHeight > parseFloat(getComputedStyle(name).fontSize) / 2)) out.push('the company name is cut off');
+        if (date?.offsetWidth && date.offsetHeight > parseFloat(getComputedStyle(date).fontSize) * 2) out.push('the date wraps');
+        return out;
+      });
+      for (const c of cut) fails.push(`${when}: ${c}`);
     };
     await longHud(page);
     await wait(page, 800);
@@ -625,6 +636,18 @@ const CHECKS = {
     await reach('outage card', '.inccard .incfoot button');
     await reach('menu after the card', '.nx-item', 4);
     if (await page.$('.nx[data-size="phone"]')) await reach('chat button', '.nx-yakkey');
+    // What a phone's bar has no room for is one press away.
+    if (await page.$('.nx[data-size="phone"]')) {
+      await reach('company numbers key', '.nx-numbers');
+      try {
+        await tap(page.locator('.nx-numbers'));
+        await wait(page, 600);
+        await shot('next-numbers');
+        if (!await page.locator('.nx-sheet').count()) fails.push('the company numbers key opens nothing');
+        else await tap(page.locator('.modal:has(.nx-sheet) .btn.x'));
+        await wait(page, 400);
+      } catch { fails.push('the company numbers key cannot be tapped'); }
+    }
     // With the card tucked away, the list's own buttons are the way to the outage, with a line in the chat.
     await page.evaluate(() => {
       window.__HITL.emit([{ type: 'chat', id: 'phone-check-line', channel: 'incidents', from: '@pagerbot', text: 'Still down. Customers have started a group chat about it, and they sound organised.' }]);
@@ -666,11 +689,36 @@ const CHECKS = {
     await bar('a losing week at 1024x640');
     // The narrowest full bars, with a company name as long as the founding field takes.
     await page.evaluate(() => { window.__HITL.state.companyName = 'Single Pane Of Glass Co.'.padEnd(24, 'M').slice(0, 24); });
-    for (const [width, height] of [[1400, 900], [1440, 900], [1536, 864], [1700, 956], [1920, 1080]]) {
+    for (const [width, height] of [[1400, 900], [1440, 900], [1536, 864], [1700, 956], [1728, 1117], [1920, 1080]]) {
       await page.setViewportSize({ width, height });
       await wait(page, 800);
       await shot(`next-losing-${width}`);
       await bar(`a losing week at ${width}x${height}`);
+    }
+    // A press on a figure or meter says what it does, on the screen, and a second press puts it away.
+    for (const [width, height] of [[1400, 900], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      await wait(page, 800);
+      const figures = page.locator('.nx-top .nx-explains:visible');
+      const count = await figures.count();
+      if (!count) fails.push(`${width}x${height}: no figure to press`);
+      for (let i = 0; i < count; i++) {
+        const figure = figures.nth(i);
+        try { await tap(figure); } catch { fails.push(`${width}x${height}: figure ${i + 1} cannot be tapped`); continue; }
+        await wait(page, 300);
+        const tip = await page.evaluate(() => {
+          const t = document.querySelector('.nx-figtip');
+          if (!t?.offsetWidth) return null;
+          const r = t.getBoundingClientRect();
+          return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+        });
+        if (tip === null) fails.push(`${width}x${height}: figure ${i + 1} explains nothing when pressed`);
+        else if (!tip) fails.push(`${width}x${height}: figure ${i + 1}'s explanation is off the screen`);
+        if (i === 0) await shot(`next-figure-${width}`);
+        await tap(figure);
+        await wait(page, 300);
+        if (await page.locator('.nx-figtip:visible').count()) fails.push(`${width}x${height}: figure ${i + 1}'s explanation stays after a second press`);
+      }
     }
     // A phone keeps every key and the frame round them on the screen.
     for (const [width, height] of [[390, 844], [320, 568]]) {
@@ -1302,6 +1350,14 @@ const CHECKS = {
     });
     fails.push(...bad);
     await shot('compare');
+    // An upright tablet, with every column showing: they all fit.
+    await page.evaluate(() => { window.__HITL.state.unlocks.meaning ??= 1; });
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await wait(page, 900);
+    const spare = await page.evaluate(() => document.querySelector('.nx-c-scroll').clientWidth - document.querySelector('.nx-cmp').offsetWidth);
+    if (spare < -1) fails.push(`an upright tablet cuts off ${-spare}px of the table`);
+    await shot('compare-upright');
+    await page.setViewportSize(vp);
     return { fails };
   },
 
@@ -1589,6 +1645,26 @@ const CHECKS = {
       try { await tap(page.locator(ui ? '.nx-small .nx-reply button:not([disabled])' : '.chat.max .yp-opt:not([disabled])').first()); } catch { fails.push(`${tag}: no reply to tap`); continue; }
       await wait(page, 500);
       if (!(await page.evaluate((id) => !!window.__HITL.state.chatPrompts.find((p) => p.id === id)?.resolved, asked))) fails.push(`${tag}: the reply did not answer the question`);
+      // Yak opened only for that answer closes by itself. The new interface's own box never opens it, so there
+      // the chat button is the way in.
+      if (ui) {
+        await page.evaluate(async () => {
+          const { openEventPrompt } = await import('/src/sim/prompts.js');
+          const { EVENTS } = await import('/src/data/events.js');
+          const H = window.__HITL, s = H.state, out = [];
+          const ctx = { state: s, rng: { next: () => 0.3, int: (a) => a, pick: (a) => a[0], chance: () => false }, emit: (e) => out.push(e) };
+          openEventPrompt(ctx, EVENTS.four_day_week, null, { size: 'small' });
+          H.emit([...out, { type: 'askPresented', kind: 'prompt', promptId: s.chatPrompts.at(-1).id }]);
+        });
+        await wait(page, 1500);
+        try {
+          await tap(page.locator('.nx-yakkey:visible').first());
+          await wait(page, 800);
+          await tap(page.locator('.chat.max .yp-opt:not([disabled])').first());
+        } catch { fails.push('next: the chat button does not lead to an answer'); continue; }
+      }
+      await wait(page, 3500);
+      if (await page.locator('.chat.max').count()) fails.push(`${tag}: Yak stayed open after the one answer it was opened for`);
       await closeChat(page);
       if (ui) continue;
       // With the answered question closed again, Yak is as the player had it, and a second question still shows

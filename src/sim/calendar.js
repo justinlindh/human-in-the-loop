@@ -1,6 +1,6 @@
 import { B } from './balance.js';
 import { PERIOD_MARKETS } from '../data/early-eras.js';
-import { calendarDate, sum, avg } from './util.js';
+import { calendarDate, sum, avg, WEEKS_PER_YEAR } from './util.js';
 import { registerSystem } from './registry.js';
 import { raiseDecision } from './events.js';
 import { liveProducts } from './projects.js';
@@ -8,6 +8,7 @@ import { totalMrr } from './products.js';
 import { emitChat } from './chat.js';
 import { eraAtLeast } from './eras.js';
 import { ANGLES } from '../data/angles.js';
+import { incumbentFor } from '../data/incumbents.js';
 
 // The newer Saasies: Best AI Feature (from the ChatGBT moment), Best Place to Work, and Most Trusted
 // (from Consolidation). Each is judged on this year, and each pays out in its own currency: hype for the
@@ -55,6 +56,25 @@ function otherAwards(ctx, poty) {
   }
 }
 
+// Launched or shipped a new version since the last ceremony, a year ago.
+const releasedThisYear = (state, p) => (state.flags.releasedWeek?.[p.id] ?? -Infinity) > state.week - WEEKS_PER_YEAR;
+
+// A year without a win: the judges name who did win and why it wasn't you.
+function missedPoty(ctx) {
+  const { state } = ctx;
+  const [top] = liveProducts(state).sort((a, b) => b.score - a.score || b.mrr - a.mrr);
+  if (!top) return;
+  const shipped = state.products.filter((p) => releasedThisYear(state, p));
+  const [best] = liveProducts(state).filter((p) => shipped.includes(p)).sort((a, b) => b.score - a.score || b.mrr - a.mrr);
+  // Something shipped but is already off sale, so neither reason would be true.
+  if (shipped.length && !best) return;
+  const rival = ['rising', 'stalled'].includes(state.rival?.status) ? state.rival.name : null;
+  const winner = rival ?? incumbentFor((best ?? top).category, state).name;
+  const why = best ? `${best.name} was your best this year at ${best.score}. The judges wanted an ${B.awardProductScore}.`
+    : "You didn't ship anything new this year, so there was nothing to judge.";
+  emitChat(ctx, { channel: 'wins', from: '@saasies', text: `And the Saasie for Product of the Year goes to... ${winner}. ${why}` });
+}
+
 const SUMMITS = ['ai_summit', 'ai_summit_panel', 'ai_summit_hackathon'];
 
 // The AI Summit rotates its three formats. After summitPauseAfter declines in a row the invitations stop
@@ -88,7 +108,7 @@ export function annualSystem(ctx) {
     raiseDecision(ctx, 'hearing_summons', null, { queue: true });
   }
   if (week === 50) {
-    const qualified = liveProducts(state).filter((p) => p.score >= 8).sort((a, b) => b.score - a.score || b.mrr - a.mrr);
+    const qualified = liveProducts(state).filter((p) => p.score >= B.awardProductScore && releasedThisYear(state, p)).sort((a, b) => b.score - a.score || b.mrr - a.mrr);
     // The judges pass over the last winner when anything else qualifies, and say "again" when nothing does.
     const best = qualified.find((p) => p.id !== state.flags.potyWinner) ?? qualified[0];
     if (best) {
@@ -98,12 +118,13 @@ export function annualSystem(ctx) {
       const again = best.id === state.flags.potyWinner;
       state.flags.potyWinner = best.id;
       const both = aiWinner(state) === best;
-      const title = `Product of the Year${again ? ' again' : ''}${both ? `${again ? ',' : ''} and Best AI Feature` : ''}`;
+      // Kept short: with the longest name in product-names.js it still has to fit the party's caption.
+      const title = `Product of the Year${again ? ' again' : ''}${both ? ' + Best AI' : ''}`;
       ctx.emit({ type: 'award', text: `${title}: ${best.name}` });
       ctx.emit({ type: 'celebrate', staffId: null, cause: `${title}: ${best.name}` });
       const saasie = both ? 'Saasies for Product of the Year and Best AI Feature both go' : 'Saasie for Product of the Year goes';
       emitChat(ctx, { channel: 'wins', from: '@saasies', text: `And the ${saasie} to... ${best.name}${again ? '. Again!' : '!'}` });
-    }
+    } else missedPoty(ctx);
     otherAwards(ctx, best ?? null);
     if (state.flags.worstOutageYear === yearIndex) {
       ctx.emit({ type: 'award', text: `Worst Outage: ${state.flags.worstOutageProduct ?? 'your product'}. The trophy is a melted server.` });

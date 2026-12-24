@@ -3,9 +3,9 @@
 import { h, setText, fmtMoney } from '../dom.js';
 import { capacityOf, MOOD_INFO, roleName } from '../content.js';
 import { portrait, liveView } from '../widgets.js';
-import { createWire } from '../next/beads.js';
+import { createTube } from '../next/tube.js';
 import { strainOf, energyOf, STRAIN_WARN } from '../v2content.js';
-import { idleStaff, upkeepShort } from '../needs.js';
+import { idleStaff, upkeepShort, upkeepBeyond } from '../needs.js';
 import { jobSuggestions } from '../../sim/jobs.js';
 import { supportLoad } from '../../sim/products.js';
 import { needsSignals } from '../../sim/needs.js';
@@ -48,7 +48,7 @@ export function groupsOf(s) {
   group('idle', 'Nothing to do');
   for (const j of s.projects) group(`project:${j.id}`, projectLabel(s, j), stalledProject(s, j) ? 'nobody on it' : '');
   const short = upkeepShort(s);
-  group('maintenance', 'Maintenance', needsSignals(s).noMaintenance ? 'nobody on it' : short ? `needs ${short} more` : '');
+  group('maintenance', 'Maintenance', needsSignals(s).noMaintenance ? 'nobody on it' : !short ? '' : upkeepBeyond(s, short) ? 'not enough' : `needs ${short} more`);
   group('support', jobLabel(s, 'support'), coveredNote(supportCovered(s)));
   group('oversight', jobLabel(s, 'oversight'), coveredNote(checkingCovered(s)));
   const responders = s.outage?.responderIds ?? [];
@@ -118,13 +118,12 @@ export function peopleList(ctx, { openCard, compare }) {
   }
 
   function row(s, p, worn, bind) {
-    const wire = createWire('stamina');
+    const tube = createTube('sm');
     const value = h('b.num');
     bind((st) => {
       const c = st.staff.find((x) => x.id === p.id);
       if (!c) return;
-      wire.set(energyOf(c), { jump: true });
-      wire.tint(wornOut(c) ? 'var(--debt)' : '');
+      tube.set(energyOf(c));
       setText(value, Math.round(energyOf(c)));
     });
     const flags = [
@@ -138,10 +137,11 @@ export function peopleList(ctx, { openCard, compare }) {
       portrait(p, 32),
       h('span.nx-p-who', null,
         h('span.nx-p-line', null, h('b', { text: p.name }), value),
-        h('span.nx-p-line', null, h('span.nx-p-title', { text: jobTitle(p) }), h('span.nx-p-energy', { title: 'Energy' }, wire.el)),
-        // Out of their job's group, a worn-out person still says what they are on.
-        worn ? h('span.nx-p-doing', { text: doingText(s, p) }) : null,
-        flags.length ? h('span.nx-p-flags', null, ...flags.map(([text, tone]) => h(`span.nx-p-flag${tone ? `.nx-p-${tone}` : ''}`, { text }))) : null));
+        h('span.nx-p-line', null, h('span.nx-p-title', { text: jobTitle(p) })),
+        // Out of their job's group, a worn-out person still says what they are on, and one who is away why.
+        worn || p.mood === 'away' || p.assignment?.type === 'sabbatical' ? h('span.nx-p-doing', { text: doingText(s, p) }) : null,
+        flags.length ? h('span.nx-p-flags', null, ...flags.map(([text, tone]) => h(`span.nx-p-flag${tone ? `.nx-p-${tone}` : ''}`, { text }))) : null),
+      h('span.nx-p-energy', { title: 'Energy' }, tube.el));
   }
 
   function render(s, bind) {

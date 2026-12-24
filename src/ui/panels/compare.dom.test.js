@@ -39,6 +39,12 @@ describe('Compare the team', () => {
     expect(openCard).not.toHaveBeenCalled();
   });
 
+  it('hands out the order it shows, for stepping through the team', () => {
+    const { s, view, names, head } = setup();
+    head('Name').click();
+    expect(view.order(s).map((p) => p.name)).toEqual(names());
+  });
+
   it('keeps Meaning out of the columns until it is revealed', () => {
     const { s } = setup();
     s.unlocks = { ...s.unlocks, meaning: null };

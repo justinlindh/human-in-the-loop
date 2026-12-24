@@ -676,9 +676,9 @@ staff · raised by a rule · staged: visitor_chair
 
 | Choice | Effects |
 |---|---|
-| Watch in silence | team meaning -1; Learning speed +15% for 8 weeks ("Lessons from the user test") |
-| Explain everything as they go | team meaning +3 |
-| Skip it and keep building | Output +5% for 4 weeks ("Heads down") |
+| Watch in silence | userTest: watch |
+| Explain everything as they go | team meaning +3; userTest: explain |
+| Skip it and keep building | userTest: skip |
 
 ## The office closes `lockdown_start`
 
@@ -1224,7 +1224,7 @@ When: `(s) => s.staff.length >= N.saturdayStaff`
 
 | Choice | Effects |
 |---|---|
-| Saturday it is | team meaning -3; team strain +10; Output +8% for 2 weeks ("Saturdays") |
+| Saturday it is | team meaning -3; team energy -10; Output +8% for 2 weeks ("Saturdays") |
 | No. Mmkay? | their meaning -3; team meaning +2 |
 
 ## The incubator house `incubator_house`
@@ -1260,7 +1260,7 @@ When: `(s) => s.automation.ops.level >= N.oatOpsLevel && s.staff.length >= N.oat
 | Choice | Effects |
 |---|---|
 | Send it back | cash -$3,000 |
-| Keep it | Stamina drain -10% for 52 weeks ("The oat milk reserve"); leaves oat_milk for 26 weeks |
+| Keep it | Energy drain -10% for 52 weeks ("The oat milk reserve"); leaves oat_milk for 26 weeks |
 | Donate it | brand +2 |
 
 ## Is it kielbasa? `is_it_kielbasa`

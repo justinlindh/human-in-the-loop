@@ -50,6 +50,24 @@ it('says holding, not losing, for a week that earns in the red', () => {
   expect(top.querySelector('.nx-runway.nx-bad')).toBeNull();
 });
 
+it('says the clock is stopped while a drawer holds it, and runs again on a speed', () => {
+  const s = createGame({ seed: 11 });
+  const root = document.createElement('div');
+  document.body.append(root);
+  let speed = 1;
+  const ui = createUI({ root, getState: () => s, dispatch: () => ({ ok: true }), controls: { getSpeed: () => speed, setSpeed: (k) => { speed = k; } } });
+  ui.update(s);
+  root.querySelectorAll('.nx-menu .nx-item')[1].click();
+  ui.update(s);
+  const line = root.querySelector('.nx-stopped');
+  expect(line.hidden).toBe(false);
+  expect(line.textContent).toBe('Stopped while this is open');
+  const [pause, run] = root.querySelectorAll('.nx-speed');
+  expect(pause.classList.contains('nx-held')).toBe(true);
+  run.click();
+  expect(root.querySelector('.panel-wrap .panel-head .x')).toBeNull();
+});
+
 it('reads box sales where nothing earns by the month', () => {
   const { top } = screen((s) => { s.stats.launches = 1; s.products.push({ id: 'p1', boxed: true, mrr: 0, customers: 0, name: 'Boxed', health: 100 }); });
   expect(top.textContent).toContain('Boxes');

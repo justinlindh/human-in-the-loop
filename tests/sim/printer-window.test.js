@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { EVENTS } from '../../src/data/events.js';
 import { B } from '../../src/sim/balance.js';
 import { eligibleEvents } from '../../src/sim/events.js';
+import { cardWaiting } from '../../src/sim/asks.js';
 import { windowsSystem, windowWeek } from '../../src/sim/windows.js';
 import { runBot } from '../../src/sim/bots.js';
 import { game, addStaff, pinPacing, makeCtx } from './helpers.js';
@@ -108,12 +109,12 @@ describe('printer_jam fires in a window after the Office Floor (#1022)', () => {
     for (const bot of ['balanced', 'sensible', 'allHumans']) {
       let floor = null;
       let jam = null;
-      // A bot opens a question and answers it between two weeks, so the jam is caught as it opens.
-      let live;
+      // The window promises when the jam is raised; how long it then waits depends on what is ahead of it in the queue.
       runBot(bot, 2, 700, {
-        setup: (s) => { live = s; },
-        onWeek: (s) => { if (floor === null && s.officeStage >= 1) floor = s.flags.floorWeek; },
-        onEvents: () => { if (jam === null && live.pendingDecision?.eventId === 'printer_jam') jam = live.week; },
+        onWeek: (s) => {
+          if (floor === null && s.officeStage >= 1) floor = s.flags.floorWeek;
+          if (jam === null && cardWaiting(s, 'printer_jam')) jam = s.week;
+        },
       });
       expect(floor, bot).not.toBe(null);
       expect(jam - floor, bot).toBeLessThanOrEqual(N.printerToWeeks + 8);

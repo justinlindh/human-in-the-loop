@@ -35,6 +35,7 @@ import { MISREAD_GREEN } from './screens.js';
 import { matchSpots, pickSpot, spotDebug, spotRing } from './spots.js';
 import { createCrowd } from './crowd.js';
 import { createLaunches } from './launch.js';
+import { createLaunchSigns } from './launch-sign.js';
 import { createIncidentScene } from './incident-scene.js';
 import { between, draw, fixed } from './rand.js';
 
@@ -746,6 +747,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   function forgetCompany() {
     if (standup) endStandup();
     dropScenes();
+    launchSigns.reset();
     interview.reset();
     loose?.clear();
     for (const r of [...recs.values(), ...leavers]) disposeRec(r);
@@ -764,6 +766,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     lastState = state;
     if (!state?.pendingDecision) releaseFaces(['decision', 'emergency']);
     if (!state?.gameOver) releaseFaces(['won', 'lost']);
+    launchSigns.sync(state);
     growth.sync(state);
     // What someone gained in training is told by the card about them, if there is one, not by a celebration as well.
     for (const p of state?.staff ?? []) if (training.covers(p.id, state.week)) growth.drop(p.id);
@@ -946,6 +949,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     // The first launch that can be filmed is. The company's party waits until the camera is back.
     const party = () => { const p = heldParty; heldParty = null; if (p) companyParty(p.cause); };
     (events ?? []).some((e) => e.type === 'launch' && launches.start(state, e, party));
+    for (const e of events ?? []) if (e.type === 'launch') launchSigns.launch(e, state);
     for (const e of events ?? []) {
       switch (e.type) {
         case 'hire': if (e.staffId) hired.add(e.staffId); break;
@@ -1663,9 +1667,11 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   function showBanner(cause) {
     if (!partyCast.length) return;
     partyAt.position.set(partyCast.reduce((v, r) => v + r.pos.x, 0) / partyCast.length, 0, partyCast.reduce((v, r) => v + r.pos.z, 0) / partyCast.length);
+    partyBanner = true;
+    // A launch puts up a sign of its own over them, with the score.
+    if (launchSigns.party(cause, { x: partyAt.position.x, z: partyAt.position.z })) return;
     if (!partyAt.parent) group.add(partyAt);
     labels.banner?.(cause, partyAt);
-    partyBanner = true;
   }
   // cause: what the company is celebrating (celebrate.cause: "Product 5 launched", "Product of the
   // Year: Product 5"), shown as a banner over the crowd. No cause, no banner.
@@ -2181,6 +2187,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   robotOut = () => robot.blocker();
   const momentCam = createMomentCamera(rig);
   const spotlights = createSpotlights({ camera: momentCam });
+  const launchSigns = createLaunchSigns({ labels, recs, office, filming: () => launches.active, speed: () => speed });
   let heldParty = null;
   const launches = createLaunches({ office, recs, spotlights, low, fx, speed: () => speed, parent: group });
   const radio = createRadio({ office, parent: group, low });
@@ -2248,8 +2255,9 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
 
   // The last step of a frame: everyone on the floor, pets included, is drawn clear of everyone else
   // (crowd.js).
-  const crowd = createCrowd({ isBlocked: (x, z) => office.nav().isBlocked(x, z) });
+  const crowd = createCrowd({ isBlocked: (x, z) => office.nav().isBlocked(x, z), room: (x, z) => office.nav().room(x, z) });
   const STAND_TURN = 0.8;  // how far someone standing turns for a passer, against a walker's 1
+  const LEAN_M = 0.16;     // how far the lean away from a passer takes a head sideways (PASS in character.js)
   const NO_WAY = [], crowdList = [], robotBody = { id: 'robot', give: 0, r: 0.28, petsOnly: true };
 
   // How freely someone gives way. Whoever is seated, lying, at an item or in place in a scene stays
@@ -2298,9 +2306,13 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   // of turns to the side they come from, and leans out of their way.
   function turnFor(b) {
     const ry = b.id.char.root.rotation.y, c = Math.cos(ry), s = Math.sin(ry), left = b.tx * c - b.tz * s;
-    if (!b.still) return b.id.char.setPass(left);
+    const pass = (side, ahead) => {
+      const away = -Math.sign(side) * LEAN_M;
+      b.id.char.setPass(side, ahead, side ? crowd.leanRoom(b, away * c, -away * s) : 1);
+    };
+    if (!b.still) return pass(left);
     const from = b.fx * c - b.fz * s, ahead = b.tx * s + b.tz * c;
-    return b.id.char.setPass((Math.abs(from) > Math.abs(left) ? from : left) * STAND_TURN, ahead * STAND_TURN);
+    return pass((Math.abs(from) > Math.abs(left) ? from : left) * STAND_TURN, ahead * STAND_TURN);
   }
 
   // The walk grid doesn't know where people are: someone right behind another going the same way holds
@@ -3238,6 +3250,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     incentives.update(dt);
     interview.update(dt);
     launches.update(dt);
+    launchSigns.update(dt);
     moments.update(dt, lastState);
     training.update(dt);
     tiredDesks.update();

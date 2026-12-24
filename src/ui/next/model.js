@@ -29,8 +29,8 @@ export function sectionsFor(id, s) {
 // The menu a panel is reached through: its own name when it is a menu itself.
 export const menuFor = (id) => SECTIONS.find((g) => g.tabs.some((t) => t.id === id))?.menu ?? id;
 
-// Team stamina, 0 to 100: what is left of each person's strain, over everyone who is in.
-export function teamStamina(s) {
+// Team energy, 0 to 100: what is left of each person's strain, over everyone who is in.
+export function teamEnergy(s) {
   const here = (s.staff ?? []).filter((p) => p.mood !== 'away');
   if (!here.length) return 0;
   return Math.round(here.reduce((a, p) => a + (100 - strainOf(p)), 0) / here.length);
@@ -134,7 +134,7 @@ export function shortAmount(part) {
   if (part.unit === 'pct') return `${a > 0 ? '+' : ''}${a}%`;
   // Points are whole; a sliver of one still says which way it goes.
   const n = Math.round(a);
-  return n ? `${n > 0 ? '+' : ''}${n}` : a > 0 ? 'up a little' : 'down a little';
+  return n ? `${n > 0 ? '+' : ''}${n.toLocaleString('en-US')}` : a > 0 ? 'up a little' : 'down a little';
 }
 
 // One choice's parts as the card draws them: a cell for each column it moves, the other changes as words,
@@ -142,7 +142,7 @@ export function shortAmount(part) {
 // `here` holds the ids of people on staff: a part can name someone who is not in the office yet.
 // Parts add up only when they land together: the same key, the same week and the same length, each with an
 // amount. Company amounts simply add; people's are averaged over the team. Anything else keeps its own line.
-function together(parts, team) {
+export function together(parts, team) {
   const groups = new Map();
   parts.forEach((p, i) => {
     const key = p.amount == null || p.vague ? i : `${p.key}|${p.inWeeks ?? 0}|${p.weeks ?? 0}`;
@@ -176,7 +176,7 @@ export function choiceView(parts = [], here = null, named = true) {
   const each = new Map();
   let pooled = 0;
   let vague = false;
-  // Stamina that lands now is counted person by person, so each can be shown their own share.
+  // Energy that lands now is counted person by person, so each can be shown their own share.
   const stamina = (p) => (p.key === 'strain' || p.key === 'teamStrain') && p.amount != null && !p.inWeeks && !p.weeks;
   for (const p of [...parts.filter(stamina), ...together(parts.filter((q) => !stamina(q)), here?.size)]) {
     const ids = p.who === 'product' ? [] : (p.whoIds ?? []).filter((id) => !here || here.has(id));
@@ -206,7 +206,7 @@ export function choiceView(parts = [], here = null, named = true) {
 
 // "You have now" and, with a choice previewed, what it would leave. A figure the choice does not move stays.
 export function totals(s, view) {
-  const now = { cash: s.cash, strain: teamStamina(s), brand: Math.round(s.brand ?? 0) };
+  const now = { cash: s.cash, strain: teamEnergy(s), brand: Math.round(s.brand ?? 0) };
   if (!view) return { now, next: null };
   const next = { ...now };
   const { cells } = view;
