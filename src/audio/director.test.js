@@ -892,6 +892,57 @@ describe('audio director', () => {
     } finally { ASSETS.sfx = saved; }
   });
 
+  describe('the waffle tune, twice', () => {
+    const party = [{ type: 'incentive', reward: 'waffle_party', staffId: 's1' }];
+    const held = { speed: 1, running: true, spotlight: { kind: 'waffle_party' } };
+    const free = { speed: 1, running: true };
+    const over = { active: false, kind: 'waffle_party' };
+    const stops = (cmds) => cmds.filter((c) => c.op === 'stop' && c.tag === 'stingerAgain').length;
+    const start = () => {
+      const d = createDirector();
+      const s = state();
+      d.update(s, 0, free);
+      const passes = d.events(party, s, 10).filter((c) => c.cue === 'stinger.waffle').map((c) => c.at);
+      return { d, s, passes };
+    };
+
+    it('plays both passes of a party that runs its length', () => {
+      const { d, passes } = start();
+      expect(passes).toEqual([10, 18.65]);
+      expect(d.sceneChange({ active: true, kind: 'waffle_party' }, 10.1)).toEqual([]);
+      expect(d.sceneChange({ active: false, kind: 'printer_jam' }, 12)).toEqual([]);
+      expect(d.sceneChange(over, 26)).toEqual([]);
+    });
+
+    it('drops the second pass of a party skipped as it starts, as at top speed', () => {
+      const { d } = start();
+      expect(stops(d.sceneChange(over, 10.1))).toBe(1);
+      expect(d.sceneChange(over, 10.2)).toEqual([]);
+    });
+
+    it('drops it when a party that never held the clock is skipped', () => {
+      const { d, s } = start();
+      d.update(s, 12, free);
+      expect(stops(d.sceneChange(over, 14))).toBe(1);
+    });
+
+    it('keeps it when a menu lets go of the clock and the party plays on', () => {
+      const { d, s } = start();
+      d.update(s, 12, held);
+      expect(stops(d.update(s, 14, { ...free, menuPause: true }))).toBe(0);
+      expect(stops(d.update(s, 16, held))).toBe(0);
+    });
+
+    it('drops it with the company, and a sting waiting for it no longer does', () => {
+      const { d } = start();
+      expect(stops(d.update(state(), 12, free))).toBe(1);
+      const skipped = start();
+      skipped.d.sceneChange(over, 11);
+      const at = skipped.d.cue('packUnlocked', 11).find((c) => c.cue === 'stinger.feat').at;
+      expect(at).toBeCloseTo(10 + ASSETS.stingers.waffle.duration);
+    });
+  });
+
   it('lets a spotlight keep its own sounds: a waffle party still cheers and plays its stinger', () => {
     const d = createDirector();
     d.setQuality('high');
