@@ -24,6 +24,14 @@ describe('scene.mjs --patch-js', () => {
     expect(existsSync(out)).toBe(true);
   }, MS + 20000);
 
+  it('waits for the era models an office needs, however late they load', async () => {
+    const r = await spawnAsync(process.execPath, ['tests/tools/scene-slow-models.mjs'], { cwd: ROOT, timeout: MS });
+    expect(r.status, r.stderr.slice(-400)).toBe(0);
+    const { height, errors } = JSON.parse(r.stdout.trim().split('\n').at(-1));
+    expect(errors).toEqual([]);
+    expect(height).toBeGreaterThan(0);
+  }, MS + 20000);
+
   it('dump.mjs --browser writes --trace-js values per frame', async () => {
     const r = await run('dump', ['--browser', '--mock', 'floor', '--out', join(tmp, 'dump-trace'), '--frames', '0,30', '--trace-js', 'frame + ":" + S.staff.length']);
     expect(r.status, r.stderr.slice(-400) + r.stdout.slice(-400)).toBe(0);

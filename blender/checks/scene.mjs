@@ -93,6 +93,7 @@ export async function renderScene(H, o) {
     };
     apply(o.pre);
     if (o.paused) R.setSpeed(0);
+    await window.__assets();
     // At least one step with --focus: the stage builds on the first, and building it re-frames the office.
     window.__step(Math.max(o.warm ?? 60, o.focus ? 1 : 0));
     // After warm-up: building the stage frames the camera on the whole office.
@@ -106,6 +107,7 @@ export async function renderScene(H, o) {
     apply(o.patch);
     // An async body (patch-js.js): it can await an import of a module, and the still waits for it to finish.
     if (o.patchJs) await (await import('/blender/checks/patch-js.js')).runJs(o.patchJs, { S, R });
+    await window.__assets();
     if (o.event) R.handleEvents([].concat(o.event), S);
     if (o.focusOn) { window.__step(3); const f = (0, eval)(o.focusOn); R.focusAt(f[0], f[2], o.zoom ?? 2.5); window.__step(1); }
     if (o.cropAround) { window.__step(3); around = (0, eval)(o.cropAround); }
