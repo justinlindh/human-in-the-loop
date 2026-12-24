@@ -807,6 +807,29 @@ export const ITEMS = [
     publish: true,
   },
 
+  // docs/features/office.md, Office fridge: an ordinary visit and a missing lunch, staged by the render
+  // checks' own fixture on the floor mock. The camera holds on the fridge and the visitor walks to it.
+  ...[['fridge', '{}'], ['fridge-lunch', '{ gone: true }']].map(([name, opts]) => ({
+    id: `moment-${name}`, title: `Staged moment: ${name}`, query: 'mock=floor&time=day&speed=1', seconds: 28, warmup: 0, audio: true,
+    setup: `(async () => {
+      const R = window.__hitlRender, S = window.__HITL.state;
+      window.__advance = (n = 1) => { for (let i = 0; i < n; i++) window.__capture.frame(); };
+      const { setupFridge } = await import('/src/render/checks.js');
+      window.__advance(120);
+      const set = await setupFridge(R, S, ${opts});
+      if (!set) throw new Error('capture: nobody was sent to the fridge');
+      const v = R.office.placed.get(set.id).target;
+      window.__at = { x: v.x, z: v.z };
+      ${CLEAN};
+      // The office's floating stat chips would read as part of the joke.
+      document.getElementById('clean-shot').textContent += ' .hitl-stat:not(.hitl-banner) { display: none !important; }';
+    })()`,
+    camera: [{ at: 0, target: { js: '(() => window.__at)()' }, zoom: 6 }],
+    screenshots: [6, 12, 18],
+    out: [{ path: `moments/${name}.mp4`, size: '1280x720', from: 0, seconds: 22, loop: 'none' }],
+    publish: true,
+  })),
+
   // The two bystander reactions of docs/features/moments.md, staged by the render checks' own fixtures on
   // the floor mock: a clicked person turns to the camera and barks; colleagues watch someone being fired.
   ...[
