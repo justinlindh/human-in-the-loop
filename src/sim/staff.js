@@ -244,7 +244,7 @@ export const SICK_LEAVE = 'Signed off sick';
 export const onSickLeave = (state, p) => p.mood === 'away' && state.flags[`awayFor_${p.id}`] === SICK_LEAVE;
 
 // Sends someone away for some weeks. In the middle of a workshop the leave is booked instead, in flags.leaveBooked,
-// and startBookedLeave begins it the week after the workshop lands. Returns whether they left now.
+// and startBookedLeave begins it once they have worked the week after the workshop lands. Returns whether they left now.
 // label: what the interface calls it (none for a sabbatical); backToJob: they return to the job they have now, which
 // waits in flags.returnTo_<id>, rather than to their role's usual one.
 export function goAway(state, p, { weeks, label = null, backToJob = true }) {
@@ -269,6 +269,9 @@ export function jobAfterLeave(state, p) {
   const had = state.flags[`returnTo_${p.id}`];
   return had && !jobProblem(state, p, had) ? { ...had } : defaultAssignment(p);
 }
+
+// Whether someone's workshop has landed and their booked leave starts at the end of this week.
+export const leavingNow = (state, p) => !p.training && p.mood !== 'away' && !!state.flags.leaveBooked?.[p.id];
 
 // Begins the leave of everyone whose workshop has landed. onLeave(person, leave) runs for each.
 export function startBookedLeave(state, onLeave) {
@@ -468,7 +471,7 @@ export function staffUpkeep(ctx) {
       if (!workshopDue(state, p)) levelUp(ctx, p);
     }
     if (workshopDue(state, p)) landTraining(ctx, p);
-    if (weekAway(state, p)) {
+    if (!ctx.atWork?.has(p.id) && weekAway(state, p)) {
       const from = state.flags[`awayFor_${p.id}`];
       delete state.flags[`awayFor_${p.id}`];
       const [text, short] = from === SICK_LEAVE ? ['is back from sick leave, and feels like a person again.', 'Back, and a person again']

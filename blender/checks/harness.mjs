@@ -129,7 +129,7 @@ export async function startHarness({ gpu = wantGpu(), browsers = 1, auditDraws =
       });
       await page.addInitScript(`${auditDraws ? `(${installDrawAudit.toString()})();` : ''}${INIT}`);
       pt.mark('initScript');
-      await page.goto(`${base}?snap=1&${query}`, { waitUntil: 'load' });
+      await page.goto(`${base}?snap=1&${query}`, { waitUntil: 'load', timeout: 90000 });
       pt.mark('goto');
       await page.waitForFunction(() => window.__HITL && window.__hitlRender?.ready, null, { timeout: 120000, polling: 50 });
       pt.mark('waitReady');

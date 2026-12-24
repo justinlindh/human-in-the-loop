@@ -52,7 +52,7 @@ function scannedTarget(where) {
 const jobs = Number(opt('jobs', 4));
 if (!Number.isInteger(jobs) || jobs < 1) { console.error(`loop: --jobs wants a whole number of at least 1, not ${opt('jobs')}`); process.exit(2); }
 
-import { SHIM } from './loop-page.mjs';
+import { SHIM, waitForBoot } from './loop-page.mjs';
 
 // A clean pass is recorded with every file its pages requested and its own import graph; a rerun with
 // the same flags and sim (the indexed snapshots come from it) skips while all of those are unchanged.
@@ -100,13 +100,8 @@ try {
     page.on('pageerror', (e) => errors.push(e.message));
     await page.addInitScript(SHIM);
     await page.addInitScript((list) => { for (const [k, v] of list) localStorage.setItem(k, v); }, await snapshotEntries(target.file));
-    await page.goto(`${base}?quality=medium`, { waitUntil: 'load' });
-    // Loading (models, fonts) runs on real promises; frames keep the page's own timers moving.
-    for (let i = 0; i < 1200; i++) {
-      if (await page.evaluate(() => !!(window.__HITL && window.__hitlRender?.ready))) break;
-      await page.evaluate(() => window.__frame(1));
-      await new Promise((r) => setTimeout(r, 50));
-    }
+    await page.goto(`${base}?quality=medium`, { waitUntil: 'load', timeout: 90000 });
+    await waitForBoot(page);
     await pinIndexPacing(page);
     const res = await page.evaluate(({ seconds, moveM }) => {
       const H = window.__HITL, R = window.__hitlRender;
@@ -172,12 +167,8 @@ try {
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => { if (m.type() === 'warning') warnings.push(m.text()); });
     await page.addInitScript(SHIM);
-    await page.goto(`${base}?seed=1&quality=low`, { waitUntil: 'load' });
-    for (let i = 0; i < 1200; i++) {
-      if (await page.evaluate(() => !!(window.__HITL?.playing && window.__hitlRender?.ready))) break;
-      await page.evaluate(() => window.__frame(1));
-      await new Promise((r) => setTimeout(r, 50));
-    }
+    await page.goto(`${base}?seed=1&quality=low`, { waitUntil: 'load', timeout: 90000 });
+    await waitForBoot(page, { playing: true });
     const r = await page.evaluate(async () => {
       const H = window.__HITL, R = window.__hitlRender, S = () => H.state;
       const { B } = await import('/src/sim/balance.js');
@@ -314,12 +305,8 @@ try {
       page.on('console', (m) => { if (m.type() === 'warning') warnings.push(m.text()); });
       await page.addInitScript(SHIM);
       await page.addInitScript((list) => { for (const [k, v] of list) localStorage.setItem(k, v); }, await snapshotEntries(target.file));
-      await page.goto(`${base}?quality=medium`, { waitUntil: 'load' });
-      for (let i = 0; i < 1200; i++) {
-        if (await page.evaluate(() => !!(window.__HITL && window.__hitlRender?.ready))) break;
-        await page.evaluate(() => window.__frame(1));
-        await new Promise((r) => setTimeout(r, 50));
-      }
+      await page.goto(`${base}?quality=medium`, { waitUntil: 'load', timeout: 90000 });
+      await waitForBoot(page);
       await pinIndexPacing(page);
       const r = await page.evaluate(async (scene) => {
         const H = window.__HITL, R = window.__hitlRender, S = () => H.state;

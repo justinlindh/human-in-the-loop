@@ -202,7 +202,7 @@ describe('issue #912: music night stays special once the ladder is climbed', () 
 });
 
 describe('natural vacations', () => {
-  it('everyone takes about two weeks a year, staggered, and a crunch or outage postpones it with strain', async () => {
+  it('everyone takes about a week a year, staggered, and a crunch or outage postpones it with strain', async () => {
     const { runBot } = await import('../../src/sim/bots.js');
     const { vacationSystem } = await import('../../src/sim/strain.js');
     const awayWeeks = {};
