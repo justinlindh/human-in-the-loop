@@ -332,8 +332,9 @@ export const B = {
     shownExpiry: true, droughtRule: true, smallDecisions: true, firstTest: true,
   },
   // The first user test under B.pacing.firstTest: the share of the project's work that fixing the problem adds and
-  // skipping the test saves, and the points a fixed problem adds to every review.
-  firstTest: { fixWork: 0.1, skipWork: 0.1, reviewBonus: 1 },
+  // skipping the test saves, and the points a fixed problem adds to every review. Once the work is done, the launch
+  // waits holdWeeks at most for a question that has not opened yet, and goes ahead at once under a cash warning.
+  firstTest: { fixWork: 0.1, skipWork: 0.1, reviewBonus: 1, holdWeeks: 3 },
   // The attention clock, in real seconds: `gap` is the least running play between two asks (`gapFast` above
   // 1x speed), `launchGap` the least between two launch cards (`launchGapFast` above 1x), `quiet` the hush
   // after a modal or beat, `expiry` how long a low-priority ask waits before it resolves to its default, and at

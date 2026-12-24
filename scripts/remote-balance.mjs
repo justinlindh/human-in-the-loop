@@ -19,7 +19,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseFields, compare, markdown } from './events/pair-report.js';
-import { SLOTS, clock, expectedEnd, now, playing, takeTurn, throughLimit } from './remote-queue.mjs';
+import { SLOTS, clock, expectedEnd, now, playing, shardsHeld, takeTurn, throughLimit } from './remote-queue.mjs';
 
 const HARNESS = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const USAGE = 'usage: node scripts/remote-balance.mjs <balance|pair|exec|tests --pr N> [options] [--shards N] [--min-shards N] [--start] [--fetch <run id>] [--workflow-ref <branch>] [-- <command>]';
@@ -274,11 +274,7 @@ async function dispatch(spec, workflowRef, asked) {
   fail(`the run was asked for but never appeared in \`gh run list\`; if it is there, cancel "balance ${tag}"`, 1);
 }
 
-// The shards held by balance runs GitHub has not finished, whoever started them. A run whose name does
-// not say counts as holding them all.
-const busy = async () => JSON.parse(await gh(['run', 'list', '--workflow', 'balance.yml', '--limit', '100', '--json', 'status,displayTitle']))
-  .filter((r) => r.status !== 'completed')
-  .reduce((sum, r) => sum + Number(/^balance n(\d+)-/.exec(r.displayTitle)?.[1] ?? SLOTS), 0);
+const busy = () => shardsHeld(gh);
 
 // Waits for the run to end. With `startBy` (on `now`'s clock), a run with no shard playing by then is
 // cancelled, and with `finishBy` so is one still going. A run that has ended is collected however late.

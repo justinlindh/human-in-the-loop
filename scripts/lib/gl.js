@@ -134,19 +134,62 @@ async function withBrowserTmp(launch) {
 // How long a page may take to load: on a busy machine a load outlasts Playwright's 30 s.
 export const PAGE_LOAD_TIMEOUT = 90000;
 
-// Gives every page of `browser`, from newPage or a new context, PAGE_LOAD_TIMEOUT to load. A tool
-// that calls page.setDefaultTimeout overrides it, and sets the navigation timeout again after.
+// Makes page.goto say what was still unanswered when a load times out, then load once more. A
+// second timeout is reported the same way and thrown.
+export function retryStuckLoad(page, log = console.error) {
+  if (!page.goto || !page.on) return page;
+  const open = new Map();
+  let dropped = [];
+  page.on('request', (r) => open.set(r, Date.now()));
+  page.on('requestfinished', (r) => open.delete(r));
+  page.on('requestfailed', (r) => { open.delete(r); dropped.push(`${r.url()} (${r.failure()?.errorText})`); });
+  const goto = page.goto.bind(page);
+  const report = (url) => {
+    const now = Date.now();
+    const lines = [...open].sort((a, b) => a[1] - b[1]).map(([r, at]) => `  open ${Math.round((now - at) / 1000)} s: ${r.url()}`);
+    log([`page load timed out: ${url}; ${lines.length} request(s) still open, ${dropped.length} failed`,
+      ...lines.slice(0, 20), ...dropped.slice(0, 10).map((d) => `  failed: ${d}`)].join('\n'));
+  };
+  const load = async (url, opts) => {
+    open.clear();
+    dropped = [];
+    try {
+      return await goto(url, opts);
+    } catch (e) {
+      if (e.name === 'TimeoutError') report(url);
+      throw e;
+    }
+  };
+  page.goto = async (url, opts) => {
+    try {
+      return await load(url, opts);
+    } catch (e) {
+      if (e.name !== 'TimeoutError') throw e;
+      log(`loading ${url} once more`);
+      return load(url, opts);
+    }
+  };
+  return page;
+}
+
+// Gives every page of `browser`, from newPage or a new context, PAGE_LOAD_TIMEOUT to load, with
+// retryStuckLoad on its goto. A tool that calls page.setDefaultTimeout overrides the limit, and
+// sets the navigation timeout again after.
 export function allowSlowLoads(browser) {
   const newPage = browser.newPage.bind(browser);
   browser.newPage = async (...a) => {
     const page = await newPage(...a);
     page.setDefaultNavigationTimeout(PAGE_LOAD_TIMEOUT);
-    return page;
+    return retryStuckLoad(page);
   };
   const newContext = browser.newContext.bind(browser);
   browser.newContext = async (...a) => {
     const ctx = await newContext(...a);
     ctx.setDefaultNavigationTimeout(PAGE_LOAD_TIMEOUT);
+    if (ctx.newPage) {
+      const inContext = ctx.newPage.bind(ctx);
+      ctx.newPage = async (...b) => retryStuckLoad(await inContext(...b));
+    }
     return ctx;
   };
 }

@@ -11,10 +11,11 @@ import { FIRST_ASKS } from './first-asks.js';
 import { DATED_ASKS } from './dated-asks.js';
 
 // The first user test's choices, with B.pacing.firstTest on and off. {testStuck} is what the stranger got stuck on.
+// doneHint: the hint once the product's work is done and only the question holds the launch.
 const FIRST_TEST_CHOICES = [
   { label: 'Watch in silence', hint: 'See what goes wrong. About a week to fix it, and better reviews at launch', effects: { userTest: 'watch' }, outcome: '{testStuck} Fixing it takes about a week.' },
   { label: 'Explain everything as they go', hint: 'The team feels great. Any problem is still there at launch', effects: { teamMeaning: 3, userTest: 'explain' }, outcome: 'They love it! They loved the explanation, anyway.' },
-  { label: 'Skip it and keep building', hint: 'Launch about a week sooner. Any problem is still there at launch', effects: { userTest: 'skip' }, outcome: 'You will find out what users think at launch. Like everyone does.' },
+  { label: 'Skip it and keep building', hint: 'Launch about a week sooner. Any problem is still there at launch', doneHint: 'Launch right away. Any problem is still there at launch', effects: { userTest: 'skip' }, outcome: 'You will find out what users think at launch. Like everyone does.' },
 ];
 const QUIET_TEST_CHOICES = [
   { label: 'Watch in silence', hint: 'It hurts. Everyone learns faster for 8 weeks', effects: { teamMeaning: -1, modifier: { key: 'xp', value: 0.15, weeks: 8, label: 'Lessons from the user test' } }, outcome: 'They look for the save button for four minutes. Nobody breathes. Nobody forgets it.' },

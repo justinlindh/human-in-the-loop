@@ -24,12 +24,12 @@
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
 import { glMode, holdRenderLock, launchChromium } from '../../scripts/lib/gl.js';
-import { resolveTarget, snapshotEntries } from '../../scripts/events/load.js';
+import { resolveTarget, ensureIndex, snapshotEntries } from '../../scripts/events/load.js';
 import * as indexPlay from '../../scripts/events/play.js';
 // An older checkout's index has no pin to match.
 const pinIndexPacing = (page) => indexPlay.pinIndexPacing?.(page);
 import { simHash, indexDir, readIndex } from '../../scripts/events/lib.js';
-import { spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fmtTrace, fmtActor, ACTOR_JS } from './diag.mjs';
@@ -43,8 +43,10 @@ const seconds = Number(opt('seconds', 30));
 const MOVE_M = 0.3;
 // The state before the tick of the first moment in seed 1's balanced run that matches a find.js
 // --where predicate: the index keeps no snapshot of a moment with no decision, such as a launch.
-function scannedTarget(where) {
-  const r = spawnSync(process.execPath, [fileURLToPath(new URL('../../scripts/events/find.js', import.meta.url)), '--where', where, '--bot', 'balanced', '--seed', '1', '--limit', '1', '--json'], { encoding: 'utf8' });
+// It runs beside the other checks' page loads, so it must not block this process's dev server.
+async function scannedTarget(where) {
+  const args = [fileURLToPath(new URL('../../scripts/events/find.js', import.meta.url)), '--where', where, '--bot', 'balanced', '--seed', '1', '--limit', '1', '--json'];
+  const r = await new Promise((done) => execFile(process.execPath, args, { encoding: 'utf8', maxBuffer: 1 << 25 }, (error, stdout, stderr) => done({ status: error ? error.code : 0, stdout, stderr, error })));
   if (r.status !== 0 && r.status !== 1) throw new Error(`find.js: ${(r.stderr || r.stdout || r.error?.message || '').trim().slice(0, 200)}`);
   const [row] = JSON.parse(r.stdout || '[]');
   return row ? { file: row.snapshotFile, row } : null;
@@ -68,6 +70,8 @@ const requested = new Set();
 
 const mode = glMode({ argv });
 holdRenderLock(mode);
+// Before the server: building blocks this process, and a page load it serves would time out.
+ensureIndex();
 const server = await createServer({ server: { port: 0, strictPort: false }, logLevel: 'error' });
 await server.listen();
 const base = server.resolvedUrls.local[0];
@@ -292,7 +296,7 @@ try {
     const skipping = !!(scene.skip || scene.fast);
     const name = `real spotlight${scene.skip ? ' skipped' : scene.fast ? ' at 4x' : ''}`;
     try {
-      target = scene.where ? scannedTarget(scene.where) : resolveTarget({ event: `${scene.query} --pre` });
+      target = scene.where ? await scannedTarget(scene.where) :resolveTarget({ event: `${scene.query} --pre` });
       if (scene.where) { if (!target) why = `no run matches ${scene.where}`; }
       else if (!target.row?.preTick) { why = 'no pre-tick snapshot'; target = null; }
       else target.file = join(indexDir(simHash()), 'snapshots', target.row.preTick);
