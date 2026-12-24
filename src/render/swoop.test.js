@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as THREE from 'three';
-import { createSwoop, askSwoop, curve, slopes, moveShot, smashShot, launchShot, againShot, endShot, MOVE, SMASH, LAUNCH, AGAIN, ENDING, buttonAt } from './swoop.js';
+import { createSwoop, askSwoop, curve, slopes, moveShot, smashShot, launchShot, againShot, goodbyeShot, endShot, MOVE, SMASH, LAUNCH, AGAIN, GOODBYE, ENDING, buttonAt } from './swoop.js';
 import { createSwoops } from './swoops.js';
 import { createMomentCamera } from './momentcam.js';
 import { showMarks } from './emotes.js';
@@ -157,6 +157,72 @@ describe('the launches', () => {
 
   it('gives up with no clear spot', () => {
     each((shot, d, yaw) => expect(shot({ ...d, yaw, ok: () => false })).toBe(null));
+  });
+});
+
+describe('the goodbye', () => {
+  const HEAD = 1.24, SEAT = { x: 2, z: 1 };
+  // Every way a desk faces, with whoever leaves stopping one, two or three metres off in eight directions.
+  const each = (f) => {
+    for (const [x, z] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) for (const yaw of VIEWS) for (let i = 0; i < 8; i++) {
+      const w = (i * Math.PI) / 4, marks = [1.4, 2, 3].map((d) => ({ x: SEAT.x + Math.sin(w) * d, z: SEAT.z + Math.cos(w) * d }));
+      f({ seat: SEAT, screen: { x: SEAT.x + x * 0.75, y: 0.95, z: SEAT.z + z * 0.75 }, marks, head: HEAD, yaw });
+    }
+  };
+  const seenFrom = (k) => {
+    const cam = new THREE.PerspectiveCamera(k.fov, 16 / 9, 0.05, 50);
+    cam.position.set(...k.pos); cam.lookAt(...k.look); cam.updateMatrixWorld();
+    return (...p) => { const v = new THREE.Vector3(...p).project(cam); return Math.max(Math.abs(v.x), Math.abs(v.y)); };
+  };
+
+  it('looks across the empty chair at them, from in front of their face', () => {
+    each((d) => {
+      const { mark, keys } = goodbyeShot(d), m = d.marks[mark];
+      expect(keys[0].overhead && keys.at(-1).overhead).toBe(true);
+      expect(keys.at(-1).t).toBe(GOODBYE.seconds);
+      keys.slice(1).forEach((k, i) => expect(k.t).toBeGreaterThan(keys[i].t));
+      for (const k of keys.filter((q) => q.t === GOODBYE.in || q.t === GOODBYE.go)) {
+        const at = seenFrom(k);
+        expect(at(m.x, HEAD, m.z)).toBeLessThan(0.8);
+        expect(at(SEAT.x, 0.8, SEAT.z)).toBeLessThan(1);
+        // They look back at the desk: the camera is within 45 degrees of that.
+        const toCam = Math.atan2(k.pos[0] - m.x, k.pos[2] - m.z), toDesk = Math.atan2(SEAT.x - m.x, SEAT.z - m.z);
+        expect(Math.cos(toCam - toDesk)).toBeGreaterThan(Math.SQRT1_2);
+      }
+      expect(seenFrom(keys.find((k) => k.t === GOODBYE.leave))(SEAT.x, 0.7, SEAT.z)).toBeLessThan(0.7);
+    });
+  });
+
+  it('has them stop somewhere else when the first place cannot be seen, and gives up when none can', () => {
+    each((d) => {
+      const first = goodbyeShot(d).mark, m = d.marks[first];
+      const other = goodbyeShot({ ...d, ok: (p, q) => Math.hypot(q[0] - m.x, q[2] - m.z) > 0.3 });
+      expect(other.mark).not.toBe(first);
+      expect(goodbyeShot({ ...d, ok: () => false })).toBe(null);
+    });
+  });
+
+  it('stands away from their way out, so that they do not walk past the lens', () => {
+    each((d) => {
+      const at = goodbyeShot(d).lens;
+      const shot = goodbyeShot({ ...d, marks: d.marks.map((m) => ({ ...m, pass: [at] })) });
+      if (shot) expect(Math.hypot(shot.lens.x - at.x, shot.lens.z - at.z)).toBeGreaterThanOrEqual(1.35);
+    });
+  });
+
+  it('comes in over the top when the straight way is blocked, and stays out when that is too', () => {
+    each((d) => {
+      const over = (keys) => keys.some((k) => k.pos?.[1] > 3);
+      expect(over(goodbyeShot({ ...d, fly: over }).keys)).toBe(true);
+      expect(goodbyeShot({ ...d, fly: () => false })).toBe(null);
+    });
+  });
+
+  it('wants both sides of the face clear, not only the middle of it', () => {
+    each((d) => {
+      const middles = (q) => d.marks.some((m) => Math.hypot(q[0] - m.x, q[2] - m.z) < 0.01) || q[1] < 1;
+      expect(goodbyeShot({ ...d, ok: (p, q) => middles(q) })).toBe(null);
+    });
   });
 });
 
