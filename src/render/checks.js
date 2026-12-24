@@ -1915,27 +1915,33 @@ export async function runLaunchChecks(R, S, { dt = 1 / 30 } = {}) {
 }
 
 // Someone at their own desk picks a career path, or is a legend (growth-scene.js): `nth` counts the
-// people sitting at one; small: the small card instead, for a promotion. -> who it is about, or null.
+// people sitting at one, and the next is asked when the camera has no place to film them from; small: the
+// small card instead, for a promotion. -> who it is about, or null.
 export function setupGrowthScene(R, S, { kind = 'path', nth = 0, small = false, rest = 301 } = {}) {
   R.perks.hold = true;
   S.pendingDecision = null;
   dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: true } }));
   R.swoop.step(0, rest);
-  const at = S.staff.filter((p) => R.walkOf(p.id)?.anim === 'typing' && !R.walkOf(p.id).path.length), p = at[nth % at.length];
-  if (!p) return null;
-  // The first person on their path and nobody a legend yet, whatever played before.
-  R.growthScenes.reset();
-  for (const q of S.staff) q.path = null;
-  Object.assign(p, { seniority: 'senior', legend: false });
-  R.sync(S);
-  if (small) R.handleEvents([{ type: 'promoted', staffId: p.id, seniority: 'senior', salary: { from: 2000, to: 2600 } }], S);
-  else {
+  const at = S.staff.filter((p) => R.walkOf(p.id)?.anim === 'typing' && !R.walkOf(p.id).path.length);
+  for (let i = 0; i < at.length; i++) {
+    const p = at[(nth + i) % at.length];
+    // The first person on their path and nobody a legend yet, whatever played before.
+    R.growthScenes.reset();
+    for (const q of S.staff) q.path = null;
+    Object.assign(p, { seniority: 'senior', legend: false });
+    R.sync(S);
+    if (small) {
+      R.handleEvents([{ type: 'promoted', staffId: p.id, seniority: 'senior', salary: { from: 2000, to: 2600 } }], S);
+      return p.id;
+    }
     p.path = Object.entries({ engineer: 'incident_commander' }).find(([role]) => role === p.role)?.[1] ?? 'brand_designer';
     if (kind === 'legend') p.legend = true;
     R.sync(S);
     dispatchEvent(new CustomEvent(kind === 'legend' ? 'hitl:stopOver' : 'hitl:pathPicked', { detail: kind === 'legend' ? {} : { staffId: p.id, pathId: p.path } }));
+    if (R.growthScenes.debug?.id === p.id) return p.id;
+    p.legend = false;
   }
-  return small || R.growthScenes.debug?.id === p.id ? p.id : null;
+  return null;
 }
 
 // Both full scenes, for two people in each of the four views. Nobody in them stands in furniture, in their

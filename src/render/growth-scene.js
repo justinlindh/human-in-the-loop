@@ -20,13 +20,19 @@
 // The card is ui's: window event hitl:growthCard { phase, ... }, phases due, open, stat, means, skip, close.
 
 import { Quaternion, Vector3 } from 'three';
-import { askSwoop } from './swoop.js';
+import { askSwoop, lensHalf } from './swoop.js';
 import { swoopsOn } from './swoops.js';
 import { nameplate, plateAt } from './nameplates.js';
 import { LAST_CALL_S, LEGEND, PUSH, SMALL, TOGETHER_S, pathBeats, pathFrames, pathScene } from './growth-beats.js';
 
 const { sin, cos, hypot, atan2, max, min, PI } = Math;
 const wrap = (a) => atan2(sin(a), cos(a));
+// Which way is forward, right and up in the picture from `lens` toward `look`.
+const basis = (lens, look) => {
+  const n = (v) => { const l = hypot(...v); return v.map((c) => c / l); };
+  const f = n(look.map((c, i) => c - lens[i])), right = n([-f[2], 0, f[0]]);
+  return { f, right, up: [-f[1] * right[2], f[0] * right[2] - f[2] * right[0], f[1] * right[0]] };
+};
 const ease = (x) => { const k = max(0, min(1, x)); return k * k * (3 - 2 * k); };
 const KIND = 'growth_scene';
 const COVERED = new Set(['levelUp', 'promoted', 'traitEarned', 'celebrate']);
@@ -39,14 +45,17 @@ const COLUMN_M = 0.8;                         // the camera keeps this far from 
 const GRID = [16, 4], COVER_COST = 14;         // sight lines across and down a picture; what one full of something near costs
 const MOST_COVERED = 0.2;                    // no career path is filmed with more of the picture than this behind something near
 const CORNER_COST = 2;                        // and what is left of that, a corner at most, costs this much for a full picture
-const EDGE_ON = 0.4, EDGE_COST = 10;          // a plate on the desk is hard to read when seen less squarely than this (1 is straight on)
+const EDGE_ON = 0.45;                         // a plate on the desk can't be read when seen less squarely than this (1 is straight on)
+const LETTERS = [-0.2, -0.1, 0, 0.1, 0.2];   // metres along that plate from its middle, all of which have to be in sight
+const CARD = { x: 0.04, y: 0.32, aspect: 0.65 };   // the card has the picture right of and below this (the middle is 0, the edge 1), but a window narrower than `aspect` has it along the bottom
+const HEAD_R = 0.28, HEAD_TOP = 0.45;         // metres round someone's head, and from their face to the top of their hair as they jump
 const ROOM_WIDE = 0.8, FACE_WORTH = 0.15;    // half that picture's width, per metre from the camera; what a face in it is worth
 const FULL_ROOM = 8;                          // more faces than this add nothing
 const TURNS = [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9];   // radians round from the overhead view's side
 const ROUND = [1.25, -1.25, 1.6, -1.6];       // and for a legend, whose room is worth going further for
 const PITCHES = [0.3, 0.42, 0.55];
 const WAIST_Y = 0.45;                         // metres
-const HEAD_Y = 1, PLATE_Y = 0.45, PLATE_Z = 0.3, HELD_HALF = 0.22;  // a standing person's face, and the plate in their hands
+const HEAD_Y = 1, PLATE_Y = 0.45, PLATE_Z = 0.3, HELD_HALF = 0.22;  // a person's face, standing or in a chair, and the plate in their hands
 const PLATE_CLEAR_M = 0.9;                    // a colleague's plate this close to the line from the camera to them is put away
 // Metres a chair rolls back as they get up (further when they turn round to it with the plate), and away
 // from the camera; and what it keeps from the wall behind it.
@@ -74,7 +83,8 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
   const about = (id) => ({ staffId: id, pathId: recs.get(id)?.staff.path ?? null, salary: pays.get(id) ?? null });
   const open = (s) => card('open', { kind: s.kind, size: s.size, lead: about(s.id), others: s.others.map(about) });
   const here = (r) => !!r && !r.hidden && r.staff.mood !== 'away' && !r.staff.remote && !r.temp?.moment && !training.keeps(r.staff);
-  const deskOf = (r) => office.current.desks.find((d) => d.id === r.seat && hypot(d.seat.x - r.pos.x, d.seat.z - r.pos.z) < 0.4) ?? null;
+  // Right in the seat: someone still sliding onto it would be walked back out of the desk by sync.
+  const deskOf = (r) => office.current.desks.find((d) => d.id === r.seat && hypot(d.seat.x - r.pos.x, d.seat.z - r.pos.z) < 0.1) ?? null;
   const onlySenior = (state, id) => state.staff.every((p) => p.id === id || p.seniority !== 'senior');
 
   function land(raw, events, state) {
@@ -150,15 +160,17 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
       const yaw = getYaw() + turn, d = [sin(yaw), cos(yaw)], rt = [cos(yaw), -sin(yaw)];
       // 1 straight behind their desk, where their own chair rolls to, -1 straight in front of it.
       const behind = d[0] * sin(at.turn) + d[1] * cos(at.turn);
-      // How square on the camera sees the plate on the desk, and the frames that have it in the picture.
-      const square = Math.abs(cos(at.turn - yaw)), dx = at.x - x, dz = at.z - z, usual = { side: upright ? 0 : ASIDE, near: NEAR, cut: 0 };
+      // The frames that have the plate on the desk in the picture.
+      const dx = at.x - x, dz = at.z - z, usual = { side: upright ? 0 : ASIDE, near: NEAR, cut: 0 };
       const frames = kind !== 'path' ? [usual]
-        : pathFrames({ ...usual, across: dx * rt[0] + dz * rt[1], toward: dx * d[0] + dz * d[1], turn: at.turn - yaw, aspect: aspect(), lens: LENS });
+        : pathFrames({ ...usual, across: dx * rt[0] + dz * rt[1], toward: dx * d[0] + dz * d[1], turn: at.turn - yaw, aspect: aspect(), high: lensHalf(LENS, aspect()) });
       for (const { side, near, cut } of frames) {
         const pos = (k, rise = Math.tan(pitch)) => [x + d[0] * k + rt[0] * side, 0.8 + k * rise, z + d[1] * k + rt[1] * side];
         // Where someone is from the lens k metres away: how deep into the picture, and how far across it.
         const from = (k, p) => { const [cx, , cz] = pos(k); return { deep: (cx - p.x) * d[0] + (cz - p.z) * d[1], across: (p.x - cx) * rt[0] + (p.z - cz) * rt[1] }; };
-        let cost = Math.abs(turn) * 0.5 + pitch + (kind === 'path' ? (1 - square) * 0.8 + max(0, EDGE_ON - square) * EDGE_COST + cut * CUT_COST + (near - NEAR) * AWAY_COST : 0);
+        // How square on that plate is seen: along the line to it, since it is close and off to one side.
+        const [cx, , cz] = pos(near - PUSH), square = Math.abs((cx - at.x) * sin(at.turn) + (cz - at.z) * cos(at.turn)) / hypot(cx - at.x, cz - at.z);
+        let cost = Math.abs(turn) * 0.5 + pitch + (kind === 'path' ? (1 - square) * 0.8 + cut * CUT_COST + (near - NEAR) * AWAY_COST : 0);
         // Whoever sits nearer the camera is seen from behind, the bigger the nearer.
         for (const o of others) {
           const { deep, across } = from(near, o.pos);
@@ -171,13 +183,32 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
         views.push({ yaw, d, rt, pos, near, look: lookFrom(rt, side), faces, behind, square, cost });
       }
     }
+    // Whether the plate on the desk can be read where the camera stops: not edge-on, and every letter in the
+    // picture, clear of the card, and past everyone's head and the furniture.
+    const heads = [stand, ...others.map((o) => o.pos)];
+    const legible = ({ pos, near, look, square }) => {
+      if (square < EDGE_ON) return false;
+      const lens = pos(near - PUSH), { f, right, up } = basis(lens, look), high = lensHalf(LENS, aspect());
+      return LETTERS.every((s) => {
+        const q = [at.x + cos(at.turn) * s, at.y + 0.1, at.z - sin(at.turn) * s], way = q.map((c, i) => c - lens[i]);
+        const dot = (v) => v[0] * way[0] + v[1] * way[1] + v[2] * way[2], deep = dot(f) * high, a = dot(right) / (deep * aspect()), b = dot(up) / deep;
+        if (deep <= 0 || Math.abs(a) > 1 || Math.abs(b) > 1 || (aspect() > CARD.aspect && a > CARD.x && b < CARD.y)) return false;
+        const flat = way[0] ** 2 + way[2] ** 2;
+        for (const h of heads) {
+          const k = ((h.x - lens[0]) * way[0] + (h.z - lens[2]) * way[2]) / flat;
+          if (k > 0 && k < 1 && hypot(lens[0] + way[0] * k - h.x, lens[2] + way[2] * k - h.z) < HEAD_R && lens[1] + way[1] * k < HEAD_Y + HEAD_TOP) return false;
+        }
+        return sees([q[0], at.y + 0.13, q[2]], lens);
+      });
+    };
     // What each place shows, by single sight lines first: a rating takes far more of them, so only the places
     // left are rated, the likeliest first, until none can be better.
     // At best the plate in their hands is in sight from end to end (3), nothing stands close beside them at the
     // edge of the picture (2), and the middle of what they hold is in sight (1). Their face, and the plate's
     // place, always are.
-    const shows = ({ d, rt, pos, near }) => {
-      const lens = pos(FAR), wide = kind === 'path' ? lens : pos(ROOM_FAR, ROOM_RISE), held = [x + d[0] * PLATE_Z, PLATE_Y, z + d[1] * PLATE_Z];
+    const shows = (v) => {
+      if (kind === 'path' && !legible(v)) return -1;
+      const { d, rt, pos, near } = v, lens = pos(FAR), wide = kind === 'path' ? lens : pos(ROOM_FAR, ROOM_RISE), held = [x + d[0] * PLATE_Z, PLATE_Y, z + d[1] * PLATE_Z];
       if (others.some((o) => offLine(o.pos, lens, stand) < CLEAR_M)) return -1;
       // The way in curves down to the lens, so beside a column it would clip the top.
       if ((office.current.columns ?? []).some((c) => wide[1] < c.h + COLUMN_M && hypot(c.x - wide[0], c.z - wide[2]) < COLUMN_M)) return -1;
@@ -190,11 +221,10 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
       if (![-0.6, 0.9].every((s) => sees([x + rt[0] * s, HEAD_Y + 0.3, z + rt[1] * s], lens))) return 1;
       return [-HELD_HALF, HELD_HALF].every((s) => sees([held[0] + rt[0] * s, PLATE_Y, held[2] + rt[1] * s], lens)) ? 3 : 2;
     };
-    // A place that sees the plate on the desk edge-on comes after every other one that has what they hold in sight.
     const ranks = [];
     for (const v of views) {
       const n = shows(v);
-      if (n >= 0) (ranks[(n ? 3 - n : 6) + (kind === 'path' && n && v.square < EDGE_ON ? 3 : 0)] ??= []).push(v);
+      if (n >= (kind === 'path' ? 1 : 0)) (ranks[3 - n] ??= []).push(v);
     }
     // A pillar, a plant or a cooler standing large before the room, or before them in the close-up, counts
     // against a place, and only the faces no furniture hides count for it.
@@ -224,11 +254,10 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
     return turns === TURNS ? shot(kind, r, desk, ROUND) : null;
   }
   // The share of the picture from `lens` toward `look` that something fills nearer than `deep` metres. Once
-  // it is more than `most` it counts as all of it, and nothing more is looked at.
+  // it is more than `most` it counts as all of it, and nothing more is looked at. Of a picture taller than the
+  // shot, only the middle: the rest is ceiling and floor, and the card.
   function covered(sees, lens, look, fov, deep, most = 1) {
-    const n = (v) => { const l = hypot(...v); return v.map((c) => c / l); };
-    const f = n(look.map((c, i) => c - lens[i])), right = n([-f[2], 0, f[0]]), up = [-f[1] * right[2], f[0] * right[2] - f[2] * right[0], f[1] * right[0]].map((c) => -c);
-    const high = Math.tan((fov * PI) / 360), wide = high * aspect(), [across, down] = GRID;
+    const { f, right, up } = basis(lens, look), high = Math.tan((fov * PI) / 360), wide = lensHalf(fov, aspect()) * aspect(), [across, down] = GRID;
     let hit = 0;
     for (let i = 0; i < across; i++) for (let k = 0; k < down; k++) {
       const a = ((2 * i + 1) / across - 1) * wide, b = ((2 * k + 1) / down - 1) * high;
@@ -313,7 +342,7 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
       const far = (o) => hypot(o.pos.x - q.x, o.pos.z - q.z);
       // Off every chair: their backs and arms reach past what the walk grid blocks.
       if (hypot(s.chairAt.x - q.x, s.chairAt.z - q.z) < SEAT_M || office.current.desks.some((k) => k.id !== r.seat && hypot(k.seat.x - q.x, k.seat.z - q.z) < SEAT_M)) continue;
-      if (nav.isBlocked(q.x, q.z, 0.28) || [lens, s.view.pos(s.view.near)].some((c) => offLine(stand, c, q) < HIDES_M) || !sees([q.x, HEAD_Y, q.z], lens)) continue;
+      if (nav.isBlocked(q.x, q.z, 0.28) || [lens, s.view.pos(s.view.near)].some((c) => offLine(stand, c, q) < HIDES_M || offLine(q, c, s.view.at) < HIDES_M) || !sees([q.x, HEAD_Y, q.z], lens)) continue;
       if (s.mates.some(({ temp: { goal } }) => hypot(goal.x - q.x, goal.z - q.z) < 0.7 || offLine(goal, lens, q) < HIDES_M || offLine(q, lens, goal) < HIDES_M)) continue;
       const m = free.filter((o) => !o.temp && far(o) < COME_M).sort((a, b) => far(a) - far(b)).find((o) => clear(o, q));
       if (!m || seats.some((o) => o !== m && o !== r && far(o) < 0.55)) continue;

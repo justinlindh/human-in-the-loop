@@ -27,9 +27,9 @@ const FRAMES = [[1, 0], [0.8, 0.15], [0.6, 0.3], [0.45, 0.45]];   // share of `s
 // the first that shows all of the plate.
 //   across, toward  the plate's place from theirs: to the right, and toward the camera
 //   turn            radians it is turned from square on to the camera
-//   lens            degrees, top to bottom
-export function pathFrames({ across, toward, turn, aspect, lens, side, near }) {
-  const wide = Math.tan((lens * Math.PI) / 360) * aspect, frames = [];
+//   high            half the height of what the lens shows a metre away
+export function pathFrames({ across, toward, turn, aspect, high, side, near }) {
+  const wide = high * aspect, frames = [];
   for (const [share, away] of aspect < 1 ? [[1, 0]] : FRAMES) {
     const f = { side: side * share, near: near + away };
     const [a, b] = [-PLATE_HALF, PLATE_HALF].map((s) => {

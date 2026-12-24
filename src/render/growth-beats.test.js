@@ -3,10 +3,10 @@ import { LEGEND, PUSH, SMALL, pathBeats, pathFrames, pathScene } from './growth-
 import { FULL_GAP_S } from './training-beats.js';
 
 describe('the close-up of a career path', () => {
-  const at = (across, more = {}) => ({ across, toward: 0, turn: 0, aspect: 16 / 9, lens: 38, side: 0.56, near: 2.45, ...more });
+  const at = (across, more = {}) => ({ across, toward: 0, turn: 0, aspect: 16 / 9, high: Math.tan((19 * Math.PI) / 180), side: 0.56, near: 2.45, ...more });
   // How far out the plate's far end is, 1 being the picture's edge.
   const reach = (o) => {
-    const { side, near } = pathFrames(o).at(-1), half = Math.tan((19 * Math.PI) / 180) * o.aspect;
+    const { side, near } = pathFrames(o).at(-1), half = o.high * o.aspect;
     return Math.max(...[-0.27, 0.27].map((s) => Math.abs(o.across + s * Math.cos(o.turn) - side) / ((near - PUSH - o.toward + s * Math.sin(o.turn)) * half)));
   };
   it('is the usual one with the plate on their screen close by', () => {
