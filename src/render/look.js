@@ -120,7 +120,7 @@ export const BROWS = ['plain', 'fine', 'heavy', 'arched', 'flat'];
 export const BEARDS = ['none', 'stubble', 'moustache', 'goatee', 'short', 'full'];
 export const MARKS = ['none', 'freckles', 'mole', 'blush'];
 export const AGES = ['young', 'adult', 'older'];
-const IRIS = ['iris', 'iris_dark', 'iris_hazel', 'iris_green', 'iris_blue', 'iris_grey'];
+export const IRIS = ['iris', 'iris_dark', 'iris_hazel', 'iris_green', 'iris_blue', 'iris_grey'];
 const WEIGHTS = {
   age: [22, 56, 22], eyes: [20, 16, 18, 14, 17, 15], brow: [26, 18, 20, 18, 18], marks: [46, 20, 16, 18],
   beard: [46, 14, 11, 8, 13, 8], iris: [28, 22, 15, 12, 13, 10], tall: [14, 22, 28, 22, 14],
