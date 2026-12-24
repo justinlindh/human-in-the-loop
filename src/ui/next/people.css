@@ -37,6 +37,7 @@
 .hitl.nxt .nx-pp > section { display: flex; flex-direction: column; gap: 0.35em; }
 .hitl.nxt .nx-pp h3 { display: flex; justify-content: space-between; gap: 0.6em; margin: 0; font-size: 0.85em; }
 .hitl.nxt .nx-pp-aside { font-weight: 400; }
+.hitl.nxt .nx-pp-levelwhat { margin: 0.4em 0 0; }
 .hitl.nxt .nx-pp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3em 0.6em; }
 .hitl.nxt .nx-pp-head h2 { margin: 0; min-width: 0; font-size: 1.25em; }
 .hitl.nxt .nx-pp-head .pager { display: flex; gap: 0.4em; margin-left: auto; }
