@@ -11,7 +11,7 @@ const temps = [];
 const outDir = () => { temps.push(makeTemp('render-usage-')); return join(temps.at(-1), 'out'); };
 afterAll(() => { for (const d of temps) rmSync(d, { recursive: true, force: true }); });
 
-describe.each(['scripts/feature-media/render.mjs'])('%s arguments', (script) => {
+describe.each(['scripts/feature-media/render.mjs', 'scripts/capture.js'])('%s arguments', (script) => {
   it('prints usage for --help and renders nothing', () => {
     const out = outDir();
     const r = run(script, '--out', out, '--help');

@@ -26,21 +26,21 @@ import { homedir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
+import { parseArgs } from 'node:util';
 import { clearScene, recordScene, requestedFiles, sceneBase, sceneUpToDate } from '../blender/checks/cache.mjs';
 
-function parseArgs(argv) {
-  const out = {};
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (!a.startsWith('--')) continue;
-    const next = argv[i + 1];
-    if (next === undefined || next.startsWith('--')) out[a.slice(2)] = true;
-    else { out[a.slice(2)] = next; i++; }
-  }
-  return out;
-}
-
-const args = parseArgs(process.argv.slice(2));
+const USAGE = `usage: npm run capture -- [--only id,id | --group <g>] [--manifest <file>] [--out <dir>] [--url <url>]
+         [--fps <n>] [--size WxH] [--quality <q>] [--seconds <n>] [--fast] [--changed] [--audio] [--build <sha>]
+         [--gif] [--no-webm] [--webm-size WxH] [--webm-bitrate <rate>] [--gpu | --software]
+       npm run capture -- --list [--manifest <file>]`;
+const OPTIONS = {
+  ...Object.fromEntries(['only', 'group', 'manifest', 'out', 'url', 'fps', 'size', 'quality', 'seconds', 'build', 'webm-size', 'webm-bitrate'].map((k) => [k, { type: 'string' }])),
+  ...Object.fromEntries(['fast', 'changed', 'audio', 'gif', 'no-webm', 'gpu', 'software', 'list', 'help'].map((k) => [k, { type: 'boolean' }])),
+};
+let args;
+try { args = parseArgs({ options: OPTIONS }).values; }
+catch (e) { console.error(`capture: ${e.message}\n${USAGE}`); process.exit(2); }
+if (args.help) { console.log(USAGE); process.exit(0); }
 const FAST = !!args.fast;
 // The run's frame rate and size; an item's own fps or size (e.g. '3840x2160' for a still to crop) wins,
 // except in --fast, which draws every item small.
