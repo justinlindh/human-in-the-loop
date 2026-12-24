@@ -5,7 +5,7 @@ import { capacityOf, MOOD_INFO, roleName } from '../content.js';
 import { portrait, liveView } from '../widgets.js';
 import { createTube } from '../next/tube.js';
 import { strainOf, energyOf, STRAIN_WARN } from '../v2content.js';
-import { idleStaff, upkeepShort } from '../needs.js';
+import { idleStaff, upkeepShort, upkeepBeyond } from '../needs.js';
 import { jobSuggestions } from '../../sim/jobs.js';
 import { supportLoad } from '../../sim/products.js';
 import { needsSignals } from '../../sim/needs.js';
@@ -48,7 +48,7 @@ export function groupsOf(s) {
   group('idle', 'Nothing to do');
   for (const j of s.projects) group(`project:${j.id}`, projectLabel(s, j), stalledProject(s, j) ? 'nobody on it' : '');
   const short = upkeepShort(s);
-  group('maintenance', 'Maintenance', needsSignals(s).noMaintenance ? 'nobody on it' : short ? `needs ${short} more` : '');
+  group('maintenance', 'Maintenance', needsSignals(s).noMaintenance ? 'nobody on it' : !short ? '' : upkeepBeyond(s, short) ? 'not enough' : `needs ${short} more`);
   group('support', jobLabel(s, 'support'), coveredNote(supportCovered(s)));
   group('oversight', jobLabel(s, 'oversight'), coveredNote(checkingCovered(s)));
   const responders = s.outage?.responderIds ?? [];
