@@ -24,7 +24,7 @@
 // reading a card, looking through someone's eyes. A swoop never starts then, and ends if it begins.
 
 import * as THREE from 'three';
-import { createSwoop, setSwoopAsk, moveShot, smashShot, launchShot, againShot, goodbyeShot, offLine, endShot, MOVE, GOODBYE, ENDING } from './swoop.js';
+import { createSwoop, setSwoopAsk, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, offLine, endShot, MOVE, GOODBYE, ALARM, ENDING } from './swoop.js';
 import { createSwoopRules } from './swoop-rules.js';
 import { showMarks } from './emotes.js';
 import { solidTester } from './solid-hits.js';
@@ -43,7 +43,7 @@ const IN_VIEW = 0.85;        // radians off the middle: the edge of the picture,
 const OTHERS = 3;            // how many people it tries for the end of a run when no founder is at a desk
 const MARKS = [6, 9];       // metres up: under the first the marks over people's heads are hidden, over the second they show
 const GROUND_S = 0.5;        // seconds the ground past the board takes to come in while the camera is at a desk
-const THUMP = 0.022, BLOW = 0.012;   // how hard a landing and a bat knock the camera
+const THUMP = 0.022, BLOW = 0.012, JOLT = 0.01;   // how hard a landing, a bat and an alarm knock the camera
 
 // The player's settings (hitl:cameraSettings): swoops on or off; without that setting, off for anyone
 // who turned the moment camera off or asked for less motion.
@@ -86,6 +86,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     if (kind === 'office_move') { getOffice()?.dropNow(); staff?.spotlights.end(key); key = null; }
     if (kind.startsWith('launch')) staff?.launches.finish();
     if (kind === 'goodbye') staff?.goodbyes.finish();
+    if (kind === 'first_alarm') staff?.firstAlarm.finish();
     // The printer's own zoom is under the swoop; whoever pressed wants the view they had before it.
     if (skipped) staff?.giveViewBack();
     if (kind === 'training') staff?.training.filmed(skipped);
@@ -225,7 +226,8 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // menu closes, which doesn't hold them off; with `plan` it only asks whether the camera is
   // free, and with `ended` says it is over. 'sight' is for finding a spot the camera will see,
   // and 'filming' is whether some other moment has the camera.
-  setSwoopAsk((kind, { c, bat, hits = [], seat, screen, head, facing, heads = [], marks = [], plan = false, keys: given, ended = false } = {}) => {
+  // For the first of the worst incidents it is { who }: which of `stars` it films.
+  setSwoopAsk((kind, { c, bat, hits = [], seat, screen, head, facing, heads = [], marks = [], stars = [], plan = false, keys: given, ended = false } = {}) => {
     if (kind === 'sight') return sight();
     if (kind === 'filming') return swoop.active && swoop.kind !== 'training';
     const own = kind === 'training' || kind === 'growth_scene';
@@ -240,6 +242,11 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
       // The first is worth filming past someone's hair.
       if (!s && kind === 'launch') s = film((p, q) => clear(p, q, -0.15));
       return s && swoop.play(kind, s.keys) ? { side: s.side, end: s.end } : null;
+    }
+    if (kind === 'first_alarm') {
+      if (!rules.want(kind)) return null;
+      const clear = sight(), s = alarmShot({ stars, yaw: rig.yaw, ok: (p, q, i) => !crowded(stars[i].heads, p, q) && clear(p, q, -0.15) });
+      return s && swoop.play(kind, s.keys, { beats: [{ t: ALARM.red, amp: JOLT }] }) ? { who: s.who } : null;
     }
     if (kind === 'goodbye') {
       if (!rules.want(kind)) return null;

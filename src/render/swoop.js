@@ -407,6 +407,38 @@ export function goodbyeShot({ seat, screen, marks, head, yaw, ok = () => true, f
   }
   return null;
 }
+// The worst incident of a game: beside whoever sees it first, then in on their face, then back overhead,
+// where every other screen is in the picture as it turns. red: their screen turns; dread: the first
+// shock has worn off; close: as near as it gets; leave: it starts back; spread: when the first and the
+// last of the other screens turn; land: the incident begins.
+export const ALARM = { over: 0.3, in: 0.9, red: 1.35, dread: 1.9, close: 2.2, leave: 2.9, spread: [3.3, 4], land: 4.1, seconds: 4.3 };
+// stars: what deskFrame takes for each person it may film, the first choice first; ok(pos, target, i) as
+// in againShot, for the i-th. -> { who, side, keys } or null.
+export function alarmShot({ stars, yaw, ok = () => true }) {
+  for (const [who, s] of stars.entries()) {
+    const { at, eye, scr, sides } = deskFrame({ ...s, yaw });
+    const between = (k) => [0, 1, 2].map((i) => scr[i] * k + eye[i] * (1 - k));
+    // From the side and a little ahead: past any hair to their eyes, with the lit side of the screen.
+    for (const side of sides) for (const [f, out, y] of [[0.3, 1.3, 1.2], [0.2, 1.35, 1.3], [0.35, 1.15, 1.35], [0.1, 1.35, 1.45], [0, 1.2, 1.65]]) {
+      const from = at(f, out * side, y), held = at(f + 0.03, (out - 0.06) * side, y - 0.02);
+      const near = at(0.62, 0.82 * side, 1.1), last = at(0.64, 0.77 * side, 1.1), face = at(-0.04, 0, eye[1]);
+      if (!ok(from, scr, who) || !ok(from, eye, who) || !ok(near, eye, who)) continue;
+      // To the side away from the overhead view it goes over the top of them, as the walls stand there.
+      const over = (t) => (side === sides[0] ? [] : [{ t, pos: at(0.1, out * 0.7 * side, 3.2), look: between(0.5), fov: 42 }]);
+      return { who, side, keys: [
+        { t: 0, overhead: true },
+        ...over(ALARM.in - ALARM.over),
+        { t: ALARM.in, pos: from, look: between(0.45), fov: 42 },
+        { t: ALARM.dread, pos: held, look: between(0.38), fov: 40 },
+        { t: ALARM.close, pos: near, look: face, fov: 42 },
+        { t: ALARM.leave, pos: last, look: face, fov: 40 },
+        ...over(ALARM.leave + ALARM.over),
+        { t: ALARM.seconds, overhead: true },
+      ] };
+    }
+  }
+  return null;
+}
 // Both: seat is where they sit, screen the middle of their screen, head the height of their eyes,
 // facing the way their body faces (some screens stand off to one side), yaw the overhead view's;
 // ok(pos, target) says whether the camera fits there and sees the target. -> { side, end, keys } or null:

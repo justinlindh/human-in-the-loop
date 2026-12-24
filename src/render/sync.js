@@ -40,6 +40,7 @@ import { matchSpots, pickSpot, spotDebug, spotRing } from './spots.js';
 import { createCrowd } from './crowd.js';
 import { createLaunches } from './launch.js';
 import { createGoodbyes } from './goodbye.js';
+import { createFirstAlarm } from './first-alarm.js';
 import { createLaunchSigns } from './launch-sign.js';
 import { createIncidentScene } from './incident-scene.js';
 import { between, draw, fixed } from './rand.js';
@@ -744,6 +745,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   // Ends every scene under way: a new office (moved), or another company's.
   function dropScenes(moved = false) {
     later.length = 0;
+    firstAlarm.forget();
     momentSpeech.clear(); perks.reset(); pets.reset(); robot.reset(); game.reset(); incentives.reset(); moments.reset(); training.reset({ moved }); growthScenes.reset(); million.reset({ moved }); spotlights.clear();
     // An outage that is still on goes on in the new office, with no second alarm.
     incidents.reset({ moved }); heldStats.clear(); crew = []; justLoaded = true; hub = null;
@@ -935,7 +937,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       const s = occupied.get(d.id);
       const away = s && (s.mood === 'away' || s.assignment?.type === 'sabbatical');
       office.setDeskSign(d.id, !!away);
-      if (d.id !== launches.deskId && d.id !== goodbyes.deskId && d.id !== moments.testDeskId) office.setDeskScreen(d.id, !deskOutage && s && !away && game.playing(s.id) ? 'factory' : deskKind(d.id));
+      if (d.id !== launches.deskId && d.id !== goodbyes.deskId && d.id !== moments.testDeskId && !firstAlarm.holdsDesk(d.id)) office.setDeskScreen(d.id, !deskOutage && s && !away && game.playing(s.id) ? 'factory' : deskKind(d.id));
       office.setDeskRole(d.id, s && !away ? s.role : null);
     }
   }
@@ -943,10 +945,10 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   // What a desk's screen shows from its sitter's state alone: red in an outage, off with nobody
   // there, gray when they're coasting or burnt out, else their work.
   let deskSitters = new Map(), deskOutage = false;
-  function deskKind(id) {
+  function deskKind(id, outage = deskOutage) {
     const s = deskSitters.get(id);
     const away = s && (s.mood === 'away' || s.assignment?.type === 'sabbatical');
-    return deskOutage ? 'red' : !s || away ? 'off' : s.mood === 'coasting' || s.mood === 'burnout' ? 'gray' : 'work';
+    return outage ? 'red' : !s || away ? 'off' : s.mood === 'coasting' || s.mood === 'burnout' ? 'gray' : 'work';
   }
 
   function recByName(name) {
@@ -1790,6 +1792,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       later.push({ at: misreadUntil, fn: land });
       return;
     }
+    if (!incidents.phase && firstAlarm.start(state, e, land)) return;
     land();
   }
 
@@ -2103,7 +2106,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     if (outage) {
       named = outage.responderIds ?? [];
       // One with no incident event behind it: a loaded game's has been on for a while.
-      if (!incidents.phase && playTime >= misreadUntil) { if (justLoaded) incidents.resume(outage.severity); else incidents.land({ outage: true, severity: outage.severity }); }
+      if (!incidents.phase && playTime >= misreadUntil && !firstAlarm.active) { if (justLoaded) incidents.resume(outage.severity); else incidents.land({ outage: true, severity: outage.severity }); }
     }
     justLoaded = false;
     const gone = !outage && !!lastOutage && !state?.products?.some((p) => p.id === lastOutage.productId && !p.killed);
@@ -2118,7 +2121,9 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     if (hushFrom && hub) { hushFrom = false; hush(); }
     const ids = hub ? all : new Set(), { phase, severity } = incidents, pose = incidentPose();
     const writing = (r) => !incidents.active || !(crew.includes(r.id) || (incidents.outage && named.includes(r.id)));
-    fx.setAlert(!incidents.active || phase === 'clear' || incidents.beat === 'hope' ? 0
+    // Dim, since it stands right over the face in the picture and would flood it.
+    if (firstAlarm.at) fx.setAlert(0.35, firstAlarm.at);
+    else fx.setAlert(!incidents.active || phase === 'clear' || incidents.beat === 'hope' ? 0
       : !incidents.outage ? 0.6
         : phase === 'hold' ? 0.3 : 0.5 + 0.12 * Math.max(0, severity - 2) * (incidents.beat === 'groan' ? 1.3 : 1), hub ? hubAt() : null);
     // The camera stays with a full scene while the clock runs again: to its end when that is near, and back
@@ -2207,6 +2212,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   let heldParty = null;
   const launches = createLaunches({ office, recs, spotlights, low, fx, speed: () => speed, parent: group });
   const goodbyes = createGoodbyes({ office, recs, spotlights, walkTo, stepWalker, speed: () => speed });
+  const firstAlarm = createFirstAlarm({ office, recs, spotlights, calmKind: (id) => deskKind(id, false), low, speed: () => speed });
   const radio = createRadio({ office, parent: group, low });
   const game = createMonitorGame({ office, recs, emote, deskKind, forced: gameSwitch, getCamera: () => rig?.camera ?? null, busy: () => moments.active.some(([, k]) => k !== 'game') || alarmed() || !!standup || !!incentives.party || !!incentives.dance });
   const incentives = createIncentives({ office, recs, walkTo, emote, parent: group, caricature, setDim, setAccent, setPictureLight, getYaw: () => rig?.yaw ?? Math.PI / 4, rig, fx, spotlights, robot });
@@ -2803,7 +2809,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     const t = ledTime;
     ledClock = 0;
     const leds = office.leds();
-    const scene = incidents.lights(), outage = scene ? scene === 'red' : !!lastState?.outage;
+    const scene = incidents.lights(), outage = scene ? scene === 'red' : !!lastState?.outage && !firstAlarm.calm;
     const products = (lastState?.products ?? []).filter((p) => !p.killed).length;
     const rate = 0.6 + products * 0.45;
     for (const l of leds) {
@@ -3293,6 +3299,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     interview.update(dt);
     launches.update(dt);
     goodbyes.update(dt);
+    firstAlarm.update(dt);
     launchSigns.update(dt);
     moments.update(dt, lastState);
     training.update(dt);
@@ -3446,11 +3453,11 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       return spotlights.cut();
     },
     // While the monitoring desk still reads an incident as routine, its scene has yet to start.
-    askHold: () => ['full', 'through'].includes(incidents.watch ?? (!incidents.phase && playTime < misreadUntil ? incidents.kindOf({ outage: misreadOutage }) : null)),
+    askHold: () => firstAlarm.active || ['full', 'through'].includes(incidents.watch ?? (!incidents.phase && playTime < misreadUntil ? incidents.kindOf({ outage: misreadOutage }) : null)),
     cardHold: () => moments.cardHold(lastState),
     // The player's own view at once, whatever moment the camera is on.
     giveViewBack() { momentCam.giveBack(); },
-    officeGrowth, sync, handleEvents, update, pick, positionOf, dispose, setSpeed, perks, pets, robot, incentives, moments, training, growthScenes, million, spotlights, launches, goodbyes, setCharacterShadows,
+    officeGrowth, sync, handleEvents, update, pick, positionOf, dispose, setSpeed, perks, pets, robot, incentives, moments, training, growthScenes, million, spotlights, launches, goodbyes, firstAlarm, setCharacterShadows,
     get playTime() { return playTime; },
     // Test hook: stand a person at a floor point, idle, with no errand.
     standAt(id, x, z) {
