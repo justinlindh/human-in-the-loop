@@ -57,7 +57,16 @@
   .hitl.nxt.nx-calm:not(.nx-chat) .nx[data-size="phone"] .nx-yak:not(.nx-fresh, .nx-small-open) { display: none; }
   /* A small question stands above the row too, so what needs you and the chat key stay in reach. */
   .hitl.nxt.nx-calm .nx[data-size="phone"] .nx-yak { left: 6px; bottom: calc(var(--nx-menu-up, 88px) + 60px); }
-  .hitl.nxt.nx-calm.s-smallopen.s-smallopen .nx[data-size="phone"] .nx-yakkey.nx-btn:not([hidden]) { display: grid; }
+  .hitl.nxt.nx-calm.s-redline.s-redline .nx[data-size="phone"] .nx-yak.nx-small-open { max-height: calc(100% - var(--nx-keys, 11em) - var(--nx-menu-up, 88px) - 114px); }
+  /* The narrowest phones have no height for both: an open question takes the row's place. */
+  @media (max-width: 359px) {
+    .hitl.nxt.nx-calm .nx[data-size="phone"] .nx-yak.nx-small-open { bottom: calc(var(--nx-menu-up, 88px) + 6px); }
+    .hitl.nxt.nx-calm.s-redline.s-redline .nx[data-size="phone"] .nx-yak.nx-small-open { max-height: calc(100% - var(--nx-keys, 11em) - var(--nx-menu-up, 88px) - 60px); }
+    .hitl.nxt.nx-calm.s-smallopen .nx[data-size="phone"] :is(.nx-needs, .nx-cam) { display: none; }
+  }
+  @media (min-width: 360px) {
+    .hitl.nxt.nx-calm.s-smallopen.s-smallopen .nx[data-size="phone"] .nx-yakkey.nx-btn:not([hidden]) { display: grid; }
+  }
 
   /* On the smallest phones the build line steps aside for an incident card, so the card's costs fit.
      A build nobody is on is still in the needs list. */
