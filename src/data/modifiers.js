@@ -8,7 +8,7 @@ const rows = [
   ['churn', 'Customers leaving', 'down', 'pct'],
   ['acquisition', 'Customer acquisition', 'up', 'pct'],
   ['boxDemand', 'Box sales', 'up', 'pct'],
-  ['staminaDrain', 'Stamina drain', 'down', 'pct'],
+  ['staminaDrain', 'Energy drain', 'down', 'pct'],
   ['xp', 'Learning speed', 'up', 'pct'],
   ['oversight', 'Hours checking the agents', 'up', 'pct'],
   ['rogueRisk', 'Rogue agent risk', 'down', 'pct'],

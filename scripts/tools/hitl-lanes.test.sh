@@ -64,7 +64,7 @@ F
 chmod +x "$tmp/bin/gh" "$tmp/bin/tmux"
 export PATH="$tmp/bin:$PATH" RESET_POLL=0 RESET_IDLE_GRACE=0 RESET_KEY_GAP=0 RESET_SETTLE=0 PANE_REDRAW=0 PANE_GAP=0 HITL_RESET_RESTATE_WAIT=0 CLAUDE_PROJECTS_DIR="$tmp"
 # A repository whose worktrees say which of the lanes sharing a prefix wrote a branch.
-export HITL_LANE_REPO="$tmp/gamedev"
+export HITL_LANE_REPO="$tmp/gamedev" HITL_BRANCH_LANES="$tmp/branch-lanes"
 g() { git -C "$HITL_LANE_REPO" -c user.name=t -c user.email=t@example.invalid -c core.hooksPath=/dev/null -c commit.gpgsign=false "$@"; }
 git init -q "$HITL_LANE_REPO"; g commit -q --allow-empty -m base
 g worktree add -q -b tools/topic "$tmp/gamedev-tools2"
@@ -132,6 +132,11 @@ ac tools2 --check; [ $rc -eq 0 ] || fail "and not the other: $rc $(cat "$tmp/out
 echo "[$(pr_row tools/gone changes)]" >"$tmp/prs.json"
 for n in tools tools2; do ac $n --check; [ $rc -eq 0 ] && grep -qx 'note: #7 waits on a fix and no worktree says which of .*tools.* wrote it: not held for it' "$tmp/out" || fail "an unknown writer on a shared prefix is reported to $n: $rc $(cat "$tmp/out")"; done
 ac lane --check; [ $rc -eq 0 ] && ! grep -q '^note:' "$tmp/out" || fail "and not to a lane on another prefix: $rc $(cat "$tmp/out")"
+# The push record names the writer of such a branch.
+echo 'tools/gone tools2' >"$HITL_BRANCH_LANES"
+ac tools2 --check; [ $rc -eq 3 ] || fail "the pusher of a branch is held for it: $rc $(cat "$tmp/out")"
+ac tools --check; [ $rc -eq 0 ] && ! grep -q '^note:' "$tmp/out" || fail "and nobody else: $rc $(cat "$tmp/out")"
+rm "$HITL_BRANCH_LANES"
 # A scratch checkout of a lane's branch does not hide that the lane's worktree had it.
 g -C "$tmp/gamedev-tools" switch -q -c tools/left; g -C "$tmp/gamedev-tools" switch -q -c tools/after
 g worktree add -q "$tmp/scratch" tools/left

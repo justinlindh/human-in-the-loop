@@ -139,6 +139,8 @@ function normalize(state) {
     for (const p of list) for (const [k, v] of Object.entries(STAFF_DEFAULTS())) if (!(k in p)) p[k] = v;
     for (const p of list) p.voice ??= voiceFor(p);
     for (const p of list) ensureRecord(p);
+    // Older saves held a second tiredness meter that nothing reads; Energy comes from strain alone.
+    for (const p of list) delete p.stamina;
   }
   if (B.boombox.enabled) for (const p of state.staff) p.taste ??= tasteFor(state, p.id);
   // Launch credit used to live in flags.shippedBy; it now lives on each person's record.

@@ -10,7 +10,7 @@ import { pickedIn } from '../panels/newSentence.js';
 import { h, setText, setHidden, fmtMoney, calendarDate, toggleClass } from '../dom.js';
 import { portraitImg } from '../widgets.js';
 import { phoneLayout } from '../media.js';
-import { weeklyNet, totalMrr, liveProducts } from '../hud.js';
+import { weeklyNet, totalMrr, liveProducts, groupEffects } from '../hud.js';
 import { boxRevenue } from '../../sim/boxed.js';
 import { needsSignals } from '../../sim/needs.js';
 import { clockHeld } from '../../sim/clock.js';
@@ -29,6 +29,7 @@ import { chatApp } from '../../data/early-eras.js';
 import { createOffice } from './office.js';
 import { nextDesk, needsDesk, hireBlocker } from '../panels/hire.js';
 import { createMeter } from './beads.js';
+import { companySheet, fallenNumbers, SAYS } from './companySheet.js';
 import { icon } from '../icons.js';
 import { BOT_ICON } from '../chat.js';
 import { countsAsNew } from '../yakCount.js';
@@ -88,9 +89,15 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const weekStat = fig('Each week', h('div.nx-figrow', null, week, runway));
   weekStat.prepend(delta);
   const money = h('button.nx-money', { type: 'button', onclick: () => go(['money']) }, cash);
+  // One press to everything the bar has no room for. On a phone it is a key that names what is low; elsewhere
+  // the calendar offers it while an effect or a payment is waiting.
+  const openNumbers = () => ui.openNumbers(companySheet(getState(), seenYet.get(getState())));
+  const more = h('button.nx-btn.nx-numbers', { type: 'button', hidden: true, onclick: openNumbers });
+  const about = h('button.nx-btn.nx-about', { type: 'button', onclick: openNumbers });
+  let moreSig = '';
   const top = h('div.nx-frame.nx-top', { 'data-occludes': '' },
     h('div.nx-company', null, name, date),
-    money,
+    money, more,
     weekStat, incomeStat, teamStat,
     brand.el, know.el, debt.el,
     calendar);
@@ -159,10 +166,10 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const tips = createTips({ root, seen: (key) => ui.act({ type: 'seeTip', key }) });
   createFigureTips({ root, figures: [
     [weekStat, 'What the company gained or lost this week, with everything counted.'],
-    [incomeStat, 'What customers pay you each month for your live products.'],
-    [teamStat, 'People here, out of the room you have for them.'],
-    [brand.el, 'Brand brings more sign-ups, and fewer customers leave. It is slow to build.'],
-    [know.el, 'Know-how is how well your people understand your own systems.'],
+    [incomeStat, SAYS.Income],
+    [teamStat, SAYS.Team],
+    [brand.el, SAYS.Brand],
+    [know.el, SAYS['Know-how']],
     [debt.el, 'Messy code is code nobody here understands any more. Attacks get through more easily, and outages take longer to fix.'],
   ] });
   const numbers = createNumbers({
@@ -302,6 +309,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     setText(cash, sum);
     if (money.getAttribute('aria-label') !== `Money: ${sum}`) money.setAttribute('aria-label', `Money: ${sum}`);
     toggleClass(cash, 'nx-neg', s.cash < 0);
+    toggleClass(cash, 'nx-long', sum.length > 7);
     const speed = controls.getSpeed?.() ?? 0;
     if (speed > 0) lastSpeed = speed;
     speedBtns.forEach((b, i) => {
@@ -327,6 +335,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const low = size === 'phone' ? [top] : [top, time];
       const under = Math.round(Math.max(...low.map((el) => el.offsetTop + el.offsetHeight)));
       if (under && under !== barUnder) { barUnder = under; layer.style.setProperty('--topbar-h', `${under}px`); }
+      clearNews();
       // A filmed scene's caption and its Skip stand just above the menu.
       const up = Math.round(layer.clientHeight - menu.offsetTop);
       // A hidden menu has no place to measure from.
@@ -416,13 +425,28 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       toggleClass(runway, 'nx-warn', counted && (holding || (!broke && weeksLeft > 12 && weeksLeft <= 30)));
 
       const list = dates(s, signals.committed);
-      // With nothing coming up, the bar has no calendar strip.
-      setHidden(calendar, !waiting && !list.length);
-      const sig = waiting ? 'unstarted' : list.map((x) => `${x.text}${x.in}`).join('|');
+      const effects = groupEffects(s, Infinity).length;
+      const waits = effects > 0 || signals.committed.length > 0;
+      // With nothing coming up and nothing to explain, the bar has no calendar strip.
+      setHidden(calendar, !waiting && !list.length && !waits);
+      setText(about, effects ? 'Effects' : 'Payments');
+      // A new company has nothing to put behind the phone's key.
+      setHidden(more, !(waits || ['income', 'brand', 'ik'].some((k) => seen.has(k))));
+      const sig = waiting ? 'unstarted' : `${waits}|${list.map((x) => `${x.text}${x.in}`).join('|')}`;
       if (sig !== calSig) {
         calSig = sig;
         calendar.replaceChildren(...(waiting ? [h('span.nx-now', { text: 'Time starts with your first product' })]
-          : [h('span.nx-now', { text: 'Now' }), ...list.map((x) => h(`span.nx-date-mark.nx-t-${x.tone}`, { text: `${x.text} in ${x.in} wk` }))]));
+          : [h('span.nx-now', { text: 'Now' }), ...(waits ? [about] : []), ...list.map((x) => h(`span.nx-date-mark.nx-t-${x.tone}`, { text: `${x.text} in ${x.in} wk` }))]));
+      }
+      const low = fallenNumbers(s, seen);
+      const paid = signals.committed.length;
+      const note = [effects && `${effects} effect${effects === 1 ? '' : 's'}`, paid && `${paid} payment${paid === 1 ? '' : 's'}`].filter(Boolean);
+      if (`${low}|${note}` !== moreSig) {
+        moreSig = `${low}|${note}`;
+        toggleClass(more, 'nx-low', !!low.length);
+        more.replaceChildren(...(low.length ? low.map((t) => h('b', { text: t })) : [h('b', { text: 'Numbers' })]),
+          ...(low.length ? [] : note.map((t) => h('span', { text: t }))));
+        more.setAttribute('aria-label', `Company numbers. ${[...low.map((t) => t.replace('▼', 'down ')), ...note].join('. ')}`);
       }
 
       // A small question is already on screen in the chat, so it has no row.
@@ -479,6 +503,19 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   function freshen() {
     freshUntil = performance.now() + FRESH_MS;
     yak.classList.add('nx-fresh');
+  }
+
+  // On a small window or a phone the chat rises into the needs list's room, so the list ends above it.
+  let needsCap = '';
+  function clearNews() {
+    let cap = '';
+    if (root.dataset.size !== 'desktop' && yak.offsetHeight && !yak.classList.contains('nx-small-open')
+      && yak.offsetLeft < needs.offsetLeft + needs.offsetWidth && needs.offsetLeft < yak.offsetLeft + yak.offsetWidth) {
+      cap = `${Math.max(0, yak.offsetTop - needs.offsetTop - 8)}px`;
+    }
+    if (cap === needsCap) return;
+    needsCap = cap;
+    needs.style.maxHeight = cap;
   }
 
   // A kept line's time runs only while it can be read: not under a question, a card or a drawer.

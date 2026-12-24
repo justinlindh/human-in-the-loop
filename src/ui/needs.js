@@ -5,6 +5,8 @@ import { fmtMoney } from './dom.js';
 import { projectLabel, stalledProject } from './panels/common.js';
 import { strainOf, STRAIN_WARN } from './v2content.js';
 import { clearedByRetailer } from './panels/boxedOrder.js';
+import { deskCost, deskFits, desksNeeded, hireFee } from './panels/hire.js';
+import { runwayAfterHire } from '../sim/hire-runway.js';
 import { needsSignals } from '../sim/needs.js';
 import { brokenTime } from '../sim/products.js';
 import { outageHeadline, rogueRisk } from '../sim/incidents.js';
@@ -205,8 +207,32 @@ export function needList(s, { extra = [], left = () => false, full = false } = {
       go: many ? ['pick', 'idle'] : ['staff', { staffId: idle[0].id }],
     });
   }
+  if (full && !left(FIRST_HIRE)) out.push(...firstHireRow(s));
   for (const r of extra) if (!left(r.key)) out.push({ ...r, leave: [r.key] });
   return out;
+}
+
+const FIRST_HIRE = 'firstHire';
+
+// Says once that the company can carry another person: nobody has been hired yet, the first product has been
+// out a while, and the cash lasts long enough with the cheapest candidate on the payroll. Left once, it stays
+// left; it goes and comes back by itself as the cash does.
+function firstHireRow(s) {
+  if (s.stats?.hires || !s.candidates?.length || !s.products.length) return [];
+  if (s.week - Math.min(...s.products.map((p) => p.launchedWeek)) < B.firstHire.afterLaunchWeeks) return [];
+  const desks = desksNeeded(s);
+  const c = s.candidates.reduce((a, b) => (a.salary <= b.salary ? a : b));
+  const fee = hireFee(c, s);
+  const desk = desks * deskCost();
+  if (s.cash < fee + desk) return [];
+  const { weeks: lasts } = runwayAfterHire({ ...s, cash: s.cash - desk }, { candidateId: c.id });
+  if (lasts !== null && lasts < B.firstHire.runwayWeeks) return [];
+  if (desks && !deskFits(s)) return [];
+  const extras = `${fmtMoney(fee)} to hire${desk ? ` and ${fmtMoney(desk)} for ${desks === 1 ? 'a desk' : `${desks} desks`}` : ''}`;
+  return [{
+    key: FIRST_HIRE, icon: 'team', verb: 'See who', go: ['staff', { tab: 'hire', candidateId: c.id }], leave: [FIRST_HIRE],
+    text: 'You can afford to hire', note: `${first(c)} asks ${fmtMoney(c.salary)}/wk, plus ${extras}.`,
+  }];
 }
 
 const here = (s) => s.staff.filter((p) => p.mood !== 'away');

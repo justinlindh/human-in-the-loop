@@ -253,11 +253,11 @@ export function hireView(ctx) {
       h('b.num', { text: `${fmtMoney(c.salary)}/wk` }));
   }
 
-  view.focus = (next, desk = false) => {
-    if ((next ?? null) === job && !!desk === fromDesk) return;
+  view.focus = (next, desk = false, who = null) => {
+    if ((next ?? null) === job && !!desk === fromDesk && !who) return;
     job = next ?? null;
     fromDesk = !!desk;
-    openId = null;
+    openId = who;
     all = false;
     view.invalidate();
   };
