@@ -29,7 +29,7 @@ const MZ = -0.082, MW = 0.036, MH = 0.0078;     // mouth centre, half-width, lin
 const BROW = { z: 0.088, inner: 0.05, outer: 0.112, h: 0.0085 };   // below most fringes
 const LID = { inner: 0.2, outer: 1.06, w: 0.3 };   // the lid line's ends, in half-turns, and its width against the eye
 const WHITE = { out: 0.95, w: 0.19 };    // its outer edge and thickness, as shares of the way out to the rim
-const RINGS = 3, SEGS = 16, MOUTH_N = 13, BROW_N = 5, IRIS_N = 11, LID_N = 9, WHITE_N = 13;
+const RINGS = 3, SEGS = 16, MOUTH_N = 13, BROW_N = 5, IRIS_N = 11, LID_N = 9, WHITE_N = 9;
 
 // The front of the head as a grid of surface depths read off the head part, so the face lies on
 // whatever shape is modelled. Without a head part the face sits on a plain ellipsoid.
@@ -223,11 +223,13 @@ const EYE_SHUT = new Set(['blink', 'happyEyes', 'roll', 'dull']);
 function iris(s, m) {
   const pts = [], half = m === 'lidHalf' ? 0.75 : 1, sink = EYE_SHUT.has(m) ? 0.02 : 0;
   const dx = m === 'lookX' ? 0.009 : 0, dz = m === 'lookUp' ? 0.009 : m === 'lookDown' ? -0.006 : 0;
+  // A bright iris shows every speck of the eye under it, which swells as it opens wide.
+  const lift = V.white ? (m === 'wide' ? 0.0046 : 0.0026) : 0.002;
   for (let i = 0; i < IRIS_N; i++) {
     const u = i / (IRIS_N - 1), a = Math.PI * (1.08 + 0.84 * u), outer = 0.8;
     for (const r of [outer, outer - 0.34 * Math.sin(Math.PI * u)]) {
       const x = Math.cos(a) * r, z = Math.sin(a) * r * half;
-      pts.push([s * EX + dx + EYE[0] * x, EZ + dz + EYE[1] * z, dome(x * x + z * z, 0.002) - sink]);
+      pts.push([s * EX + dx + EYE[0] * x, EZ + dz + EYE[1] * z, dome(x * x + z * z, lift) - sink]);
     }
   }
   return pts;
@@ -238,7 +240,7 @@ function white(s, m) {
   const at = eyeAt(s, m), sink = EYE_SHUT.has(m) && m !== 'dull' ? 0.02 : 0, pts = [];
   for (let i = 0; i < WHITE_N; i++) {
     const u = i / (WHITE_N - 1), a = Math.PI * (0.94 + 1.12 * u), inner = WHITE.out - WHITE.w * Math.sin(Math.PI * u) ** 0.6;
-    for (const r of [WHITE.out, inner]) pts.push(at(r, a, dome(r * r, 0.0018) - sink));
+    for (const r of [WHITE.out, inner]) pts.push(at(r, a, dome(r * r, 0.0024) - sink));
   }
   return pts;
 }
