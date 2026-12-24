@@ -290,6 +290,7 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
   }
 
   function full(kind, r, beats) {
+    if (spotlights.current()) return false;   // another scene has the camera
     const desk = r.char.seated && !r.path.length && r.mode === 'placed' ? deskOf(r) : null;
     const view = desk && shot(kind, r, desk);
     if (!view || !askSwoop(KIND, { keys: keys(kind, view, beats) })) return false;

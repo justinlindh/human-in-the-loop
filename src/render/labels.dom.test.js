@@ -127,6 +127,27 @@ describe('a wide label over a crowd', () => {
     expect(Math.hypot(l.dx, l.dy)).toBeLessThan(120);
   });
 
+  // A flat thing to read, `w` by `h` metres around the middle, under a banner that must stay off it.
+  const reading = (w, h) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h));
+    scene.add(m);
+    return { l: sized(labels.banner('$1M a month!', { x: 0, z: 0 }, 60, 0, { off: m })), at: { left: W / 2 - w * 40, right: W / 2 + w * 40, top: H / 2 - h * 40, bottom: H / 2 + h * 40 } };
+  };
+  it('puts a banner beside what it must not cover', () => {
+    const { l, at } = reading(4, 2);
+    run(30);
+    expect(over(box(l), at)).toBe(0);
+    expect(Number(l.el.style.opacity)).toBe(1);
+  });
+  it('leaves the banner out, for good, where the window has no room beside it', () => {
+    const { l } = reading(15, 8.5), m = scene.children.at(-1);
+    run();
+    expect(Number(l.el.style.opacity)).toBe(0);
+    m.scale.setScalar(0.1);
+    run(30);
+    expect(Number(l.el.style.opacity)).toBe(0);
+  });
+
   const sign = (offsetY = 0) => sized(labels.sign({ title: 'Tidymind: 8.6', reason: 'Great fit for its category', mood: 'good', kind: 'new', follow: { x: 0, z: 0 }, seconds: 60, offsetY, onPress: () => {} }));
   it('gives a launch sign the nearest place off the faces, before the news, and draws it over everything else', () => {
     const p = person(0.5, 0.2), n = news(), l = sign();

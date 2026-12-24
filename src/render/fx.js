@@ -229,14 +229,26 @@ export function createFx({ scene, overlayEl, loose = null }) {
   }
 
   // Dust puffs: a pool of rings of soft discs on the floor that spread and fade in half a second.
+  // A puff is one plain mesh of all its discs, moved vertex by vertex: it draws with a shader the
+  // office has already compiled, so the first piece bought stops for none.
   const PUFF_N = 9, PUFF_S = 0.5, MAX_PUFFS = 4;
-  const puffGeo = new THREE.CircleGeometry(0.09, 12).rotateX(-Math.PI / 2);
+  const disc = new THREE.CircleGeometry(0.09, 12).rotateX(-Math.PI / 2);
+  const discAt = disc.attributes.position;
+  const puffGeometry = () => {
+    const g = new THREE.BufferGeometry(), index = [];
+    for (let i = 0; i < PUFF_N; i++) for (const v of disc.index.array) index.push(i * discAt.count + v);
+    g.setIndex(index);
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(PUFF_N * discAt.count * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    // Unlit, but the shader it shares is built for geometry that has normals.
+    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(PUFF_N * discAt.count * 3).map((_, k) => (k % 3 === 1 ? 1 : 0)), 3));
+    return g;
+  };
   const puffs = [];
   function puff(x, z, size) {
     let q = puffs.find((u) => !u.active);
     if (!q && puffs.length < MAX_PUFFS) {
       const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(P.wall_warm), transparent: true, opacity: 0, depthWrite: false });
-      const mesh = new THREE.InstancedMesh(puffGeo, mat, PUFF_N);
+      const mesh = new THREE.Mesh(puffGeometry(), mat);
       mesh.frustumCulled = false;
       mesh.userData.noAO = true;
       mesh.renderOrder = 2;
@@ -256,16 +268,14 @@ export function createFx({ scene, overlayEl, loose = null }) {
       if (k >= 1) { q.active = false; q.mesh.visible = false; continue; }
       const e = 1 - (1 - k) ** 3;
       q.mat.opacity = 0.55 * (1 - k);
+      const at = q.mesh.geometry.attributes.position, wide = 0.6 + e * 0.9;
       for (let i = 0; i < PUFF_N; i++) {
         const a = (i / PUFF_N) * Math.PI * 2 + 0.3;
         const r = q.size * (0.35 + 0.35 * e);
-        dummy.position.set(q.x + Math.cos(a) * r, 0.03 + e * 0.05, q.z + Math.sin(a) * r);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.setScalar(0.6 + e * 0.9);
-        dummy.updateMatrix();
-        q.mesh.setMatrixAt(i, dummy.matrix);
+        const x = q.x + Math.cos(a) * r, z = q.z + Math.sin(a) * r;
+        for (let v = 0; v < discAt.count; v++) at.setXYZ(i * discAt.count + v, x + discAt.getX(v) * wide, 0.03 + e * 0.05, z + discAt.getZ(v) * wide);
       }
-      q.mesh.instanceMatrix.needsUpdate = true;
+      at.needsUpdate = true;
     }
   }
 

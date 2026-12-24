@@ -158,7 +158,8 @@ export function createTiredDesks({ recs, office, parent, isTired, limit, least }
       parent.add(g);
       cups.set(r.id, { r, desk, place, g, n });
     }
-    for (const { desk: { obj }, place, g } of cups.values()) {
+    for (const { desk: { id, obj }, place, g } of cups.values()) {
+      g.visible = !office.waiting?.(id);
       const c = Math.cos(obj.rotation.y), s = Math.sin(obj.rotation.y);
       g.position.set(obj.position.x + c * place.x + s * place.z, obj.position.y + place.y, obj.position.z - s * place.x + c * place.z);
       g.rotation.y = obj.rotation.y;

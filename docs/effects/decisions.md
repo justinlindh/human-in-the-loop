@@ -248,7 +248,7 @@ When: `(s) => s.week >= 26`
 
 | Choice | Effects |
 |---|---|
-| Announce it | hype on your newest product +10; Meaning drain +40% for 26 weeks ("AI-first mandate"); automation level +1 (0.25); "Twelve weeks of AI-first" follows in 12 weeks |
+| Announce it | hype on your newest product +10; Meaning drain +40% for 26 weeks ("AI-first mandate"); every automation dial +25%; "Twelve weeks of AI-first" follows in 12 weeks |
 | Make agents optional | team meaning +1 |
 | Kill the slide | their meaning -3 |
 
@@ -258,8 +258,8 @@ leadership · raised by a rule
 
 | Choice | Effects |
 |---|---|
-| Double down | team meaning -4; automation level +1 (0.25) |
-| Roll it back quietly | brand -1; team meaning +3; automation level +1 (-0.25) |
+| Double down | team meaning -4; every automation dial +25% |
+| Roll it back quietly | brand -1; team meaning +3; every automation dial -25% |
 
 ## Time for a rebrand? `rebrand`
 
@@ -646,7 +646,7 @@ era · raised by a rule
 
 | Choice | Effects |
 |---|---|
-| Go all in | hype on your newest product +15; Meaning drain +40% for 26 weeks ("Agent gold rush"); automation level +1 (0.25) |
+| Go all in | hype on your newest product +15; Meaning drain +40% for 26 weeks ("Agent gold rush"); every automation dial +25% |
 | Humans stay in the loop | brand +2; Meaning recovery +30% for 26 weeks ("Humans in the loop") |
 | Pilot with people checking | cash -$10,000; Hours checking the agents +30% for 52 weeks ("Agent pilot program"); Rogue agent risk -30% for 52 weeks ("Agent pilot program") |
 
@@ -667,7 +667,7 @@ era · raised by a rule
 | Choice | Effects |
 |---|---|
 | Lean into craft | brand +3; Meaning recovery +30% for 52 weeks ("The craft turn") |
-| Automate to the floor | Meaning drain +40% for 26 weeks ("Automate to the floor"); automation level +1 (0.25) |
+| Automate to the floor | Meaning drain +40% for 26 weeks ("Automate to the floor"); every automation dial +25% |
 | Become the trusted one | cash -$20,000; Customers leaving -15% for 52 weeks ("Trust program") |
 
 ## The first user test `first_user_test`
@@ -770,7 +770,7 @@ leadership · raised by a rule
 | Choice | Effects |
 |---|---|
 | Audit every agent | an agent audit: 8 weeks of agent spend, rogue risk -30% for 52 weeks |
-| Cap the spend | every automation is capped at level 0.5 |
+| Cap the spend | every automation is capped at 50% |
 | It is fine | "The invoice arrived" follows in 26 weeks |
 
 ## The invoice arrived `agent_invoice`
@@ -1053,7 +1053,7 @@ When: `(s) => s.staff.length >= 6`
 
 | Choice | Effects |
 |---|---|
-| Automate harder | Meaning drain +40% for 26 weeks ("Headcount pressure"); automation level +1 (0.25) |
+| Automate harder | Meaning drain +40% for 26 weeks ("Headcount pressure"); every automation dial +25% |
 | Defend the team | team meaning +4; Customer acquisition -10% for 13 weeks ("Investor sulking") |
 
 ## Pick the genre `music_night_genre`
@@ -1442,4 +1442,4 @@ misc · raised by a rule
 |---|---|
 | Let them finish | a candidate whose own AI did the interview joins the pool, skills listed +20 until 4 weeks after hire |
 | Pull the plug | brand -1 |
-| Hire the AI | hype on your newest product +5; automation level +1 (0.05) |
+| Hire the AI | hype on your newest product +5; every automation dial +5% |

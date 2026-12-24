@@ -5,13 +5,12 @@ import { fmtMoney } from './dom.js';
 import { projectLabel, stalledProject } from './panels/common.js';
 import { strainOf, STRAIN_WARN } from './v2content.js';
 import { clearedByRetailer } from './panels/boxedOrder.js';
-import { capacityOf } from './content.js';
+import { upkeepShort, upkeepBeyond } from './staffing.js';
 import { deskCost, deskFits, desksNeeded, hireFee } from './panels/hire.js';
 import { runwayAfterHire } from '../sim/hire-runway.js';
 import { needsSignals } from '../sim/needs.js';
-import { brokenTime, maintenanceNeed, shortOf, supportLoad } from '../sim/products.js';
+import { brokenTime, supportLoad } from '../sim/products.js';
 import { offered } from '../sim/advisors.js';
-import { planWork } from '../sim/work.js';
 import { outageHeadline, rogueRisk } from '../sim/incidents.js';
 import { overseers } from '../sim/automation.js';
 import { jobAfterLeave } from '../sim/staff.js';
@@ -45,22 +44,9 @@ export const exhaustedStaff =(s) => s.staff
   .filter((p) => p.mood !== 'away' && p.mood !== 'burnout' && !s.flags?.leaveBooked?.[p.id] && strainOf(p) >= STRAIN_WARN)
   .sort((a, b) => strainOf(b) - strainOf(a));
 
-const onUpkeep = (s) => s.staff.filter((p) => p.assignment?.type === 'maintenance' && p.mood !== 'away').length;
+export { upkeepShort, upkeepBeyond };
 
-// How many more people maintenance needs: what is missing, in units of what one person on it covers now.
-// Infinity where the people on it cover nothing, so no head count would tell. With nobody on it, its own row
-// says so. The week's recorded shortfall can predate who is on it, so the sum is worked again from the team.
-export function upkeepShort(s) {
-  const on = onUpkeep(s);
-  if (!on || !((s.ops?.maintenanceShortfall ?? 0) > 0.05)) return 0;
-  const need = maintenanceNeed(s);
-  const cover = planWork(s).maintenance;
-  if (!(shortOf(cover, need) > 0.05)) return 0;
-  return cover > 0 ? Math.max(1, Math.ceil((on * (need - cover)) / cover)) : Infinity;
-}
-
-// Whether that many more is more than the office has room for, so a head count is not the advice to give.
-export const upkeepBeyond = (s, short) => short > Math.max(1, capacityOf(s) - onUpkeep(s));
+const moreHands = (s, short) => (short === Infinity || upkeepBeyond(s, short) ? null : `${short === 1 ? '1 more person' : `${short} more people`}`);
 
 // Why a failing product keeps failing: 'box' (copies already sold only mend with a patch), 'move' (its move to
 // a new model is overdue), 'maint' (maintenance is short), or null while it is mending by itself.
@@ -68,6 +54,13 @@ function failingCause(s, p) {
   if (p.boxed) return 'box';
   if (overdue(s, p) && !moving(s, p)) return 'move';
   return (s.ops?.maintenanceShortfall ?? 0) > 0 ? 'maint' : null;
+}
+
+// A failing product's note where maintenance is why, with the head count where one would help.
+function leaving(s, needs) {
+  const short = upkeepShort(s);
+  const more = short ? moreHands(s, short) : null;
+  return `Customers are leaving. ${more ? `Maintenance needs ${more}.` : `${needs} more people on maintenance.`}`;
 }
 
 function failingRow(s, weak) {
@@ -81,11 +74,11 @@ function failingRow(s, weak) {
     const row = { ...base, key: `weak:${p.id}`, text: p.boxed ? `${p.name} ${words}` : `${p.name} is ${words}` };
     if (cause === 'box') return { ...row, note: 'Buyers are staying away. A patch fixes the copies already sold.', verb: 'See the patch', go: ['reports', { tab: 'inventory' }] };
     if (cause === 'move') return { ...row, note: 'Customers are leaving. It has to move to a new AI model.', verb: 'Plan the move', go: ['models'] };
-    return { ...row, note: 'Customers are leaving. It needs more people on maintenance.', verb: 'Pick someone', go: ['pick', 'maintenance'] };
+    return { ...row, note: leaving(s, 'It needs'), verb: 'Pick someone', go: ['pick', 'maintenance'] };
   }
   const row = { ...base, key: `weak:${weak.length}`, text: `${weak.length} products keep ${weak.every((w) => w.cause === 'box') ? 'crashing' : 'breaking'}` };
   if (weak.every((w) => w.cause === 'box')) return { ...row, note: 'Buyers are staying away. Patches fix the copies already sold.', verb: 'See the patches', go: ['reports', { tab: 'inventory' }] };
-  if (weak.every((w) => w.cause === 'maint')) return { ...row, note: 'Customers are leaving. They need more people on maintenance.', verb: 'Pick someone', go: ['pick', 'maintenance'] };
+  if (weak.every((w) => w.cause === 'maint')) return { ...row, note: leaving(s, 'They need'), verb: 'Pick someone', go: ['pick', 'maintenance'] };
   return { ...row, note: `Customers are leaving. ${name(worst)} is the worst.`, verb: `See ${name(worst)}`, go: ['reports', { productId: worst.p.id }] };
 }
 
@@ -159,10 +152,14 @@ export function needList(s, { extra = [], left = () => false, full = false } = {
       out.push({ ...row, key: 'upkeep', text: `Nobody is looking after ${one ?? 'your products'}`,
         note: `${one ? 'It breaks' : 'They break'} more every week until someone is on maintenance.` });
     } else {
-      out.push({ ...row, key: `upkeep:${short}`, text: one ? `${one} is slowly wearing out` : 'Your products are slowly wearing out',
-        note: short === Infinity ? 'Nobody on maintenance can keep it up. It takes an engineer.'
-          : upkeepBeyond(s, short) ? 'More hands than you have room for. An update, or a stronger engineer on it, would help.'
-            : `${short === 1 ? 'One more person' : `${short} more people`} on maintenance should stop it.` });
+      // The line carries the number, so it is read without opening the row.
+      const more = moreHands(s, short);
+      const wearing = `${one ? `${one} is` : 'Your products are'} slowly wearing out.`;
+      out.push({ ...row, key: `upkeep:${short}`,
+        text: more ? `Maintenance needs ${more}` : short === Infinity ? 'Maintenance needs an engineer' : 'Maintenance is short: no room for more',
+        note: more ? `${wearing} Every product, and every customer or sold box, adds to maintenance.`
+          : short === Infinity ? `${wearing} Nobody on maintenance can keep it up.`
+            : `${wearing} An update, or a stronger engineer on it, would help.` });
     }
   }
   if (weak.length) out.push(failingRow(s, weak));

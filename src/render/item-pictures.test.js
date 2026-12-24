@@ -2,10 +2,14 @@ import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { ANGLES } from '../data/angles.js';
 import { CATEGORIES } from '../data/categories.js';
 import { EARLY_ORDER } from '../data/early-eras.js';
 import { ERA_IDS } from '../data/eras.js';
 import { ITEMS } from '../data/items.js';
+import { MODELS } from '../data/models.js';
+import { periodCopy } from '../data/period-content.js';
+import { PRESS } from '../data/press.js';
 import { RESEARCH } from '../data/research.js';
 import { TRAINING } from '../data/training.js';
 import { EMOTES } from './emotes.js';
@@ -37,6 +41,16 @@ describe('interface pictures', () => {
   it('has one for every mark above a head, which the interface does not list', () => {
     const listed = JSON.parse(readFileSync(resolve(ROOT, 'public/icons/topics/manifest.json'), 'utf8'));
     for (const kind of EMOTES) { sharp('topics', `mark.${kind}`, 256); expect(listed[`mark.${kind}`], kind).toBeUndefined(); }
+  });
+  it('has one for every review outlet, in every era', () => {
+    const names = new Set([...EARLY_ORDER, ...ERA_IDS].flatMap((id) => PRESS.map((row) => periodCopy({ era: { id } }, 'press', row).name)));
+    expect(names.size).toBeGreaterThan(PRESS.length);
+    // The picture is named after the outlet, without its "The": press.vergence.
+    for (const name of names) sharp('topics', `press.${name.toLowerCase().replace(/^the /, '').replace(/[^a-z]/g, '')}`);
+  });
+  it('has one for every product approach and AI vendor', () => {
+    for (const id of Object.keys(ANGLES)) sharp('topics', `angle.${id}`);
+    for (const id of Object.keys(MODELS)) sharp('topics', `model.${id}`);
   });
   it('has a face for every mood the staff table can show', () => {
     for (const mood of ['ok', 'coasting', 'burnout', 'away']) sharp('topics', `mood.${mood}`);

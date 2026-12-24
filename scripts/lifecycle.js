@@ -1,6 +1,6 @@
 // Browser lifecycle check through the real UI: title, founding (company, founders, funding), play,
 // save, reload, Continue. Exits non-zero on any console or page error, or a failed step.
-// npm run lifecycle -- [--out shots/lifecycle] [--weeks 12] [--quality low] [--ui next] [--no-shots]
+// npm run lifecycle -- [--out shots/lifecycle] [--weeks 12] [--quality low] [--no-shots]
 // CI uses --quality low --no-shots: runners render with software GL, where full screenshots time out.
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
@@ -13,9 +13,7 @@ const arg = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 && argv[
 const OUT = arg('out', 'shots/lifecycle');
 const WEEKS = Number(arg('weeks', 12));
 const QUALITY = arg('quality', null);
-const UI = arg('ui', null);
 const SHOTS = !argv.includes('--no-shots');
-const QUERY = String(new URLSearchParams({ ...(QUALITY && { quality: QUALITY }), ...(UI && { ui: UI }) }));
 mkdirSync(OUT, { recursive: true });
 
 // Renders under the render lock for its GL mode (a GPU slot, or the software lock).
@@ -52,7 +50,7 @@ const click = async (loc) => { await loc.waitFor({ state: 'attached', timeout: 1
 const clickText = (re) => click(page.locator('button:visible', { hasText: re }).first());
 
 try {
-  await page.goto(QUERY ? `${base}?${QUERY}` : base,{ waitUntil: 'domcontentloaded', timeout: 90000 }); await ready(); await page.waitForTimeout(1000);
+  await page.goto(QUALITY ? `${base}?quality=${QUALITY}` : base,{ waitUntil: 'domcontentloaded', timeout: 90000 }); await ready(); await page.waitForTimeout(1000);
   const t0 = await page.evaluate(() => ({ playing: window.__HITL.playing, text: document.body.innerText }));
   check('title shows, not playing', !t0.playing && /Play/.test(t0.text));
   // The saved setting is applied at startup, but an explicit ?quality= wins for the session.

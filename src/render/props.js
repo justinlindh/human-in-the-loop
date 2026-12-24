@@ -211,6 +211,7 @@ export function createProps(office, screens = null) {
         // A desk rebuilt in place (an era's dressing) may have something new where the prop sat on
         // its top: the prop finds its spot again.
         if (desk && f.obj && desk.obj !== f.obj && e.obj.userData.deskRect) { dispose(e.obj); live.delete(k); moved = true; replace = true; continue; }
+        if (e.obj.userData.deskRect) e.obj.visible = !office.waiting?.(f.deskId);
         if (desk) {
           follow(e.obj, desk);
           const r = e.obj.userData.rect;
@@ -290,7 +291,7 @@ const plane = (w, h) => own(new THREE.PlaneGeometry(w, h));
 // clear of windows, doors, the era's wall pieces, tall furniture and other props; if that wall is
 // full, the nearest clear stretch of the other back wall. A staged prop matters more than decor,
 // so when both walls are full it takes an era wall piece's place, and that one moves (office.settleWalls).
-function wallSpot(L, { x, y }, busy, w) {
+export function wallSpot(L, { x, y }, busy, w) {
   const home = y === 0 || x !== 0 ? 'z' : 'x';
   const c = tileCenter(L, x ?? 0, y ?? 0);
   for (const [wall, ignoreDecor] of [[home, false], [home === 'z' ? 'x' : 'z', false], [home, true], [home === 'z' ? 'x' : 'z', true]]) {

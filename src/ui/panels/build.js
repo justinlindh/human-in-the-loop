@@ -32,7 +32,7 @@ export function buildPanel(ctx, arg) {
   let tab = arg?.projectId || arg?.productId ? 'projects' : 'new';
   const form = { name: suggestName(null, ctx.getState().era.id, ctx.getState().seed), category: null, angle: null, model: 'chatgbt', size: 'small', team: null };
   let getPlan = null; // the team picker's plan for confirming: squads to post and people to assign
-  // A starter preset (from the tutorial): fields plus the founders as the team.
+  // A starter preset: fields plus the founders as the team.
   const preset = arg?.preset ?? null;
   if (preset) {
     const s0 = ctx.getState();
@@ -88,7 +88,7 @@ export function buildPanel(ctx, arg) {
       form.team = new Set((builders.length ? builders : s.staff.filter((p) => isAvailable(p) && p.assignment.type === 'idle')).map((p) => p.id));
     }
     for (const id of [...form.team]) if (!s.staff.some((p) => p.id === id && isAvailable(p))) form.team.delete(id);
-    // The new interface's sentence arrives filled in; what the player or the tutorial chose stands.
+    // The new interface's sentence arrives filled in; what the player or a preset chose stands.
     if (ctx.closeDrawer && !form.category && !form.angle) {
       const fill = fillInProduct(s);
       Object.assign(form, { category: fill.category, angle: fill.angle, size: fill.size, model: fill.model ?? form.model });

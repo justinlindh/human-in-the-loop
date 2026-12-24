@@ -19,6 +19,8 @@ import { gameSwitch } from './debug.js';
 import { createMoments } from './moments.js';
 import { createTraining } from './training.js';
 import { createGrowthScenes } from './growth-scene.js';
+import { createMillion } from './million.js';
+import { askSwoop } from './swoop.js';
 import { createNameplates } from './nameplates.js';
 import { createTiredDesks } from './tired.js';
 import { createMomentCamera } from './momentcam.js';
@@ -742,7 +744,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   // Ends every scene under way: a new office (moved), or another company's.
   function dropScenes(moved = false) {
     later.length = 0;
-    momentSpeech.clear(); perks.reset(); pets.reset(); robot.reset(); game.reset(); incentives.reset(); moments.reset(); training.reset({ moved }); growthScenes.reset(); spotlights.clear();
+    momentSpeech.clear(); perks.reset(); pets.reset(); robot.reset(); game.reset(); incentives.reset(); moments.reset(); training.reset({ moved }); growthScenes.reset(); million.reset({ moved }); spotlights.clear();
     // An outage that is still on goes on in the new office, with no second alarm.
     incidents.reset({ moved }); heldStats.clear(); crew = []; justLoaded = true; hub = null;
   }
@@ -773,6 +775,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     if (!state?.gameOver) releaseFaces(['won', 'lost']);
     launchSigns.sync(state);
     growth.sync(state);
+    million.sync(state);
     // What someone gained in training is told by the card about them, if there is one, not by a celebration as well.
     for (const p of state?.staff ?? []) {
       if (training.covers(p.id, state.week)) growth.drop(p.id);
@@ -953,6 +956,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
 
   function handleEvents(events, state) {
     const cur = office.current;
+    million.land(events);
     if (state) events = growthScenes.land(events, training.land(events, state), state);
     if (state?.pendingDecision?.stage && events?.some(e => e.type === 'decision')) {
       // Old ambient bubbles would otherwise remain frozen behind the decision card.
@@ -1686,8 +1690,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     labels.banner?.(cause, partyAt);
   }
   // cause: what the company is celebrating (celebrate.cause: "Product 5 launched", "Product of the
-  // Year: Product 5"), shown as a banner over the crowd. No cause, no banner.
-  function companyParty(cause = null) {
+  // Year: Product 5"), shown as a banner over the crowd. No cause, no banner. rain: confetti all over.
+  function companyParty(cause = null, { rain = true } = {}) {
     const cur = office.current;
     if (!cur) return;
     // Only a company-wide celebrate throws a party (a launch or award on its own doesn't); two in
@@ -1699,7 +1703,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     lastParty = now;
     partyBanner = false;
     const L = cur.L;
-    for (let i = 0; i < 3; i++) fx.confetti(jitter(-L.W / 4, L.W / 4), 1.0, jitter(-L.D / 4, L.D / 4), { spread: 1.4 });
+    for (let i = 0; rain && i < 3; i++) fx.confetti(jitter(-L.W / 4, L.W / 4), 1.0, jitter(-L.D / 4, L.D / 4), { spread: 1.4 });
     let k = 0;
     const cast = [];
     const camYaw = rig?.yaw ?? Math.PI / 4, nav = office.nav();
@@ -2224,6 +2228,16 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     burst: (p, how = { spread: 0.5, power: 0.5 }) => { if (!low()) fx.confetti(p.x, 1.2, p.z, how); }, sinceStaged: () => playTime - stagedAt,
     stateOf: () => lastState, dropCheer: (id) => growth.drop(id),
   });
+  const checkAt = new THREE.Object3D();
+  const million = createMillion({
+    office, recs, walkTo, parent: group, spotlights, busy: (r) => !!r.temp, sinceStaged: () => playTime - stagedAt,
+    getYaw: () => rig?.yaw ?? Math.PI / 4,
+    clear: () => !(spotlights.current() || standup || incentives.party || incentives.dance || incidents.active || launches.active || training.debug || growthScenes.active || askSwoop('filming')
+      || lastState?.pendingDecision || lastState?.gameOver || lastState?.chatPrompts?.some((c) => !c.resolved && c.stage)),
+    party: companyParty,
+    banner: (text, at, seconds, y, off) => { checkAt.position.set(at.x, 0, at.z); group.add(checkAt); labels.banner?.(text, checkAt, seconds, y, { off }); },
+    burst: (p) => { if (!low()) fx.confetti(p.x, 1.2, p.z, { spread: 0.6, power: 0.8 }); },
+  });
   const nameplates = createNameplates({ office, recs, parent: group });
 
   const dir = new THREE.Vector3();
@@ -2648,7 +2662,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       c.setAnim('idle');
     // Nobody walks between the camera and someone back from training or saying goodbye, or people showing
     // how an incident went, or anywhere at the end of the run.
-    } else if (r.path.length && (holdWalkers > 0 || training.keepsOut(r) || growthScenes.keepsOut(r) || goodbyes.keepsOut(r) || keepsClear(r))) {
+    } else if (r.path.length && (holdWalkers > 0 || training.keepsOut(r) || growthScenes.keepsOut(r) || million.keepsOut(r) || goodbyes.keepsOut(r) || keepsClear(r))) {
       r.wait = { kind: 'scene' };
       c.setMoveSpeed(0);
       c.setAnim('idle');
@@ -2729,7 +2743,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         else {
           if (d > 0.05 && d <= GLIDE_M) r.pos.lerp(dir.set(g.x, 0, g.z), 1 - Math.exp(-dt * 8));
           r.yaw = angleLerp(r.yaw, r.face?.yaw ?? g.yaw, 1 - Math.exp(-dt * 8));
-          c.setAnim(standAnim(r, g.anim));
+          // With their desk still going up they sit back from it.
+          c.setAnim(g.seated && office.waiting(r.seat) ? 'sit' : standAnim(r, g.anim));
         }
       }
     }
@@ -3282,7 +3297,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     moments.update(dt, lastState);
     training.update(dt);
     growthScenes.update(dt);
-    nameplates.sync(growthScenes.hidesPlate);
+    million.update(dt);
+    nameplates.sync((id) => growthScenes.hidesPlate(id) || office.waiting(recs.get(id)?.seat));
     tiredDesks.update();
     if (spotlights.current()) stagedAt = playTime;
     updateResponders(lastState, dt);
@@ -3291,6 +3307,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     for (const r of recs.values()) updateRec(r, dt);
     training.posed();
     growthScenes.posed();
+    million.posed();
     announceFaces();
     for (let i = leavers.length - 1; i >= 0; i--) {
       if (!updateLeaver(leavers[i], dt)) { disposeRec(leavers[i]); leavers.splice(i, 1); }
@@ -3330,6 +3347,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     spotlights.clear();
     officeGrowth.dispose();
     growthScenes.dispose();
+    million.dispose();
     nameplates.dispose();
     growthGlow?.geometry.dispose(); growthGlow?.material.dispose();
     for (const r of recs.values()) disposeRec(r);
@@ -3432,7 +3450,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     cardHold: () => moments.cardHold(lastState),
     // The player's own view at once, whatever moment the camera is on.
     giveViewBack() { momentCam.giveBack(); },
-    officeGrowth, sync, handleEvents, update, pick, positionOf, dispose, setSpeed, perks, pets, robot, incentives, moments, training, growthScenes, spotlights, launches, goodbyes, setCharacterShadows,
+    officeGrowth, sync, handleEvents, update, pick, positionOf, dispose, setSpeed, perks, pets, robot, incentives, moments, training, growthScenes, million, spotlights, launches, goodbyes, setCharacterShadows,
     get playTime() { return playTime; },
     // Test hook: stand a person at a floor point, idle, with no errand.
     standAt(id, x, z) {

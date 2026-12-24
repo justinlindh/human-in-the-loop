@@ -1,0 +1,256 @@
+import { describe, it, expect, beforeAll } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { resolve } from 'node:path';
+
+// The giant check for the first $1M month on the studio engine: the whole renderer, in a process of its own.
+const ROOT = resolve(__dirname, '../..');
+function play() {
+  return `
+  const at = (p) => import(${JSON.stringify(`file://${ROOT}/`)} + p);
+  const { createRuntime } = await at('scripts/studio/runtime.mjs');
+  const { R, S: made, state, clock } = await createRuntime({ mock: 'hq', quality: 'medium', width: 1280, height: 720 });
+  const THREE = await import('three');
+  const S = made ?? state, M = R.million, out = {};
+  const run = (seconds, note) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.swoop.step(1 / 30); R.advance(1 / 30); note?.(); } };
+  const goal = (done) => { S.goals = { ...S.goals, mrr_1m: { done, week: S.week } }; };
+  const reach = () => { goal(true); R.sync(S); R.handleEvents([{ type: 'goal', goalId: 'mrr_1m' }], S); };
+  goal(false);
+  run(4);
+  out.before = !!M.debug.hung;
+
+  // A question is open: it waits, and the wall stays empty.
+  S.pendingDecision = { id: 'q' };
+  reach();
+  run(5);
+  out.waits = { phase: M.debug.phase, hung: !!M.debug.hung };
+  S.pendingDecision = null;
+
+  // The two of them meet while the clock runs, and it stands still for the scene.
+  const seen = [], meet = [];
+  run(30, () => {
+    const d = M.debug;
+    if (d.phase === 'meet') meet.push(!!R.spotlight());
+    if (d.phase !== 'show') return;
+    const box = new THREE.Box3().setFromObject(d.held), mid = d.held.position, f = [Math.sin(d.held.rotation.y), Math.cos(d.held.rotation.y)];
+    out.walk = d.walk;
+    // The check's top edge where each of them stands.
+    const slant = d.held.rotation.z, top = mid.y + 0.31 * d.held.scale.y / Math.cos(slant);
+    const hands = M.cast.map((c) => ({ y: (c.hands[0].y + c.hands[1].y) / 2, edge: top + ((c.x - mid.x) * f[1] - (c.z - mid.z) * f[0]) * Math.tan(slant), ahead: (mid.x - c.x) * f[0] + (mid.z - c.z) * f[1], aside: Math.abs((mid.x - c.x) * f[1] - (mid.z - c.z) * f[0]) }));
+    const ahead = new THREE.Vector3(1, 0, 1).normalize();   // the first view looks from here
+    seen.push({ t: d.t, slant, scale: d.held.scale.x, low: box.min.y, hands, facing: f[0] * ahead.x + f[1] * ahead.z, holds: !!R.spotlight()?.holds, kind: R.spotlight()?.kind, cheering: S.staff.filter((p) => R.walkOf(p.id)?.temp?.moment === 'company_party').length });
+  });
+  out.meetClock = meet.some(Boolean);
+  out.meetSeconds = meet.length / 30;
+  out.scene = { frames: seen.length, first: seen[0]?.t, last: seen.at(-1)?.t, kinds: [...new Set(seen.map((q) => q.kind))], held: seen.filter((q) => q.t < 4.9).every((q) => q.holds) };
+  const shown = seen.filter((q) => q.t > 1.9 && q.t < 4.6);
+  out.grip = Math.max(...shown.flatMap((q) => q.hands.map((h) => Math.abs(h.edge - h.y))));
+  out.slant = [Math.min(...shown.map((q) => q.slant)), Math.max(...shown.map((q) => q.slant))];
+  out.ahead = [Math.min(...shown.flatMap((q) => q.hands.map((h) => h.ahead))), Math.max(...shown.flatMap((q) => q.hands.map((h) => h.ahead)))];
+  out.aside = Math.max(...shown.flatMap((q) => q.hands.map((h) => h.aside)));
+  out.low = Math.min(...shown.map((q) => q.low));
+  out.facing = Math.min(...shown.map((q) => q.facing));
+  out.cheering = Math.max(...seen.map((q) => q.cheering));
+  run(3);
+  out.after = { hung: !!M.debug.hung, phase: M.debug.phase, clock: !R.spotlight(), scale: M.debug.hung?.scale.x, held: M.debug.held };
+  const { L } = R.office.current, span = M.debug.hung?.userData.span;
+  out.span = span && { ...span, inside: span.a > -(span.wall === 'x' ? L.D : L.W) / 2 && span.b < (span.wall === 'x' ? L.D : L.W) / 2,
+    window: L.openings.filter((o) => o.wall === span.wall).some((o) => o.at - o.width / 2 < span.b && o.at + o.width / 2 > span.a) };
+
+  // Pressed: it is over at once, and the check is up.
+  R.million.reset(); goal(false); run(70); reach();
+  let cut = false;
+  run(30, () => { if (!cut && M.debug.phase === 'show' && M.debug.t > 1) { cut = R.endSpotlight(); } });
+  out.cut = { cut, hung: !!M.debug.hung };
+
+  // No free place in two minutes: the ordinary party, and the check goes up anyway.
+  R.million.reset(); goal(false); run(1);
+  S.pendingDecision = { id: 'q' };
+  reach();
+  let party = 0, shows = 0;
+  run(125, () => { party = Math.max(party, S.staff.filter((p) => R.walkOf(p.id)?.temp?.moment === 'company_party').length); if (M.debug.phase === 'show') shows++; });
+  out.late = { party, shows, hung: !!M.debug.hung };
+  S.pendingDecision = null;
+
+  // A save already past it: on the wall at once, without a scene.
+  R.million.reset(); goal(true); shows = 0;
+  run(70, () => { if (M.debug.phase) shows++; });
+  out.save = { shows, hung: !!M.debug.hung };
+  console.log('RESULT ' + JSON.stringify(out));
+  process.exit(0);
+`;
+}
+
+// The scene in a window of this size: how far across the picture the check goes, -1 to 1, while they cheer.
+function across(width, height) {
+  return `
+  const at = (p) => import(${JSON.stringify(`file://${ROOT}/`)} + p);
+  const { createRuntime } = await at('scripts/studio/runtime.mjs');
+  const { R, S: made, state, clock } = await createRuntime({ mock: 'hq', quality: 'medium', width: ${width}, height: ${height} });
+  const THREE = await import('three');
+  const S = made ?? state, M = R.million, edges = [], v = new THREE.Vector3();
+  const run = (seconds, note) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.swoop.step(1 / 30); R.render(1 / 30, { draw: false }); note?.(); } };
+  const goal = (done) => { S.goals = { ...S.goals, mrr_1m: { done, week: S.week } }; };
+  goal(false); run(4);
+  goal(true); R.sync(S); R.handleEvents([{ type: 'goal', goalId: 'mrr_1m' }], S);
+  run(30, () => {
+    const d = M.debug;
+    if (d.phase !== 'show' || d.t < 2 || d.t > 4.6) return;
+    d.held.updateWorldMatrix(true, true);
+    for (const x of [-0.75, 0.75]) edges.push(v.set(x, 0, 0).applyMatrix4(d.held.matrixWorld).project(R.camera).x);
+  });
+  console.log('RESULT ' + JSON.stringify({ from: Math.min(...edges), to: Math.max(...edges) }));
+  process.exit(0);
+`;
+}
+// The company moves to a bigger office while the scene waits for a question to close.
+function moving() {
+  return `
+  const at = (p) => import(${JSON.stringify(`file://${ROOT}/`)} + p);
+  const { createRuntime } = await at('scripts/studio/runtime.mjs');
+  const { R, S: made, state, clock } = await createRuntime({ mock: 'floor', quality: 'medium', width: 1280, height: 720 });
+  const S = made ?? state, M = R.million, out = { shown: 0, party: 0 };
+  const run = (seconds, note) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.swoop.step(1 / 30); R.advance(1 / 30); note?.(); } };
+  const goal = (done) => { S.goals = { ...S.goals, mrr_1m: { done, week: S.week } }; };
+  goal(false); run(70);
+  S.pendingDecision = { id: 'q' };
+  goal(true); R.sync(S); R.handleEvents([{ type: 'goal', goalId: 'mrr_1m' }], S);
+  run(3);
+  const before = R.office.current;
+  S.officeStage = 2; S.office.placed = [];
+  run(3);
+  out.moved = R.office.current !== before;
+  out.waiting = M.debug.waiting !== null && !M.debug.hung;
+  S.pendingDecision = null;
+  run(125, () => {
+    if (M.debug.phase === 'show') out.shown++;
+    if (M.debug.hung) out.popped = Math.min(out.popped ?? 9, M.debug.hung.scale.x);
+    out.party = Math.max(out.party, S.staff.filter((p) => R.walkOf(p.id)?.temp?.moment === 'company_party').length);
+  });
+  out.hung = !!M.debug.hung;
+  // Later the company moves on, and then takes another name: how small the check on the wall gets.
+  const smallest = (change) => {
+    const was = M.debug.hung; let least = 9;
+    change();
+    run(1, () => { if (M.debug.hung) least = Math.min(least, M.debug.hung.scale.x); });
+    return { again: !!M.debug.hung && M.debug.hung !== was, least };
+  };
+  out.later = smallest(() => { S.officeStage = 1; S.office.placed = []; });
+  out.renamed = smallest(() => { S.companyName = 'Another Name'; });
+  console.log('RESULT ' + JSON.stringify(out));
+  process.exit(0);
+`;
+}
+// A career path is picked and a legend is due, with menus closing, while the check is up.
+function crowded() {
+  return `
+  const at = (p) => import(${JSON.stringify(`file://${ROOT}/`)} + p);
+  const { createRuntime } = await at('scripts/studio/runtime.mjs');
+  const { R, S: made, state, clock } = await createRuntime({ mock: 'hq', quality: 'medium', width: 1280, height: 720 });
+  const S = made ?? state, M = R.million, G = R.growthScenes, out = { both: 0, shown: 0, seated: 0 };
+  const run = (seconds, note) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.swoop.step(1 / 30); R.advance(1 / 30); note?.(); } };
+  const tell = (name, detail = {}) => window.dispatchEvent(new CustomEvent(name, { detail }));
+  const goal = (done) => { S.goals = { ...S.goals, mrr_1m: { done, week: S.week } }; };
+  for (const p of S.staff) { p.path = null; p.legend = false; p.seniority = 'mid'; }
+  goal(false); run(70);
+  goal(true); R.sync(S); R.handleEvents([{ type: 'goal', goalId: 'mrr_1m' }], S);
+  let legend = null, other = null;
+  run(30, () => {
+    const d = M.debug;
+    if (d.phase !== 'show') return;
+    out.shown++;
+    if (!legend) {
+      const free = S.staff.filter((p) => !d.who.includes(p.id) && R.walkOf(p.id)?.anim === 'typing');
+      out.seated = free.length;
+      legend = free[0]; other = free[1];
+      legend.legend = true;
+      legend.growth = [...(legend.growth ?? []), { week: S.week, kind: 'legend', detail: {} }];
+      R.handleEvents([{ type: 'celebrate', staffId: legend.id }], S);
+      other.path = 'tech_lead';
+      tell('hitl:pathPicked', { staffId: other.id, pathId: 'tech_lead' });
+    }
+    tell('hitl:stopOver');
+    if (G.debug?.size === 'full') out.both++;
+  });
+  // A menu closes a minute later: the legend has their scene then.
+  run(60);
+  for (let i = 0; i < 20 && G.debug?.size !== 'full'; i++) { tell('hitl:stopOver'); if (G.debug?.size !== 'full') run(1); }
+  out.later = G.debug && { kind: G.debug.kind, own: G.debug.id === legend.id };
+  console.log('RESULT ' + JSON.stringify(out));
+  process.exit(0);
+`;
+}
+function played(script) {
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { cwd: ROOT, encoding: 'utf8', timeout: 240000 });
+  const line = r.stdout.split('\n').find((l) => l.startsWith('RESULT '));
+  if (!line) throw new Error(r.stderr.slice(-2000) || r.stdout.slice(-2000));
+  return JSON.parse(line.slice(7));
+}
+
+describe('the first $1M month', () => {
+  let out;
+  beforeAll(() => {
+    out = played(play());
+    if (process.env.SHOW) console.log(JSON.stringify(out, null, 1));
+  }, 260000);
+
+  it('fills an upright window with the check, all of it in the picture', () => {
+    const { from, to } = played(across(390, 844));
+    expect(to - from).toBeGreaterThan(1.1);
+    expect(from).toBeGreaterThan(-0.95);
+    expect(to).toBeLessThan(0.95);
+  }, 120000);
+  it('comes in on a wide window until the check is about a third of the picture', () => {
+    const { from, to } = played(across(1280, 720));
+    expect((to - from) / 2).toBeGreaterThan(0.28);
+    expect((to - from) / 2).toBeLessThan(0.42);
+  }, 120000);
+  it('waits for the floor to be free, with nothing on the wall yet', () => {
+    expect(out.before).toBe(false);
+    expect(out.waits).toEqual({ phase: null, hung: false });
+  });
+  it('lets the clock run while the two of them meet, and holds it for the scene', () => {
+    expect(out.meetSeconds).toBeGreaterThan(0.5);
+    expect(out.meetClock).toBe(false);
+    expect(out.scene.kinds).toEqual(['million']);
+    expect(out.scene.held).toBe(true);
+    expect(out.scene.last).toBeGreaterThan(4.8);
+    expect(out.scene.last).toBeLessThan(5.1);
+  });
+  it('keeps the check in both their hands, facing the camera and off the floor', () => {
+    expect(out.grip).toBeLessThan(0.08);
+    expect(out.ahead[0]).toBeGreaterThan(0.22);
+    expect(out.ahead[1]).toBeLessThan(0.38);
+    expect(out.aside).toBeLessThan(0.55);
+    expect(out.low).toBeGreaterThan(0);
+    expect(out.facing).toBeGreaterThan(0.9);
+  });
+  it('has the office cheer', () => { expect(out.cheering).toBeGreaterThan(5); });
+  it('hangs the check on a wall afterwards, off the windows, with the clock running', () => {
+    expect(out.after).toMatchObject({ hung: true, phase: null, clock: true, scale: 1, held: null });
+    expect(out.span).toMatchObject({ inside: true, window: false });
+  });
+  it('keeps the camera when a career path is picked or a legend is due, and the legend plays later', () => {
+    const got = played(crowded());
+    if (process.env.SHOW) console.log(JSON.stringify(got));
+    expect(got.seated).toBeGreaterThan(1);
+    expect(got.shown).toBeGreaterThan(140);
+    expect(got.both).toBe(0);
+    expect(got.later).toEqual({ kind: 'legend', own: true });
+  }, 240000);
+  it('still plays in the new office when the company moves while it waits, and pops onto the wall only once', () => {
+    const got = played(moving());
+    if (process.env.SHOW) console.log(JSON.stringify(got));
+    expect(got.popped).toBeLessThan(0.7);
+    expect(got.later).toEqual({ again: true, least: 1 });
+    expect(got.renamed).toEqual({ again: true, least: 1 });
+    expect(got).toMatchObject({ moved: true, waiting: true, hung: true });
+    expect(got.shown).toBeGreaterThan(140);
+    expect(got.party).toBeGreaterThan(0);
+  }, 240000);
+  it('ends at a press', () => { expect(out.cut).toEqual({ cut: true, hung: true }); });
+  it('throws the ordinary party when no place comes free', () => {
+    expect(out.late.party).toBeGreaterThan(5);
+    expect(out.late).toMatchObject({ shows: 0, hung: true });
+  });
+  it('hangs it without a scene in a save already past it', () => { expect(out.save).toEqual({ shows: 0, hung: true }); });
+});

@@ -77,6 +77,14 @@ function floorGlowTexture() {
 
 const BLUE = new THREE.Color('#4aa8ff'), RED = new THREE.Color('#ff3b3b'), CYAN = new THREE.Color('#5fe0d0');
 
+// Flat patches of floor, one geometry per size.
+const patches = new Map();
+function patch(w, d) {
+  const key = `${w}|${d}`;
+  if (!patches.has(key)) patches.set(key, new THREE.PlaneGeometry(w, d));
+  return patches.get(key);
+}
+
 // Adds the NOC's extras to a built placed-item group: chairs at level 2 and up, a darkened floor and a
 // floor glow in front of the screens (levels 2 and 3), and a glow material of its own for the light
 // strips so red alert does not recolour every cyan light in the office.
@@ -105,13 +113,13 @@ export function dressNoc(g, inner, f) {
   });
   g.userData.noc.strips = strips;
   if (level >= 2) {
-    const dark = new THREE.Mesh(new THREE.PlaneGeometry(f.w, f.h + 1), new THREE.MeshBasicMaterial({ color: '#0d1020', transparent: true, opacity: 0.35, depthWrite: false }));
+    const dark = new THREE.Mesh(patch(f.w, f.h + 1), new THREE.MeshBasicMaterial({ color: '#0d1020', transparent: true, opacity: 0.35, depthWrite: false }));
     dark.rotation.x = -Math.PI / 2;
     dark.position.set(0, 0.006, 0.5);
     dark.renderOrder = 1;
     dark.userData.dynamic = true;
     g.add(dark);
-    const pool = new THREE.Mesh(new THREE.PlaneGeometry(f.w + 0.6, 1.8), new THREE.MeshBasicMaterial({ map: floorGlowTexture(), color: BLUE.clone(), transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const pool = new THREE.Mesh(patch(f.w + 0.6, 1.8), new THREE.MeshBasicMaterial({ map: floorGlowTexture(), color: BLUE.clone(), transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false }));
     pool.rotation.x = -Math.PI / 2;
     pool.position.set(0, 0.009, 0.1);
     pool.renderOrder = 2;
