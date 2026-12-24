@@ -149,10 +149,14 @@ export function createMockSim({ scenario = 'floor', seed = 7 } = {}) {
     const meaning = founder ? 80 : moodRoll < 0.15 ? int(5, 14) : moodRoll < 0.35 ? int(18, 34) : int(45, 95);
     const mood = meaning < 15 ? 'burnout' : meaning < 35 ? 'coasting' : 'ok';
     const level = seniority === 'junior' ? int(1, 3) : seniority === 'mid' ? int(5, 8) : int(10, 14);
+    const identity = { id: id('s'), name: `${firstName()} ${pick(LAST)}`, role, seniority, level, xp: int(0, 50) };
+    const skills = { features: int(20, 90), polish: int(20, 90), reliability: int(20, 90), novelty: int(20, 90) };
+    // Two draws go unused: who is who in the mock scenes, and so their golden images, depends on the sequence.
+    r();
+    const strain = 100 - int(40, 100);
+    r();
     return {
-      id: id('s'), name: `${firstName()} ${pick(LAST)}`, role, seniority, level, xp: int(0, 50),
-      skills: { features: int(20, 90), polish: int(20, 90), reliability: int(20, 90), novelty: int(20, 90) },
-      speed: 0.8 + Math.round(r() * 40) / 100, meaning, strain: 100 - int(40, 100), knowledge: int(10, 90),
+      ...identity, skills, meaning, strain, menteeId: null,
       traits: r() < 0.6 ? [pick(TRAITS)] : [],
       assignment: { type: DEFAULT_ASSIGNMENT[role], targetId: null },
       mood, burnoutWeeks: mood === 'burnout' ? int(1, 3) : 0, sabbaticalWeeksLeft: 0,
@@ -200,8 +204,11 @@ export function createMockSim({ scenario = 'floor', seed = 7 } = {}) {
   eng.slice(0, Math.max(2, Math.ceil(eng.length / 2))).forEach((p) => { p.assignment = { type: 'project', targetId: projects[0].id }; });
   const junior = staff.find((p) => p.seniority === 'junior');
   const mentor = staff.find((p) => p.seniority !== 'junior' && !p.founder && p.role === 'engineer');
-  if (junior && mentor) mentor.assignment = { type: 'mentor', targetId: junior.id };
-  const spare = staff.filter((p) => !p.founder && p.assignment.type !== 'project' && p.assignment.type !== 'mentor');
+  if (junior && mentor) {
+    mentor.menteeId = junior.id;
+    mentor.assignment = { type: 'project', targetId: projects[0].id };
+  }
+  const spare = staff.filter((p) => !p.founder && p.assignment.type !== 'project');
   if (spare[0] && cfg.auto > 0) spare[0].assignment = { type: 'oversight', targetId: null };
   const senior = staff.find((p) => p.seniority === 'senior' && !p.founder);
   if (senior) senior.assignment = { type: 'hardProblem', targetId: null };
@@ -494,6 +501,12 @@ export function createMockSim({ scenario = 'floor', seed = 7 } = {}) {
       const p = state.staff.find((s) => s.id === action.staffId);
       if (!p) return { ok: false, reason: 'No such staff member', events: [] };
       p.assignment = { ...action.assignment };
+      return { ok: true, events: [] };
+    }
+    if (action.type === 'setMentee') {
+      const p = state.staff.find((s) => s.id === action.staffId);
+      if (!p) return { ok: false, reason: 'No such staff member', events: [] };
+      p.menteeId = action.menteeId;
       return { ok: true, events: [] };
     }
     if (action.type === 'hire') {
