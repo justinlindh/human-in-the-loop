@@ -11,6 +11,7 @@ mkdir -p public/models
 scripts=(blender/props/*.py blender/items/*.py)
 [ -f blender/characters/chibi.py ] && scripts+=(blender/characters/chibi.py)
 [ -f blender/characters/chibi_rig.py ] && scripts+=(blender/characters/chibi_rig.py)
+[ -f blender/characters/mascots.py ] && scripts+=(blender/characters/mascots.py)
 [ -f blender/characters/pets.py ] && scripts+=(blender/characters/pets.py)
 # Sculpted models (scripts using blender/lib/sculpt.py) take minutes each, so one is rebuilt only when
 # its .glb is missing or its script or anything in blender/lib changed: this file keeps the hash each
@@ -37,7 +38,7 @@ build() { # script, model name
 for s in "${scripts[@]}"; do
   name="$(basename "$s" .py)"
   build "$s" "$name"
-  case "$name" in chibi|era_attire|chair) build "$s" "${name}_low" ;; esac   # the lighter models Low quality loads
+  case "$name" in chibi|era_attire|chair|mascots) build "$s" "${name}_low" ;; esac   # the lighter models Low quality loads
 done
 echo "built ${models} models from ${#scripts[@]} scripts, kept ${kept} unchanged"
 if [ -s "$zlog" ]; then echo "z-fighting report ($(wc -l <"$zlog") pairs):"; sed 's/^/  /' "$zlog"; else echo "z-fighting report: clean"; fi

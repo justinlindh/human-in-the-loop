@@ -910,8 +910,55 @@ export async function runUseChecks(R, S, itemIds, { dt = 1 / 30 } = {}) {
   return results;
 }
 
+// The next Waffle Party, with the waffle, the syrup and the butter in the crowd (mascots.js). All three
+// reach a place. There, and on the way in and out, each stays out of the furniture, clear of everyone
+// and of the others, with its soles on the floor. In its place it hides neither the winner nor the
+// waffles from any of the four views. They leave after the crowd, and are then gone.
+const GUEST_IN_MAX = 0.01, GUEST_GAP = 0.45, SOLE_MIN = -0.03, GUESTS_GONE_S = 40;
+async function guestsAtParty(R, S, dt) {
+  // Loaded here: a test may import this file before the studio engine is set up to load models.
+  const { CAST, MODEL } = await import('./mascots.js'), { loadModels } = await import('./models.js');
+  await loadModels([MODEL]);
+  R.incentives.bringGuests(true);
+  R.handleEvents([{ type: 'incentive', staffId: S.staff[0].id, reward: 'waffle_party' }], S);
+  R.incentives.bringGuests(null);
+  const furniture = [...R.office.placed.values()].flatMap((e) => meshes(e.obj));
+  const worst = { furniture: 0, each: 0 }, stood = new Set(), hid = new Set(), ray = new THREE.Raycaster();
+  let sole = Infinity, gap = Infinity, nearest = null, t = 0, group = null;
+  for (let n = 0; t < GUESTS_GONE_S && (R.incentives.guests || R.incentives.party); n++, t += dt) {
+    R.sync(S); R.advance(dt);
+    const g = R.incentives.guests, p = R.incentives.party;
+    if (n % 5 || !g?.cast.length) continue;
+    const out = g.cast.filter((m) => m.root.visible), people = S.staff.map((q) => charOf(R.scene, q.id)).filter((o) => o?.visible);
+    group ??= g.cast[0].root.parent;
+    for (const m of out) {
+      const pts = vertices(m.root, 6);
+      sole = Math.min(sole, ...pts.map((q) => q.y));
+      worst.furniture = Math.max(worst.furniture, insideCount(pts, furniture) / pts.length);
+      worst.each = Math.max(worst.each, insideCount(pts, out.filter((q) => q !== m).flatMap((q) => meshes(q.root))) / pts.length);
+      for (const q of people) {
+        const d = Math.hypot(q.position.x - m.x, q.position.z - m.z);
+        if (d < gap) { gap = d; nearest = `${m.who} (${m.state}) at ${t.toFixed(1)} s`; }
+      }
+      if (m.state !== 'stay' || !p) continue;
+      stood.add(m.who);
+      const head = charOf(R.scene, p.winner).position;
+      for (let k = 0; k < 4; k++) for (const [what, from] of [['winner', [head.x, 0.85, head.z]], ['waffles', [p.plate.x, 0.95, p.plate.z]]]) {
+        const a = p.yaw + k * Math.PI / 2;
+        ray.set(new THREE.Vector3(...from), new THREE.Vector3(Math.sin(a), Math.SQRT1_2, Math.cos(a)).normalize());
+        if (ray.intersectObjects(meshes(m.root), false).length) hid.add(`${m.who} hides the ${what}, view ${k}`);
+      }
+    }
+  }
+  const left = !!group?.parent;
+  return { pass: stood.size === CAST.length && !hid.size && !left && t < GUESTS_GONE_S && sole > SOLE_MIN && gap > GUEST_GAP && Math.max(worst.furniture, worst.each) < GUEST_IN_MAX,
+    stood: [...stood], hid: [...hid], left, goneS: +t.toFixed(1), sole: +sole.toFixed(3), peopleGap: +gap.toFixed(2), nearest, furniturePct: +(100 * worst.furniture).toFixed(2), eachOtherPct: +(100 * worst.each).toFixed(2) };
+}
+
 // Waffle party (issue #150): the watchers crowd in on the camera side of the table, outside furniture.
+// Then another party, with the guests.
 export async function runPartyCheck(R, S, { dt = 1 / 30 } = {}) {
+  R.incentives?.bringGuests(false);
   R.handleEvents([{ type: 'incentive', staffId: S.staff[0].id, reward: 'waffle_party' }], S);
   for (let i = 0; i < 8 * 30; i++) { R.sync(S); R.advance(dt); }
   const p = R.incentives?.party;
@@ -929,7 +976,8 @@ export async function runPartyCheck(R, S, { dt = 1 / 30 } = {}) {
     if (insideCount(pts, all) / pts.length > 0.01) inside++;
   }
   for (let i = 0; i < 12 * 30; i++) { R.sync(S); R.advance(dt); }
-  return { name: 'waffle:crowd', pass: p.watchers.length === 3 && behind === 0 && inside === 0, watchers: p.watchers.length, behindTable: behind, insideFurniture: inside };
+  const guests = await guestsAtParty(R, S, dt);
+  return { name: 'waffle:crowd', pass: p.watchers.length === 3 && behind === 0 && inside === 0 && guests.pass, watchers: p.watchers.length, behindTable: behind, insideFurniture: inside, guests };
 }
 
 // Music night follows the track (audio's hitl:musicTrack { genre, seconds, startsIn }): the dance

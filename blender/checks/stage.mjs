@@ -461,6 +461,11 @@ const SPECS = {
     share('robotVisible', 'robot >= 60% unblocked', (x) => x.robotVisible >= 0.6, 0.9),
     visibleRule, noFade,
   ] },
+  // The waffle, the syrup bottle and the butter in a waffle party's crowd: in view, faces toward the camera.
+  'waffle_guests.stay': { moment: 'waffle', scenario: 'waffle_guests', beat: 'stay', role: 'guest', rules: [
+    share('visible', 'the guest >= 60% unblocked', (x) => x.visible >= 0.6, 0.9),
+    share('facingCamera', 'turned within 75 deg of the camera', (x) => x.faceCam <= 75, 0.9),
+  ] },
   // At a waffle party the robot serves by the cart, turned toward the winner as far as keeps its
   // face in view; at a music night it plays DJ behind the speaker cart, facing the floor. Either
   // way it shows.
@@ -775,6 +780,8 @@ const SCENARIOS = {
     setup: "(await import('/src/render/checks.js')).setupPetPasser(R, S, 'dog', 2.104, 1.0)" },
   robot: { query: 'mock=floor', patch: {}, seconds: 14,
     setup: "(await import('/src/render/checks.js')).setupRobotFix(R, S)" },
+  waffle_guests: { moment: 'waffle', query: 'mock=floor', patch: {}, seconds: 26,
+    setup: "await (await import('/src/render/models.js')).loadModels(['mascots']); R.incentives.reset(); R.incentives.bringGuests(true); R.handleEvents([{ type: 'incentive', staffId: S.staff[0].id, reward: 'waffle_party' }], S); R.incentives.bringGuests(null);" },
   // The robot itself is the actor here (robot: true samples it).
   robot_party: { moment: 'robot', robot: true, query: 'mock=floor', patch: {}, seconds: 14,
     setup: "(await import('/src/render/checks.js')).setupRobotParty(R, S, 'waffle_party')" },
