@@ -36,10 +36,9 @@ describe.concurrent('observed pacing arguments and metadata', () => {
   });
 
   describe('the page player\'s dismiss pattern', () => {
-    const CARD_FILES = ['src/ui/popups.js', 'src/ui/announce.js', 'src/ui/tutorial.js', 'src/ui/index.js'];
+    const CARD_FILES = ['src/ui/popups.js', 'src/ui/announce.js', 'src/ui/index.js'];
     // Card buttons that are not a dismissal, with why the pattern leaves them out.
     const NOT_DISMISSALS = {
-      Next: 'advances a tour step; the player ends the tour with Skip tour',
       'Show me': 'opens the office menu; the same card has Later',
     };
     const patternOf = (src) => {

@@ -22,6 +22,8 @@ export function buildTakeover({ startEra, funding, ...options }) {
   // The predecessor's launches are no news to the player, whose own first one in a category still gets the card.
   state.flags.launchedIn = {};
   for (const p of state.products) p.launchNote = false;
+  // Nor do the people who left before the player came: the goodbye for an old hand is still to come.
+  delete state.flags.longestServedLeft;
   Object.assign(state.founding, {
     startMode: 'takeover', takeoverEra: startEra, takeoverWeek: state.week, takeoverBot: bot,
     eraScoreMult: B.takeover.scoreMult[startEra],

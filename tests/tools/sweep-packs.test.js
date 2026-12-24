@@ -35,11 +35,11 @@ describe.concurrent('sweep --packs', () => {
     expect(run('first', '--packs', 'incident_room', '--mocks', 'none', '--seeds', 'none').status).toBe(0);
     expect(report('first').packs).toEqual(['incident_room']);
     const replay = join(dir, 'replay.json');
-    writeFileSync(replay, JSON.stringify({ ...report('first'), violations: [{ key: 'overlap|a|b', check: 'overlap', a: 'a', b: 'b', value: 0, state: 'seed:1:w5', states: ['seed:1:w5'] }] }));
+    writeFileSync(replay, JSON.stringify({ ...report('first'), violations: [{ key: 'overlap|a|b', check: 'overlap', a: 'a', b: 'b', value: 0, state: 'seed:1:w0', states: ['seed:1:w0'] }] }));
     const again = run('again', '--replay', replay);
     expect(again.status, again.stderr.slice(-400)).toBe(0);
     expect(report('again').packs).toEqual(['incident_room']);
-    expect(report('again').windows.map((w) => w.state)).toEqual(['seed:1:w5']);
+    expect(report('again').windows.map((w) => w.state)).toEqual(['seed:1:w0']);
   }, 120000);
 
   // A browser scene is stepped without waiting, so its era models have to load with the rest (`eras`), or a

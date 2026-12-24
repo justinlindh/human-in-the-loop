@@ -512,6 +512,7 @@ const RIB_STEP = 0.3;
 const CEILING_CLEAR = 0.1;       // gap kept between a hung fixture and the furniture under it
 const STRIP_MIN = 0.5;           // a strip light cut shorter than this by a column or furniture is left out
 const COLUMN_HALF = 0.19;        // a column's half width at its cap
+const PASS_BY = [1.2, 2.6];      // metres from a flying camera at which a column is gone, and still whole
 const CEILING_GLOW = 0.55;       // the ceiling's own light, standing in for light bounced up off the room
 const CEILING_LAMP = 1.8;        // the lights' glow
 const CEILING_STRIP = 0.6;       // of that, for strip lights, which bloom along their whole length
@@ -806,7 +807,8 @@ export function makeColumns(L, columns) {
       opacity.setX(fi++, c.fade);
     });
     if (k !== key) {
-      for (const m of see) { m.count = fi; m.instanceMatrix.needsUpdate = true; }
+      // Three.js measures the bounds once, and a ray misses whatever has moved into the set since.
+      for (const m of see) { m.count = fi; m.instanceMatrix.needsUpdate = true; m.boundingBox = m.boundingSphere = null; }
       key = k;
     }
     if (fi) opacity.needsUpdate = true;
@@ -1608,6 +1610,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
         const show = !!key && up(key);
         if (show === (e.hungUp ?? true)) continue;
         e.hungUp = show;
+        e.obj.userData.wallDown = !show;
         if (e.obj.userData.noc) e.obj.userData.noc.wallDown = !show;
         dropBatch();          // first: it shows every mesh it had been drawing
         for (const m of e.hung) m.visible = show;
@@ -1742,9 +1745,12 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     get placed() { return placed; },
     // A placed item's model again, before its meshes are merged.
     unmerged(id) { const e = placed.get(id); return e ? buildPlacedModel(e, cur.stage, screens, e.seed, era, artEra) : null; },
-    // These items as they would look bought now, unmerged. Three desks: between them they have every piece
-    // a desk can come with.
-    samples: (ids) => ids.flatMap((itemId) => (itemId === 'desk' ? [0, 1, 2] : [0]).map((seed) => buildPlacedModel({ itemId, level: 1 }, cur.stage, screens, seed, era, artEra))),
+    // Builders for these items (an item id, or a model name with its level) as they would look bought now,
+    // unmerged. No two desks in a row are the same, so of those it gives the next three.
+    samples: (ids) => ids.flatMap((id) => {
+      const [, itemId, level] = /^(.+)_l([123])$/.exec(id) ?? [null, id, 1];
+      return (itemId === 'desk' ? [0, 1, 2].map((i) => deskSeed + i) : [0]).map((seed) => () => buildPlacedModel({ itemId, level: +level }, cur.stage, screens, seed, era, artEra));
+    }),
     // What the furniture stands in.
     get floorGroup() { return cur?.furniture; },
     get bounds() { return cur?.bounds; },
@@ -1828,8 +1834,9 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       }
       cur.sheets.show(thin);
     },
-    // Columns standing in front of anyone (on screen, nearer the camera) fade to SEEN_THROUGH.
-    fadeColumns(camera, people, dt) {
+    // Columns standing in front of anyone (on screen, nearer the camera) fade to SEEN_THROUGH. `passing`:
+    // the camera is flying by, and one close to it clears away altogether.
+    fadeColumns(camera, people, dt, passing = false) {
       if (!cur?.columns?.length) return;
       const k = 1 - Math.exp(-dt * 10);
       const a = new THREE.Vector3(), b = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Vector3();
@@ -1850,6 +1857,10 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
         // under something barely visible reads as dirt).
         col.fade += ((hide ? SEEN_THROUGH : 1) - col.fade) * k;
         if (!hide && col.fade > 0.99) col.fade = 1;
+        if (passing) {
+          const { x, y, z } = camera.position, gap = Math.hypot(x - col.x, Math.max(0, y - col.h), z - col.z);
+          col.fade = Math.min(col.fade, THREE.MathUtils.smoothstep(gap, ...PASS_BY));
+        }
       }
       cur.columnSet?.refresh();
     },

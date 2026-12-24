@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import * as THREE from 'three';
-import { solidHits } from './solid-hits.js';
+import { solidHits, solidTester } from './solid-hits.js';
 
 const sprite = (z) => { const s = new THREE.Sprite(new THREE.SpriteMaterial()); s.position.set(0, 0, z); return s; };
 const box = (z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial()); m.position.set(0.1, 0.2, z); return m; };
@@ -12,6 +12,27 @@ it('meets what is solid, nearest first, and looks past a sprite in the way', () 
   expect(solidHits(along(), g).map((h) => h.object)).toEqual([near, far]);
   expect(solidHits(along(), [g]).length).toBe(2);
   expect(solidHits(along(), group(sprite(2)))).toEqual([]);
+});
+
+it('answers the same for many rays, and lets a caller look past some', () => {
+  const near = box(4), far = box(8), g = group(sprite(2), far, near), ray = along(), meets = solidTester(g);
+  expect(meets(ray)).toBe(true);
+  ray.far = 3;
+  expect(meets(ray)).toBe(false);
+  ray.far = 6;
+  expect(solidTester(g, (m) => m !== near)(ray)).toBe(false);
+  for (let i = 0; i < 200; i++) {
+    const r = new THREE.Raycaster(new THREE.Vector3(Math.sin(i) * 3, Math.cos(i * 7) * 3, i % 12), new THREE.Vector3(Math.sin(i * 3), Math.cos(i * 5), Math.sin(i * 11)).normalize(), 0, 1 + (i % 9));
+    expect(meets(r)).toBe(solidHits(r, g).length > 0);
+  }
+});
+
+it('takes a box for solid when only a guess is asked for', () => {
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.05, 8, 24), new THREE.MeshBasicMaterial());
+  ring.position.z = 4;
+  const meets = solidTester(group(ring));
+  expect(meets(along())).toBe(false);
+  expect(meets(along(), true)).toBe(true);
 });
 
 it('keeps the camera a ray already has', () => {

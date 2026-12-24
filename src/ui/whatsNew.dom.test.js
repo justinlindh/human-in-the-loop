@@ -31,6 +31,24 @@ describe('the card', () => {
     document.querySelector('.wn-done').click();
   });
 
+  it('tells a returning player the game\'s own note once, with or without a card', async () => {
+    const note = { id: 'n1', text: 'The screens are new.' };
+    const bare = () => createWhatsNew({ layer: document.body, version: 'v1.2.0', note, base: '/', fetcher: served({ items: [] }) });
+    await bare().offer();
+    expect(document.querySelector('.wn-note').textContent).toBe(note.text);
+    expect(document.querySelectorAll('.wn-item')).toHaveLength(0);
+    document.querySelector('.wn-done').click();
+    await bare().offer();
+    expect(document.querySelector('.wn')).toBeNull();
+  });
+
+  it('does not tell a note to someone on their first visit', async () => {
+    const make = () => createWhatsNew({ layer: document.body, version: 'v1.2.0', note: { id: 'n1', text: 'New.' }, base: '/', fetcher: served(data) });
+    await make().firstVisit();
+    await make().offer();
+    expect(document.querySelector('.wn')).toBeNull();
+  });
+
   it('opens once for an id, and again when asked', async () => {
     const first = build();
     await first.offer();
