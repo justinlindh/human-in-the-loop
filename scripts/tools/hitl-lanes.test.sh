@@ -90,14 +90,17 @@ pr_row() { # <branch> <verdict or comment, oldest first>...: a pr list row
 }
 { echo '['; pr_row lane/topic changes; echo ','; pr_row other/topic changes; echo ']'; } >"$tmp/prs.json"
 ac lane --check; [ $rc -eq 3 ] && grep -qx 'held: lane has PR #7 with changes requested' "$tmp/out" || fail "held by changes requested: $rc $(cat "$tmp/out")"
-# A handoff that names the PR as its next work releases the hold; naming it anywhere else doesn't.
-next_is() { printf '%b\n' "$@" >"$mem/handoffs/lane.md"; ac lane --check; }
+# A handoff that names the PR as open work releases the hold; naming it only in the open threads doesn't.
+handoff_is() { printf '%b\n' "$@" >"$mem/handoffs/lane.md"; ac lane --check; }
 mkdir -p "$mem/handoffs"
-for form in '## Next command\n\n`gh pr view 7 --json state`' 'Next: fix #7 once the job reports.' '**Next:** the review of PR 7'; do
-  next_is "$form"; [ $rc -eq 0 ] && grep -q "^note: #7 waits on a fix that lane's handoff names as its next work" "$tmp/out" || fail "the fix named next is let through ($form): $rc $(cat "$tmp/out")"
+for form in '## Next command\n\n`gh pr view 7 --json state`' 'Next: fix #7 once the job reports.' '**Next:** the review of PR 7' \
+  '## 1. Open the other PR (#7 merges after it)\ndo it\n\n## 2. #7 change requested (reviewer2)\nfix it\n\n## Open threads\n- reviewer2: owe the new #7 head.' \
+  '## Open threads\n- none\n\n## Later\n#7' 'Open threads: nobody.\n\nThen fix #7.'; do
+  handoff_is "$form"; [ $rc -eq 0 ] && grep -q "^note: #7 waits on a fix that lane's handoff names as open work" "$tmp/out" || fail "the fix named as open work is let through ($form): $rc $(cat "$tmp/out")"
 done
-for form in '## Open threads\n- #7 has changes requested' '## Next command\n\nfix #71\n\n## Later\n#7' 'Next: the sim half.\n\n#7 waits.'; do
-  next_is "$form"; [ $rc -eq 3 ] || fail "a PR not named as the next work holds ($form): $rc $(cat "$tmp/out")"
+for form in '## Open threads\n- #7 has changes requested' '## Open threads\n\n- reviewer2: verdict\n\n### Waiting\n- #7' \
+  '**Open threads:**\n\n- reviewer2: owes a verdict on #7' 'Open threads: reviewer2 on #7.' '## Next command\n\nfix #71 and #70'; do
+  handoff_is "$form"; [ $rc -eq 3 ] || fail "a PR named only in the threads, or not at all, holds ($form): $rc $(cat "$tmp/out")"
 done
 rm "$mem/handoffs/lane.md"
 ac --check lane; [ $rc -eq 3 ] || fail "--check may come first: $rc"
