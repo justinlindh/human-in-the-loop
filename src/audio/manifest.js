@@ -74,6 +74,8 @@ export const CUES = {
   'sfx.letter': { bus: 'ui', files: ['sfx/letter_ping'], cooldown: 1, priority: 3, gain: 0.8, delivered: true },
   'sfx.memo': { bus: 'ui', files: ['sfx/memo'], cooldown: 1, priority: 3, gain: 0.8, delivered: true },
   'sfx.banner': { bus: 'sfx', files: ['sfx/banner'], cooldown: 2, priority: 3, gain: 0.8, delivered: true },
+  'sfx.fridgeOpen': { bus: 'sfx', files: ['sfx/fridge_open'], cooldown: 0.4, priority: 2, gain: 0.35, delivered: true },
+  'sfx.fridgeClose': { bus: 'sfx', files: ['sfx/fridge_close'], cooldown: 0.4, priority: 2, gain: 0.35, delivered: true },
   // Growth (#549). A level-up is common, so it is soft and spaced out (more so at speed, and not at
   // all on Low or at top speed, where priority 1 drops); a promotion is rarer and brighter.
   'sfx.levelUp': { bus: 'sfx', files: ['sfx/level_up'], cooldown: 2.5, scaleWithSpeed: true, priority: 1, gain: 0.5, delivered: true },
@@ -364,6 +366,8 @@ export const OFFICE_PROP_CUES = {
   printer_wrecked: { on: 'sfx.printerSmash', lowOnly: true },
 };
 export const OFFICE_PROP_LOOPS = { printer_jammed: { id: 'sfx/printer_beep', bus: 'sfx', gain: 0.5 } };
+// The office fridge's motor, heard while its door stands open (hitl:fridge) and not while paused.
+export const FRIDGE_HUM = { id: 'sfx/fridge_hum', bus: 'sfx', gain: 0.3 };
 export const PLAYLIST_PRELOAD_S = 30;   // how long before a projected switch the next bed starts decoding
 export const CROSSFADE_BARS = 2;
 export const PAUSE_LOWPASS = 900;     // Hz while a menu, card or decision holds time
