@@ -13,6 +13,7 @@ import { defaultAssignment, mentorProblem, voiceFor } from '../sim/staff.js';
 import { ensureRecord } from '../sim/record.js';
 import { tasteFor } from '../sim/radio.js';
 import { needsAnswer } from '../sim/asks.js';
+import { waitsUntilSeen } from '../sim/first-asks.js';
 import { resumeFirstTest } from '../sim/first-test.js';
 import { B } from '../sim/balance.js';
 import { tick } from '../sim/tick.js';
@@ -208,7 +209,7 @@ function normalize(state) {
   }
   // Boxed launches and sell-outs raise no cards: a saved one is dropped, and the sell-out clock starts afresh.
   state.asks = state.asks.filter((a) => !RETIRED_BOXED_EVENTS.includes(a.ref?.eventId));
-  for (const a of state.asks) { a.attackId ??= null; a.rush ??= false; if (needsAnswer(a)) a.expiresWeek = null; }
+  for (const a of state.asks) { a.attackId ??= null; a.rush ??= false; if (needsAnswer(a) || waitsUntilSeen(state, EVENTS[a.ref?.eventId])) a.expiresWeek = null; }
   resumeFirstTest(state);
   // Someone always watches a NOC whose choice came up: people, unless the player handed it over.
   if (state.flags.nocBetAsked && !state.ops.noc && state.pendingDecision?.eventId !== 'noc_bet') {

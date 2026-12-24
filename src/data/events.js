@@ -36,7 +36,7 @@ const QUIET_TEST_CHOICES = [
 // quiet: 'notice': news, not a question. It always takes its default choice and its quietLine tells the player.
 // noExpire: the question waits until the player answers, and may open early above 1x. waits: it waits too, but never opens early.
 // alwaysCard: a roll always brings it to the player as a question, never settled quietly; it can still run out.
-// firstAsk: 'always' | 'whenQuiet': a question until the player has seen it once in this company (listed in first-asks.js).
+// firstAsk: 'always' | 'whenQuiet' | 'untilSeen': a question until the player has seen it once in this company (listed in first-asks.js).
 // dated: it goes ahead of everyday questions and a full queue never drops it; it can still run out (listed in dated-asks.js).
 // happensUnseen: its default choice happens even if the player never saw the question; any other unseen question changes nothing.
 // size: 'company' | 'ordinary' | 'small' overrides how big the decision is (src/sim/sizes.js); with 'company', `agree: true`

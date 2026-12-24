@@ -4,7 +4,7 @@ import { EVENTS } from '../data/events.js';
 import { EVENT_MAIL } from '../data/mail.js';
 import { ASK_DEFAULTS } from '../data/ask-defaults.js';
 import { raiseDecision, choiceBlocker, helpers, tellUnseen } from './events.js';
-import { firstAskMissed } from './first-asks.js';
+import { firstAskMissed, waitsUntilSeen } from './first-asks.js';
 import { openEventPrompt, openQueuedStaffPrompt } from './prompts.js';
 import { openEventMail, sendTemplate } from './mail.js';
 import { applyEffects } from './effects.js';
@@ -24,7 +24,11 @@ const RANK = { emergency: 0, normal: 1, low: 2 };
 // A choice only the player can make (`noExpire` or `waits` in its data): it goes ahead of everyday questions and
 // never expires, goes stale or counts toward the cap.
 export const mustAsk = (ev) => !!(ev?.noExpire || ev?.waits);
-export const needsAnswer = (ask) => mustAsk(EVENTS[ask.ref?.eventId]);
+// The first ask of an `untilSeen` event is one too: it was queued without an expiresWeek, and later ones have it.
+export function needsAnswer(ask) {
+  const ev = EVENTS[ask.ref?.eventId];
+  return mustAsk(ev) || (ev?.firstAsk === 'untilSeen' && ask.expiresWeek === null);
+}
 // Whether the attention clock may open it early above 1x.
 export const opensEarly = (ask) => !!EVENTS[ask.ref?.eventId]?.noExpire;
 // A question only worth asking around the time it is raised (`dated` in its data): it goes ahead of everyday ones and
@@ -53,10 +57,11 @@ function enqueue(ctx, { kind, priority, ref, defaultChoice, attackId = null, rus
   const { state } = ctx;
   state.asks ??= [];
   state.flags.askSeq = (state.flags.askSeq ?? 0) + 1;
+  const ev = EVENTS[ref.eventId];
+  const waits = priority === 'emergency' || mustAsk(ev) || waitsUntilSeen(state, ev);
   const ask = {
-    id: `ask${state.flags.askSeq}`, kind, priority, week: state.week, expiresWeek: null, defaultChoice, ref, attackId, rush,
+    id: `ask${state.flags.askSeq}`, kind, priority, week: state.week, expiresWeek: waits ? null : state.week + B.attention.staleWeeks, defaultChoice, ref, attackId, rush,
   };
-  if (expirable(ask)) ask.expiresWeek = state.week + B.attention.staleWeeks;
   state.asks.push(ask);
   ctx.emit({ type: 'askQueued', askId: ask.id, kind, priority });
   // With expiry on, a full queue lets its least pressing, oldest ask go.
