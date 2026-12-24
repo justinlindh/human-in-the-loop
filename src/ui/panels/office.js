@@ -6,6 +6,7 @@ import { CATALOG, isDesk, beforeEra } from '../v2content.js';
 import { placedOf, stageOf, crunchWords, ownsAll } from '../placement.js';
 import { EVENTS } from '../../data/events.js';
 import { weeklyCosts } from '../../sim/economy.js';
+import { officeStage } from '../../sim/products.js';
 import { deskCap, nextExpansion, failingHours } from '../../sim/office.js';
 import { touchUI } from '../media.js';
 import { hasBoombox, radioCard } from '../radio.js';
@@ -107,7 +108,7 @@ export function officePanel(ctx, arg) {
     (s, bind) => {
       const stageIx = stageOf(s);
       const stage = OFFICE_STAGES[stageIx];
-      const next = OFFICE_STAGES[stageIx + 1];
+      const next = officeStage(s, stageIx + 1);
       const placed = placedOf(s);
       const desks = placed.filter((p) => isDesk(p.itemId)).length;
       const full = s.staff.length >= desks;

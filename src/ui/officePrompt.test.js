@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { OFFICE_STAGES } from '../data/office.js';
 import { createOfficePrompt } from './officePrompt.js';
+import { officeStage } from '../sim/products.js';
+import { fmtMoney } from './dom.js';
 import { companyKey } from './saveKey.js';
 
 vi.mock('../sim/products.js', async (load) => ({ ...(await load()), officeGateReason: () => null }));
@@ -31,6 +33,15 @@ describe('office move prompt', () => {
     const next = { ...state(200, OFFICE_STAGES[2]?.upgradeCost ?? 0), officeStage: 1 };
     for (let w = 200; w <= 202; w++) p.current({ ...next, week: w });
     expect(p.current({ ...next, week: 202 })).not.toBeNull();
+  });
+
+  it('names the company\'s own price for the move', () => {
+    const early = { founding: { earlyOffices: true } };
+    const price = officeStage(early, 1).upgradeCost;
+    const p = createOfficePrompt();
+    for (let w = 60; w <= 62; w++) p.current({ ...state(w, price), ...early });
+    expect(price).not.toBe(cost);
+    expect(p.rows({ ...state(62, price), ...early })[0].note).toContain(fmtMoney(price));
   });
 
   it('keys saved records to the company, not only the reused slot', () => {
