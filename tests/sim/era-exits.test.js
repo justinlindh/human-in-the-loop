@@ -34,17 +34,14 @@ describe('score shares for the founding screen', () => {
 });
 
 describe('exit bars follow the start', () => {
-  it('keeps the Classic bars', () => {
-    for (const s of [ready(null, 0), ready('classic', 0)]) {
-      expect(exitMrr(s, B.ipoMrr)).toBe(B.ipoMrr);
-      expect(exitMrr(s, B.acquisitionOfferMrr)).toBe(B.acquisitionOfferMrr);
+  it('gives a company with no start named the Classic bars', () => {
+    for (const base of [B.ipoMrr, B.acquisitionOfferMrr]) {
+      expect(exitMrr(ready(null, 0), base)).toBe(exitMrr(ready('classic', 0), base));
     }
-    expect(ipoBlocker(ready(null, B.ipoMrr - 1))).toMatch(/monthly income/);
-    expect(ipoBlocker(ready(null, B.ipoMrr))).toBe(null);
   });
 
-  it.each(['preinternet', 'dotcom', 'web2', 'chatgbt', 'agents'])('scales the IPO and offer bars for a %s start', (era) => {
-    const mult = B.eraStarts[era].exitMrrMult;
+  it.each([null, 'classic', 'preinternet', 'dotcom', 'web2', 'chatgbt', 'agents'])('scales the IPO and offer bars for a %s start', (era) => {
+    const mult = B.eraStarts[era ?? 'classic'].exitMrrMult * (!era || era === 'classic' ? B.earlyOffices.exitMrrMult : 1);
     const ipo = Math.round(B.ipoMrr * mult);
     expect(exitMrr(ready(era, 0), B.ipoMrr)).toBe(ipo);
     expect(ipoBlocker(ready(era, ipo - 1))).toBe(`Needs $${ipo.toLocaleString('en-US')} monthly income`);
