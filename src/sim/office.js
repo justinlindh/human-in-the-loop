@@ -323,8 +323,8 @@ export function autoArrange(stageIdx, placed) {
 
 // Player-facing words for every item effect and adjacency key the placement preview can show.
 export const EFFECT_LABEL = {
-  meaningRecovery: 'meaning recovery', novelty: 'new ideas', staminaRecovery: 'stamina recovery',
-  knowledgeGain: 'learning speed', uptimeFloor: 'hours a failing product works', staminaDrain: 'stamina drain', output: 'output',
+  meaningRecovery: 'meaning recovery', novelty: 'new ideas', staminaRecovery: 'energy recovery',
+  knowledgeGain: 'learning speed', uptimeFloor: 'hours a failing product works', staminaDrain: 'energy drain', output: 'output',
   burnoutResign: 'burnout resignations', oversight: 'checking', maintenanceNeed: 'maintenance load', brandDecay: 'brand decay',
   knowledgeShare: 'shared know-how', batchRelief: 'duplication cost relief', retailDemand: 'retail demand',
   bannerAcquisition: 'dot-com customer acquisition', nocCatch: 'early catches', outageFix: 'outage fixing',

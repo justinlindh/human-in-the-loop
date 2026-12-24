@@ -345,7 +345,7 @@ export function createBuildMode({ layer, ctx, controls }) {
   };
 }
 
-const ADJ_LABEL = { novelty: 'new ideas', staminaRecovery: 'stamina recovery', meaningRecovery: 'meaning recovery', knowledgeGain: 'knowledge gain', knowledgeShare: 'shared know-how' };
+const ADJ_LABEL = { novelty: 'new ideas', staminaRecovery: 'energy recovery', meaningRecovery: 'meaning recovery', knowledgeGain: 'knowledge gain', knowledgeShare: 'shared know-how' };
 
 // "Boosts 2 desks: +3% new ideas" or, for a desk, "This desk gets +3% meaning recovery from a Plant".
 export function adjacencyWords(prev) {

@@ -26,6 +26,15 @@ out="$(b --mock floor --out "$tmp/o" --steps '[{"expect":"false","msg":"never"},
 [ $rc -eq 1 ] && grep -q 'expect failed: never' <<<"$out" && grep -q 'FAIL' <<<"$out" || fail "a failed expect or click exits 1 and says why: $rc $out"
 out="$(b --mock floor --out "$tmp/o" --steps '[{"click":".no-such-thing","optional":true},{"press":"Escape"},{"dismiss":true}]')"; rc=$?
 [ $rc -eq 0 ] || fail "an optional click that finds nothing passes: $rc $out"
+out="$(d --steps '[{"menu":"nonsense"}]' --out "$tmp/o")"; rc=$?; [ $rc -eq 2 ] && grep -q 'unknown menu' <<<"$out" || fail "an unknown menu exits 2: $rc $out"
+# {"answer": n} counts greyed-out choices, on either interface, and refuses to press one.
+grey='{"waitFor":"document.querySelectorAll(\".modal.decision button.choice, .nx-card button.nx-choice\").length > 1"},{"eval":"const c=[...document.querySelectorAll(\".modal.decision button.choice, .nx-card button.nx-choice\")]; c.forEach((b)=>b.classList.remove(\"unavail\",\"nx-off\")); c[0].classList.add(\"unavail\",\"nx-off\"); window.__second=c[1]; document.addEventListener(\"click\",(e)=>{const b=e.target.closest(\"button.choice, button.nx-choice\"); if(b) window.__pressed = b===window.__second;},true); 0"}'
+for q in '' 'ui=next'; do
+  out="$(b --mock incident ${q:+--query "$q"} --out "$tmp/o" --steps "[$grey,{\"answer\":1},{\"expect\":\"window.__pressed === true\",\"msg\":\"second choice pressed\"}]")"; rc=$?
+  [ $rc -eq 0 ] || fail "answer 1 presses the second choice when the first is greyed out ${q:-old}: $rc $out"
+  out="$(b --mock incident ${q:+--query "$q"} --out "$tmp/o" --steps "[$grey,{\"answer\":0}]")"; rc=$?
+  [ $rc -eq 1 ] && grep -q 'greyed out' <<<"$out" || fail "answering a greyed-out choice fails ${q:-old}: $rc $out"
+done
 out="$(d --saves 9 --out "$tmp/o")"; rc=$?; [ $rc -eq 2 ] && grep -q -- '--saves wants' <<<"$out" || fail "--saves out of range exits 2: $rc $out"
 out="$(d --storage-file "$tmp/none.json" --out "$tmp/o")"; rc=$?; [ $rc -eq 2 ] && grep -q -- '--storage-file' <<<"$out" || fail "a missing --storage-file exits 2: $rc $out"
 # --saves and --storage-file are in localStorage before any page script runs, and a reload keeps what the page did.

@@ -42,7 +42,7 @@ import { createGameOver } from './gameover.js';
 import { createBuildMode } from './buildmode.js';
 import { createCamRotate } from './camrot.js';
 import { createFirstPerson } from './firstPerson.js';
-import { createIncidentCard, createResolutions, resolutionBlock, backUpTitle, recoveryText } from './incident.js';
+import { createIncidentCard, createResolutions, resolutionBlock, backUpTitle, recoveryText, fixedAfter } from './incident.js';
 import { openTarget } from './openTarget.js';
 import { setPortraitSource } from './widgets.js';
 import { createAnnouncer } from './announce.js';
@@ -454,6 +454,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     if (!ctx.modal && announcer.onKey(e)) return;
     if (ui.modalKey?.(e)) return;
     if (buildMode.onKey(e)) return;
+    if (menu.onKey(e)) { e.preventDefault(); return; }
     if (e.key === 'Escape') { if (menu.close()) e.preventDefault(); return; }
     if (e.code === 'Space' && !pressesControl(e)) { e.preventDefault(); ui.togglePause(); return; }
     if (e.key === '1') return ui.setSpeed(1);
@@ -699,7 +700,8 @@ export function createUI({ root, getState, dispatch, controls }) {
           // A severe incident's resolution heads the postmortem decision that follows; a minor one gets a toast.
           if (e.severity >= 4) break;
           if (routeAmbient(ambient, e, state)) break;
-          toasts.push(`${recoveryText(state, e)} after ${e.weeks} week${e.weeks === 1 ? '' : 's'}.`, 'good', {
+          const weeks = fixedAfter(state, e);
+          toasts.push(`${recoveryText(state, e)}${weeks == null ? '' : weeks ? ` after ${weeks} week${weeks === 1 ? '' : 's'}` : ' within the week'}.`, 'good', {
             action: () => {
               let close = null;
               const ok = h('button.btn.go', { onclick: () => close?.() }, 'Got it');
