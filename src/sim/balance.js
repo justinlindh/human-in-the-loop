@@ -266,6 +266,9 @@ export const B = {
     consolidation: { cash: 390000, officeStage: 0, desks: 4, scoreMult: 0.54, scoreShare: 0.35, exitMrrMult: 0.68 },
     plateau: { cash: 540000, officeStage: 0, desks: 4, scoreMult: 0.52, scoreShare: 0.3, exitMrrMult: 0.65 },
   },
+  // A company with founding.earlyOffices moves sooner (each office's early prices and needs), so more of them would
+  // exit; the higher exit bar keeps the share about level. It multiplies the start's exitMrrMult.
+  earlyOffices: { exitMrrMult: 1.04 },
   // Takeover scoreShare targets use the same ratio of means, including the inherited career.
   // Derive scoreMult from the target and the mean before the factor. Re-measure after factor, balance or bot changes,
   // including any change to the bot that builds the inherited company.
