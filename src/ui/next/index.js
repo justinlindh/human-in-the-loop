@@ -6,6 +6,7 @@ import './drawer.css';
 import './builds.css';
 import './people.css';
 import { createBuilds, crewOf } from './builds.js';
+import { createLaunchNote } from './launchNote.js';
 import { pickedIn } from '../panels/newSentence.js';
 import { h, setText, setHidden, fmtMoney, calendarDate, toggleClass } from '../dom.js';
 import { portraitImg, moodFace } from '../widgets.js';
@@ -19,6 +20,7 @@ import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatC
 import { createTips } from './tips.js';
 import { createFigureTips } from './figureTips.js';
 import { goNeed } from '../needs.js';
+import { wornOut } from '../panels/peopleList.js';
 import { createNumbers } from './numbers.js';
 import { createQuestion } from './question.js';
 import { createSmallQuestion } from './smallQuestion.js';
@@ -90,7 +92,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const incomeName = incomeStat.firstChild;
   // Income and team give up their place where the bar is short of room.
   const teamMood = h('span.nx-teammood');
-  let moodShown = null;
+  // What the face says now; unset until it is first drawn, since a happy team's word is null.
+  let moodShown;
   const teamStat = fig('Team', h('div.nx-teamrow', null, teamMood, team));
   for (const el of [incomeStat, teamStat]) el.classList.add('nx-s-extra');
   // What has been shown stays for as long as this company is on screen.
@@ -135,6 +138,11 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     h('div.nx-frame.nx-keys', { 'data-occludes': '' }, ...speedBtns, bulb, mail,
       h('button.nx-btn', { type: 'button', 'aria-label': 'Settings', text: '☰', onclick: () => ui.openSettings() })),
     stopped);
+  const launchNote = createLaunchNote({
+    open: (productId) => ui.openLaunch(productId),
+    dismiss: (productId) => ui.act({ type: 'dismissLaunchNote', productId }),
+  });
+  time.append(launchNote.el);
 
   // ---- things that need you
   // What the player left, kept with the company.
@@ -271,6 +279,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   let phoneClear = 0, turnUnder = 0;
   let keysUnder = 0;
   let keysWide = 0;
+  let notedTop = 0;
   let menuUp = 0;
   let capUp = 0;
   // The people picked in the new product sentence, while it is on screen.
@@ -345,7 +354,10 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     toggleClass(root, 'nx-unstarted', waiting);
     lastS = s;
     builds.update(s, size);
-    toggleClass(root, 'nx-building', !builds.el.hidden);
+    launchNote.update(s);
+    // The note shares the builds' corner, so what steps aside for them steps aside for it.
+    toggleClass(root, 'nx-building', !builds.el.hidden || !launchNote.el.hidden);
+    toggleClass(root, 'nx-noted', !launchNote.el.hidden);
 
     chrome.update(s);
     seedChat(s);
@@ -369,6 +381,10 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       // The top bar stops short of the keys, however many there are.
       const wide = time.firstElementChild.offsetWidth;
       if (wide && wide !== keysWide) { keysWide = wide; layer.style.setProperty('--nx-keys-w', `${wide}px`); }
+      // With a note up, an upright phone's needs list starts below the keys, the note and what is being built.
+      const stands = builds.el.hidden ? time : builds.el;
+      const clearOf = Math.round(stands.offsetTop + stands.offsetHeight + 6);
+      if (size === 'phone' && !launchNote.el.hidden && clearOf !== notedTop) { notedTop = clearOf; layer.style.setProperty('--nx-needs-top', `${clearOf}px`); }
       // A phone's sheet starts under the speed keys.
       const keys = Math.round(time.offsetTop + time.offsetHeight);
       if (size === 'phone' && keys !== keysUnder) { keysUnder = keys; layer.style.setProperty('--nx-keys', `${keys}px`); }
@@ -440,9 +456,12 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       setText(boxes, boxed && !boxesOnly ? `+${sales} boxes` : '');
       setHidden(boxes, !boxed || boxesOnly);
       setText(team, `${s.staff.length} of ${capacityOf(s)}`);
-      // One face for the team: flat as soon as anyone here is burnt out or coasting.
-      const mood = s.staff.some((p) => p.mood === 'burnout' || p.mood === 'coasting') ? 'coasting' : 'ok';
-      if (mood !== moodShown) teamMood.replaceChildren(moodFace((moodShown = mood), 20));
+      // One face for the team: flat as soon as anyone here is burnt out, coasting or worn out.
+      const unhappy = s.staff.filter((p) => p.mood === 'burnout' || p.mood === 'coasting').length;
+      const worn = s.staff.filter(wornOut).length;
+      const says = unhappy ? `${unhappy} unhappy` : worn ? `${worn} worn out` : null;
+      if (says !== moodShown) teamMood.replaceChildren(moodFace(says ? 'coasting' : 'ok', 20, says));
+      moodShown = says;
       const flow = s.debtFlow?.net;
       setText(debt.rate, Number.isFinite(flow) && Math.abs(flow) >= 0.05 ? `${flow > 0 ? '+' : ''}${flow.toFixed(1)}/wk` : '');
 
