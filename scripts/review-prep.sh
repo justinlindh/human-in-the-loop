@@ -32,7 +32,7 @@
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 LANES="$REPO/scripts/hooks/claude/lanes.txt"
-MEDIA_RE='pr-media/(site-)?((pr|issue)-)?[0-9]+/[^])?" [:space:]]+'
+MEDIA_RE='(pr-media/(site-)?((pr|issue)-)?[0-9]+|human-in-the-loop-media/((blob|raw)/)?(refs/heads/)?feature-media)/[^])?"<> [:space:]]+'
 MEDIA_EXT='\.(png|jpe?g|gif|webp|mp4|webm|mov|mkv|wav|mp3|ogg|flac|m4a)$'
 
 # The lanes that own a path (lanes.txt; team-lead's "main" line is reported as "lead"), space separated.

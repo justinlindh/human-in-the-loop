@@ -2,7 +2,8 @@
 # Whether a pass verdict names the PR's media as watched (scripts/review-verdict.sh calls it before
 # posting a pass). A PR is judged by its media when it changes what a player sees or hears
 # (src/render/, src/ui/, src/audio/, public/models/) or its body has a Screenshots or Clips entry.
-# Its media is every image, video and audio file linked from the pr-media branch in its body or in
+# Its media is every image, video and audio file linked from the media repository's pr-media or
+# feature-media branch in its body or in
 # comments from a login in scripts/ci-trusted (a video's GIF preview comes with the video: it may be
 # named, never has to be; scripts and text are not media), and, for a PR in the site repository
 # (--repo naming one other than the game's; the site commits its stills in the PR), every such file
@@ -42,8 +43,9 @@ files="$(gh api "$api/pulls/$pr/files" --paginate --jq '.[] | [.status, .filenam
 paths="$(cut -f2 <<<"$files")"
 body="$(jq -r '.body' <<<"$view")"
 text="$(jq -r --argjson t "$trusted" '.body, (.comments[] | select(.author.login as $a | $t | index($a)) | .body)' <<<"$view")"
-media="$(grep -oE 'pr-media/(site-)?((pr|issue)-)?[0-9]+/[^])?" [:space:]]+' <<<"$text" | sed 's|.*/||' \
-  | grep -iE "$MEDIA" | sort -u)"
+PR_MEDIA='pr-media/(site-)?((pr|issue)-)?[0-9]+/[^])?"<> [:space:]]+'
+FEATURE_MEDIA='human-in-the-loop-media/((blob|raw)/)?(refs/heads/)?feature-media/[^])?"<> [:space:]]+'
+media="$(grep -oE "$PR_MEDIA|$FEATURE_MEDIA" <<<"$text" | sed 's|.*/||' | grep -iE "$MEDIA" | sort -u)"
 # A PR in the site repository commits its media: what it adds or changes counts, what it removes does not.
 if [ -n "$repo" ] && [ "$repo" != "$GAME_REPO" ]; then
   committed="$(awk -F'\t' '$1 != "removed" { print $2 }' <<<"$files" | grep -iE "$MEDIA" | sed 's|.*/||')"
