@@ -3,13 +3,13 @@
     "garage/low": {
       "calls": 160,
       "triangles": 70000,
-      "programs": 15,
+      "programs": 16,
       "textures": 22
     },
     "garage/high": {
       "calls": 350,
       "triangles": 210000,
-      "programs": 40,
+      "programs": 41,
       "textures": 50
     },
     "floor/low": {
@@ -27,13 +27,13 @@
     "hq/low": {
       "calls": 530,
       "triangles": 565000,
-      "programs": 20,
+      "programs": 21,
       "textures": 58
     },
     "hq/high": {
       "calls": 1210,
       "triangles": 1650000,
-      "programs": 45,
+      "programs": 47,
       "textures": 83
     },
     "floor-eras/low": {
@@ -87,7 +87,7 @@
     "hq-eras/low": {
       "calls": 530,
       "triangles": 565000,
-      "programs": 22,
+      "programs": 23,
       "textures": 58
     },
     "hq-eras/high": {
@@ -99,7 +99,7 @@
     "hq-dotcom/low": {
       "calls": 530,
       "triangles": 565000,
-      "programs": 20,
+      "programs": 21,
       "textures": 58
     },
     "hq-dotcom/high": {
@@ -111,25 +111,25 @@
     "hq-web2/low": {
       "calls": 530,
       "triangles": 565000,
-      "programs": 21,
+      "programs": 22,
       "textures": 58
     },
     "hq-web2/high": {
       "calls": 1210,
       "triangles": 1650000,
-      "programs": 45,
+      "programs": 47,
       "textures": 83
     },
     "hq-preinternet/low": {
       "calls": 530,
       "triangles": 565000,
-      "programs": 20,
+      "programs": 21,
       "textures": 58
     },
     "hq-preinternet/high": {
       "calls": 1210,
       "triangles": 1650000,
-      "programs": 45,
+      "programs": 46,
       "textures": 83
     },
     "music/low": {

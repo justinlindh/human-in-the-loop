@@ -4,7 +4,7 @@ import { createFirstPerson } from './firstperson.js';
 
 // A 10 x 8 m room with one desk-sized block, the door on the +z wall, and staff as plain records.
 function world({ obstacles = [{ x0: -0.5, x1: 0.5, z0: -1, z1: 0 }], people = {} } = {}) {
-  const office = { current: { L: { W: 10, D: 8 }, zones: { door: { x: 0, z: 3.7 } } }, obstacles: () => obstacles };
+  const office = { current: { L: { W: 10, D: 8 }, zones: { door: { x: 0, z: 3.7 } } }, obstacles: () => obstacles }, bots = [];
   const staff = {
     people,
     charOf: (id) => (people[id] ? { probe: () => people[id] } : null),
@@ -12,8 +12,8 @@ function world({ obstacles = [{ x0: -0.5, x1: 0.5, z0: -1, z1: 0 }], people = {}
     positions: () => Object.values(people).filter((p) => !p.hidden).map((p) => ({ x: p.eyes.x, z: p.eyes.z })),
   };
   let autoExits = 0;
-  const fp = createFirstPerson({ getOffice: () => office, getStaff: () => staff, onAutoExit: () => { autoExits++; } });
-  return { fp, office, staff, exits: () => autoExits };
+  const fp = createFirstPerson({ getOffice: () => office, getStaff: () => staff, getBots: () => bots, onAutoExit: () => { autoExits++; } });
+  return { fp, bots, office, staff, exits: () => autoExits };
 }
 
 const person = (x, z, yaw = 0) => ({ eyes: new THREE.Vector3(x, 0.8, z), forward: new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)) });
@@ -49,6 +49,36 @@ test('a blocked diagonal slides along the furniture instead of stopping', () => 
   for (let i = 0; i < 20; i++) { fp.input({ moveZ: 1, moveX: 1 }); fp.step(1 / 60); }
   expect(Math.abs(fp.camera.position.x)).toBeGreaterThan(0.3);
   expect(fp.camera.position.z).toBeGreaterThanOrEqual(0.2 - 1e-9);
+});
+
+test("an agent's bot blocks the player's own walk while it is up, and lets them out when it came up under them", () => {
+  const { fp, bots } = world({ obstacles: [] }), bot = { x0: -0.25, x1: 0.25, z0: -0.25, z1: 0.25 };
+  const ahead = (n) => { for (let i = 0; i < n; i++) { fp.input({ moveZ: 1 }); fp.step(1 / 60); } };
+  bots.push(bot);
+  fp.walk({ x: 0, z: 2, yaw: Math.PI });
+  ahead(300);
+  expect(fp.camera.position.z).toBeGreaterThanOrEqual(0.45 - 1e-9);
+  bots.length = 0;
+  ahead(20);
+  expect(fp.camera.position.z).toBeLessThan(0.2);
+  bots.push(bot);
+  ahead(60);
+  expect(fp.camera.position.z).toBeLessThan(-0.45);
+});
+
+test('tells the office where the player walks and which way, and nothing otherwise', () => {
+  const { fp } = world({ obstacles: [] });
+  expect(fp.walkingAt).toBe(null);
+  fp.walk({ x: 1, z: 2, yaw: Math.PI });
+  fp.input({ moveZ: 1 }); fp.step(1 / 60);
+  const { x, z, path } = fp.walkingAt;
+  expect(x).toBeCloseTo(1);
+  expect(path[0].x).toBeCloseTo(1);
+  expect(z - path[0].z).toBeCloseTo(1);
+  fp.step(1 / 60);
+  expect(fp.walkingAt.path).toEqual([]);
+  fp.exit();
+  expect(fp.walkingAt).toBe(null);
 });
 
 test('people block a walker too', () => {

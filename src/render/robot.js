@@ -4,6 +4,7 @@ import { emoteMaterial, emotePop } from './emotes.js';
 import { pickSpot, spotDebug } from './spots.js';
 import { robotResentment } from '../sim/robot.js';
 import { SLAP_AT } from './character.js';
+import { pathLength } from './layout.js';
 import { between, draw, shuffled } from './rand.js';
 
 // The office robot (shop item office_robot). The placed item is its charging dock; the robot itself
@@ -48,8 +49,9 @@ const EYE = { ok: '#5fe0d0', broken: '#ffb238', off: '#1e2333' };
 // The fix: how far from the robot the fixer stands to slap it (a chibi arm reaches about 0.2 m past
 // the body), how far they turn so its head sits a little to their right where the hand sweeps, how
 // long the robot waits for them before it recovers on its own, how long it shakes after the slap
-// before heading home, from how far away the fixer jogs over, and how long they square up first.
-export const SLAP = { radii: [0.47, 0.51, 0.55], waitS: 20, afterS: 1.4, runFromM: 5, aside: 0.12, turnS: 0.4, clearM: 0.9, holdS: 6, cringe: 0.22 };
+// before heading home, from how far away the fixer jogs over, how long they square up first, and how
+// much of their walk is left when it turns to them at the latest (its cable swings clear by then).
+export const SLAP = { radii: [0.47, 0.51, 0.55], waitS: 20, afterS: 1.4, runFromM: 5, aside: 0.12, turnS: 0.4, turnM: 1, clearM: 0.9, holdS: 6, cringe: 0.22 };
 
 const rnd = (a, b) => between(a, b, 'robot');
 function angleLerp(a, b, k) {
@@ -815,7 +817,7 @@ export function createRobot({ office, recs, emote: staffEmote, parent, walkTo: w
     f.t += dt;
     if (!f.slapped) {
       const w = f.who;
-      if (w?.temp === f.temp && w.path.length < 2 && r.fixYaw != null) { r.faceYaw = r.fixYaw; r.spin = false; r.bump = false; }
+      if (w?.temp === f.temp && r.fixYaw != null && (w.path.length < 2 || pathLength(w.pos, w.path) < SLAP.turnM)) { r.faceYaw = r.fixYaw; r.spin = false; r.bump = false; }
       if (w?.temp === f.temp && (f.temp.slapAge ?? -1) >= SLAP_AT) { f.slapped = true; recover(); }
       else if (w?.temp !== f.temp || f.t > SLAP.waitS) { f.slapped = true; recover(); }
       return;
