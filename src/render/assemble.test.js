@@ -42,18 +42,31 @@ function play() {
     out.offices[name] = { before, uncut, up, shrunk, parts: played, same, whole: round(whole), kit: round(kit), after: kits().length, scale: real('new1').scale.x };
   }
   const S = createMockSim({ scenario: 'floor', seed: 7 }).state;
-  run(S, 4);
+  run(S, 14);
   out.others = {};
-  for (const itemId of Object.keys(KITS).filter((k) => k !== 'desk')) {
-    const model = buildPlacedModel({ itemId, level: 1 }, S.officeStage, null, 0, S.era.id);
+  // Bought one after the other; those with levels upgraded in place.
+  for (const key of Object.keys(KITS).filter((k) => k !== 'desk')) {
+    const [, itemId, level] = /^(.+)_l([123])$/.exec(key) ?? [null, key, 1];
+    const model = buildPlacedModel({ itemId, level: +level }, S.officeStage, null, 0, S.era.id);
     let uncut = 0, last = null;
-    model.traverse((o) => { if (o.isMesh && o.visible && !isCut(o.geometry)) uncut++; });
+    // A flat patch of floor is made anew for each one, and is a single piece anyway.
+    model.traverse((o) => { if (o.isMesh && o.visible && o.geometry.type !== 'PlaneGeometry' && !isCut(o.geometry)) uncut++; });
     const { parts } = kitOf(model);
-    S.office.placed.push({ id: itemId, itemId, level: 1, x: 1, y: 1, rot: 0 });
+    const owned = S.office.placed.find((p) => p.id === 'my_' + itemId);
+    if (owned) owned.level = +level; else S.office.placed.push({ id: 'my_' + itemId, itemId, level: +level, x: 1, y: 1, rot: 0 });
     run(S, 2, () => { last = kits()[0] ?? last; });
     const whole = new THREE.Box3().setFromObject(model), kit = new THREE.Box3();
     for (const p of Object.values(parts)) kit.expandByObject(p);
-    out.others[itemId] = { uncut, played: last.children.map((p) => p.name.replace('kit_', '')).sort(), whole: round(whole), kit: round(kit), after: kits().length, scale: real(itemId).scale.x };
+    out.others[key] = { uncut, played: last?.children.map((p) => p.name.replace('kit_', '')).sort(), whole: round(whole), kit: round(kit), after: kits().length, scale: real('my_' + itemId).scale.x };
+  }
+  // The operations center upgraded in every view: its wall of screens, on the real one and on the stand-in.
+  const big = S.office.placed.find((p) => p.id === 'my_noc');
+  out.views = [];
+  for (let turn = 0; turn < 4; turn++) {
+    big.level = 2; run(S, 2); big.level = 3; run(S, 0.5);
+    const down = !!real('my_noc').userData.wallDown;
+    out.views.push({ down, shown: kits()[0].children.filter((p) => p.visible && /wall|screens0/.test(p.name)).length });
+    run(S, 2); R.rotateView(1); run(S, 1);
   }
   for (let i = 0; i < 5; i++) buy(S, 'many' + i, 1 + i);
   run(S, 0.2); out.many = kits().length;
@@ -102,7 +115,7 @@ describe('a bought desk', () => {
     expect(out.offices.old.parts).toEqual(['chair', 'divider', 'drawers', 'keys', 'legs', 'mat', 'screen', 'top']);
   });
 
-  it('is not the only one: the bookshelf, the whiteboard and the foosball table go up from all of their parts too', () => {
+  it('is not the only one: everything else with steps goes up from all of its parts, at every level', () => {
     for (const id of Object.keys(KITS).filter((k) => k !== 'desk')) {
       const o = out.others[id];
       expect(o.played, id).toEqual(Object.keys(KITS[id].steps).sort());
@@ -111,6 +124,12 @@ describe('a bought desk', () => {
       expect(o.uncut, id).toBe(0);
       o.whole.forEach((v, i) => expect(o.kit[i], `${id} ${i}`).toBeCloseTo(v, 2));
     }
+  });
+
+  it('leaves out what is as tall as a wall in the views where the real piece does', () => {
+    expect(out.views.some((v) => v.down)).toBe(true);
+    expect(out.views.some((v) => !v.down)).toBe(true);
+    for (const v of out.views) expect(v.shown).toBe(v.down ? 0 : 2);
   });
 
   it('drops in whole when several go up at once, stops when it is sold, and never plays on Low', () => {

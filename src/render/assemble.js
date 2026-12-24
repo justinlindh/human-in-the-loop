@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { mergeStatic } from './prims.js';
+import { LEVELS } from './assemble-levels.js';
 
 // Bought furniture puts itself together. A desk's legs land, the drawers slide under, the top drops on,
 // then the screen, the keys and the chair; a bookshelf fills up shelf by shelf; a whiteboard is hung on
-// its legs and written on; a foosball table gets its rods. It is only a look: the real piece is in its
-// place from the first frame, shrunk to nothing while a stand-in cut from the same model plays there,
-// so nothing waits for it and the next piece can go down at once.
+// its legs and written on; a foosball table gets its rods. Pieces that come in levels do it again at each
+// upgrade (assemble-levels.js). It is only a look: the real piece is in its place from the first frame,
+// shrunk to nothing while a stand-in cut from the same model plays there, so nothing waits for it and the
+// next piece can go down at once.
 
 const TOP_Y = 0.5;               // metres: everything of a desk below this holds the top up
 const LAND_S = 0.13;             // seconds a part gives as it lands
@@ -116,25 +118,29 @@ function foosballPart(o, box) {
   return box.min.y < 0.1 ? 'legs' : 'table';
 }
 
-// By kind of furniture (office.js kindOf): its steps, which part a loose shell belongs to (box: in the
-// piece's frame), the part whose landing raises dust, and how much of it.
+// By kind of furniture (office.js kindOf), or by model for what comes in levels: its steps, which part a
+// loose shell belongs to (box: in the piece's frame), the part whose landing raises dust, and how much of it.
 export const KITS = {
   desk: { steps: DESK_STEPS, part: deskPart, lands: 'legs', dust: 0.7 },
   bookshelf: { steps: BOOKSHELF_STEPS, part: bookshelfPart, lands: 'frame', dust: 0.6 },
   whiteboard: { steps: WHITEBOARD_STEPS, part: whiteboardPart, lands: 'legs', dust: 0.6 },
   foosball: { steps: FOOSBALL_STEPS, part: foosballPart, lands: 'legs', dust: 0.6 },
+  ...LEVELS,
 };
+const kitFor = (kind, model) => KITS[kind] ?? KITS[model];
+// What a piece lights up with that changes while it goes up, as the real one has it.
+const LIVE = { screen: (u) => u.screen, rug: (u) => u.rug, glow: (u) => u.noc?.glow };
 
 // model: an unmerged piece (office.js buildPlacedModel). Returns its parts by name, each a group with
 // one mesh per material, in the piece's own frame, and the meshes whose material follows whoever sits
 // there, as [mesh, its name in the piece's userData].
 export function kitOf(model) {
-  const { part: partOf } = KITS[model.userData.kind];
+  const { part: partOf } = kitFor(model.userData.kind, model.userData.model);
   model.updateMatrixWorld(true);
   const parts = {}, follow = [], box = new THREE.Box3();
   model.traverse((o) => {
     if (!o.isMesh || !o.visible) return;
-    const own = ['screen', 'rug'].find((k) => o === model.userData[k]);
+    const own = Object.keys(LIVE).find((k) => o === LIVE[k](model.userData));
     for (const g of shells(o.geometry)) {
       const name = own === 'rug' ? 'mat' : partOf(o, box.copy(g.boundingBox).applyMatrix4(o.matrixWorld));
       const m = new THREE.Mesh(g, o.material);
@@ -171,8 +177,8 @@ export function createAssembly({ parent, puff }) {
   function pose(a) {
     for (const [name, part] of Object.entries(a.parts)) {
       const step = a.kit.steps[name], at = stepAt(step, a.t);
-      part.visible = !!at;
-      if (!at) continue;
+      part.visible = !!at && !(step.wall && a.obj.userData.wallDown);
+      if (!part.visible) continue;
       const left = 1 - at.k, foot = part.userData.foot;
       part.rotation.set(0, (step.turn ?? 0) * left, (step.tilt ?? 0) * left);
       const wide = step.spreads ? at.k : 1 + at.give * 0.3;
@@ -181,7 +187,7 @@ export function createAssembly({ parent, puff }) {
       part.position.copy(foot).multiply(part.scale).applyEuler(part.rotation).negate().add(foot);
       part.position.x += step.from[0] * left; part.position.y += step.from[1] * left; part.position.z += step.from[2] * left;
     }
-    for (const [m, own] of a.follow) m.material = a.obj.userData[own].material;
+    for (const [m, own] of a.follow) m.material = LIVE[own](a.obj.userData).material;
   }
 
   function end(a, show) {
@@ -192,17 +198,13 @@ export function createAssembly({ parent, puff }) {
   }
 
   return {
-    // models: the furniture as it would be bought now, unmerged. Its pieces are cut one a frame, so the
-    // first one bought doesn't stop for it.
-    prepare(models) {
-      const all = new Set();
-      for (const m of models) m.traverse((o) => { if (o.isMesh && o.visible && !cut.has(o.geometry)) all.add(o.geometry); });
-      ahead = [...all];
-    },
+    // models: functions that build the furniture as it would be bought now, unmerged. One is built or one
+    // of its pieces cut a frame, so the first one bought doesn't stop for it.
+    prepare(models) { ahead = [...models]; },
     // obj: the placed piece, already standing; kind: what it is (office.js kindOf); model(): the same one
-    // with its pieces apart. False when that kind has no steps, or too many are going up already.
+    // with its pieces apart. False when there are no steps for it, or too many are going up already.
     start(obj, kind, model) {
-      const kit = KITS[kind];
+      const kit = kitFor(kind, obj.userData.model);
       if (!kit || live.length >= MAX) return false;
       const { parts, follow } = kitOf(model()), group = new THREE.Group();
       group.name = 'assembly';
@@ -217,7 +219,12 @@ export function createAssembly({ parent, puff }) {
     },
     // dt: wall-clock seconds, so a piece bought while the game is paused still goes up.
     update(dt) {
-      if (ahead.length) shells(ahead.shift());
+      const next = ahead.shift();
+      if (typeof next === 'function') {
+        const all = new Set();
+        next().traverse((o) => { if (o.isMesh && o.visible && !cut.has(o.geometry)) all.add(o.geometry); });
+        ahead.unshift(...all);
+      } else if (next) shells(next);
       for (const a of [...live]) {
         const before = a.t;
         a.t += dt;

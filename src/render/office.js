@@ -1608,6 +1608,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
         const show = !!key && up(key);
         if (show === (e.hungUp ?? true)) continue;
         e.hungUp = show;
+        e.obj.userData.wallDown = !show;
         if (e.obj.userData.noc) e.obj.userData.noc.wallDown = !show;
         dropBatch();          // first: it shows every mesh it had been drawing
         for (const m of e.hung) m.visible = show;
@@ -1740,9 +1741,12 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     get placed() { return placed; },
     // A placed item's model again, before its meshes are merged.
     unmerged(id) { const e = placed.get(id); return e ? buildPlacedModel(e, cur.stage, screens, e.seed, era, artEra) : null; },
-    // These items as they would look bought now, unmerged. Three desks: between them they have every piece
-    // a desk can come with.
-    samples: (ids) => ids.flatMap((itemId) => (itemId === 'desk' ? [0, 1, 2] : [0]).map((seed) => buildPlacedModel({ itemId, level: 1 }, cur.stage, screens, seed, era, artEra))),
+    // Builders for these items (an item id, or a model name with its level) as they would look bought now,
+    // unmerged. Three desks: between them they have every piece a desk can come with.
+    samples: (ids) => ids.flatMap((id) => {
+      const [, itemId, level] = /^(.+)_l([123])$/.exec(id) ?? [null, id, 1];
+      return (itemId === 'desk' ? [0, 1, 2] : [0]).map((seed) => () => buildPlacedModel({ itemId, level: +level }, cur.stage, screens, seed, era, artEra));
+    }),
     // What the furniture stands in.
     get floorGroup() { return cur?.furniture; },
     get bounds() { return cur?.bounds; },
