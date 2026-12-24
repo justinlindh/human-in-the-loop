@@ -214,6 +214,7 @@ export function createMillion({ office, recs, walkTo, parent, spotlights, clear,
       else if (due.wait <= 0 && sinceStaged() >= GAP_S && clear()) { due.wait = RETRY_S; if (office.current) call(); }
     }
     check.wall(state?.companyName ?? 'Our Company', !!seen && !due && !run && !guess, { pop, dt });
+    if (check.hung) pop = false;   // only the first time: in a new office, or under a new name, it is simply there
   }
   // Nobody walks between the camera and them.
   function keepsOut(r) {
