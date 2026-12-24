@@ -18,7 +18,9 @@ export const SHIM = `(() => {
   window.setInterval = (fn, ms = 0, ...a) => { const id = seq++; timers.set(id, { at: now + Math.max(1, Number(ms) || 0), fn, a, every: Math.max(1, Number(ms) || 0) }); return id; };
   window.clearTimeout = window.clearInterval = (id) => { timers.delete(id); };
   window.requestAnimationFrame = (cb) => { const id = seq++; rafs.push({ id, cb }); return id; };
-  window.cancelAnimationFrame = (id) => { rafs = rafs.filter((r) => r.id !== id); };
+  // The frame being run, which a callback in it can still cancel from, as in a browser.
+  let due = [];
+  window.cancelAnimationFrame = (id) => { rafs = rafs.filter((r) => r.id !== id); due = due.filter((r) => r.id !== id); };
   // A throw is reported as uncaught, as in a browser, so the page's error listeners (pageerror) get it
   // while the other due callbacks still run.
   const run = (fn, a) => { try { if (typeof fn === 'function') fn(...a); } catch (e) { reportError(e); } };
@@ -26,12 +28,12 @@ export const SHIM = `(() => {
     for (let i = 0; i < n; i++) {
       now += 1000 / 30;
       for (const [id, t] of [...timers].sort((x, y) => x[1].at - y[1].at)) {
-        if (t.at > now) continue;
+        if (t.at > now || !timers.has(id)) continue;
         if (t.every) t.at += t.every; else timers.delete(id);
         run(t.fn, t.a);
       }
-      const due = rafs; rafs = [];
-      for (const r of due) run(r.cb, [now]);
+      due = rafs; rafs = [];
+      while (due.length) run(due.shift().cb, [now]);
     }
   };
 })();`;
