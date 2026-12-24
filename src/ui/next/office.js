@@ -52,12 +52,17 @@ export function createOffice({ root, getRenderer }) {
 
   // The chair and the whole button must be in view, or there is no mark.
   function placeSeat(el, m, r, now) {
-    const box = r?.spotlight?.() ? null : r?.screenRectOf?.({ kind: 'seat', id: m.seat });
+    const spotlit = r?.spotlight?.();
+    // Where the camera says nothing has moved, the chair isn't even asked for: that lays the page out too.
+    const v = r?.view?.();
+    const cam = v ? `${v.x},${v.y},${v.z},${v.zoom},${v.officeScale},${v.frame},${innerWidth},${innerHeight}` : null;
+    if (!spotlit && cam && el.looked?.cam === cam && now - el.looked.at < COVER_MS) return;
+    const box = spotlit ? null : r?.screenRectOf?.({ kind: 'seat', id: m.seat });
     if (!box) { el.looked = null; return setHidden(el, true); }
     const x = box.left + box.width / 2, y = box.top + box.height / 2;
     const spot = `${Math.round(x)},${Math.round(y)},${innerWidth},${innerHeight}`;
-    if (el.looked?.spot === spot && now - el.looked.at < COVER_MS) return;
-    el.looked = { spot, at: now };
+    if (el.looked?.spot === spot && now - el.looked.at < COVER_MS) { el.looked.cam = cam; return; }
+    el.looked = { spot, cam, at: now };
     move(el, x, y);
     setHidden(el, false);
     const b = el.firstElementChild.getBoundingClientRect();
