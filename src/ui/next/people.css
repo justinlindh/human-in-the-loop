@@ -131,7 +131,7 @@
   .hitl.nxt .nx-cmp .nx-c-open { display: grid; grid-template-columns: auto auto; justify-content: start; justify-items: start; column-gap: 0.35em; row-gap: 0; text-align: left; }
   .hitl.nxt .nx-cmp .nx-c-open > :not(b, .nx-p-flag) { grid-row: span 2; }
   .hitl.nxt .nx-cmp .nx-c-open .nx-p-flag { grid-column: 2; }
-  .hitl.nxt .nx-cmp .nx-c-open:not(:has(.nx-p-flag)) > b { grid-row: span 2; }
+  .hitl.nxt .nx-cmp .nx-c-open:not(.nx-flagged) > b { grid-row: span 2; }
 }
 /* Where the columns still do not fit, the top line says they can be swiped to. */
 .hitl.nxt .nx-c-more { margin-left: auto; font-size: var(--text-note); font-weight: 700; white-space: nowrap; }
