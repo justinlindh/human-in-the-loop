@@ -328,6 +328,7 @@ export const EFFECT_LABEL = {
   burnoutResign: 'burnout resignations', oversight: 'checking', maintenanceNeed: 'maintenance load', brandDecay: 'brand decay',
   knowledgeShare: 'shared know-how', batchRelief: 'duplication cost relief', retailDemand: 'retail demand',
   bannerAcquisition: 'dot-com customer acquisition', nocCatch: 'early catches', outageFix: 'outage fixing',
+  crunchStrain: 'extra tiredness from Crunch Mode',
 };
 
 // The uptimeFloor effect in words: the hours in a week that a product at its worst gains by it.

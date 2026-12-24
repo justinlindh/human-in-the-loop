@@ -2,7 +2,6 @@
    Sizes and places follow the kit's BUILD-FIRST table. */
 
 /* ---------- today's parts the new screen replaces ---------- */
-.hitl.nxt > .topbar, .hitl.nxt > .tray, .hitl.nxt > .bottom > .menu { display: none !important; }
 .hitl.nxt:not(.nx-chat) > .bottom .chat { display: none !important; }
 /* In a small window the menu has the bottom corner, so the open chat stands above it. */
 .hitl.nxt.s-small.s-small > .bottom { bottom: 100px; }
@@ -286,6 +285,10 @@
   .hitl.nxt .toasts { z-index: 6; bottom: calc(max(var(--nx-cap-up, 0px), var(--nx-menu-up, 88px) + 52px) + 8px); }
   .hitl.nxt.s-capshow.s-capshow .toasts { bottom: max(calc(var(--nx-cap-up, var(--nx-menu-up, 88px)) + 72px), calc(var(--mcap-up, 0px) + 6px)); }
 }
+/* Sideways there's no height for a notice over the news line: it hangs under the keys, in their column. */
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  .hitl.nxt .toasts, .hitl.nxt.s-capshow.s-capshow .toasts { top: calc(var(--nx-keys, 8em) + 4px); bottom: auto; left: 6px; right: auto; width: min(354px, calc(100% - 12px)); }
+}
 
 /* ---------- office marks ---------- */
 .hitl .nx .nx-office { position: absolute; inset: 0; overflow: hidden; z-index: -1; }
@@ -500,8 +503,7 @@
 .hitl.nxt .camrot-b svg, .hitl.nxt .camrot-b img, .hitl.nxt .camrot-b .ico { display: none; }
 .hitl.nxt .camrot-b::after { content: '\25C0'; }
 .hitl.nxt .camrot-b + .camrot-b::after { content: '\25B6'; }
-/* Today's phone leftovers hang below the top bar: its folded tray goes, and the camera buttons clear the keys. */
-.hitl.nxt > .tray-toggle { display: none !important; }
+/* On a phone the camera buttons clear the keys. */
 @media (max-width: 480px), (max-height: 500px) and (pointer: coarse) {
   .hitl.nxt .camrot { top: calc(var(--topbar-h, 4.6em) + 86px); }
   .hitl.nxt .fp-walk { top: calc(var(--topbar-h, 4.6em) + 140px); }

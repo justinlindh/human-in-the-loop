@@ -896,6 +896,15 @@ describe('filmed first alarm', () => {
     expect(d.firstAlarm({ phase: 'red' }, 20)).toEqual([]);
   });
 
+  it('plays both while the close-up holds the spotlight', () => {
+    const today = sounds(createDirector().events(incident, state, 10));
+    const d = createDirector();
+    d.firstAlarm({ phase: 'start' }, 10);
+    d.events(incident, state, 10);
+    d.update(state, 11, { running: true, title: false, spotlight: { kind: 'first_alarm' } });
+    expect(sounds(d.firstAlarm({ phase: 'red' }, 11.35))).toEqual(today);
+  });
+
   it('leaves every other incident as it was', () => {
     const d = createDirector();
     d.firstAlarm({ phase: 'start' }, 10);
