@@ -136,7 +136,7 @@ describe('incidents explain themselves (#830)', () => {
     ])('says nobody was checking when %s', (_, people) => {
       const { hurt, cause } = review(people);
       expect(hurt).toContain(NOBODY);
-      expect(cause).toBe('the engineering agent at level 1 had nobody checking its work');
+      expect(cause).toBe('the engineering agent at 100% had nobody checking its work');
       expect([...hurt, cause].join(' ')).not.toMatch(/\b0%/);
     });
 
@@ -158,9 +158,21 @@ describe('incidents explain themselves (#830)', () => {
 
     it('says the agent slipped past them when people checked everything', () => {
       const { hurt, cause } = review((s) => { for (let i = 0; i < 4; i++) checker(s); });
-      expect(cause).toBe('the engineering agent at level 1 slipped past the people checking it');
+      expect(cause).toBe('the engineering agent at 100% slipped past the people checking it');
       expect(hurt.join(' ')).not.toMatch(/check/i);
     });
+  });
+
+  it.each([
+    ['engineering', 'db_wipe', 0.25, 'the engineering agent at 25% '],
+    ['qa', 'prompt_injection_leak', 0.75, 'the QA agent at 75% '],
+    ['marketing', 'mass_email', 0.3, 'the marketing copy agent at 30% '],
+  ])('names the %s agent and its setting as the Automation panel does (#2958)', (fn, kind, level, start) => {
+    const s = quiet(game());
+    s.automation[fn] = { level, model: 'grokk' };
+    addProduct(s, { customers: 1000 });
+    landIncident(makeCtx(s), { kind, severity: 3, caught: false, model: 'grokk', fn });
+    expect(s.outage.cause.slice(0, start.length)).toBe(start);
   });
 });
 
