@@ -78,6 +78,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // steered: whether the player has just moved the view themselves counts against it.
   const free = (closing = false, cardWaits = false, steered = true) => swoopsOn() && !swoop.active && !busy(closing, cardWaits) && !rig.dragging && (!steered || performance.now() - rig.lastInput >= HANDS_OFF_MS);
 
+  // skipped: false when it ran its course, 'press' when the player ended it, true when something else did.
   function onEnd(kind, skipped) {
     const staff = getStaff();
     showMarks(1);
@@ -90,9 +91,9 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     if (kind.startsWith('launch')) staff?.launches.finish();
     if (kind === 'goodbye') staff?.goodbyes.finish();
     if (kind === 'first_alarm') staff?.firstAlarm.finish();
-    // The countdown goes on after its shot, unless a press ended the shot: Skip is out of sight during
-    // it, so the press does what Skip does.
-    if (kind === 'y2k' && skipped) staff?.endSpotlight();
+    // The countdown and the printer's scene go on after their shot, unless a press ended the shot: Skip is
+    // out of sight during it, so the press does what Skip does.
+    if (skipped === 'press' && (kind === 'y2k' || kind === 'printer_jam')) staff?.endSpotlight();
     // The printer's own zoom is under the swoop; whoever pressed wants the view they had before it.
     if (skipped) staff?.giveViewBack();
     if (kind === 'training') staff?.training.filmed(skipped);
