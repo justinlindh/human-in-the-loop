@@ -6,7 +6,8 @@
 //   clear()      whether nothing else has the floor: no question, card, incident, film or other scene
 //   busy(r)      whether someone is taken by another moment
 //   party(text, { rain })  the office's ordinary party, with a banner when there is a text; rain: with confetti
-//   -> { sync(state), land(events), update(dt), posed(), keepsOut(r), reset(), active, debug }
+//   banner(text, at, seconds, y, off)  words over a place, left out where they would cover `off`
+//   -> { sync(state), land(events), update(dt), posed(), keepsOut(r), reset({ moved }), active, debug }
 //
 // The goal `mrr_1m` is the whole signal. The scene waits for a free place; the two of them meet while the
 // clock runs, and it stands still only while they show the check. With no free place in LAST_CALL_S the
@@ -166,7 +167,7 @@ export function createMillion({ office, recs, walkTo, parent, spotlights, clear,
     once('cheered', BEATS.cheer, () => {
       s.a.temp.anim = s.b.temp.anim = 'bouncecheck';
       beat('cheer');
-      banner(BANNER, s.view.mid, BEATS.end - BEATS.cheer, BANNER_Y);   // gone before the camera leaves
+      banner(BANNER, s.view.mid, BEATS.end - BEATS.cheer, BANNER_Y, s.held.userData.face);   // gone before the camera leaves
       party(null, { rain: !lessMotion?.matches });
       if (!lessMotion?.matches) for (const side of [-1, 1]) burst({ x: s.view.mid.x + s.view.rt[0] * side * 1.2 - s.view.d[0] * 0.5, z: s.view.mid.z + s.view.rt[1] * side * 1.2 - s.view.d[1] * 0.5 });
     });
@@ -220,9 +221,10 @@ export function createMillion({ office, recs, walkTo, parent, spotlights, clear,
     const { d, rt, mid } = run.view, x = r.pos.x - mid.x, z = r.pos.z - mid.z, deep = x * d[0] + z * d[1];
     return deep > -0.2 && deep < 4 && Math.abs(x * rt[0] + z * rt[1]) < CLEAR_M;
   }
-  function reset() {
-    finish(true);
-    due = null; state = null; seen = null; guess = 0; pop = false;
+  // moved: the same company in a new office, where a scene still waiting for its place goes on waiting.
+  function reset({ moved = false } = {}) {
+    finish(run?.phase !== 'show');
+    if (!moved) { due = null; state = null; seen = null; guess = 0; pop = false; }
     check.wall('', false);
   }
   function dispose() { reset(); check.dispose(); }

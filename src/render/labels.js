@@ -117,6 +117,7 @@ export function createLabels(parent) {
     l.retiring = l.over = l.wide = l.sign = false;
     l.dx = l.dy = 0;
     l.px = 0; l.hideK = 1;
+    l.off = null; l.out = false;
     return l;
   }
 
@@ -164,9 +165,11 @@ export function createLabels(parent) {
   }
 
   // A banner over a group for a few seconds (what a company party is celebrating): it holds long enough
-  // to read, and moves only to stay off faces and other labels (layoutWide).
-  function banner(text, follow, seconds = readSeconds(text) + 4, offsetY = 2.2) {
+  // to read, and moves only to stay off faces and other labels (layoutWide). off: a flat mesh it must not
+  // cover; where the window leaves no room beside that, the banner goes.
+  function banner(text, follow, seconds = readSeconds(text) + 4, offsetY = 2.2, { off = null } = {}) {
     const l = acquire();
+    l.off = off;
     l.tone = null; l.num = null;
     l.kind = 'stat';
     l.el.className = 'hitl-lbl hitl-stat hitl-banner';
@@ -498,13 +501,14 @@ export function createLabels(parent) {
 
   // A wide label (a party's banner, company news) hangs over a place, so it may sit anywhere near it. It keeps
   // its spot until that covers a face, an emote, a bubble, a panel or another wide label, then takes the
-  // nearest clear one; with none in reach, the one that covers least. `taken` grows with each label placed.
+  // nearest clear one; with none in reach, the one that covers least. `others` grows with each label placed.
   // Right after a game loads nobody is in the scene yet: a spot chosen then is chosen again, at once, when
   // the first faces are.
-  function layoutWide(wide, taken, camera, w, h, dt, k) {
-    const faces = taken.some((q) => q.face);
+  function layoutWide(wide, others, camera, w, h, dt, k) {
+    const faces = others.some((q) => q.face);
     for (const l of wide) {
       if (!l.w) continue;
+      const off = l.off && meshRect(l.off, camera, w, h), taken = off ? [...others, off] : others;
       const rest = rectOf(l, camera, w, h);
       const box = (d) => {
         const at = { left: rest.left + d.x, right: rest.right + d.x, top: rest.top + d.y, bottom: rest.bottom + d.y };
@@ -529,10 +533,14 @@ export function createLabels(parent) {
           if (cost < best) { best = cost; at = b; l.next = s; }
         }
         l.spot = l.next;
+        if (off && coverage(at, off) > CLEAR_OVER) l.out = true;   // for good, so it doesn't come and go
       }
       l.dx += (at.dx - l.dx) * (first ? 1 : k);
       l.dy += (at.dy - l.dy) * (first ? 1 : k);
-      taken.push(at);
+      if (l.out) {
+        l.hideK = first ? 0 : l.hideK * (1 - k);
+        l.el.style.opacity = String(Number(l.el.style.opacity || 1) * l.hideK);
+      } else others.push(at);
     }
   }
 
