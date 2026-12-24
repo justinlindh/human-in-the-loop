@@ -19,16 +19,22 @@ const ONGOING = new Set(['outage', 'burnout', 'lowcash', 'lockdown', 'rival', 'p
 const inOffice = (p) => p.mood !== 'away' && !p.remote;
 const around = (state) => state.staff.filter((p) => p.mood !== 'away');
 const live = (state) => state.products.filter((p) => !p.killed);
+const hasItem = (state, itemId) => state.office.placed.some((p) => p.itemId === itemId);
 
 // Per-run choices, rolled once from a side stream so they do not disturb the main one:
 // which rare exchanges exist in this run and which running jokes this cast will carry. A joke of a pack the
-// company was founded without is never carried.
+// company was founded without is never carried. A joke that waits for an item comes on top of the usual number.
 function talkState(state) {
   if (state.flags.talk) return state.flags.talk;
   const r = createRng(state.seed * 7717 + 3);
   const rareOff = TALK.filter((t) => t.rare && !chance(r, B.rareExchangeShare)).map((t) => t.id);
   const jokes = {};
-  for (const j of shuffle(r, RUNNING_JOKES.filter((x) => !x.pack || packOn(state, x.pack))).slice(0, B.runningJokesPerRun)) jokes[j.id] = { cast: null, step: 0, next: null };
+  let room = B.runningJokesPerRun;
+  for (const j of shuffle(r, RUNNING_JOKES.filter((x) => !x.pack || packOn(state, x.pack)))) {
+    if (!room) break;
+    jokes[j.id] = { cast: null, step: 0, next: null };
+    if (!j.item) room--;
+  }
   state.flags.talk = { rareOff, jokes, recent: [], cd: {} };
   return state.flags.talk;
 }
@@ -205,6 +211,7 @@ function runJoke(ctx, stream, talk, h) {
     const joke = RUNNING_JOKES.find((x) => x.id === id);
     if (!joke || joke.stream !== stream || j.step >= joke.beats.length) continue;
     if (joke.eras && !joke.eras.includes(h.era)) continue;
+    if (joke.item && !hasItem(state, joke.item)) continue;
     if (j.next === null) { j.next = state.week + int(rng, ...B.jokeGapWeeks); continue; }
     if (state.week < j.next) continue;
     const ex = { ...joke, turns: joke.beats[j.step], important: true };

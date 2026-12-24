@@ -43,6 +43,8 @@ const NEEDS_ITEM = [
   [/trophy case/i, ['trophy_case']],
   [/server rack|the rack\b/i, ['server_rack']],
   [/meeting table/i, ['meeting_table']],
+  // Somebody can ask where the fridge is without one, and "putting it on the fridge" can be the one at home.
+  [/(?<!where's the |putting it on the )\bfridge/i, ['fridge']],
 ];
 
 const modernOffice = /\b(Yak|Slack|Zoom|TikTok|Twitter|LinkedOut|GitHug|podcasts?|cloud|mobile|smartphone|video call|ring light|Product Hunch|Hackerspews|creator economy|remote wave|pull requests?|PRs?|livestream|cryptocurrency|crypto|bitcoin|vibes|touch grass|starred the repo|custom emoji)\b/i;

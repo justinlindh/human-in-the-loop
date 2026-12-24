@@ -32,9 +32,9 @@ const RULES = {
   proud: (x) => x.mouthCorner >= ok.mouthCorner + 0.004 && x.mouthOpen <= ok.mouthOpen && x.lidGap <= ok.lidGap * 0.8 && x.browLift >= 0.01,
   awed: (x) => x.mouthOpen >= 0.025 && x.lidGap >= ok.lidGap * 1.05 && x.browLift >= 0.01 && x.gazeY >= 0.005,
   sheepish: (x) => x.mouthCorner >= 0.004 && x.browTilt >= 0.01 && x.gazeY < 0 && Math.abs(x.gazeX) >= 0.004,
-  // Rolled up: the eye sits higher than in any other face by ROLL_CLEAR (see below), squashed to
-  // its top under the lid, with no catchlight.
-  eyeroll: (x) => x.lidGap <= ok.lidGap * 0.65 && x.shine <= 0.002 && x.mouthCorner <= 0 && x.browLift >= 0.006,
+  // Rolled up: the eye sits higher than in any other face by ROLL_CLEAR (see below), with no catchlight.
+  // The white under it has a test of its own.
+  eyeroll: (x) => x.lidGap <= ok.lidGap * 0.9 && x.shine <= 0.002 && x.mouthCorner <= 0 && x.browLift >= 0.006,
 };
 const ROLL_CLEAR = 0.008;
 // proud is the level-up face, shown often: it has to stand clear of the resting face.
@@ -194,6 +194,29 @@ describe('face', () => {
     const depth = (w) => { const p = bakeFace(g, w).attributes.position, mid = (id) => { const [a, b] = of(g, id); let z = -9; for (let i = a; i < b; i++) z = Math.max(z, p.getZ(i)); return z; }; return mid('white1') - mid('eye1'); };
     expect(depth(closeEyes(faceWeights('ok')))).toBeLessThan(-0.005);
     expect(depth(faceWeights('delighted'))).toBeLessThan(-0.005);
+  });
+
+  // Two dark ovals would sink into a dark skin: the white has to fill the lower part of a rolled eye.
+  it('shows the dark of a rolled eye over a broad white, in every kind of eye, detailed or light', () => {
+    const colors = { ink: { color: new THREE.Color(0.1, 0.1, 0.1) }, shine: { color: new THREE.Color(1, 1, 1) } };
+    const ray = new THREE.Raycaster(), from = new THREE.Vector3(), ahead = new THREE.Vector3(0, 0, -1);
+    const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    for (const light of [false, true]) for (const eyes of EYES) for (const age of AGES) for (const s of [-1, 1]) {
+      const g = createFaceGeometry(colors, null, { eyes, age, light }), { ranges } = g.userData, who = `${eyes} ${age} ${light} ${s}`;
+      const partAt = (i) => Object.keys(ranges).find((k) => i >= ranges[k][0] && i < ranges[k][1]);
+      const face = new THREE.Mesh(bakeFace(g, faceWeights('eyeroll')), material), box = new THREE.Box3();
+      const [a, b] = ranges[`eye${s}`];
+      for (let i = a; i < b; i++) box.expandByPoint(from.fromBufferAttribute(face.geometry.attributes.position, i));
+      // What shows down the middle of the eye, from its top to its lower rim.
+      const seen = [];
+      for (let k = 1; k < 40; k++) {
+        from.set((box.min.x + box.max.x) / 2, box.max.y + (box.min.y - box.max.y) * (k / 40), 1);
+        ray.set(from, ahead);
+        const part = partAt(ray.intersectObject(face)[0]?.face.a);
+        seen.push(part === `white${s}` ? 'w' : 'd');
+      }
+      expect([who, seen.join('')]).toEqual([who, expect.stringMatching(/^d{12,27}w{11,26}d{0,3}$/)]);
+    }
   });
 
   it('stays on the front of the head and above its surface', () => {

@@ -129,19 +129,25 @@ describe('issue #2777: the note a launch without a card leaves', () => {
   });
 
   it('a whole game marks every launch, and dismissing notes changes nothing in it', () => {
-    const play = (dismissAll) => {
-      let last, launches = [];
-      runBot('sensible', 6, 260, { onWeek: (s, events) => {
+    const play = (seed, dismissAll) => {
+      let last, seen = 0, launches = [];
+      runBot('sensible', seed, 260, { onWeek: (s, events) => {
         launches.push(...events.filter((e) => e.type === 'launch'));
+        seen += s.products.filter((p) => p.launchNote).length;
         if (dismissAll) for (const p of s.products) if (p.launchNote) dispatch(s, dismiss(p.id));
         last = s;
       } });
-      return { launches, notes: last.products.filter((p) => p.launchNote).length, rest: JSON.stringify(last, (k, v) => (k === 'launchNote' ? undefined : v)) };
+      return { launches, seen, notes: last.products.filter((p) => p.launchNote).length, rest: JSON.stringify(last, (k, v) => (k === 'launchNote' ? undefined : v)) };
     };
-    const kept = play(false), gone = play(true);
+    // Some companies only ever launch in new categories and leave no note.
+    let seed = 1, kept = play(seed, false);
+    while (!kept.seen && seed < 8) kept = play(++seed, false);
+    const gone = play(seed, true);
     expect(kept.launches[0].card).toBe(true);
     expect(kept.launches.every((e) => typeof e.card === 'boolean' && (e.prevScore === null || !e.card))).toBe(true);
-    expect(kept.notes).toBeGreaterThan(0);
+    // Counted over the weeks: a product that is shut down takes its note with it.
+    expect(gone.seen).toBeGreaterThan(0);
+    expect(kept.seen).toBeGreaterThan(gone.seen);
     expect(gone.notes).toBe(0);
     // Compared as a boolean: a failure would print two whole games.
     expect(gone.rest === kept.rest).toBe(true);

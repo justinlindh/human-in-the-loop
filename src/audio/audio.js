@@ -5,7 +5,7 @@
 
 import { createDirector } from './director.js';
 import { createMixer } from './mixer.js';
-import { createLoader } from './loader.js';
+import { createLoader, shortSounds } from './loader.js';
 import { createLoops } from './loops.js';
 import { createDucked } from './ducked.js';
 import { createFrameClock } from './frameclock.js';
@@ -49,7 +49,7 @@ export function createAudio({ quality = 'high' } = {}) {
       mix.setUser('muted', user.muted);
       for (const [b, v] of Object.entries(busUser)) mix.setUser(b, v);
       // Small sounds decode up front; music and voice banks load on first use.
-      loader.preload(['stingers/launch', 'stingers/launch_short','stingers/era', 'stingers/office', 'stingers/waffle', 'stingers/win', 'stingers/gameover', 'sfx/award', 'ui/click', 'ui/open', 'ui/close', 'ui/confirm', 'ui/error', 'ui/coin', 'ui/blip', 'voice/crowd', 'sfx/cheer_whoo', 'ambience/typing','sfx/door', 'sfx/launch_press', 'ui/press', 'ui/press_main', 'ui/bead_1', 'ui/bead_2', 'ui/bead_3', 'ui/bead_4', 'ui/bead_5', 'ui/bead_drop']);
+      loader.preload([...shortSounds(), 'stingers/launch', 'stingers/launch_short', 'stingers/era', 'stingers/office', 'stingers/waffle', 'stingers/win', 'stingers/gameover', 'voice/crowd', 'ambience/typing']);
       // iOS wants a sound started inside the gesture.
       const s = ctx.createBufferSource();
       s.buffer = ctx.createBuffer(1, 1, 22050);
