@@ -89,6 +89,8 @@ export const B = {
   pairAutoMult: 0.6, pairMeaningDrainMult: 0.3,
   oversightHoursPerLevel: { engineering: 20, support: 14, sales: 8, marketing: 6, qa: 10, ops: 24 },
   oversightHoursPerPerson: 20,
+  // Agents cost their plain price when everything is checked at evenRigor, and perPoint less for each point above it.
+  checkingCost: { evenRigor: 70, uncheckedRigor: 40, perPoint: 0.01 },
   supportHoursPerCustomer: 1 / 150, supportHoursPerPerson: 40, autoSupportHours: 400,
   // Sales: what each full-strength seller adds to the share of possible customers who join, and to what every online
   // product earns when they are as good as it gets. Only teamCounted sellers' worth counts, and the same for marketers.
@@ -333,6 +335,9 @@ export const B = {
   // most one taste remark per tasteGapWeeks (tasteChance a week once the gap has passed), and a swapChance a
   // week that someone changes the station to theirs.
   boombox: { enabled: true, cost: 350, radius: 3, meaning: 0.05, tasteGapWeeks: 6, tasteChance: 0.5, argueChance: 0.35, swapChance: 0.012 },
+  // What people leave behind: the weeks a thing stays on the desk, how many weeks counts as only just started, how
+  // many let go in one week get one line together, and how many other lines come before the same one again.
+  leftBehind: { enabled: false, weeks: 26, shortWeeks: 12, several: 3, lineMemory: 8 },
   // The office fridge: its price, and its change to the extra strain of Crunch Mode (crunchStrain), as a fraction.
   fridge: { price: 1200, crunchStrain: -1 / 3 },
   // Pacing on the wall clock (#1639): one switch per part. false plays the game without that part.

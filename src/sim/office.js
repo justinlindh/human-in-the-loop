@@ -8,6 +8,7 @@ import { adjacencyLinks, itemBonus } from './bonus.js';
 import { eraAtLeast } from './eras.js';
 import { newRobot } from './state.js';
 import { boomboxPlaced, boomboxSold } from './radio.js';
+import { clearSoldDesks } from './left-behind.js';
 
 const key = (x, y) => `${x},${y}`;
 
@@ -474,7 +475,7 @@ registerAction('sellItem', (ctx, { id }) => {
   const refund = spentOn(placed) / 2;
   state.cash += refund;
   state.office.placed = state.office.placed.filter((p) => p !== placed);
-  if (placed.itemId === 'desk') assignSeats(state);
+  if (placed.itemId === 'desk') { assignSeats(state); clearSoldDesks(state); }
   if (placed.itemId === 'office_robot') state.robot = null;
   if (placed.itemId === 'boombox') boomboxSold(ctx);
   ctx.emit({ type: 'toast', text: `Sold the ${it.name} for $${refund.toLocaleString('en-US')}.`, tone: 'info' });

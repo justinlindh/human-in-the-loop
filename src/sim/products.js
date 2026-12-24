@@ -20,6 +20,7 @@ import { purposeLift } from './purpose.js';
 import { outageProductGone } from './incidents.js';
 import { ageInstalls, installedCustomers, sellBoxes } from './boxed.js';
 import { addDeal, flushDeals } from './deals.js';
+import { clearSoldDesks } from './left-behind.js';
 
 // Addressable customers in a category right now: the AI market grows toward full size over the early years.
 export function marketSize(state, category) {
@@ -340,6 +341,7 @@ registerAction('upgradeOffice', (ctx) => {
   for (const p of left) state.cash += spentOn(p);
   // Lingering props belong to the old layout, so they stay behind.
   state.office = { stage: state.officeStage, placed, expansion: 0, props: [] };
+  clearSoldDesks(state);
   state.flags.officeMovedWeek = state.week;
   ctx.emit({ type: 'officeUpgrade', stage: state.officeStage });
   ctx.emit({ type: 'toast', text: `Welcome to the ${next.name}! The movers put everything somewhere. Rearrange as you like.`, tone: 'good' });

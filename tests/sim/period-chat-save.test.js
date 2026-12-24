@@ -28,6 +28,8 @@ it.each(Object.keys(fixtures))('round trips an existing %s save with open replie
   original.officeLog ??= [];
   expect(s.needsLeft).toEqual({});
   original.needsLeft ??= {};
+  expect(s.leftBehind).toEqual([]);
+  original.leftBehind ??= [];
   // A save from before menus arrived one by one has them all, and shows no tips.
   expect(s.tipsSeen).toBeNull();
   original.tipsSeen = null;
