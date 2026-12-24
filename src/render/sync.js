@@ -185,7 +185,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   const recs = new Map();       // staff id -> record
   const leavers = [];
   const hired = new Set();
-  const leaving = new Map();    // staff id -> { fired }
+  const leaving = new Map();    // staff id -> { fired, burntOut }
   let stageSeen = -1;
   let lastL = null;
   let lastStage = -1;
@@ -802,7 +802,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       r.leaveT = 0;
       r.fired = !!info?.fired;
       r.char.setAnim('wave');
-      emote(r, r.fired ? 'storm' : 'heart', 2.2);
+      emote(r, r.fired ? 'storm' : info?.burntOut ? 'tired' : 'heart', 2.2);
       r.char.setRingScale(1);
       leavers.push(r);
     }
@@ -973,7 +973,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
           }
           break;
         }
-        case 'resign': leaving.set(e.staffId, { fired: !!e.fired }); break;
+        case 'resign': leaving.set(e.staffId, { fired: !!e.fired, burntOut: e.reason === 'burnout' }); break;
         case 'bubble': {
           const r = recs.get(e.staffId);
           if (!r || r.hidden) break;
