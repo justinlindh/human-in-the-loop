@@ -156,12 +156,15 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
   const showRisks = () => {
     toggleClass(risks, 'open', !!form.risksOpen);
     riskKey.setAttribute('aria-expanded', String(!!form.risksOpen));
+    riskKey.dataset.count = String(riskCount);
+    riskKey.setAttribute('aria-label', `Warnings: ${riskCount}`);
     setText(riskMore, form.risksOpen ? 'Less \u25B4' : riskCount > 1 ? `+${riskCount - 1} more \u25BE` : '\u25BE');
   };
-  foot = h('div.nx-startfoot', null, h('div.nx-bar', null, risks, riskKey,
+  const bar = h('div.nx-bar', null, risks, riskKey,
     h('div.nx-figures', null,
       h('span', null, 'Costs', costs), h('span', null, 'Takes', takes), h('span', null, 'Cash after', after), startBtn),
-    note));
+    note);
+  foot = h('div.nx-startfoot', null, bar);
 
   let seen = '', faces = null;
   bind((st) => {
@@ -215,7 +218,7 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
   // The foot stays over the foot of the drawer, so it carries the mark for what it covers.
   requestAnimationFrame(() => {
     box = foot.closest('.panel-body');
-    if (box) foot.append(moreBelow(box));
+    if (box) bar.append(moreBelow(box));
   });
   return el;
 }

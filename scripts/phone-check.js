@@ -1533,6 +1533,7 @@ const CHECKS = {
       await page.setViewportSize({ width, height });
       await wait(page, 700);
       if (!await shown('.nx-pictures .nx-figures .btn')) fails.push(`${where}: Start building is not in view`);
+      if (!await shown('.nx-pictures .nx-tile')) fails.push(`${where}: no picture is in view`);
       if (!await shown('.nx-riskkey')) { fails.push(`${where}: the warning line is not in view`); await shot(`startbar-${width}`); continue; }
       await tap(page.locator('.nx-riskkey'));
       await wait(page, 500);
