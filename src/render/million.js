@@ -2,12 +2,14 @@
 // the other end, and they bounce it between them while the whole office cheers. Afterwards it hangs
 // framed on the wall (big-check.js) for the rest of the game.
 //
-// createMillion({ office, recs, walkTo, parent, spotlights, clear, busy, sinceStaged, getYaw, party, banner, burst })
+// createMillion({ office, recs, walkTo, parent, spotlights, clear, makeWay, busy, sinceStaged, getYaw, party, banner, burst })
 //   clear()      whether nothing else has the floor: no question, card, incident, film or other scene
+//   makeWay()    asks an everyday scene that has the floor to end early
 //   busy(r)      whether someone is taken by another moment
 //   party(text, { rain })  the office's ordinary party, with a banner when there is a text; rain: with confetti
 //   banner(text, at, seconds, y, off)  words over a place, left out where they would cover `off`
-//   -> { sync(state), land(events), update(dt), posed(), keepsOut(r), reset({ moved }), active, debug }
+//   -> { sync(state), land(events), update(dt), posed(), keepsOut(r), reset({ moved }), wanted, active, debug }
+//      wanted: from the goal until it has been shown, so nothing everyday should start
 //
 // The goal `mrr_1m` is the whole signal. The scene waits for a free place; the two of them meet while the
 // clock runs, and it stands still only while they show the check. With no free place in LAST_CALL_S the
@@ -23,6 +25,7 @@ export const KIND = 'million';
 export const GOAL = 'mrr_1m';
 export const BANNER = '$1M a month!';
 export const GAP_S = 60;          // seconds of play after the last staged scene
+export const LATE_S = 60;         // it leaves that gap this long; one that has waited longer comes right after
 export const LAST_CALL_S = 120;   // and how long it looks for its place
 const MEET_S = 14;                // seconds they have to get there; after that it waits for another try
 const RETRY_S = 2;
@@ -47,7 +50,7 @@ const wrap = (a) => atan2(sin(a), cos(a));
 const ease = (x) => { const k = min(1, max(0, x)); return k * k * (3 - 2 * k); };
 const lessMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 
-export function createMillion({ office, recs, walkTo, parent, spotlights, clear, busy, sinceStaged, getYaw, party, banner, burst = () => {} }) {
+export function createMillion({ office, recs, walkTo, parent, spotlights, clear, makeWay = () => {}, busy, sinceStaged, getYaw, party, banner, burst = () => {} }) {
   const check = createBigCheck({ office });
   let run = null, due = null, state = null, seen = null, guess = 0, pop = false;
 
@@ -211,7 +214,10 @@ export function createMillion({ office, recs, walkTo, parent, spotlights, clear,
     if (due && !run) {
       due.t += dt; due.wait -= dt;
       if (due.t >= LAST_CALL_S) { due = null; pop = true; party(BANNER); }
-      else if (due.wait <= 0 && sinceStaged() >= GAP_S && clear()) { due.wait = RETRY_S; if (office.current) call(); }
+      else if (due.wait <= 0 && sinceStaged() >= (due.t < LATE_S ? GAP_S : 0)) {
+        if (!clear()) makeWay();
+        else { due.wait = RETRY_S; if (office.current) call(); }
+      }
     }
     check.wall(state?.companyName ?? 'Our Company', !!seen && !due && !run && !guess, { pop, dt });
     if (check.hung) pop = false;   // only the first time: in a new office, or under a new name, it is simply there
@@ -232,6 +238,7 @@ export function createMillion({ office, recs, walkTo, parent, spotlights, clear,
   return {
     sync, land, update, posed, keepsOut, reset, dispose,
     get active() { return !!run; },
+    get wanted() { return !!due; },
     // Checks: what it is doing, where the check is, and where the two stand and have their hands.
     get cast() { return people().map((r) => ({ id: r.id, x: r.pos.x, z: r.pos.z, hands: r.char.probe().hands })); },
     get debug() { return { phase: run?.phase ?? null, t: +(run?.t ?? 0).toFixed(2), waiting: due ? +due.t.toFixed(1) : null, who: run ? [run.a.id, run.b.id] : null, spot: run?.view.mid ?? null, walk: run?.view.at.walk ?? null, held: run?.held ?? null, hung: check.hung }; },

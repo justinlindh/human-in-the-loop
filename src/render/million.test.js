@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
+import { createMillion, LATE_S, LAST_CALL_S } from './million.js';
 
 // The giant check for the first $1M month on the studio engine: the whole renderer, in a process of its own.
 const ROOT = resolve(__dirname, '../..');
@@ -179,6 +180,34 @@ function crowded() {
   process.exit(0);
 `;
 }
+// The goal is reached with a standup in every state it can be in: how long until the check is shown.
+function standups() {
+  return `
+  const at = (p) => import(${JSON.stringify(`file://${ROOT}/`)} + p);
+  const { createRuntime } = await at('scripts/studio/runtime.mjs');
+  const { R, S: made, state, clock } = await createRuntime({ mock: 'hq', quality: 'medium', width: 1280, height: 720 });
+  const S = made ?? state, M = R.million, out = {};
+  const run = (seconds, note) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.swoop.step(1 / 30); R.advance(1 / 30); if (note?.() === false) return; } };
+  const goal = (done) => { S.goals = { ...S.goals, mrr_1m: { done, week: S.week } }; };
+  const reach = () => { goal(true); R.sync(S); R.handleEvents([{ type: 'goal', goalId: 'mrr_1m' }], S); };
+  const lines = S.staff.slice(0, 8).map((p, i) => ({ staffId: p.id, text: 'Line ' + (i + 1) + ' of the plan for this week.' }));
+  // A week back counts as a loaded game, so this standup is held in person however recent the last one was.
+  const standup = () => { S.week -= 1; R.handleEvents([{ type: 'standup', mode: 'daily', lines }], S); };
+  const inIt = () => S.staff.filter((p) => R.walkOf(p.id)?.temp?.standup).length;
+  const fresh = () => { M.reset(); goal(false); run(75); };
+  const watch = (more = {}) => { let t = 0; run(130, () => { t += 1 / 30; return M.debug.phase !== 'show'; }); return { ...more, seconds: t }; };
+  fresh(); reach(); out.alone = watch();
+  fresh(); standup(); run(0.5); const gathered = inIt(); reach(); out.gathering = watch({ gathered });
+  fresh(); standup(); run(6); const talking = inIt(); reach(); out.talking = watch({ gathered: talking });
+  fresh(); reach(); run(20, () => M.debug.phase !== 'meet'); run(0.4); const phase = M.debug.phase; standup(); out.meeting = watch({ phase });
+  S.pendingDecision = { id: 'q' };
+  fresh(); reach(); run(1); standup(); S.pendingDecision = null; out.waiting = watch();
+  // Afterwards the standups are back.
+  run(20); standup(); run(1); out.after = inIt();
+  console.log('RESULT ' + JSON.stringify(out));
+  process.exit(0);
+`;
+}
 function played(script) {
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { cwd: ROOT, encoding: 'utf8', timeout: 240000 });
   const line = r.stdout.split('\n').find((l) => l.startsWith('RESULT '));
@@ -247,6 +276,28 @@ describe('the first $1M month', () => {
     expect(got.shown).toBeGreaterThan(140);
     expect(got.party).toBeGreaterThan(0);
   }, 240000);
+  it('goes before a standup, whether it is gathering, talking, about to start or due while the check waits', () => {
+    const got = played(standups());
+    if (process.env.SHOW) console.log(JSON.stringify(got));
+    expect(got.gathering.gathered).toBeGreaterThan(3);
+    expect(got.talking.gathered).toBeGreaterThan(3);
+    expect(got.meeting.phase).toBe('meet');
+    for (const k of ['gathering', 'talking', 'meeting', 'waiting']) expect(got[k].seconds, k).toBeLessThan(got.alone.seconds + 6);
+    expect(got.after).toBeGreaterThan(3);
+  }, 240000);
+  it('leaves a minute after another scene, unless it has waited that long itself', () => {
+    let tries = 0;
+    const m = createMillion({ office: { current: null }, recs: new Map(), spotlights: { end() {} }, clear: () => { tries++; return true; }, sinceStaged: () => 5, party() {} });
+    const run = (seconds) => { for (let i = 0; i < seconds * 10; i++) m.update(0.1); };
+    m.land([{ type: 'goal', goalId: 'mrr_1m' }]);
+    expect(m.wanted).toBe(true);
+    run(LATE_S - 1);
+    expect(tries).toBe(0);
+    run(2);
+    expect(tries).toBeGreaterThan(0);
+    run(LAST_CALL_S);
+    expect(m.wanted).toBe(false);
+  });
   it('ends at a press', () => { expect(out.cut).toEqual({ cut: true, hung: true }); });
   it('throws the ordinary party when no place comes free', () => {
     expect(out.late.party).toBeGreaterThan(5);
