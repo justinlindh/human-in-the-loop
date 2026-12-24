@@ -102,11 +102,11 @@ describe('worktree.mjs', () => {
 
   // For an owner that must die by a signal even in a long synchronous stretch: a handler installed and then
   // removed would drop a signal that arrived in between.
-  it('installs no signal handler with signals: false, and names the temp directory before filling it', async () => {
+  it('installs no signal handler with signals: false, and names the temp directory before making it', async () => {
     const r = await run(`
       import { existsSync } from 'node:fs';
       let early;
-      const wt = await createWorktree({ repo, label: 'wtest', signals: false, onTmp: (t) => { early = [t, existsSync(t + '/tree')]; } });
+      const wt = await createWorktree({ repo, label: 'wtest', signals: false, onTmp: (t) => { early = [t, existsSync(t)]; } });
       console.log(JSON.stringify([['SIGINT', 'SIGTERM', 'SIGHUP'].map((s) => process.listenerCount(s)), early[0] === wt.tmp, early[1]]));
       process.exit(0);
     `);
