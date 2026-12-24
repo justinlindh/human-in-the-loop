@@ -254,13 +254,15 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
   function openLaunch(productId) {
     const s = ctx.getState();
     const p = s?.products.find((x) => x.id === productId && !x.killed);
-    if (!p || launch || letter || s.gameOver || (shown && !elsewhere(shown))) return;
-    if (p.version > 1) { ctx.open?.('reports', { productId }); return; }
+    if (!p || launch || letter || s.gameOver || (shown && !elsewhere(shown))) return false;
+    if (p.version > 1) { ctx.open?.('reports', { productId }); return true; }
     const i = queue.indexOf(productId);
     if (i >= 0) queue.splice(i, 1);
     // The card that was asked for stays that launch's own: the others waiting keep their turn, and the gap
     // between cards runs from when this one closes, as after any card.
-    if (showLaunch(s, productId)) launch.asked = true;
+    if (!showLaunch(s, productId)) return false;
+    launch.asked = true;
+    return true;
   }
 
   // Several launches waiting at once share one card: each product's review average, verdict, best
@@ -448,5 +450,5 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     return false;
   }
 
-  return { update, onKey, queueLaunch, openLetter, reset, get open() { return !!shown || !!launch || !!letter; }, get launchOpen() { return !!launch; }, get letterOpen() { return !!letter; } };
+  return { update, onKey, queueLaunch, openLaunch, openLetter, reset, get open() { return !!shown || !!launch || !!letter; }, get launchOpen() { return !!launch; }, get letterOpen() { return !!letter; } };
 }

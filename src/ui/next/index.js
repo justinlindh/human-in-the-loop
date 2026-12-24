@@ -6,6 +6,7 @@ import './drawer.css';
 import './builds.css';
 import './people.css';
 import { createBuilds, crewOf } from './builds.js';
+import { createLaunchNote } from './launchNote.js';
 import { pickedIn } from '../panels/newSentence.js';
 import { h, setText, setHidden, fmtMoney, calendarDate, toggleClass } from '../dom.js';
 import { portraitImg } from '../widgets.js';
@@ -125,6 +126,11 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     h('div.nx-frame.nx-keys', { 'data-occludes': '' }, ...speedBtns, bulb, mail,
       h('button.nx-btn', { type: 'button', 'aria-label': 'Settings', text: '☰', onclick: () => ui.openSettings() })),
     stopped);
+  const launchNote = createLaunchNote({
+    open: (productId) => ui.openLaunch(productId),
+    dismiss: (productId) => ui.act({ type: 'dismissLaunchNote', productId }),
+  });
+  time.append(launchNote.el);
 
   // ---- things that need you
   // What the player left, kept with the company.
@@ -261,6 +267,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   let phoneClear = 0;
   let keysUnder = 0;
   let keysWide = 0;
+  let notedTop = 0;
   let menuUp = 0;
   let capUp = 0;
   // The people picked in the new product sentence, while it is on screen.
@@ -332,7 +339,10 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     toggleClass(root, 'nx-unstarted', waiting);
     lastS = s;
     builds.update(s, size);
-    toggleClass(root, 'nx-building', !builds.el.hidden);
+    launchNote.update(s);
+    // The note shares the builds' corner, so what steps aside for them steps aside for it.
+    toggleClass(root, 'nx-building', !builds.el.hidden || !launchNote.el.hidden);
+    toggleClass(root, 'nx-noted', !launchNote.el.hidden);
 
     chrome.update(s);
     seedChat(s);
@@ -356,6 +366,10 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       // The top bar stops short of the keys, however many there are.
       const wide = time.firstElementChild.offsetWidth;
       if (wide && wide !== keysWide) { keysWide = wide; layer.style.setProperty('--nx-keys-w', `${wide}px`); }
+      // With a note up, an upright phone's needs list starts below the keys, the note and what is being built.
+      const stands = builds.el.hidden ? time : builds.el;
+      const clearOf = Math.round(stands.offsetTop + stands.offsetHeight + 6);
+      if (size === 'phone' && !launchNote.el.hidden && clearOf !== notedTop) { notedTop = clearOf; layer.style.setProperty('--nx-needs-top', `${clearOf}px`); }
       // A phone's sheet starts under the speed keys.
       const keys = Math.round(time.offsetTop + time.offsetHeight);
       if (size === 'phone' && keys !== keysUnder) { keysUnder = keys; layer.style.setProperty('--nx-keys', `${keys}px`); }
