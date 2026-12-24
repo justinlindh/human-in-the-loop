@@ -26,6 +26,9 @@
 /* Sideways there is no height under the keys, and the middle of the top bar is empty. */
 @media (min-width: 481px) and (max-height: 500px) and (pointer: coarse) {
   .hitl .nx[data-size="phone"] .nx-launchnote { position: absolute; left: 108px; bottom: calc(100% + 14px); width: 258px; }
+  /* The messy code figure keeps to its words, in the money's column and clear of the note. */
+  .hitl .nx.nx-noted[data-size="phone"] .nx-meter.nx-m-debt { justify-self: start; min-width: 0; padding-inline: var(--space-2) 0; }
+  .hitl .nx.nx-noted[data-size="phone"] .nx-meter.nx-m-debt .nx-mlabel { gap: var(--space-1); }
 }
 /* A small window has no room beside an outage card either. */
 .hitl.incident-open .nx[data-size="small"] .nx-launchnote { display: none; }

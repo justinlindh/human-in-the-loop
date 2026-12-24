@@ -71,7 +71,8 @@ export function buildPanel(ctx, arg) {
     (s, bind) => productList(ctx, s, bind, () => { asked = true; render(); }));
   const viewFor = () => (tab === 'new' ? (listing() ? listView : newView) : tab === 'research' ? resView : projView);
   const back = h('button.btn.small.yp-back', { type: 'button', onclick: () => { asked = false; render(); } }, '‹ Your products');
-  const firstTab = () => t.setLabel('new', hasProducts() ? 'Your products' : 'New Product');
+  // The tab is named for what it shows: the list, or the form once that is open over it.
+  const firstTab = () => t.setLabel('new', !hasProducts() || (tab === 'new' && asked) ? 'New Product' : 'Your products');
 
   // The form keeps its room for the pictures, so the inventory key waits on the Projects tab.
   function inventoryHidden(s) { return !hasInventory(s) || (tab === 'new' && !listing()); }
