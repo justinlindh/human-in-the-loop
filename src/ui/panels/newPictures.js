@@ -9,6 +9,7 @@ import { modelCostPerCustomer } from '../../sim/economy.js';
 import { compatibilityMult } from '../../sim/web2.js';
 import { startPreview, nameList } from './startPreview.js';
 import { moreBelow } from '../moreBelow.js';
+import { leavesNoMaintenance, NO_MAINTENANCE_NOTE } from './bulkAssign.js';
 
 const SIZE_NAME = { small: 'Small', medium: 'Medium', large: 'Large' };
 const FACES = 3;
@@ -143,11 +144,27 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
   const costs = h('b.num', { text: fmtMoney(B.sizes[form.size].cost) });
   const takes = h('b.num');
   const after = h('b.num');
-  foot = h('div.nx-startfoot', null,
-    ...warnings.map((w) => h('div.nx-warning', { text: w })), leaving, maintNote,
+  const risks = h('div.nx-risks', null, ...warnings.map((w) => h('div.nx-warning', { text: w })), leaving, maintNote);
+  // Where the screen is too short to hold every warning at the foot, one line there counts them and opens them.
+  const riskLine = h('span.nx-riskline');
+  const riskMore = h('b.nx-riskmore');
+  const riskKey = h('button.nx-riskkey', {
+    type: 'button',
+    onclick: () => { form.risksOpen = !form.risksOpen; showRisks(); },
+  }, icon('warn', { size: 14 }), riskLine, riskMore);
+  let riskCount = 0;
+  const showRisks = () => {
+    toggleClass(risks, 'open', !!form.risksOpen);
+    riskKey.setAttribute('aria-expanded', String(!!form.risksOpen));
+    riskKey.dataset.count = String(riskCount);
+    riskKey.setAttribute('aria-label', `Warnings: ${riskCount}`);
+    setText(riskMore, form.risksOpen ? 'Less \u25B4' : riskCount > 1 ? `+${riskCount - 1} more \u25BE` : '\u25BE');
+  };
+  const bar = h('div.nx-bar', null, risks, riskKey,
     h('div.nx-figures', null,
       h('span', null, 'Costs', costs), h('span', null, 'Takes', takes), h('span', null, 'Cash after', after), startBtn),
     note);
+  foot = h('div.nx-startfoot', null, bar);
 
   let seen = '', faces = null;
   bind((st) => {
@@ -177,6 +194,13 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
     setText(takes, p?.weeks ? `${p.weeks} wk` : '?');
     leaving.replaceChildren(...(p?.leaving ?? []).map((w) => h('div', { text: w })));
     setHidden(leaving, !p?.leaving.length);
+    // Maintenance first: it is the one that lets the code get messy.
+    const gone = [...(p?.leaving ?? [])].sort((a, b) => /maintenance/.test(b) - /maintenance/.test(a));
+    const all = [...gone, ...warnings, ...(leavesNoMaintenance(st, form.team) ? [NO_MAINTENANCE_NOTE] : [])];
+    riskCount = all.length;
+    setText(riskLine, all[0] ?? '');
+    setHidden(riskKey, !all.length);
+    showRisks();
   });
 
   const el = h('div.nx-start.nx-pictures', null, row, pair,
@@ -194,7 +218,7 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
   // The foot stays over the foot of the drawer, so it carries the mark for what it covers.
   requestAnimationFrame(() => {
     box = foot.closest('.panel-body');
-    if (box) foot.append(moreBelow(box));
+    if (box) bar.append(moreBelow(box));
   });
   return el;
 }

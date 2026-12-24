@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { paletteMaterial } from './materials.js';
 import { ERA_ART_MODELS, ERA_MODELS_AT_START } from './era-art.js';
 import { WARDROBE_MODELS } from './wardrobe.js';
+import { FRIDGE_MODELS } from './fridge.js';
 
 // The era art and clothes: loaded with the rest under `?eras`, otherwise once a company needs them.
 export const ERA_MODELS = [...ERA_ART_MODELS, ...WARDROBE_MODELS];
@@ -15,6 +16,7 @@ export const PROP_NAMES = [
   ...(ERA_MODELS_AT_START ? [...ERA_MODELS, ...BOOMBOX_MODELS] : []),
   'desk', 'chair', 'monitor', 'laptop', 'server_rack', 'plant_tall', 'plant_small',
   'whiteboard', 'couch', 'bookshelf', 'garage_door', 'window_frame', 'water_cooler', 'water_cooler_jug', 'water_cooler_web2', 'water_cooler_agents', 'ping_pong_table', 'foosball', 'balloons', 'waffle_station', 'printer',
+  ...FRIDGE_MODELS,
 ];
 
 export const ITEM_IDS = [
@@ -39,9 +41,9 @@ function prepare(root) {
   return root;
 }
 
-// Low quality draws people and their era clothes from kits with fewer triangles (the same parts). They
-// are chosen when a kit first loads; changing quality later keeps the kit that is loaded.
-const LIGHT = new Set(['chibi', 'era_attire']);
+// Low quality draws people, their era clothes and the chairs from models with fewer triangles (the same
+// parts). They are chosen when a model first loads; changing quality later keeps the one that is loaded.
+const LIGHT = new Set(['chibi', 'era_attire', 'chair']);
 let lightKit = false;
 export function useLightKit(on) { lightKit = on; }
 

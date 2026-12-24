@@ -38,7 +38,7 @@ export const SLAP_AT = 0.5;
 
 const ANIMS = ['idle', 'typing', 'walk', 'run', 'slumped', 'burnout', 'celebrate', 'sip', 'cupsip', 'eat', 'recoil', 'peer', 'shoulder', 'swing', 'sigh', 'fan', 'despair', 'readpaper', 'readpapersit', 'slump', 'fanfrantic', 'carryhold', 'shoulderwalk', 'batswing', 'hide', 'flinch', 'pointscreen', 'wave', 'carry',
   'lie', 'sit', 'sprawl', 'play', 'paddle', 'browse', 'water', 'groan', 'playsit', 'read', 'study', 'nap', 'tired', 'desknap', 'point', 'press', 'whisper', 'shake', 'facepalm', 'facepalmsit', 'pet', 'fidget', 'dilemma',
-  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare', 'reachbag', 'studyup', 'showplate', 'putplate', 'holdcheck', 'holdcheckwalk', 'bouncecheck', 'headshake', 'gotit', 'shrug', 'nodsit'];
+  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare', 'reachbag', 'studyup', 'showplate', 'putplate', 'holdcheck', 'holdcheckwalk', 'bouncecheck', 'headshake', 'gotit', 'shrug', 'nodsit', 'fridgepull', 'fridgepush', 'fridgestare', 'fridgetake', 'suspect'];
 // Dances always play their authored clips (rig on or off); the procedural pose is a stand-in bounce
 // for the moment before the rig model has loaded.
 const ALWAYS_CLIP = /^dance_/;
@@ -1360,6 +1360,42 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         tgt.headZ = s(t * 0.4) * 0.12;
         break;
       }
+      // At the fridge (fridge.js): a hand on the handle, weight back; the same hand pushing it shut; the
+      // long look, one hand up on the door, the head going from shelf to shelf; and a hand going in.
+      case 'fridgepull':
+        tgt.armRX = -1.45; tgt.armRZ = -0.1;
+        tgt.lean = -0.1;
+        tgt.headX = 0.05;
+        break;
+      case 'fridgepush':
+        tgt.armLX = -1.5; tgt.armLZ = -0.25;
+        tgt.lean = 0.1;
+        break;
+      case 'fridgestare': {
+        const shelf = Math.tanh(2.5 * s(t * 0.9 + phase));
+        tgt.armRX = -0.95; tgt.armRZ = -0.7;     // a hand to the chin, thinking about it
+        tgt.armLX = 0.1; tgt.armLZ = 0.25;
+        tgt.headX = 0.06 + shelf * 0.16;
+        tgt.headY = s(t * 0.6 + phase) * 0.14;
+        tgt.headZ = s(t * 0.45 + phase) * 0.14;
+        tgt.lean = 0.1;
+        tgt.bodyY = s(t * 1.6 + phase) * 0.006;
+        break;
+      }
+      case 'fridgetake':
+        tgt.armRX = -1.6; tgt.armRZ = -0.05;
+        tgt.armLX = -1.2; tgt.armLZ = -0.75;
+        tgt.lean = 0.24;
+        tgt.headX = 0.05;
+        break;
+      // Which of them was it: arms down, leaning in a little, the head going slowly along the room.
+      case 'suspect':
+        tgt.headY = s(t * 1.5) * 0.55;
+        tgt.headZ = 0.1;
+        tgt.lean = 0.12;
+        tgt.armLX = tgt.armRX = 0.15;
+        tgt.armLZ = 0.35; tgt.armRZ = -0.35;
+        break;
       case 'water':
         tgt.lean = 0.2;
         tgt.headX = 0.25;

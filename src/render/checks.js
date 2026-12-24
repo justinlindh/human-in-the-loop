@@ -3,6 +3,7 @@ import { officeShape } from '../data/office.js';
 import { footprintCells, frontCells } from '../sim/office.js';
 import { crowdMeasure } from './crowd-measure.js';
 import { emoteMaterial } from './emotes.js';
+import { besideHinge } from './fridge.js';
 import { solidHits } from './solid-hits.js';
 import { ROUND_S, cupFooting } from './tired.js';
 import { CARD_GAP_S } from './training-beats.js';
@@ -1935,8 +1936,79 @@ function goodbyeFromAway(R, S, frame) {
   return null;
 }
 
-// The goodbye from all four views, and once of somebody who was up from their desk. They stop and look back at their desk, seen from it with nobody in
-// between; nobody walks into furniture; the camera goes through nothing on its way in or out, and
+// Puts a fridge on open floor, turned `rot`, and sends whoever is nearest to it. narrow: a plant stands on
+// the tile beside its hinge, so its door only opens straight out. gone: they find their lunch gone. Takes
+// the one before it away. -> { id, who }, or null without room for it.
+export async function setupFridge(R, S, { rot = 0, narrow = false, gone = false } = {}) {
+  const { footprint, worldToTile } = await import('./layout.js');
+  R.perks.hold = true;
+  S.pendingDecision = null;
+  S.office.placed = S.office.placed.filter((p) => !p.id.startsWith('check_fridge'));
+  R.sync(S);
+  const { L } = R.office.current, used = new Set(L.blocked.map(([x, y]) => `${x},${y}`));
+  for (const p of S.office.placed) { const f = footprint(p.itemId, p.rot); for (let x = 0; x < f.w; x++) for (let y = 0; y < f.h; y++) used.add(`${p.x + x},${p.y + y}`); }
+  const open = (x, y) => [-1, 0, 1].every((i) => [-1, 0, 1].every((j) => x + i >= 0 && y + j >= 0 && x + i < L.grid.w && y + j < L.grid.h && !used.has(`${x + i},${y + j}`)));
+  let at = null, near = Infinity;
+  for (let x = 1; x < L.grid.w - 1; x++) for (let y = 1; y < L.grid.h - 1; y++) {
+    const d = Math.hypot(x - L.grid.w / 2, y - L.grid.h / 2);
+    if (d < near && open(x, y)) { near = d; at = { x, y }; }
+  }
+  if (!at) return null;
+  const id = `check_fridge_${rot}${narrow ? 'n' : ''}${gone ? 'g' : ''}`;
+  S.office.placed = [...S.office.placed, { id, itemId: 'fridge', level: 1, ...at, rot }];
+  R.sync(S);
+  const e = R.office.placed.get(id);
+  if (narrow) {
+    const p = besideHinge(e), t = worldToTile(L, p.x, p.z);
+    S.office.placed = [...S.office.placed, { id: 'check_fridge_plant', itemId: 'plant', level: 1, x: t.x, y: t.y, rot: 0 }];
+    R.sync(S);
+  }
+  // It finishes putting itself together first.
+  for (let i = 0; i < 60; i++) R.advance(1 / 30);
+  const far = (p) => { const c = charOf(R.scene, p.id); return c ? Math.hypot(c.position.x - e.target.x, c.position.z - e.target.z) : Infinity; };
+  const who = S.staff.filter((p) => p.mood !== 'away' && !p.remote).sort((a, b) => far(a) - far(b))[0].id;
+  return R.perks.send([who], id, { gone }) ? { id, who } : null;
+}
+
+// Somebody at the fridge from arriving to walking off, turned each way, with room for the door to swing
+// wide and without, taking a drink and finding their lunch gone. They never stand in the fridge, its door
+// or the plant beside it; the door goes through nothing; the carton stays out of their head; it ends shut.
+export async function runFridgeChecks(R, S, { dt = 1 / 30 } = {}) {
+  const results = [];
+  const frame = () => { window.__tick(dt * 1000); R.sync(S); R.advance(dt); };
+  for (const narrow of [false, true]) for (const gone of [false, true]) for (const rot of [0, 1, 2, 3]) {
+    const name = `moment:fridge:${narrow ? 'narrow' : 'wide'}:${gone ? 'gone' : 'drink'}-turn${rot}`;
+    const set = await setupFridge(R, S, { rot, narrow, gone });
+    if (!set) { results.push({ name, pass: false, reason: 'no room for it, or not sent' }); continue; }
+    const { id, who } = set, root = charOf(R.scene, who), door = () => R.perks.fridges.debug.find((d) => d.id === id);
+    const at = () => { const st = R.moments.staging(who); return st?.moment === 'fridge' ? st : null; };
+    for (let i = 0; i < 30 * 40 && !at(); i++) frame();
+    const out = { frames: 0, body: 0, worst: null, leaf: 0, carton: 0, wide: null, beats: [] };
+    for (let st; out.frames < 30 * 14 && (st = at()); out.frames++) {
+      if (out.beats.at(-1) !== st.beat) out.beats.push(st.beat);
+      if (door().ajar > 0.5) out.wide = door().wide;
+      // Every frame while the door moves: it is past somebody in two.
+      const moving = door().ajar > 0 && door().ajar < 1;
+      if (moving || out.frames % 3 === 0) {
+        const body = bodyInside(root, furnitureOf(R), false);
+        if (body > out.body) { out.body = body; out.worst = `${st.beat} at ${(out.frames * dt).toFixed(2)} s, door ${door().ajar}`; }
+        const leaf = vertices(R.office.placed.get(id).obj.getObjectByName('fridge_door'), 2);
+        out.leaf = Math.max(out.leaf, insideCount(leaf, furnitureOf(R, new Set([id]))) / leaf.length);
+        if (st.held) out.carton = Math.max(out.carton, bodyInside(st.held, meshes(headCentre(root).parent)));
+      }
+      frame();
+    }
+    for (let i = 0; i < 30; i++) frame();
+    const beats = out.beats.join(), ends = door().ajar;
+    const pass = beats === (gone ? 'open,stare,take,missing,suspect,mourn,shut,leave' : 'open,stare,take,shut,drink')
+      && out.body < 0.01 && out.leaf === 0 && out.carton === 0 && out.wide === !narrow && ends === 0;
+    results.push({ name, pass, who, beats, insidePct: +(100 * out.body).toFixed(2), worst: out.worst, doorInsidePct: +(100 * out.leaf).toFixed(2), cartonInHeadPct: +(100 * out.carton).toFixed(2), swungWide: out.wide, endsAjar: ends });
+  }
+  return results;
+}
+
+// The goodbye from all four views, and once of somebody who was up from their desk. They stop and look
+// back at their desk, seen from it with nobody in between; nobody walks into furniture; the camera goes through nothing on its way in or out, and
 // nobody's head fills the picture; their screen goes dark, and they leave by the door.
 export async function runGoodbyeChecks(R, S, { dt = 1 / 30 } = {}) {
   const results = [];

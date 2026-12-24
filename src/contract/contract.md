@@ -828,6 +828,16 @@ Where people trade what they know. The Espresso Machine is the Energy item; the 
 - `knowledgeShare`, applied weekly by the knowledge system: each placed cooler has its own crowd, the human staff whose desks are within its radius, excluding agents, remote staff and anyone away. A crowd of 2 or more lifts each member by `share × (the crowd's highest knowledge − their own)`, at most `B.cooler.maxGain` a week. A desk in reach of two coolers counts once, in the crowd with the higher top. The effect sits outside `B.itemBonusCap` and pays nothing while the cooler is broken.
 - When a cooler lifts someone by at least `B.cooler.notifyGain` in a week, at most once per cooler per `B.cooler.notifyWeeks`, the sim emits a toast with topic `'shared'`: `subjectId` is the person in that crowd with the largest gain that week (on a tie, whoever comes first in `state.staff`), `short` is 'Context shared', tone `good`, and the text names them and the crowd's top expert. ui shows it as a desk bubble, or a toast if no bubble claims it.
 
+## Office fridge (#3018)
+
+Dinner for whoever stays late. It only matters while Crunch Mode is on; without it, the fridge is there for its looks and its jokes.
+
+- Item `fridge`: furniture, 1x1, `unique` (a second one is refused with 'You already have one'), from the first office on, sold in every era, `frontFrom: 1`, price `B.fridge.price`, one level.
+- Effect `crunchStrain`, through itemBonus: Crunch Mode's extra tiredness (`B.crunchStrain`) is multiplied by 1 + its value, for the whole company. `B.fridge.crunchStrain` is negative. Ordinary work, outages and the Meaning that Crunch Mode costs don't change.
+- The sign on the door follows `state.flags.talk.jokes.joke_fridge_sign.step`: 0 before the first part (the door is bare), 1 put up, 2 has a footnote, 3 has a changelog, 4 taken down. When a company doesn't carry the joke, the entry is missing and the door shows the first sign all the time. Render reads it and keeps no copy.
+- Jokes and small talk that mention the fridge play only while the company owns one. If it's sold halfway through the sign's story, the step stays where it is and the next part waits for a new fridge. Without one, people can talk about not having one.
+- Saves: nothing to migrate.
+
 ## AI job interviews (#670)
 
 An Agents-era hiring policy: an AI interviewer screens candidates. Cheaper and faster, with wider-spread candidates, and some candidates game it with their own AI. The whole feature sits behind `B.aiInterviews.enabled`.
@@ -1104,7 +1114,7 @@ costlyChoices(state, decision) -> [boolean]   // pure export from src/sim/index.
 - Opened from the queue, `askPresented` reports a small decision as `kind: 'prompt'` with its `promptId`, though `askQueued` said 'decision'.
 - A decision with more than three choices is never small, because a prompt holds two or three. Neither is one where a choice moves more than 10% of the cash in hand, in or out: nobody should win or lose that much by not answering.
 - `size` in the event's data overrides the rule, except for a price over half the cash in hand (below), which always wins. `agree` is false on every choice unless the event is 'company' by its data or by the rule. An event whose data sets 'company' also marks in data which of its choices ask.
-- The new interface asks for the second press on every choice of a 'company' card, so one press always means the same thing on one card. `agree` still says which choices change the company: UI marks those. Today's popup never asks twice.
+- UI asks for the second press on every choice of a 'company' card, so one press always means the same thing on one card. `agree` still says which choices change the company: UI marks those.
 - A choice changes the company when the company is still different a few years later and the player can't simply undo it. A choice that leaves things as they are never has `agree`.
 - A choice whose certain cost is over half the cash in hand makes `size` 'company' too, without setting `agree`: a stray press must not spend half the cash, and nothing is marked.
 - Both are saved with the open card or prompt. A save without them loads an open decision as `size: 'ordinary'` with `agree: false` on each choice, and a prompt with `size: null`.
@@ -1185,7 +1195,6 @@ product.launchNote: boolean                       // saved; true from a new prod
 - **The note stays until the player dismisses it,** at any speed and through a save and a load. It doesn't stop the clock and holds no question back. It goes when the product is shut down or sold.
 - UI shows one note at a time, the newest by `launchedWeek`, with the number of others waiting. Pressing it opens the full card.
 - **The quiet after it:** a new product's launch with `card` false starts the attention clock's quiet run, as the closing of a card does.
-- The classic interface shows a card for every new product and no notes.
 
 ### The first $1M month (#2817)
 
