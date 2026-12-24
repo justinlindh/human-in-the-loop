@@ -1518,6 +1518,22 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     if (batch.swapGroup) disposeGroup(batch.swapGroup);
     batch = null;
   }
+  // Pieces that stand-ins go up for as a company moves in (move-wave.js), by id: out of sight, and whoever
+  // sits at one, and what lies on it, waits until its stand-in is up. An empty list shows them all again.
+  const waits = new Set(), unshown = new Set();
+  function setWaiting(ids) {
+    for (const obj of unshown) obj.visible = true;
+    unshown.clear();
+    waits.clear();
+    for (const id of ids) {
+      const { obj } = placed.get(id);
+      obj.visible = false;
+      unshown.add(obj);
+      waits.add(id);
+    }
+    dropBatch();
+    unseen = true;   // merged before they are drawn
+  }
   function buildSwaps() {
     if (!batch.swaps.length) return;
     batch.swapGroup = batchMeshes(batch.swaps, cur.furniture);
@@ -1743,6 +1759,9 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     // A new office is on its way down.
     get dropping() { return cur?.enterT !== undefined; },
     get placed() { return placed; },
+    setWaiting,
+    stand: (id) => waits.delete(id),
+    waiting: (id) => waits.has(id),
     // A placed item's model again, before its meshes are merged.
     unmerged(id) { const e = placed.get(id); return e ? buildPlacedModel(e, cur.stage, screens, e.seed, era, artEra) : null; },
     // Builders for these items (an item id, or a model name with its level) as they would look bought now,

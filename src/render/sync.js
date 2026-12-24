@@ -2729,7 +2729,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         else {
           if (d > 0.05 && d <= GLIDE_M) r.pos.lerp(dir.set(g.x, 0, g.z), 1 - Math.exp(-dt * 8));
           r.yaw = angleLerp(r.yaw, r.face?.yaw ?? g.yaw, 1 - Math.exp(-dt * 8));
-          c.setAnim(standAnim(r, g.anim));
+          // With their desk still going up they sit back from it.
+          c.setAnim(g.seated && office.waiting(r.seat) ? 'sit' : standAnim(r, g.anim));
         }
       }
     }
@@ -3282,7 +3283,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     moments.update(dt, lastState);
     training.update(dt);
     growthScenes.update(dt);
-    nameplates.sync(growthScenes.hidesPlate);
+    nameplates.sync((id) => growthScenes.hidesPlate(id) || office.waiting(recs.get(id)?.seat));
     tiredDesks.update();
     if (spotlights.current()) stagedAt = playTime;
     updateResponders(lastState, dt);
