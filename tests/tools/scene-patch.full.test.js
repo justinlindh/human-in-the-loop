@@ -24,13 +24,27 @@ describe('scene.mjs --patch-js', () => {
     expect(existsSync(out)).toBe(true);
   }, MS + 20000);
 
-  it('waits for the era models an office needs, however late they load', async () => {
+  it('builds an era office however late a model asked for after boot would load',async () => {
     const r = await spawnAsync(process.execPath, ['tests/tools/scene-slow-models.mjs'], { cwd: ROOT, timeout: MS });
     expect(r.status, r.stderr.slice(-400)).toBe(0);
     const { height, errors } = JSON.parse(r.stdout.trim().split('\n').at(-1));
     expect(errors).toEqual([]);
     expect(height).toBeGreaterThan(0);
   }, MS + 20000);
+
+  it('dump.mjs --browser shows the office of the era a patch moves a mock to, as the engine does', async () => {
+    const patch = "S.founding = { ...S.founding, startEra: 'agents' }; S.era = { ...S.era, id: 'agents' };";
+    const triangles = "(() => { let n = 0; R.scene.traverseVisible((c) => { const g = c.isMesh && c.geometry; if (g) n += ((g.index ?? g.attributes.position).count / 3) * (c.isInstancedMesh ? c.count : 1); }); return n; })()";
+    const count = async (name, args) => {
+      const out = join(tmp, name);
+      const r = await run('dump', ['--mock', 'floor', '--out', out, '--frames', '30', '--trace-js', triangles, ...args]);
+      expect(r.status, r.stderr.slice(-400) + r.stdout.slice(-400)).toBe(0);
+      return JSON.parse(readFileSync(join(out, 'dump.json'), 'utf8')).frames[0].traceJs;
+    };
+    const engine = await count('era-engine', ['--patch-js', patch]);
+    expect(engine).not.toBe(await count('era-before', []));
+    expect(await count('era-browser', ['--browser', '--patch-js', patch])).toBe(engine);
+  }, 3 * MS + 20000);
 
   it('dump.mjs --browser writes --trace-js values per frame', async () => {
     const r = await run('dump', ['--browser', '--mock', 'floor', '--out', join(tmp, 'dump-trace'), '--frames', '0,30', '--trace-js', 'frame + ":" + S.staff.length']);

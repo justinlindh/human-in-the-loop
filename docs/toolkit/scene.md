@@ -8,7 +8,7 @@ One scene with one state change, as stills or a clip, from a mock or a seeded we
 
 `--seed N --week W` plays W weeks with each open decision answered by its first choice and nobody else running the company, so many seeded games end early. `scene.mjs`, `dump.mjs` and `pose.mjs --scene` share one rule (`week-gate.mjs`): a game that ends before week W exits 2 and stderr names the asked and the staged week (`scene: seed 62 ends at week N (runway), before week 40; ...`). `--accept-last-week` stages the week the game ended at instead, with a warning. A `--week` that is not a whole number exits 2. For a late week with a living company, use `dump.mjs --week W` (a bot plays it) or an indexed moment (`--moment`).
 
-Before the first frame and after the patch, the tool waits for the models the state's era and radio need, so a busy machine can't give a picture of an office that isn't built or dressed yet. A harness script that changes the state itself calls `await window.__assets()` before stepping.
+Every harness page loads the era and radio models at the start (`?eras`), so a patch that moves a mock to another era shows that era's office, in this tool and every other one on the harness.
 
 `--patch-js` (here, in `dump.mjs` and `onscreen.mjs`, and the stage scenarios' `setup` and step bodies, all through `blender/checks/patch-js.js`) is the body of an async function with `S` and `R`: it can `await import('/src/render/checks.js')` (a setup helper), and the still, `--focus-on`, `--crop-around` and `--report` wait for it to finish; `window.__advance(n)` steps the world without drawing, as the setup helpers expect.
 

@@ -50,7 +50,7 @@ const W = 960, H_PX = 640;
 const MOODS = `(m) => { const S = __HITL.state; S.staff.forEach((p, i) => { const k = m[i % m.length]; if (k === 'tired') { p.mood = 'ok'; p.strain = 90; } else { p.mood = k; p.strain = 0; } p.assignment = { type: 'project', targetId: null }; }); }`;
 const SCENES = [
   { name: 'char-lineup', query: 'chars=1', steps: 20 },
-  { name: 'prop-lineup', query: 'props=1', steps: 4 },
+  { name: 'prop-lineup', query: 'props=1', steps: 4, eras: false },
   { name: 'item-lineup', query: 'items=1', steps: 4 },
   { name: 'desk-typing', query: 'mock=floor', setup: `(${MOODS})(['ok']); __focus = 0;`, steps: 45, zoom: 4.2 },
   { name: 'desk-moods', query: 'mock=floor', setup: `(${MOODS})(['coasting', 'burnout', 'tired']); __focus = 1;`, steps: 45, zoom: 3.2 },
@@ -146,7 +146,7 @@ const POSE = async ({ setup, steps, zoom, at, settle }) => {
 const poseArgs = (sc, settle) => ({ setup: sc.setup ?? '', steps: sc.steps, zoom: sc.zoom ?? 1, at: sc.at ?? null, settle });
 
 const render = async (sc, slot) => {
-  const opened = await H.openScene(`quality=medium&${sc.query}`, { width: W, height: H_PX, slot });
+  const opened = await H.openScene(`quality=medium&${sc.query}`, { width: W, height: H_PX, slot, eras: sc.eras });
   const png = await opened.page.evaluate(POSE, poseArgs(sc, true));
   return { ...opened, png, buf: Buffer.from(png.split(',')[1], 'base64') };
 };

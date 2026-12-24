@@ -105,7 +105,7 @@ export async function startHarness({ gpu = wantGpu(), browsers = 1, auditDraws =
     phases: timer.phases,
     // A page on `query`, ready to step. errors collects page errors and console errors, failedLoads
     // the requests that failed.
-    async openScene(query, { width = 960, height = 640, time = 0.45, slot = 0 } = {}) {
+    async openScene(query, { width = 960, height = 640, time = 0.45, slot = 0, eras = true } = {}) {
       const pt = phaseTimer();
       const page = await launched[slot % launched.length].browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
       pt.mark('newPage');
@@ -137,7 +137,11 @@ export async function startHarness({ gpu = wantGpu(), browsers = 1, auditDraws =
         if (seen.length) e.message = e.message.replace(/$/m, ` [page saw: ${seen.join('; ').replace(/\s+/g, ' ')}]`);
         throw e;
       };
-      await page.goto(`${base}?snap=1&${query}`, { waitUntil: 'load', timeout: 90000 }).catch(explain);
+      // `eras` loads the era and radio models with the rest at the start. The renderer holds the office
+      // while models it needs are loading, and stepped frames give a load no turn to finish, so a state
+      // changed mid-run would otherwise keep showing the office from before. `eras: false` is for a page
+      // that lists every model the game starts with, such as the prop lineup.
+      await page.goto(`${base}?snap=1&${eras ? 'eras&' : ''}${query}`, { waitUntil: 'load', timeout: 90000 }).catch(explain);
       pt.mark('goto');
       await page.waitForFunction(() => window.__HITL && window.__hitlRender?.ready, null, { timeout: 120000, polling: 50 }).catch(explain);
       pt.mark('waitReady');
@@ -167,14 +171,6 @@ export async function startHarness({ gpu = wantGpu(), browsers = 1, auditDraws =
         // no final draw; unlike __advance this follows render's complete update path. Seeded parity
         // with __step requires the caller to initialize draw resources via __settle first.
         window.__sample = (n) => { for (let i = 0; i < n; i++) { window.__tick(1000 / 30); R.sync?.(window.__HITL.state); R.render(1 / 30, { draw: false }); } };
-        // The renderer holds the office while the models an era or a radio needs are loading, and stepped
-        // frames give a load no turn to finish. Await this after a state change and before stepping.
-        window.__assets = async () => {
-          const S = window.__HITL.state;
-          const { eraArtWanted } = await import('/src/render/era-art.js');
-          const { loadModels, ERA_MODELS, BOOMBOX_MODELS } = await import('/src/render/models.js');
-          await loadModels([...(eraArtWanted(S) ? ERA_MODELS : []), ...(S.radio ? BOOMBOX_MODELS : [])]);
-        };
         // The same n frames, drawing only the last: every update still runs each frame, so the final
         // picture is identical to __step(n), without paying for the frames nobody looks at.
         window.__settle = (n) => { for (let i = 0; i < n; i++) { window.__tick(1000 / 30); R.sync?.(window.__HITL.state); R.render(1 / 30, { draw: i === n - 1 }); } };
