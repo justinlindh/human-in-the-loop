@@ -1,5 +1,7 @@
 /* A camera swoop takes the interface out of the way; a card that comes up cuts straight back in. The
    training card is part of the shot, so it stays. The score at a run's end comes in over a hidden
-   interface, on its own fade. */
-.hitl.swooping > :not(.trc, .gameover) { opacity: 0 !important; transition: opacity 0.3s; }
+   interface, on its own fade. A scene's line that belongs to its shot stays too. */
+.hitl.swooping > :not(.trc, .gameover, :where(.moment-cap.in-shot)) { opacity: 0 !important; transition: opacity 0.3s; }
 .hitl.swoop-back > :not(.trc, .gameover) { transition: opacity 0.3s; }
+/* With the menu and the panels away, the shot's line goes to the foot of the picture, clear of the person. */
+.hitl > .moment-cap.in-shot { left: 50% !important; bottom: calc(env(safe-area-inset-bottom, 0px) + 1.2em) !important; max-width: calc(100% - 2em) !important; }
