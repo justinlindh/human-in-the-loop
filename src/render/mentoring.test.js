@@ -69,7 +69,7 @@ describe('mentors at their junior\'s desk', () => {
   });
 
   // The whole renderer on the studio engine, in a process of its own.
-  it('get there in a real office, and the junior turns round to them', () => {
+  it('get there in a real office, wait for a junior who is up, and the junior turns round to them', () => {
     const ROOT = resolve(__dirname, '../..');
     const body = `
       const at = (p) => import(${JSON.stringify(`file://${ROOT}/`)} + p);
@@ -79,11 +79,15 @@ describe('mentors at their junior\'s desk', () => {
       const transform = (f, s) => (f.endsWith('/render/sync.js') ? s.replace('const recs = new Map();', 'const recs = globalThis.recs = new Map();') : s);
       const { R, clock } = await createRuntime({ state: S, quality: 'medium', transform });
       m.menteeId = j.id;
-      const out = { apart: Infinity, turn: 0, heart: false, back: false };
+      const out = { apart: Infinity, turn: 0, waited: false, early: false, heart: false, back: false };
+      let up = false;
       for (let i = 0; i < 100 * 30 && !out.back; i++) {
         clock.tick(); R.sync(S); R.swoop.step(1 / 30); R.advance(1 / 30);
         const a = recs.get(m.id), b = recs.get(j.id);
-        if (a.goal.mentoring && !a.path.length) {
+        if (a.goal.mentoring && !up) { up = true; b.temp = { anim: 'idle', t: 15, keepPos: true }; }
+        const there = a.goal.mentoring && !a.path.length;
+        if (there && b.temp) { out.waited = true; out.early ||= a.char.emote === 'heart'; }
+        if (there && !b.temp) {
           out.apart = Math.min(out.apart, Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z));
           out.turn = Math.max(out.turn, Math.abs(Math.atan2(Math.sin(b.yaw - b.goal.yaw), Math.cos(b.yaw - b.goal.yaw))));
           out.heart ||= a.char.emote === 'heart';
@@ -97,6 +101,6 @@ describe('mentors at their junior\'s desk', () => {
     const out = JSON.parse(line.slice(7));
     expect(out.apart).toBeLessThan(1.3);
     expect(out.turn).toBeGreaterThan(0.6);
-    expect(out).toMatchObject({ heart: true, back: true });
+    expect(out).toMatchObject({ waited: true, early: false, heart: true, back: true });
   }, 120000);
 });

@@ -2622,13 +2622,15 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     if (r.emoteT > 0) { r.emoteT -= dt; if (r.emoteT <= 0) c.setEmote(null); }
 
     // A mentor who has just come over shows it at once: the visit may end before their next mood emote.
-    // Their junior turns round to them from the chair.
+    // Their junior turns round to them from the chair; one who is up for a moment is waited for.
     if (r.heartDue && !r.path.length && !r.temp && !r.hidden && Math.hypot(r.pos.x - r.goal.x, r.pos.z - r.goal.z) < 0.2) {
-      r.heartDue = false;
-      visits.arrived(r.id, playTime);
-      emote(r, 'heart', 2);
       const junior = recs.get(r.goal.junior);
-      if (junior?.char.seated && !junior.temp) faceToward(junior, r);
+      if (junior?.char.seated && !junior.temp) {
+        r.heartDue = false;
+        visits.arrived(r.id, playTime);
+        emote(r, 'heart', 2);
+        faceToward(junior, r);
+      }
     }
 
     // Mood emotes now and then, so state reads without UI.
@@ -2649,7 +2651,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         }
         else if (m === 'coasting' && roll() < 0.6) emote(r, 'sweat', 2.5);
         else if (r.goal?.thinking && roll() < 0.7) emote(r, 'lightbulb', 2.5);
-        else if (r.goal?.mentoring && roll() < 0.5) emote(r, 'heart', 2);
+        else if (r.goal?.mentoring && !r.heartDue && roll() < 0.5) emote(r, 'heart', 2);
         // Nobody hums while the screens are taken over.
         else if (m === 'ok' && !getProps()?.overlay && roll() < 0.12) emote(r, 'music', 2.2);
       }
