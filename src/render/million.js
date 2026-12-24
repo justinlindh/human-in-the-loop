@@ -34,7 +34,8 @@ const APART = 0.46;               // metres each of the two stands from the chec
 const ASIDE = 1.12;               // and where the other one waits
 const IN_FRONT = 0.3, GRIP = 0.03;  // the check ahead of their bodies; its top edge over their hands
 const ROOM = 0.24, CLEAR_M = 1.1; // what a body needs; nobody walks this close to the line to the camera
-const SIGHT_M = 20;               // how far toward the overhead camera the view has to be free (it looks down isometrically)
+const PILLAR = 1.6;         // half the width on screen the two and the check need free of a see-through column
+const SIGHT_M = 20;             // how far toward the overhead camera the view has to be free (it looks down isometrically)
 const wrap = (a) => atan2(sin(a), cos(a));
 const ease = (x) => { const k = min(1, max(0, x)); return k * k * (3 - 2 * k); };
 const lessMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -64,15 +65,21 @@ export function createMillion({ office, recs, walkTo, parent, spotlights, clear,
       }
       return !nav.isBlocked(...Object.values(at(c, ASIDE, 0)), ROOM) || !nav.isBlocked(...Object.values(at(c, -ASIDE, 0)), ROOM);
     };
+    // A column between them and the camera turns see-through, so a sight line passes it, but it still lies over them.
+    const pillared = (q) => (office.current.columns ?? []).some((c) => {
+      const x = c.x - q.x, z = c.z - q.z, deep = x * d[0] + z * d[1];
+      return deep > -q.walk && deep < c.h * Math.SQRT2 + 1 && Math.abs(x * rt[0] + z * rt[1]) < PILLAR;
+    });
     const checks = {
       room: (q) => free(q, q.walk),
+      column: (q) => !pillared(q),
       seen: (q) => !sees || [-0.7, -0.35, 0, 0.35, 0.7].every((side) => [0.08, 0.4, 0.8].every((y) => { const p = at(q, side, IN_FRONT); return sees([p.x, y, p.z], [p.x + d[0] * SIGHT_M, y + SIGHT_M / Math.SQRT2, p.z + d[1] * SIGHT_M]); })),
     };
     const far = (r, q) => hypot(r.pos.x - q.x, r.pos.z - q.z);
     const score = (q) => hypot(q.x, q.z) + 0.25 * (far(a, q) + far(b, q));
     const spot = pickSpot({ x: 0, z: 0 }, {
       candidates: [RUN_UP, 0.4].flatMap((walk) => spots.map((q) => ({ ...q, walk, score: score(q) + (walk < RUN_UP ? 40 : 0) }))),
-      needs: ['room', 'seen'], checks, score: (q) => q.score, debug: spotDebug(office), moment: KIND,
+      needs: ['room', 'column', 'seen'], checks, score: (q) => q.score, debug: spotDebug(office), moment: KIND,
     });
     if (!spot) return null;
     // The other one waits on the side they come from.
