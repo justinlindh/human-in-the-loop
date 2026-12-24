@@ -1528,6 +1528,8 @@ const CHECKS = {
     try {
       await tap(page.locator('.nx-menu .nx-item:visible', { hasText: 'Products' }).first());
       await wait(page, 700);
+      await tap(page.locator('.yp-new:visible').first());
+      await wait(page, 500);
       await tap(page.locator('.nx-slot-team:visible').first());
     } catch { return { fails: ['New Product cannot be opened'] }; }
     await page.evaluate(() => document.querySelectorAll('.nx-pictures .picker .pick:not(.on)').forEach((b) => b.click()));
