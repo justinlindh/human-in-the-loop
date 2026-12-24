@@ -5,10 +5,9 @@ import { capacityOf, MOOD_INFO, roleName } from '../content.js';
 import { portrait, liveView, withMood } from '../widgets.js';
 import { createTube } from '../next/tube.js';
 import { strainOf, energyOf, STRAIN_WARN } from '../v2content.js';
-import { idleStaff, upkeepShort, upkeepBeyond, cantAnswerTickets, TICKETS_NOTE } from '../needs.js';
+import { idleStaff, cantAnswerTickets, TICKETS_NOTE } from '../needs.js';
+import { staffingNote } from '../staffing.js';
 import { jobSuggestions } from '../../sim/jobs.js';
-import { supportLoad } from '../../sim/products.js';
-import { needsSignals } from '../../sim/needs.js';
 import { oversightRequired, oversightProvided } from '../../sim/automation.js';
 import { mentorOf, mentoringText,stalledProject, projectLabel, doingText, jobLabel, countingSkill } from './common.js';
 
@@ -26,11 +25,6 @@ export function jobTitle(p) {
 const amount = (v, unit) => (unit === 'pct' ? `${v}%` : `${v}`);
 export const changeText = (c) => `${c.label} ${amount(c.from, c.unit)} → ${amount(c.to, c.unit)}`;
 
-// This week's staffing, as the suggested jobs count it, so the heading and a job never disagree.
-function supportCovered(s) {
-  const { have, need } = supportLoad(s);
-  return need > 0 ? Math.min(1, have / need) : 1;
-}
 function checkingCovered(s) {
   // Nothing to check until automation unlocks, as on the Ops screen.
   if (s.unlocks && s.unlocks.automation == null) return 1;
@@ -49,9 +43,8 @@ export function groupsOf(s) {
   group('responding', 'On the outage');
   group('idle', 'Nothing to do');
   for (const j of s.projects) group(`project:${j.id}`, projectLabel(s, j), stalledProject(s, j) ? 'nobody on it' : '');
-  const short = upkeepShort(s);
-  group('maintenance', 'Maintenance', needsSignals(s).noMaintenance ? 'nobody on it' : !short ? '' : upkeepBeyond(s, short) ? 'not enough' : `needs ${short} more`);
-  group('support', jobLabel(s, 'support'), coveredNote(supportCovered(s)));
+  group('maintenance', 'Maintenance', staffingNote(s, 'maintenance'));
+  group('support', jobLabel(s, 'support'), staffingNote(s, 'support'));
   group('oversight', jobLabel(s, 'oversight'), coveredNote(checkingCovered(s)));
   const responders = s.outage?.responderIds ?? [];
   for (const p of s.staff) {
@@ -76,7 +69,7 @@ export function peopleList(ctx, { openCard, compare }) {
   // On a small screen the banner offers "Give work", and the jobs open under it.
   let openFor = null;
   const view = liveView(
-    (s) => [s.week, ctx.leftNeeds?.signature(s), openFor, s.outage?.responderIds?.join(), s.projects.map((j) => j.id).join(), upkeepShort(s), needsSignals(s).noMaintenance, coveredNote(supportCovered(s)), coveredNote(checkingCovered(s)), s.staff.length, capacityOf(s),
+    (s) => [s.week, ctx.leftNeeds?.signature(s), openFor, s.outage?.responderIds?.join(), s.projects.map((j) => j.id).join(), staffingNote(s, 'maintenance'), staffingNote(s, 'support'), coveredNote(checkingCovered(s)), s.staff.length, capacityOf(s),
       s.staff.map((p) => `${p.id}${p.assignment.type}${p.assignment.targetId}${p.menteeId ?? ''}${p.mood}${p.remote ? 'r' : ''}${p.pathPending ? 'p' : ''}${wornOut(p) ? 'w' : ''}${ctx.growth?.hasUnseen(p.id) ? 'g' : ''}${p.salary}`).join()].join('|'),
     (s, bind) => render(s, bind));
   const redraw = () => view.update(ctx.getState(), true);
@@ -115,6 +108,7 @@ export function peopleList(ctx, { openCard, compare }) {
         ...jobs.map((job) => h('button.btn.nx-p-job', { type: 'button', onclick: () => give(job) },
           h('b', { text: job.label }),
           countingSkill(p, job.assignment.type) ? h('span.nx-countsline', { text: countingSkill(p, job.assignment.type) }) : null,
+          staffingNote(s, job.assignment.type) ? h('span', { text: `Now ${staffingNote(s, job.assignment.type)}` }) : null,
           ...job.change.map((c) => h('span', { text: changeText(c) })),
           ...job.worse.map((c) => h('span.nx-p-worse', { text: changeText(c) })))),
         h('button.btn.nx-p-job.nx-p-else', { type: 'button', onclick: () => openCard(p.id, { work: true }) }, h('b', { text: 'Something else' }), h('span', { text: 'Every job they can do' }))));

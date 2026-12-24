@@ -19,6 +19,9 @@
 /* An upright phone's needs list starts below whatever stands under the keys. */
 @media (max-width: 480px) {
   .hitl .nx.nx-noted[data-size="phone"] .nx-needs { top: var(--nx-needs-top, 182px); max-height: calc(100% - var(--nx-needs-top, 182px) - 192px); }
+  /* The note steps aside for an outage card or an opened list, which need its room. */
+  .hitl.incident-open .nx[data-size="phone"] .nx-launchnote,
+  .hitl.s-needsopen .nx[data-size="phone"] .nx-launchnote { display: none; }
 }
 /* Sideways there is no height under the keys, and the middle of the top bar is empty. */
 @media (min-width: 481px) and (max-height: 500px) and (pointer: coarse) {

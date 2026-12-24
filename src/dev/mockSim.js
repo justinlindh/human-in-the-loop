@@ -547,6 +547,8 @@ export function createMockSim({ scenario = 'floor', seed = 7 } = {}) {
       state.cash += Math.round(spent / 2);
       return { ok: true, events: [] };
     }
+    // What the interface notes down by itself or on closing a card: nothing a mock page needs to keep.
+    if (['seeTip', 'dismissAdvice', 'dismissLaunchNote'].includes(action.type)) return { ok: true, noteOnly: true, events: [] };
     if (/Squad/.test(action.type)) return squadAction(action);
     return { ok: false, reason: `The mock sim does not implement ${action.type}`, events: [] };
   }

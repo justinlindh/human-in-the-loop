@@ -432,8 +432,8 @@
 .hitl .nx.nx-narrow .nx-top { max-width: calc(100% - 16px); column-gap: 2px; padding-right: 2px; }
 .hitl .nx.nx-narrow .nx-company { max-width: 6.5em; padding-inline: var(--space-1); }
 .hitl .nx.nx-narrow .nx-mlabel { gap: 2px; }
-.hitl .nx.nx-narrow .nx-time { top: 92px; }
-.hitl .nx.nx-narrow .nx-needs { top: 170px; max-height: calc(100% - 294px); }
+.hitl .nx.nx-narrow .nx-time { top: max(92px, var(--nx-bar-foot, 92px)); }
+.hitl .nx.nx-narrow .nx-needs { top: calc(max(92px, var(--nx-bar-foot, 92px)) + 78px); max-height: calc(100% - max(92px, var(--nx-bar-foot, 92px)) - 202px); }
 .hitl .nx.nx-narrow .nx-card { bottom: 100px; max-height: calc(100% - 270px); }
 
 /* The keys sit below the bar here, so the stopped sign goes beside them and stays off the card. */
@@ -468,6 +468,11 @@
   .hitl.nxt .cgtiles { grid-template-columns: repeat(5, 1fr); }
   /* An open small decision stands where the call would. */
   .hitl.nxt.s-smallopen-phone .callgrid { visibility: hidden; }
+  /* An outage card with no other room takes the news line's and the call's. They keep their places, unseen. */
+  .hitl.nxt.nx-cardfirst .nx-yak, .hitl.nxt.nx-cardfirst .nx-yakkey, .hitl.nxt.nx-cardfirst .callgrid { visibility: hidden; }
+  /* There it also closes up, so the costs clear the buttons pinned at its foot. */
+  .hitl.nxt.nx-cardfirst .inccard { gap: 0.15em; padding-top: 0.3em; }
+  .hitl.nxt.nx-cardfirst .inccost { padding-block: 0.1em; }
 }
 
 /* Sideways a question reaches up to the bar, so the stopped sign sits in the empty middle of the bar. */
@@ -537,6 +542,8 @@
 .hitl .nx[data-size="phone"] .nx-have .nx-head { font-size: var(--text-note); }
 .hitl.nx-asking .nx[data-size="phone"] .nx-menu, .hitl.nx-asking .nx[data-size="phone"] .nx-needs, .hitl.nx-asking .nx[data-size="phone"] .nx-yak { display: none; }
 .hitl.nx-asking .nx[data-size="phone"] .nx-keys { display: none; }
+/* The interview keeps its own card, over the same furniture. */
+.hitl:has(.modal.decision .iv) .nx[data-size="phone"] :is(.nx-menu, .nx-needs, .nx-yak, .nx-yakkey, .nx-keys) { display: none; }
 /* A phone card keeps its furniture small, and scrolls when its choices are long. */
 .hitl .nx[data-size="phone"] .nx-card { gap: var(--space-2); }
 .hitl .nx[data-size="phone"] .nx-asker > :first-child { width: 36px; height: 36px; }

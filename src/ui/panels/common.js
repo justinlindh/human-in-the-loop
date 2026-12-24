@@ -1,4 +1,5 @@
 import { ASSIGNMENT_LABEL, B } from '../content.js';
+import { staffingNote } from '../staffing.js';
 import { agentsHere } from '../v2content.js';
 import { createRng, next } from '../../sim/rng.js';
 import { outageHeadline } from '../../sim/incidents.js';
@@ -92,7 +93,12 @@ export function assignmentOptions(state, p) {
   const add = (type, targetId, label, group) => out.push({ value: `${type}:${targetId ?? ''}`, type, targetId: targetId ?? null, label, group });
   for (const j of state.projects) add('project', j.id, `Build: ${projectLabel(state, j)}`, 'Projects');
   const byRole = ROLE_JOBS[p.role] ?? ROLE_JOBS_FALLBACK;
-  for (const t of byRole) add(t, null, jobLabel(state, t), 'Jobs');
+  for (const t of byRole) {
+    add(t, null, jobLabel(state, t), 'Jobs');
+    // How many are on it and how many it needs, under maintenance and support.
+    const sub = staffingNote(state, t);
+    if (sub) out.at(-1).sub = sub;
+  }
   if (p.seniority === 'senior') add('hardProblem', null, 'Hard Problem', 'Growth');
   // Someone away for another reason shows that reason (the current option below), not "Sabbatical".
   const awayFor = p.assignment?.type === 'sabbatical' ? state.flags?.[`awayFor_${p.id}`] : null;

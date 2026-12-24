@@ -11,7 +11,8 @@ import { pickedIn } from '../panels/newSentence.js';
 import { h, setText, setHidden, fmtMoney, calendarDate, toggleClass } from '../dom.js';
 import { portraitImg, moodFace } from '../widgets.js';
 import { phoneLayout } from '../media.js';
-import { weeklyNet, totalMrr, liveProducts, groupEffects } from '../hud.js';
+import { weeklyNet, totalMrr, liveProducts } from '../money.js';
+import { groupEffects } from '../effects.js';
 import { boxRevenue } from '../../sim/boxed.js';
 import { needsSignals } from '../../sim/needs.js';
 import { clockHeld } from '../../sim/clock.js';
@@ -214,6 +215,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   let previewView = null;
   let officeSig = '';
   const question = createQuestion({ root, choose, resolutionFor, onPreview: (v) => { previewView = v; officeSig = ''; } });
+  // Today's decision card stays for the ones with their own furniture (an interview feed).
+  const handles = (d) => d.eventId !== 'ai_interview_watch';
 
   // What is being built. Pointing at one, or focusing it, rings the people on it in the office.
   let watched = null;
@@ -276,7 +279,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
 
   let partyUntil = 0;
   let measured = -Infinity;
-  let barUnder = 0;
+  let barUnder = 0, barFoot = 0;
   let phoneClear = 0, turnUnder = 0;
   let keysUnder = 0;
   let keysWide = 0;
@@ -371,6 +374,9 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const low = size === 'phone' ? [top] : [top, time];
       const under = Math.round(Math.max(...low.map((el) => el.offsetTop + el.offsetHeight)));
       if (under && under !== barUnder) { barUnder = under; layer.style.setProperty('--topbar-h', `${under}px`); }
+      // On an upright tablet the keys drop below the bar, which is taller while it carries its calendar row.
+      const bar = Math.round(top.offsetTop + top.offsetHeight + 6);
+      if (size === 'small' && bar !== barFoot) { barFoot = bar; layer.style.setProperty('--nx-bar-foot', `${bar}px`); }
       clearNews();
       // A filmed scene's caption and its Skip stand just above the menu.
       const up = Math.round(layer.clientHeight - menu.offsetTop);
@@ -416,7 +422,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     }
     setHidden(mail, !mailOn(s));
     if (!mail.hidden) { const unread = unreadCount(s); setHidden(mailCount, !unread); setText(mailCount, unread); }
-    question.update(s, s.pendingDecision ?? null);
+    question.update(s, s.pendingDecision && handles(s.pendingDecision) ? s.pendingDecision : null);
     smallAsk.update(s);
     toggleClass(yak, 'nx-small-open', !smallAsk.el.hidden);
     toggleClass(layer, 'nx-asking', question.open);
@@ -479,10 +485,12 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
 
       const list = dates(s, signals.committed);
       const effects = groupEffects(s, Infinity).length;
-      const waits = effects > 0 || signals.committed.length > 0;
+      // A market trend and Fame are on the card too, once there is something to sell into the market.
+      const extra = !seen.has('income') ? null : s.market?.trend && s.market.trend !== 'steady' ? 'Market trend' : s.fame > 0 ? 'Fame' : null;
+      const waits = effects > 0 || signals.committed.length > 0 || !!extra;
       // With nothing coming up and nothing to explain, the bar has no calendar strip.
       setHidden(calendar, !waiting && !list.length && !waits);
-      setText(about, effects ? 'Effects' : 'Payments');
+      setText(about, effects ? 'Effects' : signals.committed.length ? 'Payments' : extra ?? 'Payments');
       // A new company has nothing to put behind the phone's key.
       setHidden(more, !(waits || ['income', 'brand', 'ik'].some((k) => seen.has(k))));
       const sig = waiting ? 'unstarted' : `${waits}|${list.map((x) => `${x.text}${x.in}`).join('|')}`;
@@ -564,18 +572,25 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   function clearNews() {
     const call = layer.querySelector(':scope > .callgrid');
     // Upright, the outage card stops above what rises from the bottom, and scrolls. It gives the turn
-    // buttons a row too when that costs it no more than padding: its costs stay in view.
+    // buttons a row too when that costs it no more than padding: its costs stay in view. Where that would
+    // still hide a cost, the news and the call wait and the card runs down to the menu.
     const card = layer.querySelector('.inccard');
-    if (card) {
+    let crowded = false;
+    if (card?.offsetHeight) {
       let room = '';
       const under = [yak, call].filter((el) => el?.offsetHeight).map((el) => el.offsetTop);
-      if (innerWidth <= 480 && under.length) {
-        const down = Math.min(...under) - card.offsetTop;
+      if (innerWidth <= 480) {
+        // Measured at its full size: squeezed, it would seem to fit, and would be let go again.
+        layer.classList.remove('nx-cardfirst');
         const whole = card.scrollHeight + card.offsetHeight - card.clientHeight;
-        room = `${Math.max(0, whole - (down - 56) <= 20 ? down - 56 : down - 8)}px`;
+        const floor = menu.offsetHeight ? menu.offsetTop - card.offsetTop - 8 : whole;
+        const down = under.length ? Math.min(...under) - card.offsetTop : floor;
+        crowded = needs.classList.contains('nx-folded') && whole - (down - 8) > 8;
+        room = `${Math.max(0, crowded ? floor : whole - (down - 56) <= 8 ? down - 56 : Math.min(down - 8, floor))}px`;
       }
       if (room !== card.style.maxHeight) card.style.maxHeight = room;
     }
+    toggleClass(layer, 'nx-cardfirst', crowded);
     let cap = '';
     if (root.dataset.size !== 'desktop') {
       const news = yak.classList.contains('nx-small-open') ? null : yak;
@@ -678,8 +693,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     news(text, s, action, { urgent = false, important = false, soon = false, stillTrue } = {}) { seedChat(s); say({ from: 'News', text, action }, s, { news: true, keep: urgent || important || soon, urgent, soon, stillTrue }); freshen(); },
     // Whether the player can read this award in the chat: only a full screen shows the chat's lines.
     showsAward: (e) => root.dataset.size === 'desktop' && chatCarriesAward(e),
-    // Today's decision card stays for the ones with their own furniture (an interview feed).
-    handles: (d) => d.eventId !== 'ai_interview_watch',
+    handles,
     onKey: (e) => question.onKey(e),
   };
 }
