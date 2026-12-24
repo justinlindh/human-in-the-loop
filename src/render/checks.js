@@ -7,7 +7,7 @@ import { besideHinge } from './fridge.js';
 import { solidHits } from './solid-hits.js';
 import { ROUND_S, cupFooting } from './tired.js';
 import { CARD_GAP_S } from './training-beats.js';
-import { ALARM, GOODBYE, Y2K } from './swoop.js';
+import { ALARM, GOODBYE, RESTS_S, Y2K } from './swoop.js';
 
 // Clipping checks run against the live renderer (dev builds and snaps): people are put in each
 // seated or lying pose on real furniture, stepped through the animation, and measured.
@@ -2017,6 +2017,12 @@ export function setupLaunch(R, S, { first = false, rest = 301 } = {}) {
   return R.moments.active.find(([, m]) => m === 'launch')?.[0] ?? null;
 }
 
+// What the sim adds as somebody at that desk leaves: one of the three things on it.
+function leaveBehind(S, p, deskId) {
+  const things = ['duck', 'cactus', 'globe'], thing = things[[...p.id].reduce((n, c) => n + c.charCodeAt(0), 0) % 3];
+  S.leftBehind = [...(S.leftBehind ?? []).filter((l) => l.deskId !== deskId), ...(deskId ? [{ deskId, staffId: p.id, thing, untilWeek: S.week + 26 }] : [])];
+}
+
 // Staff member `who` leaves after nine years (goodbye.js); without `who`, the first one the scene can
 // film at once. With `wait`, one it films a little later will do. -> their id, or null when nobody could be.
 export function setupGoodbye(R, S, { who = null, reason = 'moved_on', rest = 601, wait = false } = {}) {
@@ -2030,7 +2036,10 @@ export function setupGoodbye(R, S, { who = null, reason = 'moved_on', rest = 601
     R.swoop.setGame(p.id + Math.random());
     R.swoop.step(0, rest);
     p.hiredWeek = S.week - 9 * 52;
+    const left = S.leftBehind;
+    leaveBehind(S, p, p.deskId);
     R.handleEvents([{ type: 'resign', staffId: p.id, name: p.name, fired: false, reason }], S);
+    if (!R.goodbyes.active && !(wait && R.goodbyes.waiting)) S.leftBehind = left;
     if (!R.goodbyes.active && !(wait && R.goodbyes.waiting)) { R.goodbyes.forget(); continue; }
     S.staff = S.staff.filter((q) => q !== p);
     R.sync(S);
@@ -2209,6 +2218,85 @@ export async function runFirstAlarmChecks(R, S, { dt = 1 / 30 } = {}) {
   return results;
 }
 
+// What people leave on their desks. It shows only once they are up from their chair; it stays while
+// somebody new sits there and works; it moves with the desk and goes with it. Then every desk has one,
+// each of the three things in turn, while everybody at them is worn out and tries every way of sitting:
+// nobody's body or arms go into it.
+export async function runLeftBehindChecks(R, S, { dt = 1 / 30 } = {}) {
+  const results = [], add = (name, pass, more) => results.push({ name: `moment:left_behind:${name}`, pass, ...more });
+  const frame = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
+  const run = (seconds, each = () => {}) => { for (let i = 0; i < seconds / dt; i++) { frame(); each(i); } };
+  const place = (o) => [o.position.x, o.position.z].map((v) => +v.toFixed(3));
+  run(8);
+  for (const p of S.staff) p.deskId ??= R.perks.peek(p.id)?.seat ?? null;
+  const donor = structuredClone(S.staff.find((p) => !p.founder));
+  const who = setupFired(R, S), entry = S.leftBehind?.at(-1), desk = entry?.deskId, seat = R.office.current.desks.find((d) => d.id === desk)?.seat;
+  if (!who || !seat) { add('fired', false, { why: 'nobody could be let go' }); return results; }
+  const out = { early: 0, shownAt: null, insidePct: 0 };
+  run(12, (i) => {
+    const o = R.props.leftOn(desk), root = charOf(R.scene, who);
+    if (!o?.visible) return;
+    out.shownAt ??= +(i * dt).toFixed(2);
+    if (!root) return;
+    if (Math.hypot(root.position.x - seat.x, root.position.z - seat.z) < 0.5) out.early++;
+    if (i % 3 === 0) out.insidePct = Math.max(out.insidePct, +(100 * bodyInside(root, meshes(o))).toFixed(2));
+  });
+  add('fired', out.shownAt !== null && !out.early && out.insidePct < 1, { who, thing: entry.thing, ...out });
+
+  const newcomer = { ...donor, id: 'left_behind_new', name: 'Kit New', deskId: desk, mood: 'ok', strain: 0, remote: false, menteeId: null, training: null, assignment: { type: 'project', targetId: null } };
+  S.staff.push(newcomer);
+  let sat = null, inside = 0;
+  const before = place(R.props.leftOn(desk));
+  run(50, (i) => {
+    const root = charOf(R.scene, newcomer.id), w = R.walkOf(newcomer.id);
+    if (!root || !w || w.path.length || Math.hypot(w.at.x - seat.x, w.at.z - seat.z) > 0.3) return;
+    sat ??= +(i * dt).toFixed(1);
+    if (i % 6 === 0) inside = Math.max(inside, bodyInside(root, meshes(R.props.leftOn(desk))));
+  });
+  const still = R.props.leftOn(desk);
+  add('newcomer', sat !== null && !!still?.visible && place(still).join() === before.join() && inside < 0.01, { sat, insidePct: +(100 * inside).toFixed(2) });
+
+  // Two desks change places.
+  const mine = S.office.placed.find((p) => p.id === desk), other = S.office.placed.find((p) => p.itemId === 'desk' && p.id !== desk);
+  const inDesk = (o) => { const d = R.office.placed.get(desk).obj, r = d.rotation.y, x = o.position.x - d.position.x, z = o.position.z - d.position.z; return [x * Math.cos(r) - z * Math.sin(r), x * Math.sin(r) + z * Math.cos(r)]; };
+  const was = inDesk(still), spot = place(still);
+  for (const k of ['x', 'y', 'rot']) [mine[k], other[k]] = [other[k], mine[k]];
+  run(3);
+  const moved = R.props.leftOn(desk), now = moved && inDesk(moved);
+  add('moved', !!moved?.visible && place(moved).join() !== spot.join() && Math.hypot(now[0] - was[0], now[1] - was[1]) < 0.01, { from: spot, to: moved && place(moved) });
+
+  S.staff = S.staff.filter((p) => p !== newcomer);
+  S.office.placed = S.office.placed.filter((p) => p !== mine);
+  run(2);
+  add('sold', !R.props.leftOn(desk), {});
+
+  // The first and last of its weeks are the sim's: gone from the list, it goes from the desk.
+  R.perks.hold = true;
+  for (const p of S.staff) Object.assign(p, { mood: 'ok', strain: 100, menteeId: null, assignment: { type: 'project', targetId: null } });
+  const desks = R.office.current.desks;
+  for (const [k, thing] of ['duck', 'cactus', 'globe'].entries()) {
+    S.leftBehind = desks.map((d) => ({ deskId: d.id, staffId: `before_${k}`, thing, untilWeek: S.week + 26 }));
+    run(k ? 1 : 14);
+    const missing = desks.filter((d) => !R.props.leftOn(d.id)?.visible).map((d) => d.id);
+    let worst = 0, whose = null, least = 1;
+    for (const d of desks) least = Math.min(least, R.props.leftOn(d.id)?.children[0].scale.x ?? 0);
+    run(24, (i) => {
+      if (i % 9) return;
+      for (const d of desks) {
+        const p = S.staff.find((q) => R.perks.peek(q.id)?.seat === d.id), root = p && charOf(R.scene, p.id), o = R.props.leftOn(d.id);
+        if (!root || !o) continue;
+        const v = bodyInside(root, meshes(o));
+        if (v > worst) { worst = v; whose = `${p.id} on ${d.id}`; }
+      }
+    });
+    add(`every_desk:${thing}`, !missing.length && worst < 0.01, { desks: desks.length, missing, insidePct: +(100 * worst).toFixed(2), whose, smallest: +least.toFixed(2) });
+  }
+  S.leftBehind = [];
+  run(1);
+  add('over', desks.every((d) => !R.props.leftOn(d.id)), {});
+  return results;
+}
+
 // The goodbye from all four views, and once of somebody who was up from their desk. They stop and look
 // back at their desk, seen from it with nobody in between; nobody walks into furniture; the camera goes through nothing on its way in or out, and
 // nobody's head fills the picture; their screen goes dark, and they leave by the door.
@@ -2219,7 +2307,7 @@ export async function runGoodbyeChecks(R, S, { dt = 1 / 30 } = {}) {
   const pos = new THREE.Vector3(), was = new THREE.Vector3(), way = new THREE.Vector3(), cast = new THREE.Raycaster();
   for (const view of [0, 1, 2, 3, 'away']) {
     const id = view === 'away' ? goodbyeFromAway(R, S, frame) : setupGoodbye(R, S), seat = R.goodbyes.debug?.desk ?? null;
-    const out = { frames: 0, worst: 0, face: 180, seen: 1, framed: 1, looked: 0, through: null, headNear: Infinity, ownHead: Infinity, dark: false };
+    const out = { frames: 0, worst: 0, face: 180, seen: 1, framed: 1, looked: 0, through: null, headNear: Infinity, ownHead: Infinity, dark: false, rests: 0, thing: 0 };
     const { targets, drawn } = R.office.sightBlockers({ shell: true });
     for (let i = 0; id && i < 30 * 8 && R.goodbyes.active; i++) {
       frame();
@@ -2250,11 +2338,21 @@ export async function runGoodbyeChecks(R, S, { dt = 1 / 30 } = {}) {
         was.copy(pos);
       }
       if (i % 3 === 0) out.worst = Math.max(out.worst, bodyInside(goer.char.root, furnitureOf(R, new Set([seat])), false));
+      // While the camera rests at the end, what they left is in the middle of the picture with nothing in front.
+      if (R.swoop.active && run.t > GOODBYE.desk + 0.1 && run.t < GOODBYE.leave + RESTS_S - 0.1) {
+        const left = R.props.leftOn(seat), at = left && new THREE.Box3().setFromObject(left.children[0]).getCenter(new THREE.Vector3());
+        way.copy(at ?? pos).sub(pos);
+        cast.set(pos, way.clone().normalize());
+        cast.far = Math.max(0, way.length() - 0.28);   // up to the thing itself
+        const p = at?.clone().project(R.swoop.camera);
+        out.rests++;
+        if (left?.visible && Math.max(Math.abs(p.x), Math.abs(p.y)) < 0.4 && !solidHits(cast, targets).some((h) => drawn(h.object))) out.thing++;
+      }
     }
     let gone = false;
     for (let i = 0; i < 30 * 40 && !gone; i++) { frame(); gone = R.stats.leavers === 0; }
-    const pass = !!id && out.frames / 30 > 4.8 && out.looked > 10 && out.face <= 50 && out.seen >= 0.5 && out.framed >= 0.6 && out.worst < 0.01 && !out.through && out.headNear > 0.45 && out.ownHead > 1 && out.dark && gone;
-    results.push({ name: `moment:goodbye:${view}`, pass, who: id, seconds: +(out.frames / 30).toFixed(2), insidePct: +(100 * out.worst).toFixed(2), cameraThrough: out.through, nearestHeadM: +out.headNear.toFixed(2), ownHeadM: +out.ownHead.toFixed(2), faceDeg: out.face, seen: out.seen, framed: out.framed, dark: out.dark, gone });
+    const pass = !!id && out.frames / 30 > 4.8 && out.looked > 10 && out.face <= 50 && out.seen >= 0.5 && out.framed >= 0.6 && out.worst < 0.01 && !out.through && out.headNear > 0.45 && out.ownHead > 1 && out.dark && out.rests > 20 && out.thing === out.rests && gone;
+    results.push({ name: `moment:goodbye:${view}`, pass, who: id, thingSeen: `${out.thing}/${out.rests}`, seconds: +(out.frames / 30).toFixed(2), insidePct: +(100 * out.worst).toFixed(2), cameraThrough: out.through, nearestHeadM: +out.headNear.toFixed(2), ownHeadM: +out.ownHead.toFixed(2), faceDeg: out.face, seen: out.seen, framed: out.framed, dark: out.dark, gone });
     // Turning the view counts as steering the camera, which keeps swoops away for four seconds.
     R.rotateView(1);
     for (let i = 0; i < 150; i++) frame();
@@ -2831,6 +2929,7 @@ export function setupFired(R, S, { near = 4, maxFrames = 600, reason = 'fired' }
   }
   if (!pick) return null;
   const p = S.staff.find((x) => x.id === pick);
+  if (reason !== 'exposed') leaveBehind(S, p, R.perks.peek(pick)?.seat);
   R.handleEvents([{ type: 'resign', staffId: pick, name: p.name, fired: reason === 'fired', reason }], S);
   S.staff = S.staff.filter((x) => x.id !== pick);
   return pick;

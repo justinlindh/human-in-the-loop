@@ -1,7 +1,7 @@
 // The first person to leave after years at the company, filmed from across their empty desk: they walk
 // off with a packed box, stop, look back at it, and go. Their screen goes dark behind them.
 //
-// createGoodbyes({ office, recs, spotlights, walkTo, stepWalker, speed }) ->
+// createGoodbyes({ office, recs, spotlights, walkTo, stepWalker, speed, leftOn }) ->
 //   { meet(state), start(state, e), drives(r), drive(r, dt), keepsOut(r), deskId, update(dt), finish(), forget(), active, waiting, debug }
 //   meet     a game begins or is loaded: one that has already said goodbye to somebody after this long
 //            films nobody else. Asked only then, since the state counts somebody in the week they go.
@@ -12,6 +12,7 @@
 //   waiting  who that is while nobody films them yet, or null.
 //   keepsOut whether someone walking is about to step into the picture: they wait outside it.
 //   deskId   the desk whose screen this scene holds, or null.
+//   leftOn(deskId, state) is what somebody left on that desk, as an object, or null (props.js).
 //   finish   ends it, played out or not: they go on to the door. forget drops it with nobody left to move.
 
 import * as THREE from 'three';
@@ -78,7 +79,7 @@ export function along(from, path, far) {
 
 const long = (from, path) => path.reduce((sum, q, i) => sum + Math.hypot(q.x - (path[i - 1] ?? from).x, q.z - (path[i - 1] ?? from).z), 0);
 
-export function createGoodbyes({ office, recs, spotlights, walkTo, stepWalker, speed = () => 1 }) {
+export function createGoodbyes({ office, recs, spotlights, walkTo, stepWalker, speed = () => 1, leftOn = () => null }) {
   let run = null, wait = null, refused = null, hadOne = false;
 
   // Someone who goes during a tick is counted before the week moves on, and filmed after it: a week less.
@@ -135,8 +136,11 @@ export function createGoodbyes({ office, recs, spotlights, walkTo, stepWalker, s
     // Where everyone's head is, and where it will be for whoever is about to sit down.
     const heads = others.map((o) => o.char.head);
     for (const o of others) if (o.path.length && o.goal && !o.goal.hidden) heads.push({ x: o.goal.x, y: o.goal.seated ? 1 : EYES, z: o.goal.z });
-    const shot = askSwoop('goodbye', { seat, screen, marks, head: EYES, heads });
+    // The camera ends on what they leave on their desk.
+    const left = leftOn(d.id, go.state), thing = left && [left.position.x, left.position.y + left.userData.mid, left.position.z];
+    const shot = askSwoop('goodbye', { seat, screen, marks, thing, head: EYES, heads });
     if (!shot) return no('no shot');
+    const seconds = T.seconds + shot.rests;
     const mark = marks[shot.mark];
     r.temp = null;
     walkTo(r, { x: door.x, z: door.z });
@@ -145,8 +149,8 @@ export function createGoodbyes({ office, recs, spotlights, walkTo, stepWalker, s
     r.char.setEmote(null);
     r.char.packBox();
     wait = refused = null;
-    run = { r, d, screen, mark, lens: shot.lens, seat, t: 0, off: false, dark: false, stopped: false, face: go.face };
-    run.key = spotlights.begin('goodbye', finish, T.seconds, () => r.pos, () => !!run, false, go.line);
+    run = { r, d, screen, mark, lens: shot.lens, seat, seconds, t: 0, off: false, dark: false, stopped: false, face: go.face };
+    run.key = spotlights.begin('goodbye', finish, seconds,() => r.pos, () => !!run, false, go.line);
     return true;
   }
 
@@ -239,7 +243,7 @@ export function createGoodbyes({ office, recs, spotlights, walkTo, stepWalker, s
     run.t += dt;
     if (run.t >= T.go) setOff();
     if (run.t >= T.dark) darken();
-    if (run.t > T.seconds + 1) finish();
+    if (run.t > run.seconds + 1) finish();
   }
 
   return {

@@ -371,8 +371,11 @@ const PASSING = 1.35;       // metres from the lens to them as they walk off: ne
 // where they are on the way there while the camera comes in), head a
 // standing person's eyes, yaw the overhead view's; ok(pos, target, slack) says whether the camera fits
 // there and sees the target, or to within `slack` metres of it, and fly(keys) whether it can get there
-// and back. -> { mark, lens, keys } or null: mark is the index of the one they stop at.
-export function goodbyeShot({ seat, screen, marks, head, yaw, ok = () => true, fly = () => true }) {
+// and back; thing is the middle of what they leave on the desk, if anything. -> { mark, lens, keys, rests }
+// or null: mark is the index of the one they stop at, rests the extra seconds spent looking at the thing.
+export const RESTS_S = 1;
+const THING_NEAR = [0.95, 1.15], THING_UP = [0.5, 0.65];   // metres from it, along the floor and up
+export function goodbyeShot({ seat, screen, marks, head, yaw, thing = null, ok = () => true, fly = () => true }) {
   const nx = seat.x - screen.x, nz = seat.z - screen.z, nl = hypot(nx, nz) || 1;
   const tries = [];
   marks.forEach((m, mark) => {
@@ -403,19 +406,28 @@ export function goodbyeShot({ seat, screen, marks, head, yaw, ok = () => true, f
     const k = lit > 0.1 ? 0.5 : 0;
     const desk = [seat.x + (screen.x - seat.x) * k, 0.8, seat.z + (screen.z - seat.z) * k];
     const top = { t: GOODBYE.in - GOODBYE.over, pos: [seat.x + sin(a) * r * 0.5, 3.3, seat.z + cos(a) * r * 0.5], look, fov: GOODBYE_FOV };
+    // It ends on what they left behind, from close by where that can be seen, else from where it stands.
+    const ends = [{ pos: down, look: desk, rests: 0 }];
+    if (thing) {
+      const from = atan2(pos[0] - thing[0], pos[2] - thing[2]), near = [];
+      for (const side of [0, 0.4, -0.4, 0.8, -0.8]) for (const far of THING_NEAR) for (const up of THING_UP) near.push([thing[0] + sin(from + side) * far, thing[1] + up, thing[2] + cos(from + side) * far]);
+      const at = [...near, down].find((p) => ok(p, thing, 0.28) && (p === down || ok(held, p, 0)));
+      if (at) ends.unshift({ pos: at, look: thing, rests: RESTS_S });
+    }
     // From the walls' side, or with something in the straight way in, it goes over the top, both ways.
-    for (const over of open > 0.2 ? [[], [top]] : [[top]]) {
+    for (const end of ends) for (const over of open > 0.2 ? [[], [top]] : [[top]]) {
+      const { rests } = end;
       const keys = [
         { t: 0, overhead: true },
         ...over,
         { t: GOODBYE.in, pos, look, fov: GOODBYE_FOV },
         { t: GOODBYE.go, pos: held, look, fov: GOODBYE_FOV - 2 },
-        { t: GOODBYE.desk, pos: down, look: desk, fov: GOODBYE_FOV - 2 },
-        { t: GOODBYE.leave, pos: down, look: desk, fov: GOODBYE_FOV - 2 },
-        ...over.map((k) => ({ ...k, t: GOODBYE.leave + GOODBYE.over, look: desk })),
-        { t: GOODBYE.seconds, overhead: true },
+        { t: GOODBYE.desk, pos: end.pos, look: end.look, fov: GOODBYE_FOV - 2 },
+        { t: GOODBYE.leave + rests, pos: end.pos, look: end.look, fov: GOODBYE_FOV - 2 },
+        ...over.map((k) => ({ ...k, t: GOODBYE.leave + GOODBYE.over + rests, look: end.look })),
+        { t: GOODBYE.seconds + rests, overhead: true },
       ];
-      if (fly(keys)) return { mark, lens: { x: pos[0], z: pos[2] }, keys };
+      if (fly(keys)) return { mark, lens: { x: pos[0], z: pos[2] }, keys, rests };
     }
   }
   return null;

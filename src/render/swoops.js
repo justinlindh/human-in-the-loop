@@ -25,7 +25,7 @@
 // busy(closing, cardWaits): with cardWaits an open question doesn't count, since its card waits for the shot.
 
 import * as THREE from 'three';
-import { createSwoop, setSwoopAsk, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, y2kShot, offLine, endShot, MOVE, GOODBYE, ALARM, ENDING, Y2K } from './swoop.js';
+import { createSwoop, setSwoopAsk, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, y2kShot, offLine, endShot, MOVE, GOODBYE, RESTS_S, ALARM, ENDING, Y2K } from './swoop.js';
 import { createSwoopRules } from './swoop-rules.js';
 import { showMarks } from './emotes.js';
 import { solidTester } from './solid-hits.js';
@@ -37,7 +37,7 @@ const HAIR = 0.33, HEAD_CLEAR = 0.5;   // a head with its hair, metres; radians 
 const BESIDE = 1.6, IN_FRONT = 0.12;   // a head nearer the lens than this fills the picture, metres; one this near the line, radians, is in the way
 const ROUND = 6;             // metres round a desk whose furniture can hide a goodbye there
 const PILLAR = 0.45;         // metres from the middle of a pillar that a clear line keeps
-const FLIGHT = Array.from({ length: Math.round(GOODBYE.seconds * 30) + 1 }, (_, i) => i / 30);   // seconds into a goodbye
+const FLIGHT = Array.from({ length: Math.round((GOODBYE.seconds + RESTS_S) * 30) + 1 }, (_, i) => i / 30);   // seconds into a goodbye
 const LEAVES = 1;            // metres from the middle of a plant, or of anything but a desk, to the lens
 const GLARE = 1.5;           // metres: another desk's screen this near the lens is a block of light in the picture
 const IN_VIEW = 0.85;        // radians off the middle: the edge of the picture, and half a screen more
@@ -222,8 +222,9 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // A moment asks as its camera should leave: null for no, or something true. For a launch that is
   // { side, end }: the side of the desk the camera comes to, 1 for the left arm of whoever sits there
   // and -1 for the right (character.js's arms), and where it is for the cheer. heads: where everyone
-  // else's are. launch_again is a later launch's. For a goodbye it is { mark, lens }: which of `marks`
-  // they stop at to look back, and where the camera stands; its heads are models or points. For the
+  // else's are. launch_again is a later launch's. For a goodbye it is { mark, lens, rests }: which of
+  // `marks` they stop at to look back, where the camera stands, and the extra seconds it stays on what
+  // they leave behind (`thing`, a point); its heads are models or points. For the
   // printer it is { lens }, where the camera stands.
   // A training scene, a career path and a legend bring their own shot (`keys`); the last two ask as a
   // menu closes, which doesn't hold them off; with `plan` they, and a goodbye, only ask whether the
@@ -232,7 +233,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // the player turned the view. 'sight' is for finding a spot the camera will see, and 'filming' is
   // whether some other moment has the camera.
   // For the first of the worst incidents it is { who }: which of `stars` it films.
-  setSwoopAsk((kind, { c, bat, hits = [], seat, screen, head, facing, heads = [], marks = [], stars = [], clock, rotY, row, plan = false, keys: given, ended = false } = {}) => {
+  setSwoopAsk((kind, { c, bat, hits = [], seat, screen, head, facing, heads = [], marks = [], thing = null, stars = [], clock, rotY, row, plan = false, keys: given, ended = false } = {}) => {
     if (kind === 'sight') return sight();
     if (kind === 'filming') return swoop.active && swoop.kind !== 'training';
     const own = kind === 'training' || kind === 'growth_scene';
@@ -274,10 +275,10 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
         const way = swoop.along(keys, FLIGHT).map((f) => f.pos);
         return !(columns ?? []).some((c) => way.some((p, i) => i && Math.min(p[1], way[i - 1][1]) < (c.h ?? 3) && offLine(c, { x: p[0], z: p[2] }, { x: way[i - 1][0], z: way[i - 1][2] }) < PILLAR));
       };
-      const film = (full) => goodbyeShot({ seat, screen, marks, head, yaw: rig.yaw, fly, ok: (p, q, slack) => inside(p) && !full(balls, p, q) && !pillar(p, q) && clear(p, q, -slack) });
+      const film = (full) => goodbyeShot({ seat, screen, marks, head, thing, yaw: rig.yaw, fly, ok: (p, q, slack) => inside(p) && !full(balls, p, q) && !pillar(p, q) && clear(p, q, -slack) });
       // With nobody else near the middle of the picture; in a full row of desks, with nobody in the way.
       const s = film(crowded) ?? film((all, p, q) => crowded(all.filter((b) => Math.hypot(b.x - p[0], b.y - p[1], b.z - p[2]) < BESIDE), p, q) || crowded(all, p, q, IN_FRONT));
-      return s && swoop.play(kind, s.keys) ? { mark: s.mark, lens: s.lens } : null;
+      return s && swoop.play(kind, s.keys) ? { mark: s.mark, lens: s.lens, rests: s.rests } : null;
     }
     if (kind !== 'printer_jam' || !rules.want(kind)) return null;
     const keys = smashShot({ c, bat, yaw: rig.yaw, ok: smashSight({ c, bat }) });
