@@ -7,7 +7,7 @@ import './builds.css';
 import './people.css';
 import { createBuilds, crewOf } from './builds.js';
 import { createLaunchNote } from './launchNote.js';
-import { pickedIn } from '../panels/newSentence.js';
+import { pickedIn } from '../panels/newPictures.js';
 import { h, setText, setHidden, fmtMoney, calendarDate, toggleClass } from '../dom.js';
 import { portraitImg, moodFace } from '../widgets.js';
 import { phoneLayout } from '../media.js';
@@ -286,7 +286,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   let notedTop = 0;
   let menuUp = 0;
   let capUp = 0;
-  // The people picked in the new product sentence, while it is on screen.
+  // The people picked in the new product form, while it is on screen.
   const picked = () => pickedIn(layer);
   // The desk the next hire would take offers it, while somebody could be taken on and nothing is being asked.
   const deskOffer = (s) => (!s.pendingDecision && !needsDesk(s) && s.candidates?.some((c) => !hireBlocker(s, c)) ? nextDesk(s) : null);

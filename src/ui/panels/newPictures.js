@@ -21,6 +21,11 @@ const modelPic = (id, size) => picture(`model.${id}`, MODEL[id]?.name[0] ?? '?',
 const trendNote = (mult) => (mult === 1 ? null : `${mult > 1 ? 'going up' : 'going down'} ${trendPct(mult)}`);
 const trendMark = (mult) => (mult === 1 ? null : h(`span.nx-ptrend.${mult > 1 ? 'up' : 'down'}`, null, icon(mult > 1 ? 'arrow.up' : 'arrow.down', { size: 12 })));
 
+// Who is picked in the form on screen under `root`, or null when there is none.
+export const pickedIn = (root) => root.querySelector('[data-picked]')?.dataset.picked.split(',') ?? null;
+
+// form is the Build panel's own, so Start reads the same choices; the team list, the name row, the start
+// button and its reason are the panel's too.
 export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow, startBtn, note, blocker, maintNote, standIn }) {
   form.open ??= 'category';
   const boxed = form.angle === 'boxed';

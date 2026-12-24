@@ -10,7 +10,6 @@ import { picker, personOption } from '../picker.js';
 import { openStaffUp, staffUpPool, leavesNoMaintenance, NO_MAINTENANCE_NOTE } from './bulkAssign.js';
 import { createSquadStrip, commitPlan } from '../squadPick.js';
 import { openAddPeople } from './addPeople.js';
-import { sentenceView } from './newSentence.js';
 import { pictureView } from './newPictures.js';
 import { fillInProduct } from '../../sim/fill-in.js';
 import { brokenTime, marketSize } from '../../sim/products.js';
@@ -29,11 +28,7 @@ export const STAT_INFO = STATS.map((s) => ({ id: s.id, name: s.product, color: s
 
 const SIZE_INFO = { small: { name: 'Small' }, medium: { name: 'Medium' }, large: { name: 'Large' } };
 
-// `?newproduct=pictures` asks for the new product to be chosen by picture instead of as a sentence.
-const byPicture = () => new URLSearchParams(globalThis.location?.search ?? '').get('newproduct') === 'pictures';
-
 export function buildPanel(ctx, arg) {
-  const pictures = !!ctx.closeDrawer && byPicture();
   let tab = arg?.projectId || arg?.productId ? 'projects' : 'new';
   const form = { name: suggestName(null, ctx.getState().era.id, ctx.getState().seed), category: null, angle: null, model: 'chatgbt', size: 'small', team: null };
   let getPlan = null; // the team picker's plan for confirming: squads to post and people to assign
@@ -71,8 +66,8 @@ export function buildPanel(ctx, arg) {
   const resView = researchView(ctx, { onStarted: (projectId) => { focusProject = projectId; tab = 'projects'; t.set(tab); render(); } });
   const viewFor = () => (tab === 'new' ? newView : tab === 'research' ? resView : projView);
 
-  // Choosing by picture keeps the room for the pictures, so the inventory key waits on the Projects tab.
-  function inventoryHidden(s) { return !hasInventory(s) || (pictures && tab === 'new'); }
+  // The new screen keeps its room for the pictures, so the inventory key waits on the Projects tab.
+  function inventoryHidden(s) { return !hasInventory(s) || (!!ctx.closeDrawer && tab === 'new'); }
 
   function render() {
     inventoryLink.hidden = inventoryHidden(ctx.getState());
@@ -96,7 +91,7 @@ export function buildPanel(ctx, arg) {
       form.team = new Set((builders.length ? builders : s.staff.filter((p) => isAvailable(p) && p.assignment.type === 'idle')).map((p) => p.id));
     }
     for (const id of [...form.team]) if (!s.staff.some((p) => p.id === id && isAvailable(p))) form.team.delete(id);
-    // The new interface's sentence arrives filled in; what the player or a preset chose stands.
+    // The new interface's form arrives filled in; what the player or a preset chose stands.
     if (ctx.closeDrawer && !form.category && !form.angle) {
       const fill = fillInProduct(s);
       Object.assign(form, { category: fill.category, angle: fill.angle, size: fill.size, model: fill.model ?? form.model });
@@ -115,7 +110,7 @@ export function buildPanel(ctx, arg) {
     const nameRow = h('div.row', null, nameInput,
       h('button.btn.small', { onclick: () => { form.name = suggestName(form.category, ctx.getState().era.id, ctx.getState().seed); form.typed = false; nameInput.value = form.name; newView.update(ctx.getState()); }, title: 'Suggest a name' }, icon('dice'), ' Suggest'));
 
-    if (ctx.closeDrawer) return sentence(s, bind, nameRow);
+    if (ctx.closeDrawer) return byPicture(s, bind, nameRow);
 
     // Category grid
     const catGrid = h('div.tiles.cats');
@@ -247,10 +242,10 @@ export function buildPanel(ctx, arg) {
 
   const starterHint = () => h('div.starterhint', null, icon('idea', { size: 18 }), h('span', { text: 'A good first product is picked for you: Email × Summarizer on ChatGBT, small, with both founders. Great combos earn stars once they launch. Press Start building, or change anything.' }));
 
-  function sentence(s, bind, nameRow) {
+  function byPicture(s, bind, nameRow) {
     const { avail, strip, team } = teamPicker(s);
     const { startBtn, note, maintNote } = startParts(bind, { quiet: true });
-    return h('div', null, preset ? starterHint() : null, (pictures ? pictureView : sentenceView)({
+    return h('div', null, preset ? starterHint() : null, pictureView({
       s, bind, form, refresh: refreshNew, modelNeeded: modelNeeded(), nameRow, startBtn, note, maintNote, blocker,
       // Who builds it with nobody picked, or nothing where picking somebody is the only way to start.
       standIn: (st) => (blocker(st) ? null : agentsHere(st) ? 'agents' : 'automation'),
@@ -270,7 +265,7 @@ export function buildPanel(ctx, arg) {
       startBtn.disabled = !!reason;
       const solo = !reason && form.team.size === 0;
       setClass(note, reason ? 'small bad-t blockwhy' : solo ? 'small good-t blockwhy' : 'faint small');
-      // The sentence already says what is being started.
+      // The slots already say what is being started.
       setText(note, reason ?? (solo ? `${agentsHere(st) ? 'Agents' : 'Automation'} will build this` : quiet ? '' : `${CATEGORY[form.category]?.name} × ${ANGLES.find((a) => a.id === form.angle)?.name}${modelNeeded() ? ` on ${MODEL[form.model]?.name}` : ''}`));
     });
     return { startBtn, note, maintNote };
@@ -355,7 +350,7 @@ export function buildPanel(ctx, arg) {
     form.name = suggestName(null, ctx.getState().era.id, ctx.getState().seed);
     form.team = null;
     form.angle = null;
-    // The sentence is filled in again from nothing; today's form keeps the kind of app picked.
+    // The new screen's form is filled in again from nothing; the classic one keeps the kind of app picked.
     if (ctx.closeDrawer) Object.assign(form, { category: null, typed: false, namedFor: null });
     tab = 'projects';
     t.set(tab);
