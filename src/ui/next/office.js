@@ -99,6 +99,23 @@ export function createOffice({ root, getRenderer }) {
     spots.forEach((spot, i) => spot && move(layer.children[i], ...spot));
   }
 
+  // The marks draw above the incident card, so one that would lie over it is left out. Hidden by
+  // visibility: it keeps its box, to be measured again.
+  function clearCard() {
+    const card = root.closest('.hitl')?.querySelector('.inccard')?.getBoundingClientRect();
+    const over = marks.map((_, i) => {
+      const el = layer.children[i];
+      if (!card?.width || el.hidden) return false;
+      const b = el.firstElementChild.getBoundingClientRect();
+      return b.left < card.right && b.right > card.left && b.top < card.bottom && b.bottom > card.top;
+    });
+    over.forEach((covered, i) => {
+      const el = layer.children[i];
+      const value = covered ? 'hidden' : '';
+      if (el.style.visibility !== value) el.style.visibility = value;
+    });
+  }
+
   // Called once a frame. What covers a mark, and a person walking, are looked at only on a full pass.
   function place(now) {
     const r = getRenderer();
@@ -117,6 +134,7 @@ export function createOffice({ root, getRenderer }) {
       setHidden(el, !box);
       if (box) move(el, ...anchor(m, box));
     });
+    clearCard();
   }
 
   return { set, place };
