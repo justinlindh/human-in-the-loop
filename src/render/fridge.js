@@ -5,6 +5,7 @@
 // dressFridge(g)          a built piece (office.js buildPlacedModel): what moves stays out of the merge,
 //                         and the sign, the sheet under it and the smart one's screen are written on.
 // fridgeSpot(e)           where somebody stands to open a placed one: { x, z, yaw }.
+// besideHinge(e, off)     the middle of the tile beside its hinge, `off` tiles in front: { x, z }.
 // swingsWide(office, e)    whether a placed one's door has room to open all the way.
 // createFridges({ office, lamp }) ->
 //   tick(r, dt, tp, e)    one frame of a visit (perks.js), from arriving in front of it. gone: whether
@@ -128,14 +129,21 @@ const hangs = (rotY) => (Math.cos(rotY) - Math.sin(rotY) >= -1e-6 ? -1 : 1);
 const inRoom = (t, x, z) => ({ x: t.x + Math.cos(t.rotY) * x + Math.sin(t.rotY) * z, z: t.z - Math.sin(t.rotY) * x + Math.cos(t.rotY) * z });
 // Where they stand, [metres toward the hinge, metres in front]: at the handle; out of the door's way; and
 // looking in from beside the hinge, side-on to the player, whose view of the shelves they leave free.
-const AT = { handle: [-0.08, 0.52], clear: [0.02, 0.88], look: [0.34, 0.56], narrow: [0.02, 0.6] };
+const AT = { handle: [-0.08, 0.52], clear: [-0.1, 1.02], look: [0.34, 0.56], narrow: [-0.06, 0.6] };
 const INTO = 1.15, STRAIGHT = 0.3;                // radians they face from straight on, across into the shelves
+// How far the door can come before it meets somebody standing at `at` in front of it, in radians.
+const BODY = 0.34;                                // metres round them: a head of hair
+function comesTo(e, [aside, off]) {
+  const s = e.obj.userData.fit.getMaxScaleOnAxis(), x = HINGE.x * s - aside, far = Math.hypot(x, off);
+  return far - BODY > 2 * HINGE.x * s ? Infinity : Math.max(0, Math.atan2(off, x) - Math.asin(Math.min(1, BODY / far)));
+}
+export const besideHinge = (e, off = 0) => inRoom(e.target, hangs(e.target.rotY), off);
 // Whether the door has room to swing wide: nothing on the tiles beside its hinge, nor a wall or a pillar.
 export function swingsWide(office, e) {
-  const t = e.target, side = hangs(t.rotY), L = office.current?.L;
+  const L = office.current?.L;
   const inIt = (r, p) => Math.abs(p.x - r.x) < r.w / 2 - 0.05 && Math.abs(p.z - r.z) < r.h / 2 - 0.05;
   return [0, 1].every((off) => {
-    const p = inRoom(t, side, off);
+    const p = besideHinge(e, off);
     if (L && (Math.abs(p.x) > L.W / 2 || Math.abs(p.z) > L.D / 2)) return false;
     if ((office.current?.columns ?? []).some((c) => Math.hypot(c.x - p.x, c.z - p.z) < 0.7)) return false;
     return ![...office.placed.values()].some((o) => o !== e && o.target && inIt(o.target, p));
@@ -150,12 +158,13 @@ export function fridgeSpot(e) {
 
 // ---- a visit ----------------------------------------------------------------------------------
 
-// Seconds from arriving. grab: a hand on the handle; pull: it opens while they step back out of its way;
-// look: back in, and staring; take: a hand goes in; shut: pushed to; end.
-const T = { grab: 0.45, pull: 1.25, look: 1.75, take: 7.6, got: 8.2, push: 8.8, shut: 9.3, end: 12.2 };
+// Seconds from arriving. grab: a hand on the handle; back: it opens as far as they have stepped back out of
+// its way by then; pull: it is past them; look: back in, and staring; take: a hand goes in; shut: pushed to;
+// end.
+const T = { grab: 0.45, back: 0.95, pull: 1.35, look: 1.85, take: 7.6, got: 8.2, push: 8.8, shut: 9.3, end: 12.2 };
 // When their lunch is gone: reach: a hand goes to where it was; froze: it finds a note; room: a slow look
-// round at everybody; back: one more look, in case; push, shut, end.
-const G = { grab: 0.45, pull: 1.25, look: 1.75, reach: 3.1, froze: 3.9, room: 5.5, back: 8.4, push: 10.0, shut: 10.6, end: 11.4 };
+// round at everybody; again: one more look, in case; push, shut, end.
+const G = { grab: 0.45, back: 0.95, pull: 1.35, look: 1.85, reach: 3.1, froze: 3.9, room: 5.5, again: 8.4, push: 10.0, shut: 10.6, end: 11.4 };
 export const FRIDGE_S = { visit: T.end, gone: G.end };
 const smooth = (x) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
 
@@ -163,10 +172,10 @@ const smooth = (x) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3
 // the first door to open builds no shaders. p null gives it back.
 const LIT = { intensity: 1.25, reach: 2.2 };
 export function createFridges({ office, lamp = () => {} }) {
-  const doors = new Map();      // placed id -> { by, want, ajar, wide, obj, base }
+  const doors = new Map();      // placed id -> { by, want, ajar, most, wide, obj, base }; most: radians, for whoever is in its way
   let lit = false, told = false, carton = null;
 
-  const doorOf = (id) => { let d = doors.get(id); if (!d) doors.set(id, (d = { by: null, want: 0, ajar: 0, wide: true, gone: false, obj: null, base: null })); return d; };
+  const doorOf = (id) => { let d = doors.get(id); if (!d) doors.set(id, (d = { by: null, want: 0, ajar: 0, most: Infinity, wide: true, gone: false, obj: null, base: null })); return d; };
   // How far it opens is settled as it starts to.
   function pull(e, d, want) {
     if (want && !d.want && d.ajar < 0.02) d.wide = swingsWide(office, e);
@@ -230,30 +239,33 @@ export function createFridges({ office, lamp = () => {} }) {
     // Back out of the door's way as it comes, in beside the hinge once it is past, and out again to push it.
     // A door that only opens straight out stands where the hinge is, so they look in from the middle.
     const look = d.wide ? AT.look : AT.narrow, into = d.wide ? INTO : STRAIGHT;
-    const leg = [[S.grab, S.pull, AT.handle, AT.clear], [S.pull, S.look, AT.clear, look], [S.push - 0.45, S.push, look, AT.clear]].findLast(([from]) => t >= from);
-    const p = stand(e, leg ? between(leg[2], leg[3], smooth((t - leg[0]) / (leg[1] - leg[0]))) : AT.handle);
+    const leg = [[S.grab, S.back, AT.handle, AT.clear], [S.pull, S.look, AT.clear, look], [S.push - 0.45, S.push, look, AT.clear]].findLast(([from]) => t >= from);
+    const at = leg ? between(leg[2], leg[3], smooth((t - leg[0]) / (leg[1] - leg[0]))) : AT.handle, p = stand(e, at);
+    d.most = t < S.pull ? comesTo(e, at) : Infinity;
     r.pos.set(p.x, 0, p.z);
     tp.goal.x = p.x; tp.goal.z = p.z;
     const face = (name) => { if (tp.face !== name) { tp.face = name; c.express(name, { hold: name ? Infinity : 0, blend: 0.25 }); } };
     // A turn away from the hinge looks across into the shelves; the other way is round to the room.
     let yaw = t >= S.pull && t < S.push - 0.45 ? home + side * into : home;
-    if (t < S.pull) { c.setAnim('fridgepull'); face(null); }
-    else if (t >= S.push - 0.3 && t < S.shut) { c.setAnim('fridgepush'); if (!tp.gone) face(null); }
+    let beat = 'stare';
+    if (t < S.pull) { beat = 'open'; c.setAnim('fridgepull'); face(null); }
+    else if (t >= S.push - 0.3 && t < S.shut) { beat = 'shut'; c.setAnim('fridgepush'); if (!tp.gone) face(null); }
     else if (tp.gone) {
       if (t < G.reach) { c.setAnim('fridgestare'); face('ok'); }
-      else if (t < G.froze) c.setAnim('fridgetake');
-      else if (t < G.room) { c.setAnim('fridgestare'); face('shocked'); }
-      else if (t < G.back) { c.setAnim('suspect'); face('sideeye'); yaw = home + side * 2.3; }   // round to the room, and so to the player
-      else if (t < G.push) { c.setAnim('fridgestare'); face('sad'); }
-      else { c.setAnim('slump'); face('sad'); }
+      else if (t < G.froze) { beat = 'take'; c.setAnim('fridgetake'); }
+      else if (t < G.room) { beat = 'missing'; c.setAnim('fridgestare'); face('shocked'); }
+      else if (t < G.again) { beat = 'suspect'; c.setAnim('suspect'); face('sideeye'); yaw = home + side * 2.3; }   // round to the room, and so to the player
+      else if (t < G.push) { beat = 'mourn'; c.setAnim('fridgestare'); face('sad'); }
+      else { beat = 'leave'; c.setAnim('slump'); face('sad'); }
     } else if (t < T.take) {
       c.setAnim('fridgestare');
       face(t < T.look + 2.2 ? 'ok' : t < T.look + 4.2 ? 'questioning' : 'flat');
     } else if (t < T.push) {
-      c.setAnim('fridgetake'); face('ok');
+      beat = 'take'; c.setAnim('fridgetake'); face('ok');
       if (t > T.got && !tp.has) { tp.has = true; c.setHeld(drink()); }
-    } else { c.setAnim('sip'); face('relieved'); yaw = home + side * 2.1; }
+    } else { beat = 'drink'; c.setAnim('sip'); face('relieved'); yaw = home + side * 2.1; }
     tp.goal.yaw = yaw;
+    tp.stage = { moment: 'fridge', beat, target: e.obj.getObjectByName('fridge_lunch') ?? e.obj, held: tp.has ? carton : null };
     return true;
   }
 
@@ -271,7 +283,8 @@ export function createFridges({ office, lamp = () => {} }) {
       if (!e) { doors.delete(id); continue; }
       if (d.obj !== e.obj) hang(e, d);
       const was = d.ajar;
-      d.ajar += (d.want - d.ajar) * (1 - Math.exp(-dt * (d.want ? 5 : 9)));
+      const to = d.want ? Math.max(d.ajar, Math.min(1, d.most / (d.wide ? OPEN : NARROW))) : 0;
+      d.ajar += (to - d.ajar) * (1 - Math.exp(-dt * (d.want ? 7 : 9)));
       if (Math.abs(d.want - d.ajar) < 0.004) d.ajar = d.want;
       if (was !== d.ajar || !d.swung) { swing(d); d.swung = true; }
       const lunch = e.obj.getObjectByName('fridge_lunch'), iou = e.obj.getObjectByName('fridge_iou');
