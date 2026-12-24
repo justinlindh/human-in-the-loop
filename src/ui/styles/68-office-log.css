@@ -1,0 +1,7 @@
+/* What the office decided, in Reports: a row that opens the list, and one card per entry. */
+.hitl .olog-open { display: flex; width: 100%; justify-content: space-between; gap: 0.6em; margin-bottom: 0.6em; white-space: normal; text-align: left; }
+.hitl .olog-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4em 0.8em; }
+.hitl .ologlist { display: flex; flex-direction: column; gap: 0.5em; margin-top: 0.6em; }
+.hitl .ologentry { display: flex; flex-direction: column; gap: 0.3em; }
+.hitl .ologentry .row { flex-wrap: wrap; row-gap: 0.3em; }
+.hitl .ologentry .pill { white-space: normal; }

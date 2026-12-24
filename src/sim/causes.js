@@ -162,10 +162,18 @@ function settled(found, order) {
   return out;
 }
 
-// state is the company as today() has it.
+// The causes an update puts right, whether or not one is under way.
+const UPDATE_CAUSES = new Set(['age', 'copies', 'rival', 'rivals', 'hype']);
+
+// The causes to show. When an update is the answer to all of them, the last place goes to the biggest other cause
+// that can be fixed now. state is the company as today() has it.
 function ranked(state, p) {
   const urgent = [outageCause(state, p), stockCause(state, p)].filter(Boolean);
-  return [...urgent, ...settled(measured(state, p), p.causeOrder ?? [])].slice(0, B.causes.shown);
+  const all = [...urgent, ...settled(measured(state, p), p.causeOrder ?? [])];
+  const shown = all.slice(0, B.causes.shown);
+  if (!shown.every((c) => UPDATE_CAUSES.has(c.key))) return shown;
+  const other = all.slice(B.causes.shown).find((c) => c.fix && !UPDATE_CAUSES.has(c.key));
+  return other ? [...shown.slice(0, -1), other] : shown;
 }
 
 // The job that works on each cause a person can fix, and what makes someone good at it: the skill it uses, or for

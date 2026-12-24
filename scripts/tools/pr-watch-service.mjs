@@ -39,7 +39,7 @@
 // one instead); 143/130 on SIGTERM/SIGINT.
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -108,8 +108,10 @@ function isCheckout(cwd) {
 }
 
 // Branch -> the worktree that has it checked out, else the one that last switched to it (from its HEAD
-// reflog), so a lane that has moved on to its next branch is still found.
+// reflog), so a lane that has moved on to its next branch is still found. A lane's worktree
+// (gamedev-*) outranks any other one, so a scratch checkout of its branch doesn't hide who wrote it.
 export function worktreeBranches(repo = REPO) {
+  const lane = (path) => /(?:^|\/)gamedev-[^/]+$/.test(path ?? '');
   const git = (dir, ...args) => spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', maxBuffer: 1 << 26 }).stdout ?? '';
   const out = new Map(), paths = [];
   for (const l of git(repo, 'worktree', 'list', '--porcelain').split('\n')) {
@@ -120,10 +122,12 @@ export function worktreeBranches(repo = REPO) {
   for (const path of paths) {
     for (const l of git(path, 'log', '-g', '--date=unix', '--format=%gd %gs', 'HEAD').split('\n')) {
       const m = /^HEAD@\{(\d+)\} checkout: moving from \S+ to (\S+)$/.exec(l);
-      if (m && !(past.get(m[2])?.at >= Number(m[1]))) past.set(m[2], { at: Number(m[1]), path });
+      if (!m) continue;
+      const had = past.get(m[2]), at = Number(m[1]);
+      if (!had || (lane(path) === lane(had.path) ? at > had.at : lane(path))) past.set(m[2], { at, path });
     }
   }
-  for (const [branch, { path }] of past) if (!out.has(branch)) out.set(branch, path);
+  for (const [branch, { path }] of past) if (!out.has(branch) || (lane(path) && !lane(out.get(branch)))) out.set(branch, path);
   return out;
 }
 
@@ -445,6 +449,22 @@ export async function pass({ team, dryRun = false, maxAgeMs = 60000, force = fal
   return state;
 }
 
+// A digest of the watcher's own code: `entry` and every relative import under it. A file that can't be
+// read counts as empty, so a checkout caught half-written reads as changed.
+export function codeStamp(entry = fileURLToPath(import.meta.url)) {
+  const seen = new Set(), todo = [entry], hash = createHash('sha256');
+  while (todo.length) {
+    const file = todo.pop();
+    if (seen.has(file)) continue;
+    seen.add(file);
+    let text = '';
+    try { text = readFileSync(file, 'utf8'); } catch { /* gone: the digest says so */ }
+    hash.update(`${file}\0${text}\0`);
+    for (const [, path] of text.matchAll(/^(?:import|export)\b[^'"\n]*?\bfrom\s+'(\.[^']+)'/gm)) todo.push(resolve(dirname(file), path));
+  }
+  return hash.digest('hex');
+}
+
 async function main(argv) {
   let v;
   try { v = parseArgs({ args: argv, options: { once: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, interval: { type: 'string' }, 'status-every': { type: 'string' } } }).values; }
@@ -463,6 +483,9 @@ async function main(argv) {
     return 0;
   }
   log(`started: every ${interval} s`);
+  // Under systemd (which sets INVOCATION_ID and restarts the unit), a change to the code it runs ends
+  // the service between passes, so the next start has the new code.
+  const loaded = codeStamp();
   // The team is looked up every pass: a relaunch moves it, and with none (between launches) the
   // service waits rather than exiting into a restart loop.
   let lastStatus = 0, passes = 0, teamDir = null;
@@ -482,6 +505,7 @@ async function main(argv) {
       lastStatus = Date.now();
     }
     await new Promise((r) => setTimeout(r, interval * 1000));
+    if (process.env.INVOCATION_ID && codeStamp() !== loaded) { log('code changed: exiting for systemd to restart it'); return 0; }
   }
 }
 
