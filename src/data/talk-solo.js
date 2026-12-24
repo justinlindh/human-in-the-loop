@@ -2,7 +2,7 @@
 // (see soloKeys in src/sim/talk.js). Lines with AI words are filtered out before the ChatGBT era.
 //
 // Running jokes: slow callbacks played a beat at a time, weeks apart, always with the same cast.
-// Each beat is a list of turns in the TALK exchange format.
+// Each beat is a list of turns in the TALK exchange format. A joke with an `item` waits while the office has none.
 
 export const SAY_SOLO_LINES = {
   any: [
@@ -323,7 +323,7 @@ export const JOKES = [
     ],
   },
   {
-    id: 'joke_fridge_sign', stream: 'chat', channel: 'random',
+    id: 'joke_fridge_sign', stream: 'chat', channel: 'random', item: 'fridge',
     cast: { a: 'any', b: 'any' },
     beats: [
       [

@@ -11,7 +11,7 @@ import { restOptions, weeksToBurnout } from '../../sim/rest.js';
 import { trainOffer } from '../../sim/training.js';
 import { wornOut, faceOf, jobTitle, changeText } from './peopleList.js';
 import { energyOf, meaningShown } from '../v2content.js';
-import { doingText } from './common.js';
+import { doingText, mentoringText, countsMostIn } from './common.js';
 
 // A mock game (?mock=) keeps no pets list, which the sim's reads expect.
 const whole = (s) => ({ pets: [], ...s });
@@ -70,7 +70,7 @@ function option(ctx, s, p, o, done) {
   h('span.nx-pp-cost', { text: costText(o.cost) }));
 }
 
-function skill(bind, p, st) {
+function skill(bind, p, st, counts) {
   const wire = createWire('know');
   const value = h('b.num');
   bind((now) => {
@@ -80,7 +80,8 @@ function skill(bind, p, st) {
     wire.set(c.skills[st.id], { jump: true });
     setText(value, Math.round(c.skills[st.id]));
   });
-  return h('div.nx-pp-skill', null, h('span', { text: st.skill }), value, wire.el);
+  return h(`div.nx-pp-skill${counts ? '.nx-counts' : ''}`, null, h('span', { text: st.skill }), value, wire.el,
+    counts ? h('span.nx-countsline', { text: counts }) : null);
 }
 
 // parts: what the old card already builds, so both screens act the same way. { back, landing, path, assign,
@@ -124,13 +125,15 @@ export function personPage(ctx, s, p, bind, parts) {
         // Coasting has no number of its own, so it is named.
         p.mood === 'coasting' ? h('span.nx-p-flag', { text: mood.name }) : null,
         forecast,
+        mentoringText(s, p) ? h('p.nx-pp-mentoring', { text: mentoringText(s, p) }) : null,
         h('div.nx-pp-meter', null, tube.el, h('span', { text: 'Energy' }), energy),
         h('div.nx-pp-pay', null, h('span', { text: 'Pay ' }), pay))),
     parts.path,
     help,
     h('section', null,
       h('h3', null, h('span', { text: 'Skills' }), h('span.nx-pp-aside', { text: `${p.seniority} ${roleName(p.role).toLowerCase()}, level ${p.level}` })),
-      h('div.nx-pp-skills', null, ...STATS.map((st) => skill(bind, p, st)))),
+      h('p.nx-pp-levelwhat', { text: 'Each level: more work done, and better at fixing outages.' }),
+      h('div.nx-pp-skills', null, ...STATS.map((st) => skill(bind, p, st, countsMostIn(s, p.assignment.type, st.id))))),
     h('div.nx-pp-foot', null, toggle('growth', 'Growth'), toggle('work', p.assignment?.type === 'idle' && p.mood !== 'away' ? 'Give work' : 'Other work'), see, parts.leave),
     parts.open === 'work' ? h('div.nx-pp-more', null, h('p', null, h('b', { text: `${jobTitle(p)}. Doing: ` }), doingText(s, p)), parts.assign, parts.acts) : null,
     parts.open === 'growth' ? h('div.nx-pp-more', null, ...parts.growth) : null,

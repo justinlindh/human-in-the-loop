@@ -7,7 +7,7 @@ import { answerFirstTest } from './first-test.js';
 import { chance, pick } from './rng.js';
 import { clamp, newId, marketYear, shortText } from './util.js';
 import { sunsetProduct } from './products.js';
-import { findStaff, tryAssign, removeStaff, resignFrom, makeCandidate, staffMods, goAway } from './staff.js';
+import { findStaff, tryAssign, removeStaff, resignFrom, makeCandidate, staffMods, goAway, mentorProblem } from './staff.js';
 import { liveProducts, findProduct } from './projects.js';
 import { priceHike } from './vendors.js';
 import { retire } from './endgame.js';
@@ -51,8 +51,7 @@ export { modifierBonus } from './modifiers.js';
 const newestLive = (state) => liveProducts(state).at(-1) ?? null;
 
 export function freeMentor(state, junior) {
-  const pool = state.staff.filter((p) => p.id !== junior.id && p.mood !== 'away' && p.seniority !== 'junior'
-    && p.assignment.type !== 'mentor' && p.assignment.type !== 'sabbatical');
+  const pool = state.staff.filter((p) => !p.menteeId && !mentorProblem(state, p, junior.id));
   if (!pool.length) return null;
   return pool.reduce((a, b) => {
     const score = (p) => (p.seniority === 'senior' ? 10 : 0) + staffMods(p).mentorBonus;
@@ -82,8 +81,7 @@ export function checkCondition(state, id, subjectId) {
     case 'canUpgradeEspresso': return !upgradeItemBlocker(state, ownedCopy(state, 'espresso'));
     case 'dealTakeable': return !dealBlocker(state);
     case 'expansionReady': return !expansionBlocker(state);
-    case 'mentorAvailable': return !!person && person.seniority === 'junior' && !!freeMentor(state, person)
-      && !state.staff.some((m) => m.assignment.type === 'mentor' && m.assignment.targetId === person.id);
+    case 'mentorAvailable': return !!person && !!freeMentor(state, person);
     default: return false;
   }
 }
@@ -161,13 +159,13 @@ export function applyEffects(ctx, fx, subjectId = null, source = null, vars = nu
   if (person) {
     if (fx.meaning) person.meaning = clamp(person.meaning + fx.meaning, 0, 100);
     if (fx.strain) person.strain = clamp((person.strain ?? 0) + fx.strain, 0, 100);
-    if (fx.knowledge) person.knowledge = clamp(person.knowledge + fx.knowledge, 0, 100);
+    if (fx.xp) person.xp += fx.xp;
     if (fx.salaryPct) person.salary = Math.round((person.salary * (1 + fx.salaryPct / 100)) / 10) * 10;
     if (fx.awayWeeks && person.mood !== 'away') goAway(state, person, { weeks: fx.awayWeeks });
     if (fx.assign) {
       if (fx.assign.type === 'mentor') {
-        const m = person.seniority === 'junior' ? freeMentor(state, person) : null;
-        if (m) m.assignment = { type: 'mentor', targetId: person.id };
+        const m = freeMentor(state, person);
+        if (m) m.menteeId = person.id;
       } else {
         tryAssign(state, person, { type: fx.assign.type, targetId: null });
       }

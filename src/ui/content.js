@@ -91,7 +91,7 @@ export function traitInfo(id, state) { return periodCopy(state, 'traits', TRAIT[
 export { deskCapacity as capacityOf };
 
 export const ASSIGNMENT_LABEL = {
-  project: 'Project', maintenance: 'Maintenance', oversight: 'Checking the agents', mentor: 'Mentoring', hardProblem: 'Hard Problem',
+  project: 'Project', maintenance: 'Maintenance', oversight: 'Checking the agents', hardProblem: 'Hard Problem',
   support: 'Support', sales: 'Sales', security: 'Security', marketing: 'Marketing', idle: 'Idle', sabbatical: 'Sabbatical',
 };
 

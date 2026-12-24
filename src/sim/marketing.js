@@ -1,7 +1,7 @@
 import { B } from './balance.js';
 import { clamp, sum, newId } from './util.js';
 import { registerAction, registerSystem } from './registry.js';
-import { outputMult, staffMods } from './staff.js';
+import { outputMult, staffMods, jobSkill } from './staff.js';
 import { liveProducts, findProduct } from './projects.js';
 import { CHANNELS } from '../data/channels.js';
 import { periodChannel } from '../data/early-eras.js';
@@ -50,10 +50,14 @@ registerAction('runCampaign', (ctx, { channel, productId, projectId }) => {
   return { ok: true };
 });
 
-// How much more hype a campaign brings with these marketers and this automation behind it.
+// How much someone on marketing gets done this week, by how good their ideas are.
+const promoting = (state, p) => jobSkill(p, 'novelty') * outputMult(state, p) * staffMods(p).hype;
+
+// What the marketers multiply a campaign's hype and brand by, and what automation multiplies its hype by.
 function campaignMults(state) {
+  const { base, perMarketer, most } = B.campaignTeam;
   return {
-    marketerMult: Math.min(2.5, 1 + 0.25 * sum(marketers(state), (p) => outputMult(state, p) * staffMods(p).hype)),
+    marketerMult: Math.min(most, base + perMarketer * sum(marketers(state), (p) => promoting(state, p))),
     autoMult: (1 + B.autoMarketingHype * state.automation.marketing.level) * Math.max(0, 1 + modifierBonus(state, 'hype')),
   };
 }
@@ -63,7 +67,7 @@ function campaignMults(state) {
 function marketersPush(state) {
   const covered = new Set(state.campaigns.map((c) => c.productId));
   const product = [...liveProducts(state)].reverse().find((p) => !covered.has(p.id));
-  return product ? { product, hype: sum(marketers(state), (p) => B.marketerHypePerWeek * outputMult(state, p) * staffMods(p).hype) } : null;
+  return product ? { product, hype: sum(marketers(state), (p) => B.marketerHypePerWeek * promoting(state, p)) } : null;
 }
 
 // The hype each live product gains in a week as things stand, by product id, before hype fades.
@@ -98,7 +102,7 @@ export function marketingSystem(ctx) {
     const gain = ch.hype * marketerMult * autoMult;
     if (product) product.hype += gain;
     else project.bankedHype = Math.min(100, project.bankedHype + gain);
-    state.brand += ch.brand * (1 - B.autoMarketingBrandPenalty * autoLevel) * brandGain;
+    state.brand += ch.brand * marketerMult * (1 - B.autoMarketingBrandPenalty * autoLevel) * brandGain;
     c.weeksLeft--;
   }
   state.campaigns = state.campaigns.filter((c) => c.weeksLeft > 0);

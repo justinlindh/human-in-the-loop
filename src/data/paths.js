@@ -1,7 +1,7 @@
 // Career paths chosen at promotion to senior. mods use the trait vocabulary plus path keys.
 // Additive keys (default 0): catch, brandPerWeek, postureFlat. Everything else multiplies (default 1).
 const rows = [
-  ['architect', 'Architect', 'engineer', 'Cleans up messy code faster and learns the systems quicker.', { debtPaydown: 1.4, knowledgeGain: 1.3 }],
+  ['architect', 'Architect', 'engineer', 'Cleans up messy code faster and learns quicker.', { debtPaydown: 1.4, xp: 1.2 }],
   ['tech_lead', 'Tech Lead', 'engineer', 'Mentees grow much faster.', { mentorBonus: 1.4 }],
   ['ai_wrangler', 'AI Wrangler', 'engineer', 'Great at checking AI: covers more hours, catches more mistakes, and finds meaning in it.', { oversight: 1.4, catch: 0.15, oversightMeaning: 1.35 }],
   ['staff_engineer', 'Staff Engineer', 'engineer', 'Hard problems yield fresher ideas, and features come out stronger.', { hardProblemNovelty: 1.4, features: 1.15 }],

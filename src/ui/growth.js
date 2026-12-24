@@ -37,12 +37,6 @@ export function createGrowth() {
     for (const e of events) {
       if (!e?.staffId) continue;
       if (e.type === 'trainingLanded') { returned.set(e.staffId, week); note(e.staffId, { week, kind: 'trained', text: trainedText(e) }); }
-      // Know-how comes only on the landing itself, so the notice takes it from there.
-      if (e.type === 'trainingLanded' && !carded.has(e.staffId)) {
-        const know = (e.stats ?? []).find((s) => s.key === 'knowledge');
-        const n = know ? Math.round(know.to) - Math.round(know.from) : 0;
-        if (n > 0) of(e.staffId).trained.push(`Know-how +${n}`);
-      }
       if (e.type === 'trainingLanded' || carded.has(e.staffId)) continue;
       const u = bucket(e.staffId);
       const b = of(e.staffId);
@@ -87,8 +81,9 @@ export function growthToastCarded(state, told, text) {
 // What a training return gave ({ program, stats }), as one line.
 function trainedText(d) {
   const prog = TRAINING[d.program]?.name;
-  const label = (k) => (k === 'knowledge' ? 'Know-how' : k === 'meaning' ? 'Meaning' : skillName(k));
-  const gains = (d.stats ?? []).map((s) => [label(s.key), Math.round(s.to) - Math.round(s.from)]).filter(([, n]) => n > 0);
+  const label = (k) => (k === 'meaning' ? 'Meaning' : skillName(k));
+  // A saved history can name a stat that people no longer have.
+  const gains = (d.stats ?? []).filter((s) => s.key !== 'knowledge').map((s) => [label(s.key), Math.round(s.to) - Math.round(s.from)]).filter(([, n]) => n > 0);
   const text = gains.map(([k, n]) => `${k} +${n}`).join(', ');
   // Nobody leaves the office for a workshop.
   const what = prog ? `${d.program === 'workshop' ? 'Finished' : 'Back from'} a ${prog.toLowerCase()}` : 'Finished training';

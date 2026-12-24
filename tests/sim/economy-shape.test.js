@@ -65,14 +65,14 @@ describe('people shape', () => {
     expect(avgSkill(52 * 10)).toBeGreaterThan(avgSkill(0) + 20);
   });
 
-  // The engineer founder holds about half; the designer founder adds a smaller share (founders built it).
-  it('founders hold well over half the institutional knowledge with one product and about 40% with three', () => {
+  // The engineer founder holds most of it; the designer founder adds a smaller share (founders built it).
+  it('founders hold about three quarters of the institutional knowledge with one product and under half with three', () => {
     const s = game();
     addProduct(s);
-    expect(institutionalKnowledge(s)).toBeGreaterThan(55);
-    expect(institutionalKnowledge(s)).toBeLessThan(70);
+    expect(institutionalKnowledge(s)).toBeGreaterThan(65);
+    expect(institutionalKnowledge(s)).toBeLessThan(85);
     addProduct(s); addProduct(s);
-    expect(institutionalKnowledge(s)).toBeGreaterThan(32);
-    expect(institutionalKnowledge(s)).toBeLessThan(45);
+    expect(institutionalKnowledge(s)).toBeGreaterThan(38);
+    expect(institutionalKnowledge(s)).toBeLessThan(50);
   });
 });

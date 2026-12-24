@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { dispatch, tick } from '../../src/sim/index.js';
-import { generateStaff, refreshCandidates, outputMult, capacity, staffUpkeep, staffMods, topStats } from '../../src/sim/staff.js';
+import { generateStaff, refreshCandidates, outputMult, capacity, staffUpkeep, staffMods, topStats, mentorOf } from '../../src/sim/staff.js';
 import { makeCtx } from '../../src/sim/registry.js';
 import { B } from '../../src/sim/balance.js';
 import { TRAINING } from '../../src/data/training.js';
@@ -27,12 +27,10 @@ describe('generateStaff', () => {
           const [lo, hi] = { junior: [1, 2], mid: [5, 7], senior: [10, 13] }[seniority];
           expect(p.level).toBeGreaterThanOrEqual(lo);
           expect(p.level).toBeLessThanOrEqual(hi);
-          expect(p.speed).toBeGreaterThanOrEqual(0.8);
-          expect(p.speed).toBeLessThanOrEqual(1.2);
           expect(p.meaning).toBeGreaterThanOrEqual(70);
           expect(p.meaning).toBeLessThanOrEqual(90);
           expect(p.strain).toBe(0);
-          expect(p.knowledge).toBe(B.newHireKnowledge);
+          expect(p.menteeId).toBeNull();
           expect(p.traits.length).toBeLessThanOrEqual(2);
           expect(new Set(p.traits).size).toBe(p.traits.length);
           expect(p.salary % 10).toBe(0);
@@ -107,29 +105,23 @@ describe('fire', () => {
     const s = game();
     const j = addStaff(s, 'engineer', 'junior');
     const senior = s.staff[0];
-    expect(dispatch(s, { type: 'assign', staffId: senior.id, assignment: { type: 'mentor', targetId: j.id } }).ok).toBe(true);
+    expect(dispatch(s, { type: 'setMentee', staffId: senior.id, menteeId: j.id }).ok).toBe(true);
     expect(dispatch(s, { type: 'fire', staffId: j.id }).ok).toBe(true);
     expect(s.staff.find((p) => p.id === j.id)).toBeUndefined();
-    expect(senior.assignment.type).not.toBe('mentor');
+    expect(senior.menteeId).toBeNull();
   });
 });
 
 describe('assign', () => {
-  it('validates mentor, hardProblem, project, sabbatical, and unknown types', () => {
+  it('validates hardProblem, project, sabbatical, and unknown types', () => {
     const s = game();
     const [senior, designer] = s.staff;
-    const j = addStaff(s, 'engineer', 'junior');
-    const j2 = addStaff(s, 'engineer', 'junior');
     const as = (staffId, type, targetId = null) => ({ type: 'assign', staffId, assignment: { type, targetId } });
-    expectFail(expect, dispatch, s, as(j.id, 'mentor', j2.id), 'Only mids and seniors can mentor');
-    expectFail(expect, dispatch, s, as(senior.id, 'mentor', designer.id), 'Mentors need a junior to mentor');
-    expectFail(expect, dispatch, s, as(senior.id, 'mentor', senior.id), 'Mentors need a junior to mentor');
     expectFail(expect, dispatch, s, as(designer.id, 'hardProblem'), 'Hard problems need a senior');
     expectFail(expect, dispatch, s, as(senior.id, 'project', 'nope'), 'No such project');
     expectFail(expect, dispatch, s, as(senior.id, 'sabbatical'), 'Needs the Sabbatical Program');
     expectFail(expect, dispatch, s, as(senior.id, 'napping'), 'Unknown assignment');
     expectFail(expect, dispatch, s, as('nope', 'idle'), 'No such staff member');
-    expect(dispatch(s, as(senior.id, 'mentor', j.id)).ok).toBe(true);
     expect(dispatch(s, as(senior.id, 'hardProblem')).ok).toBe(true);
     expect(senior.assignment).toEqual({ type: 'hardProblem', targetId: null });
   });
@@ -138,21 +130,22 @@ describe('assign', () => {
     const s = game();
     const j = addStaff(s, 'engineer', 'junior');
     const m2 = addStaff(s, 'engineer', 'mid');
-    const as = (staffId) => ({ type: 'assign', staffId, assignment: { type: 'mentor', targetId: j.id } });
+    const as = (staffId) => ({ type: 'setMentee', staffId, menteeId: j.id });
     expect(dispatch(s, as(s.staff[0].id)).ok).toBe(true);
     expectFail(expect, dispatch, s, as(m2.id), 'Already has a mentor');
     expect(dispatch(s, as(s.staff[0].id)).ok).toBe(true);
   });
 
-  it('a mentee going on sabbatical ends the mentorship and gains no xp while away', () => {
+  it('a mentee going on sabbatical pauses the mentoring and gains no xp while away', () => {
     const s = game();
     s.policies.sabbatical = true;
     const j = addStaff(s, 'engineer', 'junior', { traits: [] });
     const m = s.staff[0];
-    dispatch(s, { type: 'assign', staffId: m.id, assignment: { type: 'mentor', targetId: j.id } });
+    dispatch(s, { type: 'setMentee', staffId: m.id, menteeId: j.id });
+    expect(mentorOf(s, j)).toBe(m);
     expect(dispatch(s, { type: 'assign', staffId: j.id, assignment: { type: 'sabbatical', targetId: null } }).ok).toBe(true);
-    expect(m.assignment.type).not.toBe('mentor');
-    m.assignment = { type: 'mentor', targetId: j.id };
+    expect(m.menteeId).toBe(j.id);
+    expect(mentorOf(s, j)).toBeUndefined();
     upkeep(s, 2);
     expect(j.xp).toBe(0);
   });
@@ -190,7 +183,7 @@ describe('train', () => {
 describe('outputMult', () => {
   it('scales with seniority and mood', () => {
     const s = game();
-    const p = addStaff(s, 'engineer', 'mid', { traits: [], speed: 1 });
+    const p = addStaff(s, 'engineer', 'mid', { traits: [], level: B.levelOutput.par });
     expect(outputMult(s, p)).toBe(1);
     p.mood = 'burnout';
     expect(outputMult(s, p)).toBeCloseTo(B.burnoutOutput);
@@ -207,7 +200,7 @@ describe('staff upkeep', () => {
     const s = game(3);
     s.automation.engineering.level = engLevel;
     const j = addStaff(s, 'engineer', 'junior', { traits: [], level: 1 });
-    if (mentored) s.staff[0].assignment = { type: 'mentor', targetId: j.id };
+    if (mentored) s.staff[0].menteeId = j.id;
     s.staff[0].traits = [];
     upkeep(s, 5);
     return j.xp + 60 * (j.level - 1);
@@ -233,10 +226,10 @@ describe('staff upkeep', () => {
   it('promotion ends a mentorship targeting the promoted person', () => {
     const s = game();
     const j = addStaff(s, 'engineer', 'junior', { traits: [], level: 4, xp: 239 });
-    s.staff[0].assignment = { type: 'mentor', targetId: j.id };
+    s.staff[0].menteeId = j.id;
     upkeep(s, 1);
     expect(j.seniority).toBe('mid');
-    expect(s.staff[0].assignment.type).not.toBe('mentor');
+    expect(s.staff[0].menteeId).toBeNull();
   });
 
   it('refreshes candidates every few weeks', () => {

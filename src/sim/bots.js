@@ -15,7 +15,7 @@ import { campaignCost } from './marketing.js';
 import { botProductName } from '../data/product-names.js';
 import { oversightRequired } from './automation.js';
 import { trendMods } from './projects.js';
-import { capacity, defaultAssignment, hireProblem } from './staff.js';
+import { capacity, defaultAssignment, hasMentor, hireProblem } from './staff.js';
 import { deskCapacity, suggestPlacement, deskCap, findSpot, layoutOf, upgradeProblem, purchaseProblem } from './office.js';
 import { scoreRun } from './endgame.js';
 import { comboFit } from '../data/combos.js';
@@ -172,11 +172,11 @@ function hireCarefully(s, needOverseer = false) {
 
 function pairMentors(s) {
   const out = [];
-  const juniors = present(s).filter((p) => p.seniority === 'junior' && !s.staff.some((m) => m.assignment.type === 'mentor' && m.assignment.targetId === p.id));
-  const free = present(s).filter((p) => p.seniority === 'senior' && !p.founder && p.assignment.type !== 'mentor' && p.assignment.type !== 'project');
+  const juniors = present(s).filter((p) => p.seniority === 'junior' && !hasMentor(s, p));
+  const free = present(s).filter((p) => p.seniority === 'senior' && !p.founder && !p.menteeId);
   for (const j of juniors) {
     const m = free.shift();
-    if (m) out.push({ type: 'assign', staffId: m.id, assignment: { type: 'mentor', targetId: j.id } });
+    if (m) out.push({ type: 'setMentee', staffId: m.id, menteeId: j.id });
   }
   return out;
 }
@@ -301,7 +301,7 @@ function careTeam(s) {
     choosePath(s, p);
     if ((p.strain ?? 0) >= B.botTimeOffStrain && p.mood !== 'away') dispatch(s, { type: 'timeOff', staffId: p.id });
     else if (p.mood === 'burnout' && s.policies.sabbatical) dispatch(s, { type: 'assign', staffId: p.id, assignment: { type: 'sabbatical', targetId: null } });
-    else if (p.mood === 'coasting' && p.seniority === 'senior' && s.staff.length >= 6 && p.assignment.type !== 'project' && p.assignment.type !== 'mentor') {
+    else if (p.mood === 'coasting' && p.seniority === 'senior' && s.staff.length >= 6 && p.assignment.type !== 'project') {
       dispatch(s, { type: 'assign', staffId: p.id, assignment: { type: 'hardProblem', targetId: null } });
     } else if (p.assignment.type === 'hardProblem' && p.meaning > 60) {
       // A hard problem is a break for someone coasting; once they have recovered they go back to their job.

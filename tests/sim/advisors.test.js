@@ -50,12 +50,12 @@ describe('advisors (#808): what they notice', () => {
 
   it('debt, one person holding the knowledge, unmentored juniors and an overdue migration', () => {
     const s = game(3);
-    for (let i = 0; i < 3; i++) addStaff(s, 'engineer', 'mid');
+    addStaff(s, 'engineer', 'mid');
     s.comprehensionDebt = B.advisor.debt[1];
     expect(find(s, 'debt')).toMatchObject({ advisor: 'tech', tier: 2 });
-    for (const p of s.staff) p.knowledge = 5;
+    for (const p of s.staff) p.level = 1;
     const keeper = s.staff.find((p) => p.role === 'engineer');
-    keeper.knowledge = 90;
+    keeper.level = 15;
     expect(find(s, `busFactor:${keeper.id}`)).toMatchObject({ advisor: 'tech', target: { panel: 'staff', arg: keeper.id } });
     expect(find(s, `busFactor:${keeper.id}`).text).toContain(keeper.name.split(' ')[0]);
     addStaff(s, 'engineer', 'junior'); addStaff(s, 'designer', 'junior');
@@ -171,10 +171,10 @@ describe('advisors: options', () => {
   // A company where one engineer holds most of the know-how and works on a project.
   function oneKeeper(seed = 18) {
     const s = game(seed);
-    for (let i = 0; i < 3; i++) addStaff(s, 'engineer', 'mid');
-    for (const p of s.staff) { p.knowledge = 5; p.assignment = { type: 'support', targetId: null }; }
+    addStaff(s, 'engineer', 'mid');
+    for (const p of s.staff) { p.level = 1; p.assignment = { type: 'support', targetId: null }; }
     const keeper = s.staff.find((p) => p.role === 'engineer');
-    keeper.knowledge = 90;
+    keeper.level = 15;
     s.projects.push({ id: 'j_keep', kind: 'new', name: 'Ledgerly v2', progress: 0 });
     keeper.assignment = { type: 'project', targetId: 'j_keep' };
     return { s, keeper };
@@ -211,7 +211,7 @@ describe('advisors: options', () => {
     }
     keeper.mood = 'burnout';
     s.staff.push({ ...structuredClone(s.staff.find((x) => x !== keeper)), id: 'jr', seniority: 'junior' });
-    expect(find(s, `busFactor:${keeper.id}`)?.options.some((o) => o.target.assign?.type === 'mentor' && o.target.arg === keeper.id) ?? false).toBe(false);
+    expect(find(s, `busFactor:${keeper.id}`)?.options.some((o) => o.target.focus === 'mentor') ?? false).toBe(false);
   });
 
   it('the pairing option is left out when the keeper has no work to share', () => {
@@ -248,7 +248,8 @@ describe('advisors: options', () => {
           const arg = o.target.arg;
           if (o.target.assign) expect(tryIt(s, o).ok, `${a.key}: ${o.text}`).toBe(true);
           if (o.target.tab) expect(o.target).toEqual({ panel: 'staff', tab: 'hire' });
-          if (o.target.focus) expect(['training', 'timeOff'], a.key).toContain(o.target.focus);
+          if (o.target.focus) expect(['training', 'timeOff', 'mentor'], a.key).toContain(o.target.focus);
+          if (o.target.focus === 'mentor') expect(dispatch(structuredClone(s), { type: 'setMentee', staffId: arg, menteeId: o.target.menteeId }).ok, `${a.key}: ${o.text}`).toBe(true);
           if (o.target.panel === 'staff' && arg === undefined && !o.target.tab) expect(o.text, a.key).toBe("Look at who's working on what");
           if (!['staff', 'policies', 'reports', 'marketing', 'build'].includes(o.target.panel)) expect(arg, `${a.key} ${o.target.panel}`).toBeUndefined();
           if (arg === undefined) continue;

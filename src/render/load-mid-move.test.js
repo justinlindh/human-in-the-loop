@@ -14,6 +14,8 @@ function play() {
   const company = (scenario, seed) => createMockSim({ scenario, seed }).state;
   let S = company('garage', 7);
   const { R, clock } = await createRuntime({ state: S, quality: 'medium' });
+  // A column turns see-through when someone stands behind it, so it would be drawn by where people are.
+  R.office.fadeColumns = () => {};
   let landed = 0;
   window.addEventListener('hitl:officeLanded', () => landed++);
   const frame = () => { clock.tick(); R.sync(S); R.render(1 / 30, { draw: false }); };

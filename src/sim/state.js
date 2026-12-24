@@ -115,7 +115,7 @@ function buildGarage({ seed, companyName, logoColor, tagline, founders, funding,
     while (taken.includes(p.name.split(' ')[0])) p = generateStaff(state, { role: arch.role, seniority: arch.seniority });
     for (const st of arch.strengths) p.skills[st] = Math.min(100, p.skills[st] + B.founderStrengthBonus);
     Object.assign(p, {
-      knowledge: 70, meaning: 85, founder: true, archetype: id, traits: [arch.trait],
+      meaning: 85, founder: true, archetype: id, traits: [arch.trait],
       hiredWeek: 0, assignment: { type: 'idle', targetId: null },
     });
     state.staff.push(p);

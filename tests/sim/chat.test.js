@@ -12,7 +12,7 @@ function team(seed = 1, meaning = 70) {
   s.week = 120;
   addStaff(s, 'engineer', 'senior');
   const j = addStaff(s, 'engineer', 'junior');
-  s.staff.find((p) => p.seniority === 'senior' && !p.founder).assignment = { type: 'mentor', targetId: j.id };
+  s.staff.find((p) => p.seniority === 'senior' && !p.founder).menteeId = j.id;
   addStaff(s, 'marketer', 'mid');
   addStaff(s, 'support', 'mid');
   addStaff(s, 'sales', 'mid');
@@ -54,7 +54,7 @@ describe('chat content', () => {
   });
 
   it('routes launches and promotions to #wins, incidents to #incidents, items to #random, mood to #general', () => {
-    const s = team(2);
+    const s = team(3);
     const p = s.products[0];
     const launch = chatWeek(s, [{ type: 'launch', productId: p.id }]);
     expect(launch.some((m) => m.channel === 'wins')).toBe(true);
