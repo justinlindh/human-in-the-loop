@@ -132,6 +132,9 @@ const kitFor = (kind, model) => KITS[kind] ?? KITS[model];
 const LIVE = { screen: (u) => u.screen, rug: (u) => u.rug, glow: (u) => u.noc?.glow };
 
 const ownName = (o, model) => Object.keys(LIVE).find((k) => o === LIVE[k](model.userData));
+// Each mesh a piece shows. The operations center's alarm light is left out: the real one shows it only
+// while something is wrong.
+const eachShown = (model, use) => model.traverse((o) => { if (o.isMesh && o.visible && o !== model.userData.noc?.beacon) use(o); });
 
 // Kits by the shape of the piece they were made from: { key, parts: { name: { foot, meshes } } }. Two
 // pieces share one when they have the same meshes in the same places, and the same ones share a material;
@@ -143,8 +146,7 @@ const forget = (kit) => { for (const { meshes } of Object.values(kit.parts)) for
 function shapeOf(model) {
   model.updateMatrixWorld(true);
   const materials = [], rows = [model.userData.kind, model.userData.model];
-  model.traverse((o) => {
-    if (!o.isMesh || !o.visible) return;
+  eachShown(model, (o) => {
     if (!materials.includes(o.material)) materials.push(o.material);
     rows.push([o.geometry.uuid, materials.indexOf(o.material), o.material.name, ownName(o, model), o.castShadow, o.receiveShadow, o.renderOrder,
       ...o.matrixWorld.elements.map((v) => Math.round(v * 1e4))].join());
@@ -156,8 +158,7 @@ function shapeOf(model) {
 function* make(model, { key, materials }) {
   const { part: partOf } = kitFor(model.userData.kind, model.userData.model);
   const parts = {}, owns = new Map(), box = new THREE.Box3();
-  model.traverse((o) => {
-    if (!o.isMesh || !o.visible) return;
+  eachShown(model, (o) => {
     const own = ownName(o, model);
     for (const g of shells(o.geometry)) {
       const name = own === 'rug' ? 'mat' : partOf(o, box.copy(g.boundingBox).applyMatrix4(o.matrixWorld));
@@ -228,7 +229,7 @@ export function createAssembly({ parent, puff }) {
   const ready = (sample) => () => {
     const model = sample(), shape = shapeOf(model), uncut = new Set();
     if (made.has(shape.key)) return [];
-    model.traverse((o) => { if (o.isMesh && o.visible && !cut.has(o.geometry)) uncut.add(o.geometry); });
+    eachShown(model, (o) => { if (!cut.has(o.geometry)) uncut.add(o.geometry); });
     const lots = [];
     let room = 0;
     for (const g of uncut) {

@@ -19,6 +19,14 @@ function play() {
   const kits = () => { const out = []; R.scene.traverse((o) => { if (o.name === 'assembly') out.push(o); }); return out; };
   const real = (id) => { let f = null; R.scene.traverse((o) => { if (o.userData.kind === 'placed' && o.userData.placedId === id) f = o; }); return f; };
   const round = (b) => [...b.min.toArray(), ...b.max.toArray()].map((v) => +v.toFixed(3));
+  // How many triangles of something are on show, drawn by itself or along with the furniture round it.
+  const shown = (o) => {
+    let n = 0;
+    if (o.isMesh && (o.visible || o.userData.drawnByBatch)) n = (o.geometry.index ?? o.geometry.attributes.position).count / 3;
+    else if (!o.visible) return 0;
+    for (const c of o.children) n += shown(c);
+    return n;
+  };
   const buy = (S, id, x) => S.office.placed.push({ id, itemId: 'desk', level: 1, x, y: 1, rot: 0 });
   // What a purchase still has to make in the very frame it is bought.
   const late = (S) => { const n = madeKits(); clock.tick(); R.sync(S); return madeKits() - n; };
@@ -80,10 +88,13 @@ function play() {
     const { parts } = kitOf(model);
     const owned = S.office.placed.find((p) => p.id === 'my_' + itemId);
     if (owned) owned.level = +level; else S.office.placed.push({ id: 'my_' + itemId, itemId, level: +level, x: 1, y: 1, rot: 0 });
-    run(S, 2, () => { last = kits()[0] ?? last; });
+    let standIn = 0;
+    run(S, 2, () => { last = kits()[0] ?? last; if (kits()[0]) standIn = shown(last); });
+    // The alarm light on the wall of screens stays off until something is wrong.
+    model.userData.noc?.beacon?.removeFromParent();
     const whole = new THREE.Box3().setFromObject(model), kit = new THREE.Box3();
     for (const p of Object.values(parts)) kit.expandByObject(p);
-    out.others[key] = { played: last?.children.map((p) => p.name.replace('kit_', '')).sort(), whole: round(whole), kit: round(kit), after: kits().length, scale: real('my_' + itemId).scale.x };
+    out.others[key] = { standIn, finished: shown(real('my_' + itemId)), played: last?.children.map((p) => p.name.replace('kit_', '')).sort(), whole: round(whole), kit: round(kit), after: kits().length, scale: real('my_' + itemId).scale.x };
   }
   // The operations center upgraded in every view: its wall of screens, on the real one and on the stand-in.
   const big = S.office.placed.find((p) => p.id === 'my_noc');
@@ -153,6 +164,13 @@ describe('a bought desk', () => {
       expect(o.after, id).toBe(0);
       expect(o.scale, id).toBe(1);
       o.whole.forEach((v, i) => expect(o.kit[i], `${id} ${i}`).toBeCloseTo(v, 2));
+    }
+  });
+
+  it('shows in its last frame exactly what the finished piece shows', () => {
+    for (const [id, o] of Object.entries(out.others)) {
+      expect(o.finished, id).toBeGreaterThan(100);
+      expect(o.standIn, id).toBe(o.finished);
     }
   });
 
