@@ -11,7 +11,7 @@ function play() {
   const THREE = await import('three');
   const { createRuntime } = await at('scripts/studio/runtime.mjs');
   const { createMockSim } = await at('src/dev/mockSim.js');
-  const S = createMockSim({ scenario: 'floor', seed: 7 }).state;
+  let S = createMockSim({ scenario: 'floor', seed: 7 }).state;
   const motion = { matches: false, addEventListener() {}, removeEventListener() {} };
   Object.defineProperty(globalThis, 'matchMedia', { get: () => () => motion, set() {} });
   const { R, clock } = await createRuntime({ state: S, quality: 'medium' });
@@ -77,6 +77,13 @@ function play() {
   out.low = plain();
   R.setQuality('medium'); motion.matches = true;
   out.less = plain();
+  // The office goes from under it: back to the last one, then for another company's.
+  motion.matches = false;
+  const left = () => ({ wave: !!named('move_wave'), hidden: [...R.office.placed.values()].filter((e) => !e.obj.visible).length, waiting: [...R.office.placed.keys()].filter((id) => R.office.waiting(id)).length });
+  back(); move(2); run(3.6); out.under = [!!named('move_wave')];
+  S.officeStage = 1; run(0.1); out.under.push(left());
+  back(); move(2); run(3.6); out.under.push(!!named('move_wave'));
+  S = createMockSim({ scenario: 'floor', seed: 13 }).state; run(0.1); out.under.push(left());
   console.log('RESULT ' + JSON.stringify(out));
   process.exit(0);
 `;
@@ -122,5 +129,9 @@ describe('the wave of furniture as a company moves in', () => {
     expect(out.turnedLow).toEqual({ wave: false, shown: true });
     expect(out.low).toEqual({ any: false, hid: false });
     expect(out.less).toEqual({ any: false, hid: false });
+  });
+  it('leaves nothing hidden and nobody waiting when another office or another company takes its place', () => {
+    const clear = { wave: false, hidden: 0, waiting: 0 };
+    expect(out.under).toEqual([true, clear, true, clear]);
   });
 });

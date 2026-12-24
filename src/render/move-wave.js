@@ -97,12 +97,12 @@ export function createMoveWave({ getOffice, playing }) {
 
   function finish() {
     if (!run) return;
-    const { group, draws, pieces, office } = run;
+    const { group, draws, pieces } = run;
     run = null;
     group?.removeFromParent();
     for (const { mesh } of draws) if (mesh.isInstancedMesh) mesh.dispose();
     for (const p of pieces) if (p.kit) letGo(p.kit);
-    if (getOffice()?.current === office) getOffice().setWaiting([]);
+    getOffice()?.setWaiting([]);
   }
 
   function update(dt) {

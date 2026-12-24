@@ -1170,6 +1170,8 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
   function clearPlaced() {
     endDrop();
     dropBatch();
+    waits.clear();
+    unshown.clear();
     for (const { obj } of [...placed.values(), ...dying]) discardFurniture(obj);
     placed.clear();
     dying.length = 0;
