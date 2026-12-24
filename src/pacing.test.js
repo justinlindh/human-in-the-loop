@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createPacer, createFrameClock, LOGIC_STEP, MAX_CATCHUP, WEEK_SECONDS, MAX_STEP, readSeconds, createAttention, outsideClock, createFrameGate, createFramePacer, createRefreshMeter, refreshStride, lowStride, frameCapOn, FRAME_CAP, IDLE_CAP, speedOnStart, createFrameGuard, createWeekGuard, startFrames } from './pacing.js';
+import { createPacer, createFrameClock, LOGIC_STEP, MAX_CATCHUP, WEEK_SECONDS, MAX_STEP, readSeconds, createAttention, outsideClock, createFrameGate, createFramePacer, createRefreshMeter, refreshStride, lowStride, frameCapOn, FRAME_CAP, IDLE_CAP, speedOnStart, createFrameGuard, createWeekGuard, startFrames, markPressing } from './pacing.js';
 import { B } from './sim/balance.js';
 import { createGame, dispatch, clockHeld } from './sim/index.js';
 import { needsAnswer, opensEarly, queueDecision } from './sim/asks.js';
@@ -1323,5 +1323,36 @@ describe('a week that throws halfway', () => {
     expect(reported).toEqual(['halfway']);
     weeks.reset();
     expect(weeks.play(() => ['a week'])).toEqual(['a week']);
+  });
+});
+
+describe('the question a finished launch waits for', () => {
+  const test = { id: 'q', priority: 'normal', rush: true, ref: { eventId: 'first_user_test' } };
+  const other = { id: 'o', priority: 'normal', rush: true, ref: { eventId: 'other_event' } };
+  const building = (progress) => ({ asks: [test], projects: [{ progress, pointsNeeded: 100, userTest: { fixed: null } }] });
+  // Seconds of running play from the menu or card closing until an ask opens.
+  const opensAfter = (state, shut, speed = 4) => {
+    const att = createAttention(B.attention);
+    att.tick(1, shut);
+    // The frame that sees a card gone only marks the close.
+    if (shut.modal) att.tick(1, { speed });
+    for (let i = 1; i <= 20; i++) if (att.tick(1, { speed, asks: markPressing(state, [test]) }).present) return i;
+    return null;
+  };
+
+  it('opens launchBreath after a menu or a card once the work is done', () => {
+    expect(opensAfter(building(100), { panel: true })).toBe(B.attention.launchBreath);
+    expect(opensAfter(building(100), { modal: true })).toBe(B.attention.launchBreath);
+  });
+
+  it('keeps the usual pauses while the work is not done', () => {
+    expect(opensAfter(building(99), { panel: true })).toBe(B.attention.panelBreath);
+    expect(opensAfter(building(99), { modal: true })).toBe(B.attention.followUpGap);
+  });
+
+  it('marks only that question', () => {
+    expect(markPressing(building(100), [other, test]).map((a) => !!a.pressing)).toEqual([false, true]);
+    expect(markPressing(building(99), [other, test]).map((a) => !!a.pressing)).toEqual([false, false]);
+    expect(markPressing({ asks: [] }, [other])).toEqual([other]);
   });
 });
