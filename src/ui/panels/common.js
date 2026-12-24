@@ -5,6 +5,7 @@ import { outageHeadline } from '../../sim/incidents.js';
 import { productName } from '../../data/product-names.js';
 import { ERA_IDS } from '../../data/eras.js';
 import { ROLE_JOBS, ROLE_JOBS_FALLBACK } from '../../data/roles.js';
+import { JOB_SKILL, STAT } from '../stats.js';
 
 export const KIND_LABEL = { new: 'New product', update: 'Update', migration: 'Migration', refactor: 'Refactor', craft: 'Craft project', research: 'Internal tool', y2k_compliance: 'Y2K compliance' };
 
@@ -75,6 +76,15 @@ export function assignmentText(state, p) {
 
 // A job's name. Before there are agents, the people checking are checking the work.
 export const jobLabel = (state, type) => (type === 'oversight' && !agentsHere(state) ? 'Checking the work' : ASSIGNMENT_LABEL[type] ?? type);
+
+// "counts most in Support" for the skill a job of this type goes by, else null.
+export const countsMostIn = (state, type, skillId) => (JOB_SKILL[type] === skillId ? `counts most in ${jobLabel(state, type)}` : null);
+
+// "Craft 62 counts most", for a job offered to this person, else null.
+export function countingSkill(p, type) {
+  const id = JOB_SKILL[type];
+  return id ? `${STAT[id].skill} ${Math.round(p.skills?.[id] ?? 0)} counts most` : null;
+}
 
 // Options for a person's assignment dropdown. Value encodes "type:targetId".
 export function assignmentOptions(state, p) {

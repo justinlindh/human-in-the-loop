@@ -4,7 +4,7 @@ import { meaningHelp } from '../meaningHelp.js';
 import { h, setText, setWidth, fmtMoney, toggleClass } from '../dom.js';
 import { B, MOOD_INFO, capacityOf, traitInfo, roleName } from '../content.js';
 import { portrait, portraitLive, roleChip, seniorityChip, traitChips, liveView, tabs, confirmButton, sparkline, moodColor } from '../widgets.js';
-import { assignmentOptions, doingText, mentorOf, menteeOf, mentoringText, isAvailable } from './common.js';
+import { assignmentOptions, doingText, mentorOf, menteeOf, mentoringText, isAvailable, countingSkill } from './common.js';
 import { icon } from '../icons.js';
 import { STATS, strengthChip } from '../stats.js';
 import { hireView } from './hire.js';
@@ -128,7 +128,7 @@ function assignSelect(ctx, s, p, highlight = false) {
     title: 'What they work on',
     value: `${p.assignment.type}:${p.assignment.targetId ?? ''}`,
     disabled: p.mood === 'away',
-    options: Object.values(groups).flat(),
+    options: Object.values(groups).flat().map((o) => (ctx.next ? { ...o, sub: countingSkill(p, o.type) } : o)),
     onChange: (v, o) => ctx.act({ type: 'assign', staffId: p.id, assignment: { type: o.type, targetId: o.targetId } }),
   });
   if (highlight) pk.el.classList.add('advhi');
@@ -471,7 +471,7 @@ export function staffPanel(ctx, arg) {
         path: p.pathPending ? h('button.btn.primary', { onclick: () => openPathPicker(ctx, p.id) }, icon('path'), ' Choose a career path') : null,
         growth: [
           h('div.row', null, h('b.num', { text: `Lv ${p.level}` }), h('div.bar', { style: { flex: 1 } }, xpFill), xpText),
-          h('div.small.muted', { text: `Salary ${fmtMoney(p.salary)}/wk · hired week ${p.hiredWeek}` }),
+          h('div.small.muted', { text: `Hired week ${p.hiredWeek}` }),
           p.path ? h('div.pathinfo', null, h('b', null, p.legend ? icon('legend') : icon('path'), ` ${p.legend ? 'Legend ' : ''}${PATHS[p.path]?.name ?? p.path}`),
             h('div.small.muted', { text: PATHS[p.path]?.desc ?? '' })) : null,
           h('div.section', null, h('h3', null, 'Condition'),

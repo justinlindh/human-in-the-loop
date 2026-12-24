@@ -11,6 +11,8 @@ import { canTake } from '../../sim/hire-runway.js';
 import { occupiedDesks, assignSeats } from '../../sim/office.js';
 import { runwayLine } from '../hireRunway.js';
 import { createWire } from '../next/beads.js';
+import { countsMostIn } from './common.js';
+import { ROLES } from '../../data/roles.js';
 
 export const DESK_ITEM = 'desk';
 export const deskCost = () => CATALOG[DESK_ITEM]?.costs?.[0] ?? 0;
@@ -234,7 +236,10 @@ export function hireView(ctx) {
         const wire = createWire('know');
         wire.tint(STAT[id].color);
         wire.set(value, { jump: true });
-        return h('div.nx-h-skill', null, h('span', { text: STAT[id].skill }), h('b.num', { text: String(value) }), wire.el);
+        // The job their role starts in.
+        const counts = countsMostIn(s, ROLES[c.role]?.defaultAssignment, id);
+        return h(`div.nx-h-skill${counts ? '.nx-counts' : ''}`, null, h('span', { text: STAT[id].skill }), h('b.num', { text: String(value) }), wire.el,
+          counts ? h('span.nx-countsline', { text: counts }) : null);
       })),
       watch, runway,
       h('div.nx-h-money', null,
