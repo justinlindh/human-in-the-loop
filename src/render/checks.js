@@ -1138,9 +1138,10 @@ export function setupY2kClock(R, S) {
 }
 
 // The countdown at the wall clock from all four views. The close camera goes through nothing on its way,
-// nobody's head fills the picture, it sees the faces of the row, the clock is in the clear as it turns, and
-// nobody stands in furniture, also from the views that cut the clock's wall away. Night falls for it, and
-// it is day again after it.
+// nobody's head fills the picture, it sees the faces of the row, the clock is in the clear as it turns,
+// three or more are seen from head to toe while they are down, from behind and from the front, and nobody
+// stands in furniture, also from the views that cut the clock's wall away. Night falls for it, and it is
+// day again after it.
 export async function runY2kClockChecks(R, S, { dt = 1 / 30 } = {}) {
   const results = [];
   const frame = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
@@ -1153,8 +1154,8 @@ export async function runY2kClockChecks(R, S, { dt = 1 / 30 } = {}) {
     frame();
     const c = R.office.clock, faces = {};
     if (c) dial.set(c.x + Math.sin(c.rotY) * 0.2, c.y + 0.2, c.z + Math.cos(c.rotY) * 0.2);
-    const out = { frames: 0, worst: 0, row: null, filmed: null, through: null, headNear: Infinity, covered: null, night: 0 };
-    for (let i = 0, down = false; i < 30 * 21; i++) {
+    const out = { frames: 0, worst: 0, row: null, filmed: null, through: null, headNear: Infinity, covered: null, night: 0, whole: Infinity };
+    for (let i = 0, down = false; i < 30 * 26; i++) {
       frame();
       const run = R.moments.y2k, team = R.moments.active.filter(([, kind]) => kind === 'y2k').map(([id]) => id);
       if (run) {
@@ -1187,12 +1188,20 @@ export async function runY2kClockChecks(R, S, { dt = 1 / 30 } = {}) {
         const { film } = R.probe(id);
         if (film?.visible >= 0.5) faces[id] = Math.min(faces[id] ?? 180, film.faceCam);
       }
-      if (t > Y2K.clock && t < Y2K.leave) out.covered ??= R.office.clock?.up ? between(pos, dial) : 'no wall';
+      if (t > Y2K.clock && t < Y2K.turn) out.covered ??= R.office.clock?.up ? between(pos, dial) : 'no wall';
+      if ((t > Y2K.duck + 0.4 && t < Y2K.turn) || (t > Y2K.front && t < Y2K.peek)) {
+        const cam = R.swoop.camera, p = new THREE.Vector3();
+        const shown = (x, y, z) => { p.set(x, y, z).project(cam); return Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z < 1; };
+        out.whole = Math.min(out.whole, team.filter((id) => {
+          const { x, z } = R.walkOf(id).pos;
+          return R.walkOf(id).temp?.anim === 'cower' && shown(x, 0, z) && shown(x, 0.85, z) && !between(pos, p.set(x, 0.45, z));
+        }).length);
+      }
     }
     const seen = Object.values(faces).filter((a) => a <= 60).length, day = Math.abs(R.moments.hour(0.5) - 0.5) < 0.01;
-    const shot = !!out.row && !!out.filmed && Math.abs(out.frames * dt - Y2K.seconds) < 0.2 && seen >= 3 && !out.through && out.headNear > 0.45 && !out.covered;
+    const shot = !!out.row && !!out.filmed && Math.abs(out.frames * dt - Y2K.seconds) < 0.2 && seen >= 3 && !out.through && out.headNear > 0.45 && !out.covered && out.whole >= 3;
     results.push({ name: `moment:y2k_clock:${view}`, pass: shot && out.worst < 0.01 && out.night > 0.99 && day,
-      wallShows: !!c?.up, row: out.row, filmed: out.filmed, seconds: +(out.frames * dt).toFixed(2), facesSeen: seen, insidePct: +(100 * out.worst).toFixed(2), cameraThrough: out.through, nearestHeadM: +out.headNear.toFixed(2), clockCovered: out.covered, night: +out.night.toFixed(2), dayAfter: day });
+      wallShows: !!c?.up, row: out.row, filmed: out.filmed, seconds: +(out.frames * dt).toFixed(2), facesSeen: seen, insidePct: +(100 * out.worst).toFixed(2), cameraThrough: out.through, nearestHeadM: +out.headNear.toFixed(2), clockCovered: out.covered, wholeWhileDown: out.whole, night: +out.night.toFixed(2), dayAfter: day });
     // The view turns, which keeps swoops away for four seconds.
     R.rotateView(1);
     for (let i = 0; i < 150; i++) frame();

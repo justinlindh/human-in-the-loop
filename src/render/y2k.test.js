@@ -3,6 +3,8 @@ import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { rowSpots } from './y2k.js';
 import { Y2K } from './swoop.js';
+import { MOMENT_KINDS } from './spotlight-kinds.js';
+import { B } from '../sim/balance.js';
 
 const ROOT = resolve(__dirname, '../..');
 // The last seconds of 1999 as the renderer plays them, on the studio engine: the whole renderer, in a
@@ -30,9 +32,9 @@ function play() {
     R.swoop.setGame('y2k' + n++);
     setupY2kClock(R, S);
     if (!swoops) dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops } }));
-    const g = { row: false, on: null, frames: 0, flinch: [], night: 0, wall: null, wallAtClock: null, jump: 0, gone: 0 };
+    const g = { row: false, on: null, frames: 0, down: [], rise: [], night: 0, wall: null, wallAtClock: null, jump: 0, gone: 0, lasts: 0 };
     let hour = R.moments.hour(0.5);
-    for (let i = 1; i <= 30 * 24; i++) {
+    for (let i = 1; i <= 30 * 28; i++) {
       frame();
       if (skip && i === skip * 30) R.endSpotlight();
       if (i === (turnAt ?? 0) * 30) R.rotateView(2);
@@ -58,9 +60,14 @@ function play() {
         g.frames++;
         if (g.frames === Math.round(${Y2K.midnight} * 30)) g.wallAtClock = R.office.clock.up;
       }
-      if (team.length && team.every((id) => R.walkOf(id)?.temp?.anim === 'flinch')) g.flinch.push(t);
+      // When all of them are down, and when some still are.
+      const low = team.filter((id) => R.walkOf(id)?.temp?.anim === 'cower').length;
+      if (d) g.lasts = d.t;
+      if (low && low === team.length) g.down.push(t);
+      if (low) g.rise.push(t);
     }
-    g.flinch = [g.flinch[0] ?? null, g.flinch.at(-1) ?? null];
+    g.down = [g.down[0] ?? null, g.down.at(-1) ?? null, g.rise.at(-1) ?? null];
+    delete g.rise;
     g.day = R.moments.hour(0.5);
     g.left = R.moments.active.length;
     g.wallAfter = !!R.office.clock?.up;
@@ -118,13 +125,23 @@ describe('the last seconds of 1999', () => {
     }
     expect(r.turned.wallAfter).toBe(false);
   });
-  it('have everybody down as the clock turns, and up again before the camera leaves', () => {
+  it('have everybody down as the clock turns, long enough to see from both sides, and up again before the camera leaves', () => {
     for (const g of [r.full, r.turned]) {
-      const midnight = g.on + Y2K.midnight;
-      expect(g.flinch[0]).toBeLessThan(midnight);
-      expect(g.flinch[1]).toBeGreaterThan(midnight);
-      expect(g.flinch[1]).toBeLessThan(g.on + Y2K.leave);
+      const [from, first, last] = g.down;
+      expect(from).toBeLessThan(g.on + Y2K.midnight);
+      expect(first - from).toBeGreaterThan(3);
+      expect(first).toBeGreaterThan(g.on + Y2K.front);
+      expect(last).toBeGreaterThan(first + 0.5);   // one of them looks up before the others
+      expect(last).toBeLessThan(g.on + Y2K.leave - 1);
     }
+  });
+  it('take longer only where they duck at the clock', () => {
+    for (const g of [r.full, r.turned, r.off]) expect(g.lasts).toBeCloseTo(MOMENT_KINDS.y2k_rollover.seconds, 0);
+    for (const g of [r.low, r.offTurned, r.offLate]) {
+      expect(g.lasts).toBeCloseTo(B.y2k.gatherSeconds + B.y2k.countdownSeconds + B.y2k.anticlimaxSeconds + B.y2k.invoiceSeconds, 0);
+      expect(g.down).toEqual([null, null, null]);
+    }
+    expect(MOMENT_KINDS.y2k_rollover.seconds).toBeCloseTo(B.y2k.gatherSeconds + B.y2k.countdownSeconds + Y2K.seconds - Y2K.midnight + B.y2k.invoiceSeconds, 5);
   });
   it('are at night, and it is day again after them', () => {
     for (const g of [r.full, r.turned, r.off, r.offTurned, r.low, r.cut, r.late, r.offLate, r.away]) {
@@ -154,7 +171,7 @@ describe('the last seconds of 1999', () => {
     expect(told).toEqual([false]);
     expect(r.away.frames / 30).toBeCloseTo(Y2K.seconds, 0);
     expect(r.away.wallAtClock).toBe(true);
-    expect(r.away.flinch[1]).toBeLessThan(r.away.on + Y2K.leave);
+    expect(r.away.down[2]).toBeLessThan(r.away.on + Y2K.leave);
   });
   it('leave the clock at 00:00, in a loaded game too, and only there', () => {
     for (const g of [r.full, r.low, r.offTurned, r.offLate, r.early]) expect(g.says).toBe('00:00');

@@ -286,7 +286,7 @@ const SPECS = {
     share('filmFace', 'face within 60 deg of the close camera and >= 50% unblocked, as it passes', (x) => (x.film?.faceCam ?? 180) <= 60 && x.film.visible >= 0.5, 0.2),
   ]),
   'y2k.clock_nothing': y2kClock('nothing', [
-    share('ducks', 'they duck as it turns, and come back up', (x) => x.anim === 'flinch', 0.2),
+    share('ducks', 'they are down for a good part of it', (x) => x.anim === 'cower', 0.4),
   ]),
   'y2k.clock_invoice': y2kClock('invoice', []),
   'growth.honoree': { moment: 'growth', beat: 'cheer', role: 'honoree', rules: [
@@ -785,7 +785,7 @@ const SCENARIOS = {
     setup: "(await import('/src/render/checks.js')).setupMusic(R, S, { standup: true })" },
   petcat: { moment: 'pet', query: 'mock=floor', patch: {}, seconds: 6,
     setup: "(await import('/src/render/checks.js')).setupPetPasser(R, S, 'cat', 2.104, 1.0)" },
-  y2k_clock: { moment: 'y2k', query: 'mock=floor', era: 'dotcom', patch: {}, seconds: 20,
+  y2k_clock: { moment: 'y2k', query: 'mock=floor', era: 'dotcom', patch: {}, seconds: 24,
     setup: "(await import('/src/render/checks.js')).setupY2kClock(R, S)" },
   y2k: { query: 'mock=garage', patch: {}, seconds: 20,
     steps: [{ at: 0, js: "S.flags.y2k = { stage: 'rollover', rolloverWeek: S.week, printerId: 'y2k-printer' }; S.office.props = [{ id: 'y2k-printer', prop: 'printer', x: 4, y: 0, since: S.week }];" }] },
