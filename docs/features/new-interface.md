@@ -5,12 +5,14 @@
 ## Top bar
 
 - Company, cash, team, three bead meters and the calendar line, with speed keys, the advisors' lightbulb (its dot and glow as in today's interface) and mail. A small window, a phone on its side and a phone under 390 px wide have one running speed key, which steps through the speeds.
+- Pressing a figure or a meter (each week, income, team, brand, know-how, messy code) says what it does, under it; a second press, a press elsewhere or Escape puts it away. The cash opens the money card instead.
 - Figures arrive: a new company's top bar has cash, each week and the team; income, the brand meter and the chat come with the first thing shipped, and the know-how and messy code meters once something has broken or either is in a bad way. A choice that would move a hidden meter shows it, and the chat comes early if it has a question or news worth keeping.
 - Money: pressing the cash opens the card with where a week of cash goes. Beside "Each week", a company losing money reads the weeks it has left ("26 wk left", amber from 30, red from 12) and one below zero its losing weeks ("6 losing wk left"), or "holding, 6 wk left" in amber in a week that earns. A company that sells only boxes reads "Boxes $X/wk" where Income was; one with both reads the boxes beside the monthly income.
 
 ## Needs list
 
 - A short list of things that need you, each with a fix and, unless it is red, "Leave it": what is left stays away for that company, saving and loading included, until the problem was solved and starts again (a move comes back once when its date passes; maintenance and an idle person stay away for a year whatever happens in between, then come back; a career path, an office or a chat question never returns); a number only where pressing leads to the thing (on a menu, on the cash for money trouble, on the chat box for a question), and a menu opened with one shows the thing on a line at the top with its button.
+- People in trouble have rows of their own: burnt out (with time off beside it, for one person), unhappy, and without a desk. One person's row opens them, several open the People menu, and "Get a desk" opens the shop at the desk.
 
 ## The first week
 

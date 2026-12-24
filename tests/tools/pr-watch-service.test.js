@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { makeTemp, toolTmp } from '../../scripts/tools/tmp.mjs';
-import { affectsSomeone, authorLane, failingChecks, findTeam, pushedLanes, siteLane, worktreeBranches } from '../../scripts/tools/pr-watch-service.mjs';
+import { affectsSomeone, authorLane, codeStamp, failingChecks, findTeam, pushedLanes, siteLane, worktreeBranches } from '../../scripts/tools/pr-watch-service.mjs';
 
 const SERVICE = resolve(__dirname, '../../scripts/tools/pr-watch-service.mjs');
 const MEMBERS = ['team-lead', 'reviewer', 'reviewer2', 'tools', 'tools2', 'integrator', 'sim', 'art', 'ui', 'video'];
@@ -532,6 +532,22 @@ describe('pr-watch-service parts', () => {
       // A pusher who is not on the team, or no record, leaves it to the worktree and prefix.
       expect(authorLane('ui/b', ['ui', 'ui2'], at, pushed)).toBe('ui');
       expect(pushedLanes(join(dir, 'missing')).size).toBe(0);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it('stamps its code with every file it imports, so a change to one restarts it', () => {
+    const dir = makeTemp('pr-watch-code-');
+    try {
+      writeFileSync(join(dir, 'main.mjs'), "import { a } from './a.mjs';\n");
+      writeFileSync(join(dir, 'a.mjs'), "export { b } from './b.mjs';\n");
+      writeFileSync(join(dir, 'b.mjs'), 'export const b = 1;\n');
+      const stamp = () => codeStamp(join(dir, 'main.mjs'));
+      const first = stamp();
+      expect(stamp()).toBe(first);
+      writeFileSync(join(dir, 'b.mjs'), 'export const b = 2;\n');
+      expect(stamp()).not.toBe(first);
+      rmSync(join(dir, 'b.mjs'));
+      expect(stamp()).not.toBe(first);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 
