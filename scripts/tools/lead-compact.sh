@@ -106,17 +106,21 @@ if [ -n "$check" ]; then
   printf 'held: %s\n' "${held[@]}"; exit 3
 fi
 
+# The last thing said in the session. The transcript also gains records that are nothing said (titles, request
+# bookkeeping) while a session sits idle, so its size does not tell.
+said() { records | tail -n 1 | jq -r '.uuid // .timestamp // empty'; }
+why=""
 # Types /compact into the empty input line, or finds it there unsent by an earlier run, and presses
 # Enter only if the line holds exactly that and nothing has happened meanwhile. It is taken back only
 # from a line that holds nothing else, so nothing anyone else typed is removed; lines are compared
 # without whitespace, since a narrow pane wraps them.
 send() {
-  local text=/compact got size
-  got="$(box)" || return 1
+  local text=/compact got at
+  got="$(box)" || { why="the input line could not be read"; return 1; }
   got="${got//[[:space:]]/}"
-  size="$(stat -c %s "$transcript")"
+  at="$(said)"
   if [ -z "$got" ]; then tmux send-keys -t "$pane" -l "$text"; sleep "${PANE_GAP:-1}"
-  elif [ "$got" != "$text" ]; then return 1
+  elif [ "$got" != "$text" ]; then why="the input line has other text"; return 1
   fi
   local i
   got=''
@@ -124,9 +128,13 @@ send() {
   got="${got//[[:space:]]/}"
   # The line is read last, with no settling time after it, so nothing typed meanwhile goes out with it.
   local last
-  if [ "$got" = "$text" ] && [ "$(stat -c %s "$transcript")" = "$size" ] && [ "$(unread)" = 0 ] && ! spinner \
-    && last="$(PANE_GAP=0 box)" && [ "${last//[[:space:]]/}" = "$text" ]; then
+  if [ "$got" != "$text" ]; then why="the input line did not read back as $text"
+  elif [ "$(said)" != "$at" ]; then why="the session took a new turn"
+  elif [ "$(unread)" != 0 ]; then why="a message arrived"
+  elif spinner; then why="the pane shows the lead working"
+  elif last="$(PANE_GAP=0 box)" && [ "${last//[[:space:]]/}" = "$text" ]; then
     tmux send-keys -t "$pane" Enter; return 0
+  else why="the input line changed at the last look"
   fi
   # Read once more, with no settling time after it, so the keys follow the look as closely as they can.
   if [ "$got" = "$text" ] && got="$(PANE_GAP=0 box)" && [ "${got//[[:space:]]/}" = "$text" ]; then
@@ -136,7 +144,7 @@ send() {
 }
 boundaries() { grep -c '"subtype":"compact_boundary"' "$transcript"; }
 before="$(boundaries)"
-send || { echo "held: the lead's session changed while /compact was typed; not sent"; exit 3; }
+send || { echo "held: the lead's session changed while /compact was typed; not sent ($why)"; exit 3; }
 end=$((SECONDS + ${HITL_LEAD_CONFIRM:-600}))
 until [ "$(boundaries)" -gt "$before" ]; do
   [ $SECONDS -lt $end ] || { echo "/compact sent to the lead, but no compaction was recorded" >&2; exit 1; }

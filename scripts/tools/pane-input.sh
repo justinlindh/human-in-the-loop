@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Reads a Claude Code session's tmux pane, and reads, clears and fills its input box.
 # Usage: pane-input.sh screen <pane>        print the pane's whole screen at full size (exit 1: no such pane)
-#        pane-input.sh read <pane>          print the text in the input box (exit 3: no input line on screen)
+#        pane-input.sh read <pane>          print the text in the input box (exit 3: no input line on screen);
+#                                           a dim suggestion or placeholder is not text in the box
 #        pane-input.sh clear <pane>         empty the input box, checking it on screen (exit 1: it would not empty)
 #        pane-input.sh put <pane> <text>    clear it, type <text>, and check the box holds exactly <text>
 #                                           (retyped up to 3 times; exit 1 and nothing left typed when it never does)
@@ -43,23 +44,59 @@ full_screen() {
     tmux resize-pane -t "$pane" -Z 2>/dev/null; sleep "$redraw"
   fi
   screen="$(tmux capture-pane -p -t "$pane" | sed 's/\xc2\xa0/ /g')"
+  # With the text attributes, which tell typed text from a grey suggestion.
+  marked="$(tmux capture-pane -p -t "$pane" -e | sed 's/\xc2\xa0/ /g')"
   if [ "$ours" = 1 ]; then restore; sleep "$gap"; fi
 }
 
 read_box() {
-  local screen
+  local screen marked
   full_screen
-  # The box runs from the last line starting with the prompt mark to the next rule; an empty box shows
-  # nothing or the session's placeholder hint.
+  # The box runs from the last line starting with the prompt mark to the next rule. Claude Code shows its
+  # suggestions and placeholder dim, so dim text is not in the box. The cursor shows as one inverse cell, which
+  # over a suggestion is its first letter.
   awk '
-    /^❯/ { found = 1; n = 0; delete buf; inbox = 1; sub(/^❯ */, ""); buf[n++] = $0; next }
-    inbox && /^─/ { inbox = 0; next }
-    inbox { sub(/^  /, ""); buf[n++] = $0 }
+    function sgr(codes,   c, n, j) {
+      n = split(codes, c, ";")
+      if (!n) dim = inv = 0
+      for (j = 1; j <= n; j++) {
+        if (c[j] == 38 || c[j] == 48 || c[j] == 58) j += c[j + 1] == 2 ? 4 : c[j + 1] == 5 ? 2 : 0
+        else if (c[j] + 0 == 0 && c[j] !~ /:/) dim = inv = 0
+        else if (c[j] == 2) dim = 1
+        else if (c[j] == 22) dim = 0
+        else if (c[j] == 7) inv = 1
+        else if (c[j] == 27) inv = 0
+      }
+    }
+    # Sets full to the line without its escapes and typed to what of it is not a suggestion. Attributes carry
+    # over from line to line, as tmux writes them.
+    function strip(line,   part, seg, d, v, n, m, i, t, rest) {
+      n = split(line, part, "\033"); m = 0; full = typed = ""
+      for (i = 1; i <= n; i++) {
+        t = part[i]
+        if (i > 1) {
+          if (match(t, /^\[[0-9;:]*m/)) { sgr(substr(t, 2, RLENGTH - 2)); t = substr(t, RLENGTH + 1) }
+          else if (t ~ /^\]/) t = ""
+          else if (t ~ /^\\/) t = substr(t, 2)
+          else sub(/^\[[0-9;?]*[A-Za-z]/, "", t)
+        }
+        gsub(/[\016\017]/, "", t)
+        if (t != "") { m++; seg[m] = t; d[m] = dim; v[m] = inv }
+      }
+      for (i = 1; i <= m; i++) {
+        full = full seg[i]
+        rest = typed; gsub(/❯| /, "", rest)
+        if (!d[i] && !(v[i] && length(seg[i]) == 1 && i < m && d[i + 1] && rest == "")) typed = typed seg[i]
+      }
+    }
+    { strip($0) }
+    full ~ /^❯/ { found = 1; n = 0; delete buf; inbox = 1; sub(/^❯/, "", typed); sub(/^ */, "", typed); buf[n++] = typed; next }
+    inbox && full ~ /^─/ { inbox = 0; next }
+    inbox { sub(/^  /, "", typed); buf[n++] = typed }
     END { if (!found) exit 3
           out = ""; for (i = 0; i < n; i++) out = out (i ? "\n" : "") buf[i]
           gsub(/[ \n]+$/, "", out)
-          if (out ~ /^Try "/) out = ""
-          print out }' <<<"$screen"
+          print out }' <<<"$marked"
 }
 flat() { tr -d '[:space:]' <<<"$1"; }
 
