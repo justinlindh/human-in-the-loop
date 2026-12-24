@@ -76,12 +76,26 @@ export function compareView(ctx, { openCard, back, assign }) {
       });
       return h('tr', { dataset: { staff: p.id }, onclick: () => openCard(p.id) }, ...cells);
     }));
+    const table = h('table.nx-cmp', null, h('thead', null, head), body);
+    const wrap = h('div.nx-c-scroll', null, table);
+    const more = h('span.nx-c-more', { hidden: true }, 'Swipe for more columns \u203A');
+    watchWidth(wrap, table, more);
     return [
       h('div.nx-c-top', null,
         h('button.btn.small', { type: 'button', onclick: back }, icon('arrow.back'), ' Back'),
-        h('h3', { text: 'Compare the team' })),
-      h('div.nx-c-scroll', null, h('table.nx-cmp', null, h('thead', null, head), body)),
+        h('h3', { text: 'Compare the team' }),
+        more),
+      wrap,
     ];
+  }
+
+  let watcher = null;
+  function watchWidth(wrap, table, more) {
+    watcher?.disconnect();
+    if (typeof ResizeObserver !== 'function') return;
+    watcher = new ResizeObserver(() => { more.hidden = table.offsetWidth <= wrap.clientWidth + 1; });
+    watcher.observe(wrap);
+    watcher.observe(table);
   }
 
   const view = liveView((s) => [meaningShown(s) ? 1 : 0, s.outage?.responderIds?.join(), idleStaff(s).map((p) => p.id).join(),

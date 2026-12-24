@@ -127,5 +127,14 @@
   .hitl.nxt .nx-cmp td { padding-inline: 0.2em; }
   .hitl.nxt .nx-cmp th .btn { padding-inline: 0.15em; gap: 1px; }
 }
+/* A narrow window puts someone's tag under their name, which gives the last columns room. */
+@media (max-width: 900px) {
+  .hitl.nxt .nx-cmp .nx-c-open { display: grid; grid-template-columns: auto auto; justify-content: start; justify-items: start; column-gap: 0.35em; row-gap: 0; text-align: left; }
+  .hitl.nxt .nx-cmp .nx-c-open > :not(b, .nx-p-flag) { grid-row: span 2; }
+  .hitl.nxt .nx-cmp .nx-c-open .nx-p-flag { grid-column: 2; }
+  .hitl.nxt .nx-cmp .nx-c-open:not(:has(.nx-p-flag)) > b { grid-row: span 2; }
+}
+/* Where the columns still do not fit, the top line says they can be swiped to. */
+.hitl.nxt .nx-c-more { margin-left: auto; font-size: var(--text-note); font-weight: 700; white-space: nowrap; }
 /* Below a small desktop the type comes down too, never under the kit's 12 px. */
 @media (max-width: 1100px) { .hitl.nxt .nx-cmp { font-size: 12px; } .hitl.nxt .nx-cmp .nx-p-flag { font-size: 1em; } }

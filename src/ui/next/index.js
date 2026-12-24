@@ -17,6 +17,7 @@ import { clockHeld } from '../../sim/clock.js';
 import { capacityOf } from '../content.js';
 import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, menuFor, beforeFirstProduct, firstWeekRows, arrived, menuHidden } from './model.js';
 import { createTips } from './tips.js';
+import { createFigureTips } from './figureTips.js';
 import { goNeed } from '../needs.js';
 import { createNumbers } from './numbers.js';
 import { createQuestion } from './question.js';
@@ -53,7 +54,7 @@ const WORDS = 3;
 // How long an office party is left to itself.
 const PARTY_MS = 12000;
 
-export function createNextUI({ layer, getState, controls, ui, chatPanel, running = () => true, choose, quiet = () => true }) {
+export function createNextUI({ layer, getState, controls, ui, chatPanel, running = () => true, choose, quiet = () => true, resolutionFor }) {
   const root = h('div.nx');
   layer.classList.add('nxt');
   layer.append(root);
@@ -156,6 +157,14 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const redline = h('div.nx-redline', { hidden: true });
   root.append(top, time, needs, menu, yak, yakKey, redline);
   const tips = createTips({ root, seen: (key) => ui.act({ type: 'seeTip', key }) });
+  createFigureTips({ root, figures: [
+    [weekStat, 'What the company gained or lost this week, with everything counted.'],
+    [incomeStat, 'What customers pay you each month for your live products.'],
+    [teamStat, 'People here, out of the room you have for them.'],
+    [brand.el, 'Brand brings more sign-ups, and fewer customers leave. It is slow to build.'],
+    [know.el, 'Know-how is how well your people understand your own systems.'],
+    [debt.el, 'Messy code is code nobody here understands any more. Attacks get through more easily, and outages take longer to fix.'],
+  ] });
   const numbers = createNumbers({
     targets: { ...items, cash: top.querySelector('.nx-money'), chat: yak },
     panel: () => layer.querySelector(':scope > .panel-wrap > .panel'),
@@ -175,7 +184,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const office = createOffice({ root, getRenderer: () => controls.renderer ?? controls.getRenderer?.() ?? null });
   let previewView = null;
   let officeSig = '';
-  const question = createQuestion({ root, choose, onPreview: (v) => { previewView = v; officeSig = ''; } });
+  const question = createQuestion({ root, choose, resolutionFor, onPreview: (v) => { previewView = v; officeSig = ''; } });
 
   // What is being built. Pointing at one, or focusing it, rings the people on it in the office.
   let watched = null;
@@ -195,7 +204,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     else chatPanel.toggle(false);
   }
   const chatClosed = () => (phoneLayout() ? !chatPanel.maximized : chatPanel.el.classList.contains('collapsed'));
-  function showPrompt(id) { showChat(); chatFor = true; chatPanel.revealPrompt(id); }
+  function showPrompt(id) { const opened = !chatPanel.maximized; showChat(); chatFor = true; chatPanel.revealPrompt(id, { opened }); }
 
   // Anything that opens over the screen closes a box standing there first.
   const opener = { open: (...a) => open(...a), pickPeople: (kind) => { boxClose()?.click(); ui.pickPeople(kind); }, get showIncident() { return ui.showIncident; }, get productPage() { return ui.productPage; } };
@@ -207,11 +216,14 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
 
   function needRow(s, r) {
     const pic = r.person ? portraitImg(r.person, 54) : img(r.tone === 'danger' ? 'alert-danger' : 'alert-question', 66);
+    // The yellow button is the one that opens the thing, unless the quick action is the fix itself.
+    const lead = !!r.quick?.lead;
+    const see = h(`button.nx-btn${lead ? '' : '.nx-turn'}`, { type: 'button', text: r.verb, onclick: () => go(r.go) });
+    const quick = r.quick ? h(`button.nx-btn${lead ? '.nx-turn' : ''}`, { type: 'button', text: r.quick.label, onclick: () => ui.act(r.quick.action) }) : null;
     return h(`div.nx-row.nx-t-${r.tone}`, null, pic,
       h('div.nx-rowbody', null, h('b', { text: r.title }), r.note ? h('span', { text: r.note }) : null,
         h('div.nx-acts', null,
-          h('button.nx-btn.nx-turn', { type: 'button', text: r.verb, onclick: () => go(r.go) }),
-          r.quick ? h('button.nx-btn', { type: 'button', text: r.quick.label, onclick: () => ui.act(r.quick.action) }) : null,
+          ...(lead ? [quick, see] : [see, quick]),
           // The row leads to the product, so a hidden outage card has its own way back.
           r.key === 'outage' && ui.incidentHidden?.() ? h('button.nx-btn', { type: 'button', text: 'Show the card', onclick: () => { closeDrawer(); ui.showIncident(); if (root.dataset.size === 'phone') unfolded = false; needsSig = ''; slowAt = -Infinity; } }) : null,
           r.tone !== 'danger' && !r.stays ? h('button.nx-btn', { type: 'button', text: 'Leave it', onclick: () => { left.leave(r.leave, r.level); needsSig = ''; slowAt = -Infinity; } }) : null)));
@@ -341,7 +353,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     // A menu holding a panel the player hasn't opened yet carries a dot.
     const fresh = [...(ui.newMenus ?? [])].map(menuFor);
     for (const m of MENUS) toggleClass(items[m.id], 'nx-new', fresh.includes(m.id));
-    if (layer.classList.contains('nx-chat') && (chatClosed() || (chatFor && !openPrompts(s).length))) {
+    // A phone's big view closes itself, so the chat is let go only once it has.
+    if (layer.classList.contains('nx-chat') && (chatClosed() || (chatFor && !openPrompts(s).length && !chatPanel.maximized))) {
       chatFor = false;
       layer.classList.remove('nx-chat');
     }
@@ -403,6 +416,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       toggleClass(runway, 'nx-warn', counted && (holding || (!broke && weeksLeft > 12 && weeksLeft <= 30)));
 
       const list = dates(s, signals.committed);
+      // With nothing coming up, the bar has no calendar strip.
+      setHidden(calendar, !waiting && !list.length);
       const sig = waiting ? 'unstarted' : list.map((x) => `${x.text}${x.in}`).join('|');
       if (sig !== calSig) {
         calSig = sig;
