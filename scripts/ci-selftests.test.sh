@@ -39,6 +39,9 @@ PLAYWRIGHT_BROWSERS_PATH="$tmp/none" run; [ $? -eq 0 ] && grep -q '^skip scripts
 mkdir -p "$tmp/browsers/chromium-1"
 PLAYWRIGHT_BROWSERS_PATH="$tmp/browsers" run; [ $? -eq 1 ] || fail "with a browser it runs: $(cat "$tmp/out")"
 
+branch slow; mkdir -p "$r/tests/sim"; echo x >"$r/tests/sim/balance.test.js"; echo x >"$r/tests/sim/long.full.test.js"; commit slow
+run --list; [ $? -eq 0 ] && ! grep -qE 'balance|full' "$tmp/out" || fail "the balance and full tests are left to the release: $(cat "$tmp/out")"
+
 run --nonsense; [ $? -eq 2 ] || fail "a bad argument exits 2"
 [ $fails -eq 0 ] && echo "ci-selftests: all cases pass" || echo "ci-selftests: $fails failing"
 [ $fails -eq 0 ]
