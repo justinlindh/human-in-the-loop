@@ -419,12 +419,14 @@ export const ITEMS = [
   {
     // A real incident on the Office Floor: the alarm, and the nearest people run to the servers. A
     // decision the same week freezes the office, so it is answered quickly.
-    id: 'site-loop-incident', title: 'Landing page loop: an incident', query: 'seed=11&speed=1', seconds: 16, warmup: 0.5,
+    id: 'site-loop-incident', title: 'Landing page loop: an incident', query: 'seed=11&speed=1', seconds: 22, warmup: 0.5,
     setup: `(async () => { await ${PRE_UNTIL({ weeks: 500, hit: INCIDENT_ON_FLOOR, prep: IN_OFFICE })}; ${CLEAN}; })()`,
-    actions: [...CLEAR_EARLY, ...DISMISS_AT([3, 5, 7, 9, 11, 13], { escape: false }), ...CHOOSE_WHEN(null, 1, 1, 16, 0.5), ...CAMLOG(16)],
-    screenshots: [8, 10, 12],
+    actions: [...CLEAR_EARLY, ...DISMISS_AT([3, 5, 7, 9, 11, 13, 15, 17, 19], { escape: false }), ...CHOOSE_WHEN(null, 1, 1, 22, 0.5), ...CAMLOG(22)],
+    screenshots: [14, 17, 20],
     camera: [{ at: 0, target: EASED(`${RESPONDERS_AT.js} ?? ${DENSE_AT().js}`), zoom: 2.3 }],
-    out: [LOOP('incident', 8.8, 7)],
+    // The loop starts once the follow camera has settled on the responders, so both ends of the join
+    // show the same view.
+    out: [LOOP('incident', 13.5, 7)],
   },
   {
     // A real seed grown to the Office Floor, where there is room for one: bots never buy a meeting
