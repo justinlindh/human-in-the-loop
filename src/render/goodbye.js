@@ -2,11 +2,14 @@
 // off with a packed box, stop, look back at it, and go. Their screen goes dark behind them.
 //
 // createGoodbyes({ office, recs, spotlights, walkTo, stepWalker, speed }) ->
-//   { meet(state), start(state, e), drives(r), drive(r, dt), keepsOut(r), deskId, update(dt), finish(), forget(), active, debug }
+//   { meet(state), start(state, e), drives(r), drive(r, dt), keepsOut(r), deskId, update(dt), finish(), forget(), active, waiting, debug }
 //   meet     a game begins or is loaded: one that has already said goodbye to somebody after this long
 //            films nobody else. Asked only then, since the state counts somebody in the week they go.
-//   start    a resign event, before the person is gone from recs: true when it is filmed.
+//   start    a resign event, before the person is gone from recs: true when it is filmed at once. Away
+//            from their desk they go back to it for their things; and with no clear picture yet, they set
+//            off and it is tried again while they are near it.
 //   drives   whether this scene moves someone on their way out; drive does, one frame of it.
+//   waiting  who that is while nobody films them yet, or null.
 //   keepsOut whether someone walking is about to step into the picture: they wait outside it.
 //   deskId   the desk whose screen this scene holds, or null.
 //   finish   ends it, played out or not: they go on to the door. forget drops it with nobody left to move.
@@ -22,6 +25,9 @@ const APART = 0.75;                  // metres from anyone else there
 const CLEAR = 0.7;                   // metres a passer keeps from the line between the camera and them
 const EYES = 1.24;                   // metres: a standing person's eyes
 const BODY = 0.3;
+const BACK_M = 14, BACK_SPEED = 1.6;      // how far they go back to their desk for their things, and how fast
+const PACK_S = 0.6, RETRY_S = 0.2;        // seconds at the desk with the box, and between two tries to film them
+const LATE_S = 5, GONE_M = 3;             // seconds after setting off, and metres from the desk, that they may still be filmed
 const ARRIVING = [T.in - 0.15, T.in, T.in + 0.15, T.in + 0.3];   // seconds
 const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
@@ -70,8 +76,10 @@ export function along(from, path, far) {
   return null;
 }
 
+const long = (from, path) => path.reduce((sum, q, i) => sum + Math.hypot(q.x - (path[i - 1] ?? from).x, q.z - (path[i - 1] ?? from).z), 0);
+
 export function createGoodbyes({ office, recs, spotlights, walkTo, stepWalker, speed = () => 1 }) {
-  let run = null, refused = null, hadOne = false;
+  let run = null, wait = null, refused = null, hadOne = false;
 
   // Someone who goes during a tick is counted before the week moves on, and filmed after it: a week less.
   function meet(state) { hadOne = (state?.flags?.longestServedLeft ?? 0) + 1 >= VETERAN_WEEKS; }
@@ -80,24 +88,47 @@ export function createGoodbyes({ office, recs, spotlights, walkTo, stepWalker, s
     const r = recs.get(e.staffId);
     refused = null;
     const no = (why) => { refused = why; return false; };
-    if (run || !r || e.fired || SHOWN_OUT.has(e.reason) || state.week - (r.staff.hiredWeek ?? state.week) < VETERAN_WEEKS) return false;
+    if (run || wait || !r || e.fired || SHOWN_OUT.has(e.reason) || state.week - (r.staff.hiredWeek ?? state.week) < VETERAN_WEEKS) return false;
     if (hadOne) return no('not the first');
-    if (spotlights.current() || state.outage || speed() >= 4) return no('busy');
-    const d = office.current.desks.find((q) => Math.hypot(q.seat.x - r.pos.x, q.seat.z - r.pos.z) < 0.4);
-    if (!d?.screen || !r.char.seated || r.hidden || r.temp?.moment || r.path.length) return no('away from their desk');
+    const d = office.current.desks.find((q) => q.id === r.seat);
+    if (!d?.screen || r.hidden) return no('no desk to look back at');
+    const go = { r, d, state, room: office.current, face: e.reason === 'burnout' ? 'sad' : 'ok', line: goodbyeLine(r.staff, state.week, e.reason) };
+    // Up from their desk, they go back to it for their things first.
+    const there = r.char.seated && !r.path.length && Math.hypot(d.seat.x - r.pos.x, d.seat.z - r.pos.z) < 0.4;
+    if (there && film(go)) return true;
+    // They set off, and it is tried again on the way.
+    if (!free(go) || !askSwoop('goodbye', { plan: true })) return no(refused ?? 'too soon');
+    const to = there ? office.current.zones.door : d.seat, copy = { ...r, pos: r.pos.clone(), path: [] };
+    walkTo(copy, there ? { x: to.x, z: to.z } : { x: to.x, z: to.z, yaw: to.rotY, seated: true });
+    if (!there && long(r.pos, copy.path) > BACK_M) return no('too far from their desk');
+    r.temp = null;
+    r.path = copy.path;
+    r.speed = there ? OUT_SPEED : BACK_SPEED;
+    r.char.setEmote(null);
+    if (there) r.char.packBox(); else r.char.setHeld(null);
+    wait = { ...go, back: !there, t: 0, next: RETRY_S };
+    return false;
+  }
+
+  const free = (go) => !spotlights.current() && !go.state.outage && speed() < 4;
+  // Films whoever is leaving from where they are now, at their desk or some way along: true when it is.
+  function film(go) {
+    const { r, d, room } = go, { door } = room.zones, { seat } = d, nav = office.nav();
+    const no = (why) => { refused = why; return false; };
+    if (!free(go)) return no('busy');
     // Their way out, tried on a copy: nothing about them changes unless it is filmed.
-    const { door } = office.current.zones, seat = { x: r.pos.x, z: r.pos.z }, nav = office.nav();
-    const copy = { ...r, pos: r.pos.clone(), path: [] };
+    const from = { x: r.pos.x, z: r.pos.z }, copy = { ...r, pos: r.pos.clone(), path: [] };
     walkTo(copy, { x: door.x, z: door.z });
     const others = [...recs.values()].filter((o) => o !== r && !o.hidden);
+    if (others.some((o) => o.seat === d.id)) return no('their desk is taken');
     const marks = [];
     for (let far = NEAR; far <= FAR; far += STEP) {
-      const path = along(seat, copy.path, far), at = path?.at(-1);
+      const path = along(from, copy.path, far), at = path?.at(-1);
       if (!at) break;
       if (Math.hypot(at.x - seat.x, at.z - seat.z) < NEAR * 0.8 || nav.isBlocked(at.x, at.z, BODY)) continue;
       if (others.some((o) => o.pos.distanceTo({ x: at.x, y: o.pos.y, z: at.z }) < APART)) continue;
       // Where they are on the way there while the camera comes in, and from then on.
-      marks.push({ ...at, path, far, pass: ARRIVING.map((t) => along(seat, copy.path, (far * t) / T.stop).at(-1)) });
+      marks.push({ ...at, path, far, pass: ARRIVING.map((t) => along(from, copy.path, (far * t) / T.stop).at(-1)) });
     }
     if (!marks.length) return no('nowhere to stop');
     const screen = new THREE.Box3().setFromObject(d.screen).getCenter(new THREE.Vector3());
@@ -113,13 +144,47 @@ export function createGoodbyes({ office, recs, spotlights, walkTo, stepWalker, s
     r.speed = mark.far / T.stop;
     r.char.setEmote(null);
     r.char.packBox();
-    run = { r, d, screen, mark, lens: shot.lens, seat, t: 0, off: false, dark: false, stopped: false, face: e.reason === 'burnout' ? 'sad' : 'ok' };
-    run.key = spotlights.begin('goodbye', finish, T.seconds, () => r.pos, () => !!run, false, goodbyeLine(r.staff, state.week, e.reason));
+    wait = refused = null;
+    run = { r, d, screen, mark, lens: shot.lens, seat, t: 0, off: false, dark: false, stopped: false, face: go.face };
+    run.key = spotlights.begin('goodbye', finish, T.seconds, () => r.pos, () => !!run, false, go.line);
     return true;
   }
 
-  const drives = (r) => run?.r === r && !run.off;
+  // On their way with nobody filming yet.
+  function waiting(dt) {
+    const { r, d, room } = wait;
+    wait.t += dt; wait.next -= dt;
+    if (office.current !== room || wait.t > (wait.back ? BACK_M / BACK_SPEED + 4 : LATE_S)) { giveUp(); return; }
+    if (wait.back) {
+      if (r.path.length) return;
+      wait.back = false; wait.t = 0; wait.next = PACK_S;
+      r.char.packBox();
+      return;
+    }
+    if (wait.next > 0) return;
+    wait.next = RETRY_S;
+    if (film(wait)) return;
+    if (!r.path.length && wait.t <= PACK_S + RETRY_S) { const { door } = room.zones; walkTo(r, { x: door.x, z: door.z }); r.speed = OUT_SPEED; }
+    if (!r.path.length || Math.hypot(r.pos.x - d.seat.x, r.pos.z - d.seat.z) > GONE_M) giveUp();
+  }
+  // Nobody films it: they walk on out.
+  function giveUp() {
+    const { r, back } = wait, { door } = office.current.zones;
+    wait = null;
+    if (back || !r.path.length) walkTo(r, { x: door.x, z: door.z });
+    r.speed = OUT_SPEED;
+    r.exitPath = true;
+  }
+
+  const drives = (r) => wait?.r === r || (run?.r === r && !run.off);
   function drive(r, dt) {
+    if (wait) {
+      if (r.path.length) { stepWalker(r, dt, wait.back ? 'walk' : 'carry'); return; }
+      r.yaw += turn(r.yaw, Math.atan2(wait.d.seat.x - r.pos.x, wait.d.seat.z - r.pos.z)) * (1 - Math.exp(-dt * 7));
+      r.char.setMoveSpeed(0);
+      r.char.setAnim('carryhold');
+      return;
+    }
     if (r.path.length) { stepWalker(r, dt, 'carry'); return; }
     if (!run.stopped) {
       run.stopped = true;
@@ -161,9 +226,15 @@ export function createGoodbyes({ office, recs, spotlights, walkTo, stepWalker, s
     run = null;
     spotlights.end(key);
   }
-  function forget() { const key = run?.key; run = null; spotlights.end(key); }
+  function forget() {
+    const key = run?.key;
+    if (wait) { wait.r.path = []; wait.r.char.setHeld(null); }
+    run = wait = null;
+    spotlights.end(key);
+  }
 
   function update(dt) {
+    if (wait) waiting(dt);
     if (!run) return;
     run.t += dt;
     if (run.t >= T.go) setOff();
@@ -173,7 +244,8 @@ export function createGoodbyes({ office, recs, spotlights, walkTo, stepWalker, s
 
   return {
     meet, start, drives, drive, keepsOut, update, finish, forget,
-    get deskId() { return run?.d.id ?? null; }, get active() { return !!run; },
+    get deskId() { return (run ?? wait)?.d.id ?? null; }, get active() { return !!run; },
+    get waiting() { return wait && { who: wait.r.id, back: wait.back, t: wait.t }; },
     // Who is being filmed and what they are doing, for the staging probe (moments.js extras).
     get goer() {
       if (!run) return null;

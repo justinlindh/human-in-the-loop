@@ -1929,8 +1929,8 @@ export function setupLaunch(R, S, { first = false, rest = 301 } = {}) {
 }
 
 // Staff member `who` leaves after nine years (goodbye.js); without `who`, the first one the scene can
-// film. -> their id, or null when nobody could be.
-export function setupGoodbye(R, S, { who = null, reason = 'moved_on', rest = 601 } = {}) {
+// film at once. With `wait`, one it films a little later will do. -> their id, or null when nobody could be.
+export function setupGoodbye(R, S, { who = null, reason = 'moved_on', rest = 601, wait = false } = {}) {
   R.perks.hold = true;
   S.pendingDecision = null;
   dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: true } }));
@@ -1942,10 +1942,30 @@ export function setupGoodbye(R, S, { who = null, reason = 'moved_on', rest = 601
     R.swoop.step(0, rest);
     p.hiredWeek = S.week - 9 * 52;
     R.handleEvents([{ type: 'resign', staffId: p.id, name: p.name, fired: false, reason }], S);
-    if (!R.goodbyes.active) continue;
+    if (!R.goodbyes.active && !(wait && R.goodbyes.waiting)) { R.goodbyes.forget(); continue; }
     S.staff = S.staff.filter((q) => q !== p);
     R.sync(S);
     return p.id;
+  }
+  return null;
+}
+
+// Somebody up from their desk leaves: they go back to it for their things, and the scene films them from
+// there. `frame` plays one frame. -> their id, or null when nobody was filmed.
+function goodbyeFromAway(R, S, frame) {
+  for (let i = 0; i < 30 * 90; i++) {
+    R.perks.hold = false;
+    frame();
+    if (i % 15) continue;
+    const p = S.staff.find((q) => {
+      const w = R.walkOf(q.id), desk = R.office.current.desks.find((d) => d.id === R.perks.peek(q.id)?.seat);
+      if (q.founder || !w || w.hidden || !desk) return false;
+      const far = Math.hypot(w.at.x - desk.seat.x, w.at.z - desk.seat.z);
+      return far > 2 && far < 9;
+    });
+    if (!p || !setupGoodbye(R, S, { who: p.id, wait: true })) continue;
+    for (let j = 0; j < 30 * 15 && R.goodbyes.waiting; j++) frame();
+    if (R.goodbyes.active) return p.id;
   }
   return null;
 }
@@ -2021,16 +2041,16 @@ export async function runFridgeChecks(R, S, { dt = 1 / 30 } = {}) {
   return results;
 }
 
-// The goodbye from all four views. They stop and look back at their desk, seen from it with nobody in
-// between; nobody walks into furniture; the camera goes through nothing on its way in or out, and
+// The goodbye from all four views, and once of somebody who was up from their desk. They stop and look
+// back at their desk, seen from it with nobody in between; nobody walks into furniture; the camera goes through nothing on its way in or out, and
 // nobody's head fills the picture; their screen goes dark, and they leave by the door.
 export async function runGoodbyeChecks(R, S, { dt = 1 / 30 } = {}) {
   const results = [];
   const frame = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
   for (let i = 0; i < 240; i++) frame();
   const pos = new THREE.Vector3(), was = new THREE.Vector3(), way = new THREE.Vector3(), cast = new THREE.Raycaster();
-  for (let view = 0; view < 4; view++) {
-    const id = setupGoodbye(R, S), seat = R.goodbyes.debug?.desk ?? null;
+  for (const view of [0, 1, 2, 3, 'away']) {
+    const id = view === 'away' ? goodbyeFromAway(R, S, frame) : setupGoodbye(R, S), seat = R.goodbyes.debug?.desk ?? null;
     const out = { frames: 0, worst: 0, face: 180, seen: 1, framed: 1, looked: 0, through: null, headNear: Infinity, ownHead: Infinity, dark: false };
     const { targets, drawn } = R.office.sightBlockers({ shell: true });
     for (let i = 0; id && i < 30 * 8 && R.goodbyes.active; i++) {

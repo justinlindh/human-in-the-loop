@@ -1,7 +1,9 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { along, goodbyeLine, LINES } from './goodbye.js';
+import { BoxGeometry, Mesh, Object3D, Vector3 } from 'three';
+import { along, createGoodbyes, goodbyeLine, LINES } from './goodbye.js';
+import { setSwoopAsk } from './swoop.js';
 
 const ROOT = resolve(__dirname, '../..');
 // People leaving, as the renderer plays it, on the studio engine: the whole renderer, in a process of its own.
@@ -125,6 +127,65 @@ describe('what the caption says', () => {
   });
   it('says the same thing about the same person every time', () => {
     expect(line(9, 'poached')).toBe(line(9, 'poached'));
+  });
+});
+
+// Made-up people in an empty office: a desk at 0, 0 and the door ten metres down the z axis.
+describe('someone who cannot be filmed at once', () => {
+  function leave({ x = 0, blocked = () => false, shot = () => ({ mark: 0, lens: { x: 0, z: -1.5 } }), camera = true } = {}) {
+    const held = [], shows = [], recs = new Map();
+    setSwoopAsk((kind, info) => (info.plan ? camera : shot(info)));
+    const at = { id: 'd1', seat: { x: 0, z: 0, rotY: Math.PI }, screen: new Mesh(new BoxGeometry(0.4, 0.3, 0.05)) };
+    const office = { current: { desks: [at], zones: { door: { x: 0, z: 10 } } }, nav: () => ({ isBlocked: blocked }), setDeskScreen() {} };
+    const char = { seated: !x, head: new Object3D(), packBox() { held.push('box'); }, setHeld() {}, setEmote() {}, lookAt() {}, express() {}, setMoveSpeed() {}, setAnim() {} };
+    const r = { id: 's1', seat: 'd1', staff: { id: 's1', name: 'Ada Ito', hiredWeek: 0 }, pos: new Vector3(x, 0, 0), yaw: 0, path: [], temp: null, char };
+    recs.set('s1', r);
+    const m = createGoodbyes({ office, recs, spotlights: { current: () => null, begin: () => shows.push([r.pos.x, r.pos.z]), end() {} },
+      walkTo: (o, goal) => { o.goal = goal; o.path = [{ x: goal.x, z: goal.z }]; },
+      stepWalker: (o, dt) => {
+        const q = o.path[0], far = Math.hypot(q.x - o.pos.x, q.z - o.pos.z), k = Math.min(1, (o.speed * dt) / far);
+        o.pos.x += (q.x - o.pos.x) * k; o.pos.z += (q.z - o.pos.z) * k;
+        if (k === 1) o.path = [];
+      } });
+    m.meet({ flags: {} });
+    const filmed = m.start({ week: 9 * 52, flags: {} }, { type: 'resign', staffId: 's1', fired: false, reason: 'moved_on' });
+    const first = { filmed, waiting: m.waiting };
+    let t = 0;
+    for (; t < 20 && !m.active && m.waiting; t += 1 / 30) { m.drive(r, 1 / 30); m.update(1 / 30); }
+    return { first, t, active: m.active, waiting: m.waiting, at: shows[0] ?? null, held, r };
+  }
+  afterAll(() => setSwoopAsk(null));
+
+  it('is filmed on the way out, as soon as there is somewhere to stop', () => {
+    const got = leave({ blocked: (x, z) => z < 3.2 });
+    expect(got.first).toMatchObject({ filmed: false, waiting: { who: 's1', back: false } });
+    expect(got.active).toBe(true);
+    expect(got.at[1]).toBeGreaterThan(0.15);
+    expect(got.at[1]).toBeLessThan(0.9);
+    expect(got.t).toBeLessThan(1);
+  });
+  it('goes back to their desk for their things first when they are away from it', () => {
+    const got = leave({ x: 6 });
+    expect(got.first).toMatchObject({ filmed: false, waiting: { back: true } });
+    expect(got.active).toBe(true);
+    expect(Math.hypot(...got.at)).toBeLessThan(0.1);
+    expect(got.t).toBeGreaterThan(6 / 1.6);
+    expect(got.held[0]).toBe('box');
+  });
+  it('walks on out when no clear picture comes, and is tried no longer', () => {
+    const got = leave({ shot: () => null });
+    expect(got.active).toBe(false);
+    expect(got.waiting).toBe(null);
+    expect(got.r.exitPath).toBe(true);
+    expect(got.r.path.at(-1)).toMatchObject({ x: 0, z: 10 });
+    expect(got.held.length).toBeGreaterThan(0);
+    expect(got.t).toBeLessThan(5.1);
+  });
+  it('is left to the ordinary wave from the far end of the office, or while the camera may not', () => {
+    for (const got of [leave({ x: 20 }), leave({ x: 6, camera: false }), leave({ shot: () => null, camera: false })]) {
+      expect(got).toMatchObject({ active: false, first: { filmed: false, waiting: null } });
+      expect(got.r.path).toEqual([]);
+    }
   });
 });
 
