@@ -32,13 +32,18 @@ import { createMeter } from './beads.js';
 import { icon } from '../icons.js';
 import { BOT_ICON } from '../chat.js';
 import { countsAsNew } from '../yakCount.js';
-import { yakLevel } from '../settings.js';
+import { yakLevel, loadSettings } from '../settings.js';
 import { mailOn, unreadCount } from '../mail.js';
 
 const picture = import.meta.glob('./assets/*.webp', { eager: true, query: '?url', import: 'default' });
 const img = (name, size, cls = '') => h(`img${cls ? `.${cls}` : ''}`, { src: picture[`./assets/${name}.webp`], width: size, height: size, alt: '' });
 
-export const nextWanted = (search = globalThis.location?.search) => new URLSearchParams(search ?? '').get('ui') === 'next';
+// Everybody gets this interface. `?ui=old` in the address, or the stored `classicUi` setting, brings the
+// classic one back; the address wins.
+export const nextWanted = (search = globalThis.location?.search) => {
+  const ui = new URLSearchParams(search ?? '').get('ui');
+  return ui === 'next' || (ui !== 'old' && !loadSettings().classicUi);
+};
 
 const MENUS = [
   { id: 'build', name: 'Products', pic: 'menu-products' },
