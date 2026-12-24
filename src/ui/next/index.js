@@ -483,7 +483,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       // Only losing weeks in the red count toward folding, so a week that earns there is holding.
       const holding = broke && net > 0;
       toggleClass(weekStat, 'nx-counted', counted);
-      setText(runway, !counted ? '' : holding ? `holding, ${weeksLeft} wk left` : broke ? `${weeksLeft} losing wk left` : weeksLeft ? `${weeksLeft} wk left` : 'under 1 wk left');
+      // An upright phone's bar says it shorter, to hold one line: the amber and the week's gain show it is holding.
+      setText(runway, !counted ? '' : holding ? `${calm.on ? '' : 'holding, '}${weeksLeft} wk left` :broke ? `${weeksLeft} losing wk left` : weeksLeft ? `${weeksLeft} wk left` : 'under 1 wk left');
       toggleClass(runway, 'nx-bad', counted && !holding && (broke || weeksLeft <= 12));
       toggleClass(runway, 'nx-warn', counted && (holding || (!broke && weeksLeft > 12 && weeksLeft <= 30)));
 
