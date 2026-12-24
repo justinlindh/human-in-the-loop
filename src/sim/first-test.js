@@ -25,7 +25,9 @@ export function startFirstTest(state, project) {
 
 // A loaded save whose question was raised without a problem, and isn't answered yet, gets one, or its answer would do
 // nothing. A card already open also gets this rule's hints. Once the first product is out, the question goes instead.
+// One still waiting opens as a new game's would.
 export function resumeFirstTest(state) {
+  if (B.pacing.firstTest) for (const a of state.asks) if (a.ref?.eventId === EVENT_ID) a.rush = true;
   const card = state.pendingDecision?.eventId === EVENT_ID ? state.pendingDecision : null;
   const raised = card || state.asks.some((a) => a.ref?.eventId === EVENT_ID) || state.scheduled.some((x) => x.payload?.eventId === EVENT_ID);
   if (!B.pacing.firstTest || !raised || openTest(state)) return;
