@@ -10,6 +10,8 @@
 //     seconds  a clip's length; fps its frame rate (default 30)
 //     loop     'xfade' (the default) blends the last loop seconds into the first, so the clip loops
 //              without a jump; 'none' leaves it as recorded
+//     wrap     seconds into the cut where the file starts: what comes before follows at the end, so a
+//              loop can open (and take its poster) on a later shot; silent, and only with loop 'none'
 //     poster   a .webp path for the clip's first frame; webm: true adds a VP9 copy next to the MP4
 // An item may set record: 'WxH' (default 1920x1080) to record at another size, say 3840x2160 for a
 // still cropped tight at native resolution; crops stay fractions of the frame.
@@ -130,12 +132,16 @@ for (const it of items) {
         const mp4 = rec.file && join(raw, rec.file);
         if (!mp4 || !existsSync(mp4)) throw new Error('the item recorded no clip');
         const from = o.from ?? 0, len = o.seconds ?? (it.seconds - from), fps = o.fps ?? FPS0, x = o.loop === 'none' ? 0 : (o.xfade ?? 0.6);
+        const wrap = o.wrap ?? 0;
+        if (wrap && (x > 0 || wrap >= len)) throw new Error('wrap needs loop \'none\' and must be shorter than the clip');
         // A seamless loop: the clip's last x seconds are blended into its first x, then the middle follows.
         const graph = x > 0
           ? `[0:v]trim=${from}:${from + len},setpts=PTS-STARTPTS,fps=${fps},${vf(o, dim)},split[a][b];[a]trim=0:${len - x},setpts=PTS-STARTPTS[body];[b]trim=${len - x}:${len},setpts=PTS-STARTPTS[tail];[body]split[h][m];[h]trim=0:${x},setpts=PTS-STARTPTS[head];[m]trim=${x}:${len - x},setpts=PTS-STARTPTS[mid];[tail][head]xfade=transition=fade:duration=${x}:offset=0[joint];[joint][mid]concat=n=2:v=1[v]`
-          : `[0:v]trim=${from}:${from + len},setpts=PTS-STARTPTS,fps=${fps},${vf(o, dim)}[v]`;
+          : wrap
+            ? `[0:v]trim=${from}:${from + len},setpts=PTS-STARTPTS,fps=${fps},${vf(o, dim)},split[a][b];[a]trim=${wrap}:${len},setpts=PTS-STARTPTS[late];[b]trim=0:${wrap},setpts=PTS-STARTPTS[early];[late][early]concat=n=2:v=1[v]`
+            : `[0:v]trim=${from}:${from + len},setpts=PTS-STARTPTS,fps=${fps},${vf(o, dim)}[v]`;
         // With the game's sound: the same window of the audio track, cut only for a clip that does not loop.
-        const sound = it.audio && o.loop === 'none';
+        const sound = it.audio && o.loop === 'none' && !wrap;
         run('ffmpeg', ['-v', 'error', '-y', '-i', mp4, '-filter_complex', sound ? `${graph};[0:a]atrim=${from}:${from + len},asetpts=PTS-STARTPTS[a]` : graph, '-map', '[v]', ...(sound ? ['-map', '[a]', '-c:a', 'aac', '-b:a', '128k'] : ['-an']), '-c:v', 'libx264', '-preset', 'slow', '-crf', String(o.crf ?? 24), '-pix_fmt', 'yuv420p', '-movflags', '+faststart', dest], o.path);
         // A clip that should carry the game's sound must carry it audibly.
         if (sound) {
