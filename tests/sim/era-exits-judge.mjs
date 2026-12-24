@@ -3,7 +3,7 @@
 //   node tests/sim/era-exits-judge.mjs <file>...
 // reads the lines the parts printed. Exit 0 every start and bot within its limits, 1 one is not, 2 the
 // games are not all there exactly once, so nothing was judged.
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 // Exit rates fall off a cliff within a few hundredths of each start's exitMrrMult, so this pins every
@@ -93,4 +93,5 @@ function main(files) {
   return code;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exit(main(process.argv.slice(2)));
+// Node resolves links in import.meta.url but not in argv, and a judge that skipped main would exit 0.
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) process.exit(main(process.argv.slice(2)));

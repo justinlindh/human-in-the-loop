@@ -1,4 +1,8 @@
+import { spawnSync } from 'node:child_process';
+import { rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
+import { makeTemp } from '../../scripts/tools/tmp.mjs';
 import { BOTS, CELLS, SEEDS, STARTS, partLine, partOf, total } from '../sim/era-exits-judge.mjs';
 
 const N = 7;
@@ -17,6 +21,19 @@ describe('the era exit test split over machines', () => {
     const { exits } = total(all((c, i) => i).join('\n'));
     expect(Object.keys(exits)).toHaveLength(STARTS.length * BOTS.length);
     expect(new Set(Object.values(exits))).toEqual(new Set([28]));
+  });
+
+  it('still judges when it is reached through a link', () => {
+    const tmp = makeTemp('era-judge-');
+    try {
+      symlinkSync(resolve('tests/sim'), join(tmp, 'link'));
+      writeFileSync(join(tmp, 'none.txt'), '');
+      const run = spawnSync(process.execPath, [join(tmp, 'link', 'era-exits-judge.mjs'), join(tmp, 'none.txt')], { encoding: 'utf8' });
+      expect(run.status).toBe(2);
+      expect(run.stdout).toContain('NOT JUDGED');
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
   });
 
   it.each([
