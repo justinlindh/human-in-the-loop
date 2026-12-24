@@ -183,5 +183,5 @@ export function createGameOver({ layer, controls, sfx, act, onHold = () => {}, p
     if (shown) { shown = null; root.style.display = 'none'; root.replaceChildren(); layer.classList.remove('ended'); document.body.classList.remove('hitl-ended-next'); }
   }
 
-  return { update, get open() { return !!shown; }, get holding() { return holding; }, get veiled() { return veiled; } };
+  return { update, el: root, get open() { return !!shown; }, get holding() { return holding; }, get veiled() { return veiled; } };
 }
