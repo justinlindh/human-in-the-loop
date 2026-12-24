@@ -41,6 +41,9 @@ case "\$1" in
       # blind: the input line can't be read once something is in it.
       if [ -f "$tmp/blind" ] && [ -n "\$text" ]; then echo redrawing
       elif [ -f "$tmp/wrap" ] && [ -n "\$text" ]; then printf '%s\n' '────' "❯ \${text:0:4}" "  \${text:4}" '────'
+      # suggest: the grey suggestion an empty box shows, with its attributes under -e and as plain text without.
+      elif [ -f "$tmp/suggest" ] && [ -z "\$text" ]; then
+        if [ "\${@: -1}" = -e ]; then printf '────\n❯ \033[2m%s\033[0m\n────\n' "\$(cat "$tmp/suggest")"; else printf '────\n❯ %s\n────\n' "\$(cat "$tmp/suggest")"; fi
       else printf '%s\n' '────' "❯ \$text" '────'; fi
       # late: the owner types just after the line has been looked at.
       [ -f "$tmp/late" ] && [ -n "\$text" ] && { rm -f "$tmp/late"; printf ' hi' >>"$tmp/inbox-text"; }
@@ -50,7 +53,10 @@ case "\$1" in
   # The input box is the file inbox-text (seen while zoomed); Enter sends it: exactly /compact compacts.
   send-keys) echo "\$*" >>"$tmp/keys"
     case "\$4" in
-      -l) printf '%s' "\$5" >>"$tmp/inbox-text"
+      -l) [ -f "$tmp/deaf" ] || printf '%s' "\$5" >>"$tmp/inbox-text"
+        # noise: the transcript gains a record that is nothing said. turn: the session takes a new turn.
+        [ -f "$tmp/noise" ] && echo '{"type":"last-prompt"}' >>"$tmp/t1.jsonl"
+        [ -f "$tmp/turn" ] && echo '{"type":"user","uuid":"new","message":{"content":"hello"}}' >>"$tmp/t1.jsonl"
         # interrupt: a message reaches the lead while the text is being typed.
         [ -f "$tmp/interrupt" ] && echo '[{"from":"x","read":false}]' >"$tmp/leadteams/session-l/inboxes/team-lead.json"
         # owner: the owner starts typing right after it.
@@ -262,6 +268,52 @@ ready; rm "$lteam/inboxes/team-lead.json"; lead --check; [ $rc -eq 0 ] || fail "
 ready; touch "$tmp/noconfirm"; HITL_LEAD_CONFIRM=1 lead; [ $rc -eq 1 ] && grep -q 'no compaction was recorded' "$tmp/out" || fail "an unrecorded compaction is an error: $rc $(cat "$tmp/out")"
 rm -f "$tmp/noconfirm"
 lead --bogus; [ $rc -eq 2 ] || fail "an unknown option for the lead exits 2: $rc"
+
+# A grey suggestion in the empty box is not text in it, and is never sent.
+sent_compact_only() { [ $rc -eq 0 ] && [ "$(grep -c -- ' -l ' "$tmp/keys")" = 1 ] && grep -q -- ' -l /compact$' "$tmp/keys" && grep -q '^compacted team-lead' "$tmp/out"; }
+for s in 'cut the next release' /compact; do
+  printf '%s' "$s" >"$tmp/suggest"; ready; lead
+  sent_compact_only || fail "a suggestion reading '$s' leaves the box empty: $rc $(cat "$tmp/out") $(cat "$tmp/keys")"
+done
+echo 'cut the next release' >"$tmp/suggest"; ready; printf 'cut the next release' >"$tmp/inbox-text"
+held_by "typed text that reads like the suggestion" 'the input line has text'
+# Keys that never land leave only the suggestion on screen: no Enter, even when it reads like the command.
+printf /compact >"$tmp/suggest"; ready; touch "$tmp/deaf"; lead
+[ $rc -eq 3 ] && grep -q 'did not read back as /compact' "$tmp/out" && ! grep -qE -- 'Enter| -N ' "$tmp/keys" || fail "a suggestion is never submitted: $rc $(cat "$tmp/out") $(cat "$tmp/keys")"
+: >"$tmp/keys"; bash "$HERE/pane-input.sh" put %1 /compact >"$tmp/out" 2>&1; rc=$?
+[ $rc -eq 1 ] && ! grep -qE 'Enter|C-u' "$tmp/keys" || fail "put fails on a suggestion alone, sending nothing: $rc $(cat "$tmp/out") $(cat "$tmp/keys")"
+: >"$tmp/keys"; bash "$HERE/pane-input.sh" clear %1 >"$tmp/out" 2>&1; rc=$?
+[ $rc -eq 0 ] && [ ! -s "$tmp/keys" ] || fail "clear touches no suggestion: $rc $(cat "$tmp/out") $(cat "$tmp/keys")"
+rm -f "$tmp/deaf" "$tmp/suggest"
+ready; touch "$tmp/noise"; lead; sent_compact_only || fail "records that are nothing said don't stop the compact: $rc $(cat "$tmp/out")"
+rm -f "$tmp/noise"
+ready; touch "$tmp/turn"; lead
+[ $rc -eq 3 ] && grep -q 'not sent (the session took a new turn)' "$tmp/out" && ! grep -q Enter "$tmp/keys" || fail "a new turn stops it: $rc $(cat "$tmp/out")"
+rm -f "$tmp/turn"
+
+# What read takes from a screen with its attributes, as tmux writes them.
+mkdir -p "$tmp/readbin"
+cat >"$tmp/readbin/tmux" <<F
+#!/usr/bin/env bash
+case "\$1" in capture-pane) printf '%b\n' "\$(cat "$tmp/marked")" ;; display) echo 1 ;; esac
+F
+chmod +x "$tmp/readbin/tmux"
+reads() { # <what> <expected> <screen line>...: \e is the escape character
+  local what="$1" want="$2" got; shift 2
+  printf '%s\n' "$@" >"$tmp/marked"
+  got="$(PATH="$tmp/readbin:$PATH" bash "$HERE/pane-input.sh" read %1)"; rc=$?
+  [ $rc -eq 0 ] && [ "$got" = "$want" ] || fail "read with $what gives '$want': $rc '$got'"
+}
+edge='\e[38;5;244m────────\e[39m'
+reads "an empty box" '' "$edge" '❯ \e[39m' "$edge" '  repo  main'
+reads "a suggestion" '' "$edge" '❯ \e[2mcut the next release\e[0m' "$edge" '  repo  main'
+reads "a suggestion under the cursor" '' "$edge" '❯ \e[7mc\e[0;2mut the next release\e[0m' "$edge"
+reads "a suggestion on two lines under a dim rule" '' "$edge" '❯ \e[2mcut the next' '  release' '────────\e[0m' '  repo  main'
+reads "typed text" 'cut the next release' "$edge" '\e[38;5;248m❯ \e[39mcut the next release\e[7m \e[0m' "$edge"
+reads "typed text with a dim completion" 'cut the' "$edge" '❯ cut the\e[7m \e[0;2mnext release\e[0m' "$edge"
+reads "the cursor on a typed letter before dim text" '/comp' "$edge" '❯ /com\e[7mp\e[0;2mact\e[0m' "$edge"
+reads "a colour whose numbers include 2" 'hello' "$edge" '❯ \e[38;5;2mhel\e[38;2;2;2;2mlo\e[39m' "$edge"
+reads "typed text above a suggestion in an older box" '' '❯ an earlier prompt' "$edge" '❯ \e[2mcut the next release\e[0m' "$edge"
 
 # Paths come from the environment, with no machine path in the scripts.
 cfg="$tmp/cfg"; mkdir -p "$cfg"
