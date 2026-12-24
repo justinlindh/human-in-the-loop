@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createDirector, voiceBank, bedSeconds } from './director.js';
 import { ASSETS } from './loader.js';
-import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, GROUP_CUES, DUCK, PLAYLIST_MIN_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, musicKey, TRAINING, BEADS, RED, crunch } from './manifest.js';
+import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, GROUP_CUES, DUCK, PLAYLIST_MIN_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, musicKey, AGENTS, TRAINING, BEADS, RED, crunch } from './manifest.js';
 import { B } from '../sim/balance.js';
 
 const contract = readFileSync(new URL('../contract/contract.md', import.meta.url), 'utf8');
@@ -691,6 +691,23 @@ describe('audio director', () => {
     // Moments without a cue, and malformed details, do nothing.
     expect(d.moment({ phase: 'start', key: 'first_user_test', id: 'x' }, 5)).toEqual([]);
     expect(d.moment(null, 5)).toEqual([]);
+  });
+
+  it('sounds a few of the agents arriving and types while any are at work', () => {
+    const d = createDirector();
+    const s = state();
+    const running = { speed: 1, running: true };
+    const typing = (cmds) => cmds.find((c) => c.op === 'loop' && c.id === AGENTS.typing.id)?.gain;
+    // An office opened with agents in it is silent but types, though its state has not been seen yet.
+    d.update(state(), 1, running);
+    expect(d.agents({ phase: 'here', fn: null, running: 2 }, 1.5)).toEqual([]);
+    expect(typing(d.update(s, 2, running))).toBeGreaterThan(0);
+    const arrivals = [0, 0.16, 0.32, 0.48].flatMap((dt, i) => d.agents({ phase: 'in', fn: 'qa', running: 3 + i }, 10 + dt));
+    expect(arrivals.filter((c) => c.cue === 'sfx.agentIn')).toHaveLength(AGENTS.burst);
+    expect(d.agents({ phase: 'out', fn: 'qa', running: 5 }, 20).map((c) => c.cue)).toEqual(['sfx.agentOut']);
+    expect(typing(d.update(s, 21, { speed: 0, running: false }))).toBe(0);
+    expect(typing(d.update(s, 22, running))).toBeGreaterThan(0);
+    expect(typing(d.update(state(), 23, running))).toBe(0);
   });
 
   it('cheers a quick post that lands and winces at one that backfires', () => {

@@ -19,7 +19,7 @@
 import { ASSETS, entryFor } from './loader.js';
 import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, ROTATE_BEDS, ERA_EXTRAS, DEAL_CUES, DEAL_BOX, DEAL_GAP_S, musicKey, radioKey, isRadioKey, CROSSFADE_BARS, PAUSE_LOWPASS, PAUSE_GAIN, MOOD,
   VOICE_VARIANTS, VOICE, GROUP_CUES, isFirstLaunch, resignReason, isWarmExit, WORLD, PROP_CUES,
-  MUSIC_NIGHT, MUSIC_NIGHT_SECONDS, isMusicNightDecision, MUSIC_BARS, PLAYLIST_MIN_S, PLAYLIST_LOOKAHEAD_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, MOMENT_HITS, MOMENT_SCENES, AFTER_STINGERS, FOCUS_KEEP, SPOTLIGHT_KEEP, SPOTLIGHT_DEFAULT, OFFICE_PROP_CUES, OFFICE_PROP_LOOPS, FRIDGE_HUM, TRAINING, OFFICE_LANDING_MAX_S, LAUNCH_END_SLACK_S, LAUNCH_STING_AFTER_S, BEADS, RED } from './manifest.js';
+  MUSIC_NIGHT, MUSIC_NIGHT_SECONDS, isMusicNightDecision, MUSIC_BARS, PLAYLIST_MIN_S, PLAYLIST_LOOKAHEAD_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, MOMENT_HITS, MOMENT_SCENES, AFTER_STINGERS, FOCUS_KEEP, SPOTLIGHT_KEEP, SPOTLIGHT_DEFAULT, OFFICE_PROP_CUES, OFFICE_PROP_LOOPS, FRIDGE_HUM, AGENTS, TRAINING, OFFICE_LANDING_MAX_S, LAUNCH_END_SLACK_S, LAUNCH_STING_AFTER_S, BEADS, RED } from './manifest.js';
 import { B } from '../sim/balance.js';
 
 function mulberry32(seed) {
@@ -89,6 +89,9 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
   let propsSeen = null;
   const loopLevel = {};
   let fridgeOpen = false;
+  // Agents at work (hitl:agents), when their recent sounds played, and whether the count was told since
+  // the last update: a loaded office tells it before its state is first seen here.
+  let agentsRunning = 0, agentsTold = false, agentSounds = [];
   const momentsOn = new Set();
   let lastStateRef = null;
   let lastDeal = null; // when a deal sound last played
@@ -168,6 +171,10 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
     const { id, bus, gain } = FRIDGE_HUM;
     const hum = fridgeOpen && !quiet && !momentsOn.size && entryFor(id)?.file ? gain : 0;
     if (hum !== (loopLevel[id] ?? 0)) { loopLevel[id] = hum; out.push({ op: 'loop', id, bus, gain: hum, fade: 0.3 }); }
+    const k = AGENTS.typing;
+    const busy = agentsRunning > 0 && q !== 'low' && !quiet && !momentsOn.size && entryFor(k.id)?.file;
+    const typed = busy ? Math.round((k.min + (k.max - k.min) * Math.min(1, (agentsRunning - 1) / (k.full - 1))) * 100) / 100 : 0;
+    if (typed !== (loopLevel[k.id] ?? 0)) { loopLevel[k.id] = typed; out.push({ op: 'loop', id: k.id, bus: k.bus, gain: typed, fade: 0.8 }); }
     return out;
   }
   // The playlist's next bed is chosen when the current one starts. It is preloaded PLAYLIST_PRELOAD_S
@@ -438,6 +445,20 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
       return playCue(id, AFTER_STINGERS.has(id) ? Math.max(t, stingerEnd) : t);
     },
 
+    // hitl:agents from the renderer: one switched on at a desk, a bot came or went, or an office
+    // opened with its agents already in, which is silent.
+    agents(detail, t) {
+      if (!Number.isFinite(detail?.running)) return [];
+      agentsRunning = detail.running;
+      agentsTold = true;
+      const cue = AGENTS.cues[detail.phase];
+      agentSounds = agentSounds.filter((at) => t - at < AGENTS.window);
+      if (!cue || agentSounds.length >= AGENTS.burst) return [];
+      const out = playCue(cue, t);
+      if (out.length) agentSounds.push(t);
+      return out;
+    },
+
     // hitl:fridge from the renderer: the door starts to open, or starts to shut.
     fridge(detail, t) {
       const open = !!detail?.open;
@@ -497,7 +518,8 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
       const ta = Number.isFinite(ctx.audioT) ? ctx.audioT : t;
       spotlight = ctx.spotlight ? (typeof ctx.spotlight === 'object' ? ctx.spotlight : { kind: typeof ctx.spotlight === 'string' ? ctx.spotlight : null }) : null;
       // Nor is the old company's fridge door still open.
-      if (state && lastStateRef && state !== lastStateRef) fridgeOpen = false;
+      if (state && lastStateRef && state !== lastStateRef) { fridgeOpen = false; if (!agentsTold) agentsRunning = 0; }
+      agentsTold = false;
 
       // A new or loaded game brings a new state object: no moment from the old one can still be playing.
       if (state?.era?.id) dealEra = state.era.id;
