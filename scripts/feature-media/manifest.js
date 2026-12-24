@@ -208,6 +208,17 @@ const LEFT_BEHIND = new Map([['rival_jab', 0], ['alumni_reunion', 0], ['mission_
 // the quiet-events switch back on and shows what a player sees, the prop and its bubble, with no decision.
 const QUIET_GAGS = new Set(['pet_mishap', 'conference_expo', 'ping_pong']);
 const QUIET_ON =`Object.assign((await import('/src/sim/balance.js')).B.pacing, { quietEvents: true })`;
+// Where the standing agent bots are thickest; the middle of the office until any are up.
+const CROWD = `(() => {
+  const R = window.__hitlRender, g = R.scene.getObjectByName('agents'), desks = new Set(window.__HITL.state.office.placed.map((p) => p.id));
+  if (window.__crowd) return window.__crowd;
+  const bots = R.agents.units.filter((u) => u.x !== undefined && u.k > 0.9 && !desks.has(u.id));
+  const by = (a) => bots.filter((b) => Math.hypot(a.x - b.x, a.z - b.z) < 2.5).length;
+  const v = (x, z) => g.localToWorld(new g.position.constructor(x, 0, z));
+  if (bots.length < 8) return v(0, 0);
+  const at = bots.reduce((a, b) => (by(b) > by(a) ? b : a));
+  return window.__crowd = v(at.x, at.z);
+})()`;
 // A launch can land while a still is being set up, and its results card would cover the prop.
 const NO_LAUNCH_CARD = `(() => { const st = document.createElement('style'); st.textContent = '#ui .modal.launch { visibility: hidden !important; }'; document.head.append(st); })()`;
 const SMALL_PROP_DECISIONS = new Set(['no_show', 'junior_overwhelmed', 'founder_burnout', 'enterprise_rfp', 'phishing_ceo', 'alumni_reunion']);
@@ -343,6 +354,17 @@ export const ITEMS = [
     actions: [...CLEAR_EARLY, { at: 1, js: `window.__HITL.emit([{ type: 'celebrate', cause: 'Launched' }])` }],
     camera: [{ at: 0, target: DENSE_AT(), zoom: 3.6 }], screenshots: [3],
     out: [{ path: 'img/closeup.webp', size: '1600x900', from: 3, crop: { x: 100 / 3840, y: 990 / 2160, w: 2080 / 3840, h: 1170 / 2160 } }],
+  },
+  {
+    // The agents arriving: the Office Floor in the agents era with its dials off, then turned all the way up.
+    id: 'office-agents', title: 'The office: agents at work', query: 'seed=1&speed=1&time=day', seconds: 14, warmup: 3,
+    setup: `(async () => { await ${PLAY({ weeks: 600, until: "s.era.id === 'agents' && s.office.stage === 1", after: `${IN_OFFICE}${DROP_UNSTAFFED}${STAFF_IDLE} for (const fn of Object.keys(s.automation)) sim.dispatch(s, { type: 'setAutomation', fn, level: 0 }); s.cash = Math.max(s.cash, 1e8);` })}; ${CLEAN}; ${NO_CARD}; ${NO_SAY}; })()`,
+    actions: [...CLEAR_EARLY, { at: 1.5, js: `(() => { for (const fn of Object.keys(window.__HITL.state.automation)) { const r = window.__HITL.dispatch({ type: 'setAutomation', fn, level: 1 }); if (r && r.ok === false) console.warn('agents: ' + fn + ' ' + r.reason); } if (!Object.values(window.__HITL.state.automation).some((a) => a.level > 0)) console.error('capture: no dial went up'); })()` }],
+    // Held wide while they come up, then in on the bot with the most others round it.
+    camera: [{ at: 0, target: [0, 0], zoom: 1.6 }, { at: 5, target: [0, 0], zoom: 1.6 }, { at: 9, target: { js: CROWD }, zoom: 5, ease: 'inOut' }],
+    screenshots: [1, 5, 9, 13],
+    out: [{ path: 'moments/agents.mp4', size: '1280x720', from: 0.5, seconds: 13, loop: 'none' }],
+    publish: true,
   },
   {
     // Moving out of the garage: the game's own camera films it, so there is no camera path here.
