@@ -4,6 +4,7 @@ import { createPacer, createFrameClock, createAttention, outsideClock, createFra
 import { B } from './sim/balance.js';
 import { autoQuality, deviceTraits, glRendererName } from './quality.js';
 import { registerPwa } from './dev/pwa.js';
+import { quietNewLaunch } from './ui/launchCard.js';
 
 // Optional layers: each lane's worktree renders whatever layers exist there.
 const renderMods = import.meta.glob('./render/index.js');
@@ -101,6 +102,8 @@ async function boot() {
   const route = (events, state, direct = false) => {
     if (!events?.length) return;
     if (events.some((e) => e.type === 'askPresented')) attention.asked();
+    // A new product that launches without a card still keeps questions back as closing a card does.
+    if (events.some((e) => quietNewLaunch(e, state))) attention.beat();
     if (window.__hitlHooks?.origin?.() === 'player') direct = true;
     const urgentIds = new Set((state.chatPrompts ?? []).filter(p => !p.resolved).map(p => p.chatId));
     if (direct) for (const e of events) if (e.type === 'chat') urgentIds.add(e.id);
