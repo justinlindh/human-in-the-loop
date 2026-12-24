@@ -567,10 +567,13 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
         level = music.sung ? 0 : Math.min(rule.level, music.level ?? rule.level);
         lowpass = Math.min(rule.lowpass, music.lowpass ?? rule.lowpass);
       }
-      const hushed = [...momentsOn].some((k) => SILENT_MOMENTS.has(k));
+      // With effects off there is nothing to make room for (ctx.effects false), so the music plays on.
+      const hushed = ctx.effects !== false && [...momentsOn].some((k) => SILENT_MOMENTS.has(k));
       if (hushed) level = 0;
+      const unhushed = music.hushed && !hushed;
+      music.hushed = hushed;
       if (level !== music.level || lowpass !== music.lowpass || highpass !== (music.highpass ?? null)) {
-        const fade = endedRed && !level ? RED.endFade : highpass && !music.highpass ? RED.fadeIn : !highpass && music.highpass ? RED.fadeOut : 0.4;
+        const fade = endedRed && !level ? RED.endFade : highpass && !music.highpass ? RED.fadeIn : !highpass && music.highpass ? RED.fadeOut : unhushed ? 2 : 0.4;
         music.level = level; music.lowpass = lowpass; music.highpass = highpass;
         out.push({ op: 'musicMix', level, lowpass, ...(highpass && { highpass }), fade });
       }
@@ -673,7 +676,7 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
       if (detail?.phase === 'hit') return MOMENT_HITS[detail.key] ? playCue(MOMENT_HITS[detail.key], t, { inMoment: true }) : [];
       const m = MOMENT_CUES[detail?.key];
       if (!m || !detail.id) return [];
-      if (detail.phase === 'start') return [{ op: 'moment', cue: `moment.${detail.key}`, file: m.file, id: detail.id, bus: 'sfx', gain: m.gain, at: t, duck: 'dance' }];
+      if (detail.phase === 'start') return [{ op: 'moment', cue: `moment.${detail.key}`, file: m.file, id: detail.id, bus: 'sfx', gain: m.gain, at: t, duck: SILENT_MOMENTS.has(detail.key) ? null : 'dance' }];
       if (detail.phase === 'end') return [{ op: 'momentStop', id: detail.id }];
       return [];
     },

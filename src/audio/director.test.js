@@ -710,6 +710,20 @@ describe('audio director', () => {
     expect(mix(d.update(s, 20.1, running))).toBeGreaterThan(0);
   });
 
+  it('keeps the music through the millennium countdown when effects are off', () => {
+    const d = createDirector();
+    const s = { ...state(), flags: { y2k: { stage: 'rollover' } } };
+    const running = { speed: 1, running: true };
+    const levels = (cmds) => cmds.filter((c) => c.op === 'musicMix').map((c) => c.level);
+    d.update(s, 1, { ...running, effects: false });
+    const [cue] = d.moment({ phase: 'start', key: 'y2k_rollover', id: 'y2k-1' }, 2);
+    // Its own cue never ducks the music: only the director's level does, and only with effects on.
+    expect(cue.duck).toBeNull();
+    expect(levels(d.update(s, 2.1, { ...running, effects: false }))).not.toContain(0);
+    expect(levels(d.update(s, 3, { ...running, effects: true }))).toEqual([0]);
+    expect(levels(d.update(s, 4, { ...running, effects: false }))[0]).toBeGreaterThan(0);
+  });
+
   it('cheers a quick post that lands and winces at one that backfires', () => {
     const d = createDirector();
     const s = state();
