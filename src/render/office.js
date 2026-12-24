@@ -2186,9 +2186,10 @@ function wallSlots(L, blockers = []) {
   }
   return out.sort((p, q) => q.len - p.len);
 }
-// The material of a printed face, one per texture and kept for good: the wall pieces are rebuilt on
-// every office change, and disposing the last material of a shader program makes the next frame link
-// it again, which stalls that frame.
+// The material of a printed face, one per texture and kept for good. The wall pieces are rebuilt when
+// the era changes, or when what covers the back walls does (tall furniture standing at them, something
+// hung there), and disposing the last material of a shader program makes the next frame link it again,
+// which stalls that frame.
 const printed = [new WeakMap(), new WeakMap()];
 function printedMat(tex, roughness, lit = false) {
   let m = printed[+lit].get(tex);
