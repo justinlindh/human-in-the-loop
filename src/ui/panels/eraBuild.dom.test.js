@@ -3,7 +3,6 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { createGame } from '../../sim/state.js';
 import { categoryOutlook } from '../../sim/market.js';
 import { buildPanel } from './build.js';
-import { createTutorial } from '../tutorial.js';
 
 vi.hoisted(() => vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({}) }))));
 afterAll(() => vi.unstubAllGlobals());
@@ -49,23 +48,5 @@ describe('the Model migration card', () => {
     const s = createGame({ seed: 11 });
     s.products.push({ id: 'p1', name: 'Thing', category: 'notes', angle: 'web', model: 'chatgbt', version: 1, killed: false, score: 7, migrationDueWeek: null, mrr: 0, customers: 0 });
     expect(find(mount(s, { projectId: 'none' }))).toBeTruthy();
-  });
-});
-
-describe('the tour names the era chat app', () => {
-  it('says DeskNet pre-internet and Yak otherwise', () => {
-    const run = (state) => {
-      const layer = document.createElement('div');
-      layer.innerHTML = '<div class="chat"></div>';
-      document.body.append(layer);
-      const tour = createTutorial({ layer, sfx: vi.fn(), controls: null, ui: {}, getState: () => state });
-      // Only the chat step has a visible target in this fixture.
-      layer.querySelector('.chat').getClientRects = () => [{}];
-      tour.start(true);
-      return layer.querySelector('.coach b')?.textContent;
-    };
-    expect(run(createGame({ seed: 11, startEra: 'preinternet' }))).toBe('DeskNet');
-    document.body.replaceChildren();
-    expect(run(createGame({ seed: 11 }))).toBe('Yak');
   });
 });

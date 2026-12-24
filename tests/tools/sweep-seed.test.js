@@ -7,11 +7,12 @@ import { SEED_PLAY } from '../../blender/checks/sweep-plan.js';
 describe.concurrent('a seed played in its own process', () => {
   it('returns what hostSeed returns, from another process, and hands its group to the reaper', async () => {
     const groups = [];
-    const r = await seedInChild({ seed: 1, ...SEED_PLAY.fast, only: [5], known: [], worst: {} }, { reap: (g) => groups.push(g) });
+    const r = await seedInChild({ seed: 1, ...SEED_PLAY.fast, only: [0], known: [], worst: {} }, { reap: (g) => groups.push(g) });
     expect(r.pid).not.toBe(process.pid);
     expect(groups).toEqual([r.pid]);
-    expect(r.windows.map((w) => w.state)).toEqual(['seed:1:w5']);
-    expect(r.end.week).toBe(6);
+    // Week 0 opens a window in every game, since its stage is new: a later week's depends on the sim.
+    expect(r.windows.map((w) => w.state)).toEqual(['seed:1:w0']);
+    expect(r.end.week).toBe(1);
     expect(Array.isArray(r.violations)).toBe(true);
   }, 120000);
 
