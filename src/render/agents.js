@@ -263,7 +263,7 @@ export function createAgents({ office, parent, screens, low = () => false, view 
   group.name = 'agents';
   parent.add(group);
   const white = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
-  let parts = null, plan = [], planKey = '', first = true, clock = 0, count = 0, lastStage = null, board = null, size = 1;
+  let parts = null, plan = [], planKey = '', first = true, clock = 0, count = 0, lastStage = null, board = null, size = 1, warming = false;
   let places = new Map(), sitters = new Set(), lookIn = GLANCE_S, looked = 0, wayIn = 0;
   // place id -> { place, desk, fn, k (0..1 there), wake, wait, going, turn, clear (s its place stays clear), duck (0..1) }
   const units = new Map();
@@ -294,9 +294,18 @@ export function createAgents({ office, parent, screens, low = () => false, view 
       faces: new THREE.Mesh(facesGeometry(most), screens.agentsMaterial()),
     };
     parts.faces.name = 'faces';
+    parts.faces.visible = false;
     group.add(parts.faces);
     for (const m of group.children) { m.frustumCulled = false; m.userData.dynamic = true; }
     for (const m of [parts.ball, parts.faces]) m.userData.noAO = true;
+    // Drawn once at no size while the office loads, so the first station to come up compiles no shader.
+    const { body } = parts, left = new Set(body.castShadow ? ['view', 'shadow'] : ['view']);
+    const drew = (pass) => () => { left.delete(pass); if (!left.size) warming = false; };
+    warming = true;
+    body.setMatrixAt(0, m2.makeScale(0, 0, 0));
+    body.count = 1;
+    body.onAfterRender = drew('view');
+    body.onAfterShadow = drew('shadow');
   }
 
   // Points along what is written on each whiteboard.
@@ -372,8 +381,8 @@ export function createAgents({ office, parent, screens, low = () => false, view 
   const m = new THREE.Matrix4(), m2 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), at = new THREE.Vector3(), scale = new THREE.Vector3(), c = new THREE.Color();
   // dt: real seconds, for coming and going; simDt: seconds the office lives through, for the work.
   function update(dt, simDt) {
-    if (!units.size && !parts?.body.count) return;
     if (parts?.lo !== low()) build(low());
+    if (!units.size && (warming || !parts.body.count)) return;
     clock += simDt;
     look(simDt);
     if ((wayIn += dt) >= LOOK_S) { makeWay(wayIn); wayIn = 0; }
@@ -460,7 +469,7 @@ export function createAgents({ office, parent, screens, low = () => false, view 
     sync, update, deskScreen, group, people,
     get count() { return count; },
     // What draws the stations, or null when none is up (for checks on what hides somebody).
-    get bodies() { return parts?.body.count ? parts.body : null; },
+    get bodies() { return units.size && parts?.body.count ? parts.body : null; },
     get size() { return size; },
     get units() { return [...units].map(([id, u]) => ({ id, fn: u.fn, x: u.place?.x, z: u.place?.z, k: u.k, duck: u.duck, going: u.going })); },
   };
