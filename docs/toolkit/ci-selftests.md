@@ -4,7 +4,7 @@ section: pr
 who: all
 covers: scripts/ci-selftests.sh scripts/ci-selftests.test.sh
 ---
-Runs the self-tests a change could break, so a break shows on the PR and not at the release. [ci-covers](ci-covers.md) picks them: the `covers:` lines, a changed tool's test of the same name, and the tests that read a changed file without importing it (stylesheets, `public/`, the contract, the hooks). A change that reaches none runs nothing.
+Runs the self-tests a change could break, so a break shows on the PR and not at the release. [ci-covers](ci-covers.md) picks them: the `covers:` lines, a changed tool's test of the same name, and the tests that read a changed file without importing it (stylesheets, `public/`, the contract, the hooks). A change that reaches none runs nothing. The balance test and `*.full.test.js` files never run here, even when the branch changed them: they run at the release.
 
 It also fails two stylesheets with one number, counting the base's files beside the branch's: two branches can each take a free number and only clash once both are in.
 

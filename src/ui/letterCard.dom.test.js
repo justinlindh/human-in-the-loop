@@ -58,6 +58,19 @@ describe('a presented letter card', () => {
     expect(p.letterOpen).toBe(false);
   });
 
+  it('leaves Enter and Space to a focused button, and holds them anywhere else', () => {
+    const { layer, p } = setup();
+    p.openLetter(state(), 'L1');
+    for (const code of ['Enter', 'Space']) {
+      const on = { key: code === 'Space' ? ' ' : code, code, target: layer.querySelector('.mailopt'), preventDefault: vi.fn() };
+      expect(p.onKey(on)).toBe(true);
+      expect(on.preventDefault).not.toHaveBeenCalled();
+      const off = { ...on, target: document.body, preventDefault: vi.fn() };
+      expect(p.onKey(off)).toBe(true);
+      expect(off.preventDefault).toHaveBeenCalled();
+    }
+  });
+
   it('has no Decide later, no weeks line and no Escape exit; Archive (ignore) is the skip', () => {
     const { layer, p } = setup();
     p.openLetter(state(), 'L1');
