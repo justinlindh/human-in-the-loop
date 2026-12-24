@@ -102,6 +102,9 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
   // The end of a run being filmed (hitl:ending): the score screen waits for the shot and sounds its own
   // fanfare or game over as it opens, so the gameOver event stays quiet.
   let ending = false;
+  // The first worst-level incident being filmed (hitl:firstAlarm): its alarm and the voice with it are
+  // held until a screen turns red in the shot. `held` is the state its incident event arrived with.
+  let alarm = null;
   let danceEnd = 0; // when the last music night track is over
   // Losing weeks left in the red -> ticks on the playing bed's beat grid, scheduled a little ahead.
   function redPulse(state, ta, quiet) {
@@ -296,6 +299,13 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
   }
 
   const voiceMomentOk = (t) => t - lastVoiceMoment.t >= VOICE.globalGap;
+  // Somebody at their desk grumbles as an incident lands.
+  function incidentBark(state, t) {
+    const here = present(state);
+    if (!here.length) return [];
+    lastVoiceMoment.t = t;
+    return bark(pick(here), rng() < 0.5 ? 'annoyed' : 'sighing', t + 0.3);
+  }
 
   // A scene moment (MOMENT_SCENES): its bed loops from its start beat until a hit in stopLoopOn or the end, each
   // beat and hit plays its cue. The bed's gain going to 0 releases it; update() releases it too when a new
@@ -384,6 +394,7 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
           continue;
         }
         if (e.type === 'gameOver' && ending) continue;
+        if (e.type === 'incident' && !e.caught && alarm && !alarm.held) { alarm.held = { state }; continue; }
         const rule = ON_EVENT[e.type];
         const id = typeof rule === 'function' ? rule(e, state) : rule;
         if (id && !seen.has(id)) { seen.add(id); if (AFTER_STINGERS.has(id)) after.push(id); else out.push(...playCue(id, t, { speed })); }
@@ -401,8 +412,7 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
         else if (voiceMomentOk(t)) {
           const who = (id2) => state?.staff?.find((p) => p.id === id2);
           if (e.type === 'incident' && !e.caught) {
-            const here = present(state);
-            if (here.length) { out.push(...bark(pick(here), rng() < 0.5 ? 'annoyed' : 'sighing', t + 0.3)); lastVoiceMoment.t = t; }
+            out.push(...incidentBark(state, t));
           } else if (e.type === 'resign' && resignReason(e) !== 'fired') {
             // A burnout leaves with a sigh; a warm exit with a happy goodbye.
             const p = who(e.staffId) ?? { id: e.staffId, voice: e.voice };
@@ -475,7 +485,7 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
       spotlight = ctx.spotlight ? (typeof ctx.spotlight === 'object' ? ctx.spotlight : { kind: typeof ctx.spotlight === 'string' ? ctx.spotlight : null }) : null;
       // A new or loaded game brings a new state object: no moment from the old one can still be playing.
       if (state?.era?.id) dealEra = state.era.id;
-      if (state && state !== lastStateRef) { if (lastStateRef) { momentsOn.clear(); launch = null; lastDeal = null; out.push(...stopTrainLoop()); trainingPreloaded = false; } lastStateRef = state; }
+      if (state && state !== lastStateRef) { if (lastStateRef) { momentsOn.clear(); launch = null; alarm = null; lastDeal = null; out.push(...stopTrainLoop()); trainingPreloaded = false; } lastStateRef = state; }
       if (ctx.title) out.push(...stopTrainLoop());
       // Someone is away on training: decode the scene's sounds before they are wanted.
       if (!trainingPreloaded && state?.staff?.some((p) => p.training)) { trainingPreloaded = true; out.push({ op: 'preload', ids: trainingFiles() }); }
@@ -671,6 +681,19 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
 
     // hitl:officeLanded from the renderer: the new office has just touched down.
     officeLanded(t) { return playCue('stinger.office', t); },
+
+    // hitl:firstAlarm from the renderer: `start` comes before the incident event reaches events(), and
+    // `red` follows every start, at the skip if the player cuts the shot short.
+    firstAlarm(detail, t) {
+      if (detail?.phase === 'start') { alarm = { held: null }; return []; }
+      if (detail?.phase !== 'red') return [];
+      const held = alarm?.held;
+      alarm = null;
+      if (!held) return [];
+      const out = playCue(ON_EVENT.incident({ type: 'incident', caught: false }, held.state), t, { speed: speedNow });
+      if (voiceMomentOk(t)) out.push(...incidentBark(held.state, t));
+      return out;
+    },
 
     // hitl:ending from the renderer: `start` comes before the gameOver event reaches events().
     ending(detail) {
