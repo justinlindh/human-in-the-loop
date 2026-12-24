@@ -23,6 +23,8 @@ export const MOMENT_KINDS = {
   launch: { spotlight: true, seconds: 5.5 },
   // A later one's short scene: it keeps no other staged moment away.
   launch_again: { spotlight: true, seconds: 3, window: 0 },
+  // The first person to leave after years at the company, while a swoop films it (goodbye.js).
+  goodbye: { spotlight: true, seconds: 5 },
   // A product goes down and people work on it (incident-scene.js, which says how often). The clock waits
   // for all of it (holds), whatever else was staged lately.
   outage: { spotlight: true, holds: true, seconds: SCENE.run + SCENE.work.full + SCENE.stuck, zoom: 2.6 },
