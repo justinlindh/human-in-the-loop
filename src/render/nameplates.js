@@ -85,8 +85,8 @@ export function platePlace(obj) {
     size.setFromObject(screen);
     const high = size.max.y - 0.05;
     for (let z = -0.3; z > -0.62 && !at; z -= 0.01) {
-      const ys = [-0.24, -0.12, 0, 0.12, 0.24].flatMap((x) => [top(x, z - 0.018), top(x, z + 0.018)]);
-      if (Math.min(...ys) > high && Math.max(...ys) - Math.min(...ys) < LEVEL) at = { y: Math.max(...ys) - obj.position.y, z };
+      const ys = [], all = [-0.24, -0.12, 0, 0.12, 0.24].every((x) => [-0.018, 0.018].every((dz) => ys[ys.push(top(x, z + dz)) - 1] > high));
+      if (all && Math.max(...ys) - Math.min(...ys) < LEVEL) at = { y: Math.max(...ys) - obj.position.y, z };
     }
   }
   if (!at) {

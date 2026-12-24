@@ -8,7 +8,8 @@ function play() {
   return `
   const at = (p) => import(${JSON.stringify(`file://${ROOT}/`)} + p);
   const { createRuntime } = await at('scripts/studio/runtime.mjs');
-  const { R, S: made, state, clock } = await createRuntime({ mock: 'floor', quality: 'medium', width: 1280, height: 720, transform: (file, src) => (file.endsWith('/render/sync.js') ? src.replace('const recs = new Map();', 'const recs = globalThis.__recs = new Map();') : src) });
+  const { R, S: made, state, clock } = await createRuntime({ mock: 'floor', quality: 'medium', width: 1280, height: 720, transform: (file, src) => (file.endsWith('/render/sync.js') ? src.replace('const recs = new Map();', 'const recs = globalThis.__recs = new Map();')
+    : file.endsWith('/render/growth-scene.js') ? src.replace('keys: keys(kind', 'keys: globalThis.__keys = keys(kind') : src) });
   const S = made ?? state, G = R.growthScenes, out = {};
   let heard = [], t = 0;
   window.addEventListener('hitl:growthCard', ({ detail: d }) => heard.push({ t, what: d.phase + (d.i ?? ''), kind: d.kind, size: d.size, who: d.lead?.staffId, path: d.lead?.pathId, pay: d.lead?.salary, others: d.others?.map((o) => o.staffId), ids: d.ids }));
@@ -115,6 +116,52 @@ function play() {
     run(2);
   }
 
+  // How squarely the camera sees the plate on the desk from where it stops, with the office seen from behind
+  // the desks: most plates are close to the camera and off to one side there.
+  const turnView = () => { for (let k = 0; k < 2; k++) { R.rotateView(1); for (let i = 0; i < 180; i++) { clock.tick(); R.sync(S); R.render(1 / 30, { draw: false }); } } };
+  S.office.placed = S.office.placed.filter((q) => q.id !== 'cooler');
+  turnView();
+  out.aside = {};
+  for (const id of seated) {
+    for (let i = 0; i < 40 && R.walkOf(id).anim !== 'typing'; i++) run(1);
+    later(600);
+    person(id).path = 'ux_lead';
+    R.sync(S);
+    tell('hitl:pathPicked', { staffId: id, pathId: 'ux_lead' });
+    if (G.debug?.size === 'full') {
+      const { position: p, rotation: { y: turn } } = R.office.current.desks.find((d) => d.id === globalThis.__recs.get(id).seat).obj;
+      const [cx, , cz] = globalThis.__keys.at(-2).pos, dx = cx - (p.x - Math.sin(turn) * 0.45), dz = cz - (p.z - Math.cos(turn) * 0.45);
+      out.aside[id] = +(Math.abs(dx * Math.sin(turn) + dz * Math.cos(turn)) / Math.hypot(dx, dz)).toFixed(2);
+    }
+    R.endSpotlight();
+    person(id).path = null;
+    run(2);
+  }
+  turnView();
+
+  // The camera flies in over the top of a column: how solid the nearest is on the way, and while it stays.
+  out.columns = { passing: 1, staying: 1, near: 9 };
+  for (let i = 0; i < 40 && R.walkOf(a).anim !== 'typing'; i++) run(1);
+  later(600);
+  person(a).path = 'ux_lead';
+  R.sync(S);
+  tell('hitl:pathPicked', { staffId: a, pathId: 'ux_lead' });
+  out.flown = G.debug?.size;
+  for (let i = 0; i < 300 && G.debug; i++) {
+    clock.tick(); R.sync(S); R.render(1 / 30, { draw: false });
+    const g = G.debug, { x, y, z } = R.swoop.camera.position;
+    if (!g || !R.swoop.active) break;
+    for (const c of R.office.current.columns) {
+      const gap = Math.hypot(x - c.x, Math.max(0, y - c.h), z - c.z);
+      if (gap < out.columns.near) { out.columns.near = gap; out.columns.passing = c.fade; }
+      if (g.t > g.beats.stats[0] && g.t < g.beats.close) out.columns.staying = Math.min(out.columns.staying, c.fade);
+    }
+  }
+  R.endSpotlight();
+  person(a).path = null;
+  run(3);
+  S.office.placed = [...S.office.placed, { id: 'cooler', itemId: 'water_cooler', level: 1, x: 3, y: 8, rot: 0 }];
+
   // With the cooler by the way in to someone's desk, where the easiest clear view has their plate edge-on.
   S.office.placed = S.office.placed.map((q) => (q.id === 'cooler' ? { ...q, x: 12, y: 4 } : q));
   run(5);
@@ -124,6 +171,48 @@ function play() {
   R.sync(S);
   tell('hitl:pathPicked', { staffId: 's6', pathId: 'ux_lead' });
   out.beside = G.debug && { square: G.debug.square, cover: G.debug.cover };
+  R.endSpotlight();
+  run(3);
+
+  // Picked while still sliding onto the chair.
+  for (let i = 0; i < 40 && R.walkOf('s6').anim !== 'typing'; i++) run(1);
+  later(600);
+  const slider = globalThis.__recs.get('s6');
+  slider.pos.z += 0.3;
+  tell('hitl:pathPicked', { staffId: 's6', pathId: 'ux_lead' });
+  out.sliding = G.asked;
+  slider.pos.z -= 0.3;
+  G.reset();
+
+  // Walled in by coolers, nobody can be filmed: the small card tells of the pick.
+  S.office.placed = S.office.placed.filter((q) => q.id !== 'cooler');
+  const at6 = R.walkOf('s6').at, L6 = R.office.current.L;
+  const wall = [];
+  for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+    if (Math.max(Math.abs(dx), Math.abs(dz)) === 2) wall.push({ id: 'wall' + wall.length, itemId: 'water_cooler', level: 1, x: Math.floor(at6.x + L6.W / 2) + dx, y: Math.floor(at6.z + L6.D / 2) + dz, rot: 0 });
+  }
+  S.office.placed = [...S.office.placed, ...wall];
+  person('s6').path = null;
+  run(5);
+  for (let i = 0; i < 40 && R.walkOf('s6').anim !== 'typing'; i++) run(1);
+  later(600);
+  take();
+  person('s6').path = 'ux_lead';
+  R.sync(S);
+  tell('hitl:pathPicked', { staffId: 's6', pathId: 'ux_lead' });
+  out.asked = G.asked;
+  run(8);
+  out.placeless = take();
+
+  // Camera scenes switched off: the event comes seconds after the growth entry, and there is still one card.
+  tell('hitl:cameraSettings', { swoops: false });
+  person(a).legend = true;
+  person(a).growth = [...(person(a).growth ?? []), { week: S.week, kind: 'legend', detail: {} }];
+  run(6);
+  R.handleEvents([{ type: 'celebrate', staffId: a }], S);
+  run(8);
+  out.once = take();
+  tell('hitl:cameraSettings', {});
   console.log('OUT' + JSON.stringify(out));
   process.exit(0);`;
 }
@@ -175,9 +264,27 @@ describe('a career path picked in a menu', () => {
     expect(out.covered.s1).toBeDefined();
     for (const share of Object.values(out.covered)) expect(share).toBeLessThanOrEqual(0.2);
   });
+  it('stops where a plate off to one side is not edge-on', () => {
+    expect(Object.keys(out.aside).length).toBeGreaterThan(1);
+    for (const square of Object.values(out.aside)) expect(square).toBeGreaterThan(0.4);
+  });
+  it('clears a column away only while the camera flies close by it', () => {
+    expect(out.flown).toBe('full');
+    expect(out.columns.near).toBeLessThan(1.2);
+    expect(out.columns.passing).toBeLessThan(0.05);
+    expect(out.columns.staying).toBe(1);
+  });
   it('sees the plate on the desk from a side it can be read from', () => {
     expect(out.beside.square).toBeGreaterThan(0.4);
     expect(out.beside.cover).toBeLessThanOrEqual(0.2);
+  });
+  it('has the small card when there is no place to film them from', () => {
+    expect(out.asked).toMatchObject({ size: 'full', played: false });
+    expect(out.placeless.filter((h) => h.what === 'open')).toHaveLength(1);
+    expect(out.placeless.find((h) => h.what === 'open')).toMatchObject({ kind: 'path', size: 'small', who: 's6', path: 'ux_lead' });
+  });
+  it('is not filmed while they are still sliding onto their chair', () => {
+    expect(out.sliding).toMatchObject({ size: 'full', played: false });
   });
   it('has one number for someone whose raise is not known', () => {
     expect(whats(out.noRaise)).toEqual(['open', 'stat0', 'means', 'close']);
@@ -196,6 +303,10 @@ describe('a new legend', () => {
     expect(whats(out.legend)).toEqual(['open', 'means', 'close']);
     expect(out.legend[0]).toMatchObject({ kind: 'legend', size: 'full' });
     expect(out.stillLit).toBe(true);
+  });
+  it('has one small card with camera scenes off, though it is told of twice', () => {
+    expect(out.once.filter((h) => h.what === 'open')).toHaveLength(1);
+    expect(out.once.find((h) => h.what === 'open')).toMatchObject({ kind: 'legend', size: 'small' });
   });
   it('gets the small card when no stop comes for two minutes', () => {
     expect(out.waiting).toBe(0);

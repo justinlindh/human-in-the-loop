@@ -101,7 +101,7 @@ export function describeEffects(fx) {
   if (typeof fx.cash === 'number') out.push(`cash ${fx.cash < 0 ? '-' : '+'}${money(Math.abs(fx.cash))}`);
   num('brand', 'brand'); num('meaning', 'their meaning'); num('teamMeaning', 'team meaning'); num('ik', 'know-how');
   num('debt', 'tech debt'); num('hype', 'hype on your newest product'); num('fame', 'fame'); num('health', 'product health');
-  num('knowledge', 'their knowledge'); num('strain', 'their strain'); num('teamStrain', 'team strain'); num('purpose', 'purpose');
+  num('knowledge', 'their knowledge'); num('strain', 'their energy', (v) => signed(-v)); num('teamStrain', 'team energy', (v) => signed(-v)); num('purpose', 'purpose');
   if (typeof fx.customersPct === 'number') out.push(`customers ${pct(fx.customersPct / 100)}`);
   if (typeof fx.salaryPct === 'number') out.push(`their salary ${pct(fx.salaryPct / 100)}`);
   if (typeof fx.teamSalaryPct === 'number') out.push(`everyone's salary ${pct(fx.teamSalaryPct / 100)}`);
@@ -209,7 +209,7 @@ function peopleFile() {
 - At most one product idea every ${T.ideaGapWeeks} weeks in the company.`;
   const paths = table(['Path', 'Role', 'Effects'], list(PATHS).map((p) => [p.name, ROLES[p.role]?.name ?? p.role, modText(p.mods)]));
   const pushes = Object.keys(VACATION_PUSHES).join(', ');
-  return `${HEADER}# People\n\n## Roles\n\n${roles}\n\n## Seniority\n\n${pay}\n\n## Traits\n\n${traits}\n\n## Training\n\n${training}\n\n${trainingRules}\n\n## Career paths\n\n${paths}\n\n## Vacations and strain\n\n- Everyone takes ${B.vacationWeeks} weeks of vacation a year, with at most ${Math.round(B.vacationMaxShare * 100)}% of the team away at once.\n- An outage, Crunch Mode${pushes ? ` or a push (${pushes})` : ''} postpones a vacation by ${B.vacationPostponeWeeks} weeks and adds ${B.vacationPostponeStrain} strain, at most ${B.vacationMaxPostpones} times in a row.\n`;
+  return `${HEADER}# People\n\n## Roles\n\n${roles}\n\n## Seniority\n\n${pay}\n\n## Traits\n\n${traits}\n\n## Training\n\n${training}\n\n${trainingRules}\n\n## Career paths\n\n${paths}\n\n## Energy and vacations\n\n- A normal week at work costs ${B.strainWork} energy and gives ${B.strainRecoverWorking} back. A week idle gives ${B.strainRecoverRest}, and a week away ${B.strainRecoverAway}.\n- Output is full down to ${100 - B.strainOutputFrom} energy, then falls evenly, by ${Math.round(B.strainOutputPenalty * 100)}% at 0. At ${100 - B.strainBurnout} energy someone burns out.\n- Everyone takes ${B.vacationWeeks} ${B.vacationWeeks === 1 ? 'week' : 'weeks'} of vacation a year, with at most ${Math.round(B.vacationMaxShare * 100)}% of the team away at once.\n- An outage, Crunch Mode${pushes ? ` or a push (${pushes})` : ''} postpones a vacation by ${B.vacationPostponeWeeks} weeks and costs ${B.vacationPostponeStrain} energy, at most ${B.vacationMaxPostpones} times in a row.\n`;
 }
 
 function productsFile() {

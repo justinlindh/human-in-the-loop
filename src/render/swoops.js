@@ -263,6 +263,8 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     dispose() { setSwoopAsk(null); swoop.cancel(true); },
     camera: swoop.camera,
     get active() { return swoop.active; },
+    // On its way to or from a career path or a legend, which it may reach over the top of a column.
+    get overColumns() { return swoop.kind === 'growth_scene' && swoop.travelling; },
     // Checks: what is playing, how far in, and where the camera is.
     get debug() { return swoop.active ? { kind: swoop.kind, t: +swoop.t.toFixed(2), pos: swoop.camera.position.toArray().map((v) => +v.toFixed(2)), fov: +swoop.camera.fov.toFixed(1) } : null; },
   };

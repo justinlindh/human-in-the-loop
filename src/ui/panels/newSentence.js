@@ -7,6 +7,7 @@ import { categoryOutlook } from '../../sim/market.js';
 import { modelCostPerCustomer } from '../../sim/economy.js';
 import { compatibilityMult } from '../../sim/web2.js';
 import { startPreview, nameList } from './startPreview.js';
+import { moreBelow } from '../moreBelow.js';
 
 const SIZE_WORD = { small: 'small', medium: 'medium', large: 'large' };
 
@@ -27,7 +28,7 @@ export function sentenceView({ s, bind, form, refresh, modelNeeded, team, nameRo
     for (const [k, g] of groups) g.hidden = k !== id;
     for (const [k, c] of chips) { toggleClass(c, 'on', k === id); c.setAttribute('aria-expanded', String(k === id)); }
   };
-  let foot = null;
+  let foot = null, box = null;
   // Brings the options just opened into view, clear of the foot where it stays put, never past their heading.
   const reveal = (id) => {
     const g = groups.get(id);
@@ -44,7 +45,8 @@ export function sentenceView({ s, bind, form, refresh, modelNeeded, team, nameRo
     if (over > 0) box.scrollTop += Math.min(over, (tight ? choice.top : at.top) - view.top);
   };
   const chip = (id, label, text) => {
-    const c = h('button.btn.nx-chip', { type: 'button', 'aria-label': `${label}: ${text}`, onclick: () => { show(id); reveal(id); } }, text);
+    // Other options are another height, so the "More below" mark looks again.
+    const c = h('button.btn.nx-chip', { type: 'button', 'aria-label': `${label}: ${text}`, onclick: () => { show(id); reveal(id); box?.dispatchEvent(new Event('scroll')); } }, text);
     chips.set(id, c);
     return c;
   };
@@ -179,5 +181,10 @@ export function sentenceView({ s, bind, form, refresh, modelNeeded, team, nameRo
     group('name', 'Call it what?', null, nameRow),
     foot);
   show(groups.has(form.open) ? form.open : 'category');
+  // The foot stays over the foot of the drawer, so it carries the mark for what it covers.
+  requestAnimationFrame(() => {
+    box = foot.closest('.panel-body');
+    if (box) foot.append(moreBelow(box));
+  });
   return el;
 }

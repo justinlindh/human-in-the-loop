@@ -495,7 +495,50 @@ export async function runCutawayChecks(R, S) {
     }
     R.rotateView(1); step(60);
   }
-  if (grid.w >= 12) results.push(...tallChecks(R, S, { step, shown }));
+  if (grid.w >= 12) results.push(...tallChecks(R, S, { step, shown }), ...boardChecks(R, S, { step }));
+  return results;
+}
+
+// People at work at a wall-sized board out in the room. In every view nothing solid of the board stands
+// between the camera and their hands or faces; it gives way in the views from behind only, never in build
+// mode, and is whole again once they have gone. A camera shot being planned counts it as solid throughout.
+function boardChecks(R, S, { step }) {
+  const results = [], ray = new THREE.Raycaster(), dir = new THREE.Vector3(), keep = { staff: S.staff, placed: S.office.placed };
+  S.office.props = [];
+  S.staff = S.staff.slice(0, 4).map((p) => ({ ...p, mood: 'ok', strain: 0, remote: false, deskId: null, assignment: { type: 'hardProblem', targetId: null } }));
+  S.office.placed = [{ id: 'seen_board', itemId: 'whiteboard_wall', level: 3, x: 6, y: 5, rot: 0 }];
+  step(1100);
+  const e = R.office.placed.get('seen_board'), there = (m) => m.visible || m.userData.drawnByBatch;
+  const whole = () => e.panel.meshes.every(there);
+  for (let turn = 0; turn < 4; turn++) {
+    const hidden = [], front = new THREE.Vector3(0, 0, 1).applyQuaternion(e.obj.quaternion);
+    R.office.current.root.updateMatrixWorld(true);
+    R.camera.updateMatrixWorld(true);
+    R.camera.getWorldDirection(dir).negate();
+    const behind = front.dot(dir) < 0, solid = e.obj.children.filter((m) => m.isMesh && there(m)), was = solid.map((m) => m.visible);
+    const at = S.staff.map((p) => charOf(R.scene, p.id)?.position).filter((p) => p && p.distanceTo(e.obj.position) < 2.6);
+    for (const m of solid) m.visible = true;
+    at.forEach((p, i) => { for (const h of [0.6, 0.95, 1.15]) { ray.set(new THREE.Vector3(p.x, h, p.z), dir); if (ray.intersectObjects(solid, false).length) hidden.push(`${i}@${h}`); } });
+    solid.forEach((m, k) => { m.visible = was[k]; });
+    // A shot being planned counts the board as solid in either state.
+    const { targets, drawn } = R.office.sightBlockers({ shell: true }), middle = e.obj.localToWorld(e.panel.box.getCenter(new THREE.Vector3()));
+    ray.set(middle.addScaledVector(front, 0.6), front.clone().negate());
+    const blocks = solidHits(ray, targets).some((h) => h.distance < 1.2 && drawn(h.object) && e.panel.meshes.includes(h.object));
+    const out = { behind, whole: whole(), at: at.length, hidden, blocks };
+    results.push({ name: `cutaway:board-${turn}`, pass: at.length >= 3 && !hidden.length && blocks && out.whole === !behind, ...out });
+    if (behind && !results.some((r) => r.name === 'cutaway:board-build')) {
+      R.setBuildMode({ select: true }); step(3);
+      const inBuild = whole();
+      R.setBuildMode(null); step(60);
+      results.push({ name: 'cutaway:board-build', pass: inBuild && !whole(), inBuild, after: !whole() });
+      S.staff = S.staff.map((p) => ({ ...p, remote: true })); step(600);
+      const left = whole();
+      S.staff = S.staff.map((p) => ({ ...p, remote: false })); step(1100);
+      results.push({ name: 'cutaway:board-left', pass: left && !whole(), left });
+    }
+    R.rotateView(1); step(60);
+  }
+  S.staff = keep.staff; S.office.placed = keep.placed; step(60);
   return results;
 }
 
@@ -611,36 +654,43 @@ function runBoardChecks(R, S, step) {
   return results;
 }
 
-// Dozing at the monitoring desks, which seat people closer than any other. With each size's crew sat
-// side by side, everyone nods off in turn (a tired person now and then, the first of a quiet crew for
-// good), and no part of a sleeper's head may be inside a neighbour's or the desk.
+// Dozing at the monitoring desks, which seat people closer than any other. With every seat taken and
+// one more person standing at each end, everyone seated nods off in turn (a tired person now and then,
+// the first of a quiet crew for good), and no part of a sleeper's head may be inside a neighbour's or
+// the desk. The people standing, and the quiet crew's sleeper, have the widest hair.
 function runDozeChecks(R, S, step) {
   const results = [], keep = { staff: S.staff, placed: S.office.placed, log: S.incidentLog };
   const donor = S.staff[0], isHead = (o) => o.userData.part === 'head';
+  const SETTLE = 6, BREATH = 30;   // looks, five frames apart
   const headOf = (id) => { const root = charOf(R.scene, id); root.updateMatrixWorld(true); return { root, meshes: meshes(root).filter(isHead) }; };
   const into = (a, targets) => {
     const pts = vertices(a.root, 6, isHead);
     return Math.max(insideCount(pts, targets) / Math.max(1, pts.length), exact ? exact(a.root, targets, isHead) : 0);
   };
   for (const level of [2, 3]) for (const quiet of [false, true]) {
-    S.staff = Array.from({ length: level }, (_, i) => ({ ...structuredClone(S.staff[i] ?? donor), id: `doze_${level}${quiet ? 'q' : 't'}_${i}`, mood: 'ok', strain: quiet ? 0 : 90, remote: false, deskId: null, assignment: { type: 'security', targetId: null } }));
+    S.staff = Array.from({ length: level + 2 }, (_, i) => ({ ...structuredClone(S.staff[i] ?? donor), id: `doze_${level}${quiet ? 'q' : 't'}_${i}`, mood: 'ok', ...((i >= level || (quiet && i === 0)) && { appearance: { ...donor.appearance, style: 8, accessory: 'none' } }), strain: quiet || i >= level ? 0 : 90, remote: false, deskId: null, assignment: { type: 'security', targetId: null } }));
     S.office.placed = [{ id: `doze_noc_${level}`, itemId: 'noc', level, x: 5, y: 4, rot: 0 }];
     S.incidentLog = quiet ? [] : [{ week: S.week - 1 }];
     step(900);
-    const ids = S.staff.map((p) => p.id), napped = new Set(), desk = meshes(R.office.placed.get(`doze_noc_${level}`).obj);
+    const ids = S.staff.map((p) => p.id), seated = ids.slice(0, level), napped = new Set(), desk = meshes(R.office.placed.get(`doze_noc_${level}`).obj);
+    const at = (id) => charOf(R.scene, id).getWorldPosition(new THREE.Vector3());
+    // How many of the two extra people stand within reach of the end seats.
+    const ends = ids.slice(level).filter((id) => !R.isSeated(id) && seated.some((s) => at(s).distanceTo(at(id)) < 1)).length;
     let head = 0, inDesk = 0, pair = null;
-    for (let i = 0; i < 1800 && napped.size < (quiet ? 1 : ids.length); i++) {
+    // A tired crew until everyone has nodded off; a quiet one's sleeper through more than a whole breath,
+    // since a head may touch the next one for only part of it.
+    for (let i = 0; quiet ? i < SETTLE + BREATH : i < 1800 && napped.size < level; i++) {
       step(5);
-      for (const id of ids) {
+      for (const id of seated) {
         const nap = R.perks.peek(id)?.temp;
-        if (quiet ? id !== ids[0] || i < 6 : nap?.anim !== 'desknap' || nap.t > 1.5) continue;
+        if (quiet ? id !== ids[0] || i < SETTLE : nap?.anim !== 'desknap' || nap.t > 1.5) continue;
         napped.add(id);
         const me = headOf(id);
         inDesk = Math.max(inDesk, into(me, desk));
         for (const other of ids) if (other !== id) { const v = into(me, headOf(other).meshes); if (v > head) { head = v; pair = [id, other]; } }
       }
     }
-    results.push({ name: `walk:doze-${level}-${quiet ? 'quiet' : 'tired'}`, pass: napped.size === (quiet ? 1 : ids.length) && head === 0 && inDesk === 0, napped: napped.size, headPct: +(100 * head).toFixed(2), deskPct: +(100 * inDesk).toFixed(2), pair });
+    results.push({ name: `walk:doze-${level}-${quiet ? 'quiet' : 'tired'}`, pass: ends === 2 && napped.size === (quiet ? 1 : level) && head === 0 && inDesk === 0, ends, napped: napped.size, headPct: +(100 * head).toFixed(2), deskPct: +(100 * inDesk).toFixed(2), pair });
   }
   S.staff = keep.staff; S.office.placed = keep.placed; S.incidentLog = keep.log;
   step(900);
@@ -1908,26 +1958,33 @@ export async function runLaunchChecks(R, S, { dt = 1 / 30 } = {}) {
 }
 
 // Someone at their own desk picks a career path, or is a legend (growth-scene.js): `nth` counts the
-// people sitting at one; small: the small card instead, for a promotion. -> who it is about, or null.
+// people sitting at one, and the next is asked when the camera has no place to film them from; small: the
+// small card instead, for a promotion. -> who it is about, or null.
 export function setupGrowthScene(R, S, { kind = 'path', nth = 0, small = false, rest = 301 } = {}) {
   R.perks.hold = true;
   S.pendingDecision = null;
   dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: true } }));
   R.swoop.step(0, rest);
-  const at = S.staff.filter((p) => R.walkOf(p.id)?.anim === 'typing' && !R.walkOf(p.id).path.length), p = at[nth % at.length];
-  if (!p) return null;
-  // The first person on their path, whatever played before.
-  for (const q of S.staff) q.path = null;
-  Object.assign(p, { seniority: 'senior', legend: false });
-  R.sync(S);
-  if (small) R.handleEvents([{ type: 'promoted', staffId: p.id, seniority: 'senior', salary: { from: 2000, to: 2600 } }], S);
-  else {
+  const at = S.staff.filter((p) => R.walkOf(p.id)?.anim === 'typing' && !R.walkOf(p.id).path.length);
+  for (let i = 0; i < at.length; i++) {
+    const p = at[(nth + i) % at.length];
+    // The first person on their path and nobody a legend yet, whatever played before.
+    R.growthScenes.reset();
+    for (const q of S.staff) q.path = null;
+    Object.assign(p, { seniority: 'senior', legend: false });
+    R.sync(S);
+    if (small) {
+      R.handleEvents([{ type: 'promoted', staffId: p.id, seniority: 'senior', salary: { from: 2000, to: 2600 } }], S);
+      return p.id;
+    }
     p.path = Object.entries({ engineer: 'incident_commander' }).find(([role]) => role === p.role)?.[1] ?? 'brand_designer';
     if (kind === 'legend') p.legend = true;
     R.sync(S);
     dispatchEvent(new CustomEvent(kind === 'legend' ? 'hitl:stopOver' : 'hitl:pathPicked', { detail: kind === 'legend' ? {} : { staffId: p.id, pathId: p.path } }));
+    if (R.growthScenes.debug?.id === p.id) return p.id;
+    p.legend = false;
   }
-  return small || R.growthScenes.debug?.id === p.id ? p.id : null;
+  return null;
 }
 
 // The first month with $1M in income (million.js), as if it had just been reached.

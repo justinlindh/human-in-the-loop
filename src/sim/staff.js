@@ -164,7 +164,7 @@ export function generateStaff(state, { role, seniority }) {
     role, seniority,
     level: int(r, ...LEVEL_RANGE[seniority]), xp: 0,
     skills, speed: round(range(r, 0.8, 1.2), 2),
-    meaning: int(r, 70, 90), stamina: 100, knowledge: B.newHireKnowledge, traits,
+    meaning: int(r, 70, 90), knowledge: B.newHireKnowledge, traits,
     assignment: { type: ROLES[role].defaultAssignment, targetId: null },
     mood: 'ok', burnoutWeeks: 0, sabbaticalWeeksLeft: 0,
     salary: 0, hiredWeek: state.week, founder: false, deskId: null, remote: false, call: null, strain: 0,
@@ -210,11 +210,10 @@ const BUILDER_ROLES = new Set(['engineer', 'designer']);
 export function outputMult(state, person) {
   const m = MOOD_MULT[person.mood];
   const moodMult = typeof m === 'function' ? m() : (m ?? 1);
-  const staminaMult = person.stamina < B.staminaLowBelow ? 0.7 : 1;
-  const strained = Math.max(0.6, 1 - B.strainOutputPenalty * Math.max(0, (person.strain ?? 0) - B.strainWarn) / (100 - B.strainWarn));
+  const strained = 1 - B.strainOutputPenalty * Math.max(0, (person.strain ?? 0) - B.strainOutputFrom) / (100 - B.strainOutputFrom);
   const craft = (state.policies.craft_fridays ? B.craftFridaysOutput : 1) * (state.policies.no_crunch ? 1 + B.noCrunchOutput : 1)
     * (state.policies.crunch && BUILDER_ROLES.has(person.role) ? 1 + B.crunchOutput : 1);
-  return B.seniorityOutput[person.seniority] * person.speed * moodMult * staminaMult * strained * staffMods(person).output * craft
+  return B.seniorityOutput[person.seniority] * person.speed * moodMult * strained * staffMods(person).output * craft
     * Math.max(0, 1 + modifierBonus(state, 'output') + itemBonus(state, 'output') + (state.policies.daily_standups ? B.standupDailyOutput : 0))
     * (1 + squadOutputBonus(state, person));
 }
@@ -240,8 +239,12 @@ export function endMentorshipsOf(state, person) {
   }
 }
 
+// What the interface calls time away after burning out from low Energy. It gives Energy back and no Meaning.
+export const SICK_LEAVE = 'Signed off sick';
+export const onSickLeave = (state, p) => p.mood === 'away' && state.flags[`awayFor_${p.id}`] === SICK_LEAVE;
+
 // Sends someone away for some weeks. In the middle of a workshop the leave is booked instead, in flags.leaveBooked,
-// and startBookedLeave begins it the week after the workshop lands. Returns whether they left now.
+// and startBookedLeave begins it once they have worked the week after the workshop lands. Returns whether they left now.
 // label: what the interface calls it (none for a sabbatical); backToJob: they return to the job they have now, which
 // waits in flags.returnTo_<id>, rather than to their role's usual one.
 export function goAway(state, p, { weeks, label = null, backToJob = true }) {
@@ -266,6 +269,9 @@ export function jobAfterLeave(state, p) {
   const had = state.flags[`returnTo_${p.id}`];
   return had && !jobProblem(state, p, had) ? { ...had } : defaultAssignment(p);
 }
+
+// Whether someone's workshop has landed and their booked leave starts at the end of this week.
+export const leavingNow = (state, p) => !p.training && p.mood !== 'away' && !!state.flags.leaveBooked?.[p.id];
 
 // Begins the leave of everyone whose workshop has landed. onLeave(person, leave) runs for each.
 export function startBookedLeave(state, onLeave) {
@@ -442,15 +448,6 @@ export function juniorLearning(state, p, mentor = mentorOf(state, p)) {
     : 1 - B.juniorXpAutomationPenalty * state.automation.engineering.level;
 }
 
-// Someone's stamina after a week of what they're doing.
-export function staminaAfter(state, p) {
-  const recover = B.staminaRecovery * (1 + itemBonus(state, 'staminaRecovery'));
-  let change = recover * 2;
-  if (p.mood === 'away') change = recover * 0.5;
-  else if (isWorking(p)) change = -B.staminaDrainWorking * staffMods(p).stamina * Math.max(0, 1 + modifierBonus(state, 'staminaDrain') + itemBonus(state, 'staminaDrain'));
-  return clamp(p.stamina + change, 0, 100);
-}
-
 // Counts down a week of someone's time away and returns whether they are back, in the job they go to.
 export function weekAway(state, p) {
   if (p.mood !== 'away' || !(p.sabbaticalWeeksLeft > 0) || --p.sabbaticalWeeksLeft > 0) return false;
@@ -474,12 +471,12 @@ export function staffUpkeep(ctx) {
       if (!workshopDue(state, p)) levelUp(ctx, p);
     }
     if (workshopDue(state, p)) landTraining(ctx, p);
-    p.stamina = staminaAfter(state, p);
-    if (weekAway(state, p)) {
+    if (!ctx.atWork?.has(p.id) && weekAway(state, p)) {
       const from = state.flags[`awayFor_${p.id}`];
       delete state.flags[`awayFor_${p.id}`];
-      ctx.emit({ type: 'toast', text: from ? `${p.name} is back from the ${from.toLowerCase()}, full of ideas.` : `${p.name} is back, rested and dangerous.`, tone: 'good', topic: 'back', subjectId: p.id,
-        short: from ? 'Back! Full of ideas' : 'Back, rested and dangerous' });
+      const [text, short] = from === SICK_LEAVE ? ['is back from sick leave, and feels like a person again.', 'Back, and a person again']
+        : from ? [`is back from the ${from.toLowerCase()}, full of ideas.`, 'Back! Full of ideas'] : ['is back, rested and dangerous.', 'Back, rested and dangerous'];
+      ctx.emit({ type: 'toast', text: `${p.name} ${text}`, tone: 'good', topic: 'back', subjectId: p.id, short });
       if (p.training) landTraining(ctx, p);
     }
   }

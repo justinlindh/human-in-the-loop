@@ -1,7 +1,7 @@
 // "Compare the team" on the new screen (?ui=next): every person on one line, sorted by any column. Reads state;
 // a row opens the person, and whoever has nothing to do is given a job where they stand.
 import { h, setText, fmtMoney, toggleClass } from '../dom.js';
-import { portrait, liveView } from '../widgets.js';
+import { portrait, liveView, withMood } from '../widgets.js';
 import { MOOD_INFO } from '../content.js';
 import { icon } from '../icons.js';
 import { STATS } from '../stats.js';
@@ -37,13 +37,20 @@ export function compareView(ctx, { openCard, back, assign }) {
     view.update(ctx.getState(), true);
   };
 
-  function render(s, bind) {
+  // The team in the order the columns are sorted.
+  function order(s) {
     const cols = columns(s);
     const col = cols.find((c) => c.id === sort.col) ?? cols[0];
-    const rows = [...s.staff].sort((a, b) => {
+    return [...s.staff].sort((a, b) => {
       const x = col.key(a), y = col.key(b);
       return (x < y ? -1 : x > y ? 1 : 0) * sort.dir || a.name.localeCompare(b.name);
     });
+  }
+
+  function render(s, bind) {
+    const cols = columns(s);
+    const col = cols.find((c) => c.id === sort.col) ?? cols[0];
+    const rows = order(s);
     const idle = new Set(idleStaff(s).map((p) => p.id));
     const head = h('tr', null, ...cols.map((c) => {
       const on = c.id === col.id;
@@ -55,7 +62,7 @@ export function compareView(ctx, { openCard, back, assign }) {
         if (c.id === 'name') {
           // The same tags the list gives, so the two never disagree about how someone is.
           const flag = p.mood === 'burnout' ? 'Burnt out' : p.mood === 'coasting' ? MOOD_INFO.coasting.name : null;
-          return h('td.nx-c-name', null, h('button.nx-c-open', { type: 'button' }, portrait(p, 28), h('b', { text: p.name }),
+          return h('td.nx-c-name', null, h(`button.nx-c-open${flag ? '.nx-flagged' : ''}`, { type: 'button' }, withMood(portrait(p, 28), p.mood, 16), h('b', { text: p.name }),
             flag ? h('span.nx-p-flag.nx-p-bad', { text: flag }) : null));
         }
         if (c.id === 'doing') {
@@ -101,5 +108,6 @@ export function compareView(ctx, { openCard, back, assign }) {
   const view = liveView((s) => [meaningShown(s) ? 1 : 0, s.outage?.responderIds?.join(), idleStaff(s).map((p) => p.id).join(),
     ...s.staff.map((p) => `${p.id}${p.role}${p.seniority}${p.mood}${p.assignment?.type}${p.assignment?.targetId}`)].join('|'), render);
   view.el.classList.add('nx-c');
+  view.order = order;
   return view;
 }

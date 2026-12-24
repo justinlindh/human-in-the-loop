@@ -296,7 +296,11 @@ done
 # A renamed test falls to the third part, so the two named ones must still be names in the file.
 grep -q "'balanced', 'costs" "$HERE/../tests/sim/preinternet-runway.full.test.js" && grep -q "'sensible', 'is absorbed" "$HERE/../tests/sim/preinternet-runway.full.test.js" \
   || fail "the runway handoff tests are no longer named as release-remote.sh splits them"
-for n in 7 1 4; do
+for s in classic preinternet; do
+  grep -qF "INTERRUPTIONS_START=$s npx vitest run tests/sim/interruptions.full.test.js ;;" "$tmp/remote" || fail "the interruption check plays $s in a shard of its own"
+done
+grep -F 'npx vitest run .full.test.js' "$tmp/remote" | grep -qF -- '--exclude tests/sim/interruptions.full.test.js' || fail "the shard with the rest leaves the interruption check out"
+for n in 7 1 6; do
   grep -q -- "--shards $n --front --start-within 1800 --finish-within 5400 -- bash -c" "$tmp/remote" || fail "each step is its own run of $n shard(s): $(cat "$tmp/remote")"
 done
 grep -q 'ERA_EXITS_SHARD=.*npx vitest run tests/sim/era-exits.full.test.js' "$tmp/remote" && grep -q 'npx vitest run tests/sim/balance.test.js' "$tmp/remote" \

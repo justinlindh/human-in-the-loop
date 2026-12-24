@@ -2,8 +2,9 @@
 // help, their skills, and the rest behind two buttons. Reads state; acts through ctx.act.
 import { h, setText, fmtMoney } from '../dom.js';
 import { MOOD_INFO, roleName } from '../content.js';
-import { portraitLive } from '../widgets.js';
+import { portraitLive, withMood } from '../widgets.js';
 import { createWire } from '../next/beads.js';
+import { createTube } from '../next/tube.js';
 import { STATS } from '../stats.js';
 import { offerLines } from '../trainingCard.js';
 import { restOptions, weeksToBurnout } from '../../sim/rest.js';
@@ -82,15 +83,16 @@ function skill(bind, p, st) {
 // parts: what the old card already builds, so both screens act the same way. { back, landing, path, assign,
 // acts, leave, growth, open: 'growth' | 'work' | null, toggle(which), done() }.
 export function personPage(ctx, s, p, bind, parts) {
-  const wire = createWire('stamina');
+  const tube = createTube('lg');
   const energy = h('b.num.nx-pp-energy');
   const forecast = h('p.nx-pp-forecast');
   const title = h('b.nx-pp-state');
+  const pay = h('b.num');
   bind((now) => {
     const c = now.staff.find((x) => x.id === p.id);
     if (!c) return;
-    wire.set(energyOf(c), { jump: true });
-    wire.tint(wornOut(c) ? 'var(--debt)' : '');
+    setText(pay, `${fmtMoney(c.salary ?? 0)}/wk`);
+    tube.set(energyOf(c));
     setText(energy, Math.round(energyOf(c)));
     setText(title, stateOf(now, c));
     const text = c.mood === 'away' ? null : forecastText(c, weeksToBurnout(whole(now), c.id), meaningShown(now));
@@ -111,21 +113,22 @@ export function personPage(ctx, s, p, bind, parts) {
     ? h('button.btn.small.seeas', { type: 'button', onclick: () => ctx.firstPerson.seeAs(p.id, p.name.split(' ')[0]) }, `See as ${p.name.split(' ')[0]}`) : null;
 
   return [
-    h('div.nx-pp-head', { dataset: { staff: p.id } }, parts.back, h('h2', { text: p.name })),
+    h('div.nx-pp-head', { dataset: { staff: p.id } }, parts.back, h('h2', { text: p.name }), parts.pager),
     parts.landing,
     h('div.nx-pp-card', null,
-      portraitLive(p, 72),
+      withMood(portraitLive(p, 72), p.mood, 26),
       h('div.nx-pp-now', null, title,
         // Coasting has no number of its own, so it is named.
         p.mood === 'coasting' ? h('span.nx-p-flag', { text: mood.name }) : null,
         forecast,
-        h('div.nx-pp-meter', null, h('span', { text: 'Energy' }), energy, wire.el))),
+        h('div.nx-pp-meter', null, tube.el, h('span', { text: 'Energy' }), energy),
+        h('div.nx-pp-pay', null, h('span', { text: 'Pay ' }), pay))),
     parts.path,
     help,
     h('section', null,
       h('h3', null, h('span', { text: 'Skills' }), h('span.nx-pp-aside', { text: `${p.seniority} ${roleName(p.role).toLowerCase()}, level ${p.level}` })),
       h('div.nx-pp-skills', null, ...STATS.map((st) => skill(bind, p, st)))),
-    h('div.nx-pp-foot', null, toggle('growth', 'Growth'), toggle('work', 'Other work'), see, parts.leave),
+    h('div.nx-pp-foot', null, toggle('growth', 'Growth'), toggle('work', p.assignment?.type === 'idle' && p.mood !== 'away' ? 'Give work' : 'Other work'), see, parts.leave),
     parts.open === 'work' ? h('div.nx-pp-more', null, h('p', null, h('b', { text: `${jobTitle(p)}. Doing: ` }), doingText(s, p)), parts.assign, parts.acts) : null,
     parts.open === 'growth' ? h('div.nx-pp-more', null, ...parts.growth) : null,
   ].filter(Boolean);

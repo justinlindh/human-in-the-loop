@@ -16,7 +16,7 @@ function office(seed = 1) {
   s.cash = 1e6;
   addDesks(s, 6);
   for (const role of ['engineer', 'designer', 'marketer', 'support']) addStaff(s, role, 'mid', { hiredWeek: 0 });
-  for (const p of s.staff) { p.mood = 'ok'; p.meaning = 60; p.stamina = 50; p.remote = false; }
+  for (const p of s.staff) { p.mood = 'ok'; p.meaning = 60; p.strain = 50; p.remote = false; }
   addProduct(s, { name: 'Inboxer', launchedWeek: 10 });
   for (const g of Object.values(s.goals)) g.week = g.week ?? null;
   return s;
@@ -98,12 +98,15 @@ describe('issue #16: the founders\' quick posts', () => {
     expect(res.events.find((e) => e.id === res.chatId).text).toContain('Plannr is live');
   });
 
-  it('pizza costs a little per person and lifts stamina', () => {
+  it('pizza costs a little per person and gives Energy back, up to full', () => {
     const s = office(7);
     const cash = s.cash;
+    const [fresh, ...rest] = s.staff;
+    fresh.strain = 4;
     expect(post(s, 'pizza').outcome).toBe('landed');
     expect(s.cash).toBe(cash - B.posts.pizzaPerHead * s.staff.length);
-    for (const p of s.staff) expect(p.stamina).toBe(50 + B.posts.pizzaStamina);
+    for (const p of rest) expect(p.strain).toBe(50 - B.posts.pizzaEnergy);
+    expect(fresh.strain).toBe(0);
     const broke = office(8);
     broke.cash = 10;
     expect(postOptions(broke).find((o) => o.id === 'pizza')).toMatchObject({ available: false, reason: 'Not enough cash' });

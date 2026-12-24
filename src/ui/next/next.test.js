@@ -169,11 +169,27 @@ describe('a tip', () => {
 });
 
 describe('upkeep', () => {
-  const on = { assignment: { type: 'maintenance' }, mood: 'ok' };
-  it('asks for the people the shortfall is worth, and leaves an empty rota to its own row', () => {
-    expect(upkeepShort({ ops: { maintenanceShortfall: 0.5 }, staff: [on, on] })).toBe(2);
-    expect(upkeepShort({ ops: { maintenanceShortfall: 0.5 }, staff: [] })).toBe(0);
-    expect(upkeepShort({ ops: { maintenanceShortfall: 0 }, staff: [on] })).toBe(0);
+  const company = (role, customers) => {
+    const s = createGame({ seed: 3 });
+    const who = s.staff.find((p) => p.role === role);
+    who.assignment = { type: 'maintenance', targetId: null };
+    s.products = [{ id: 'p1', name: 'Ledger', customers, status: 'live' }];
+    s.ops.maintenanceShortfall = 1;
+    return s;
+  };
+  it('asks for more only as the team on it now falls short', () => {
+    expect(upkeepShort(company('engineer', 400000))).toBeGreaterThan(1);
+    // The recorded shortfall is from before they were on it, and they cover the need.
+    expect(upkeepShort(company('engineer', 0))).toBe(0);
+    const s = company('engineer', 400000);
+    s.ops.maintenanceShortfall = 0;
+    expect(upkeepShort(s)).toBe(0);
+    for (const p of s.staff) p.assignment = { type: 'idle', targetId: null };
+    s.ops.maintenanceShortfall = 1;
+    expect(upkeepShort(s)).toBe(0);
+  });
+  it('gives no head count where the people on it cover nothing', () => {
+    expect(upkeepShort(company('designer', 0))).toBe(Infinity);
   });
 });
 
@@ -223,5 +239,7 @@ describe('the needs list', () => {
     const left = (key) => key === 'idle:a';
     expect(needRows(s(1, ['a']), [], left).some((r) => r.key === 'idle')).toBe(false);
     expect(needRows(s(1, ['a', 'b']), [], left).find((r) => r.key === 'idle').leave).toEqual(['idle:b']);
+    // One idle person leads to the list, where the jobs are, not to their page.
+    expect(needRows(s(1, ['a', 'b']), [], left).find((r) => r.key === 'idle').go).toEqual(['staff', { tab: 'team' }]);
   });
 });
