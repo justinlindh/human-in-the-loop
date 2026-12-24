@@ -91,9 +91,9 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const money = h('button.nx-money', { type: 'button', onclick: () => go(['money']) }, cash);
   // One press to everything the bar has no room for. On a phone it is a key that names what is low; elsewhere
   // the calendar offers it while an effect or a payment is waiting.
-  const openNumbers = () => ui.openNumbers(companySheet(getState()));
-  const more = h('button.nx-btn.nx-numbers', { type: 'button', onclick: openNumbers });
-  const about = h('button.nx-btn.nx-about', { type: 'button', text: 'What these do', onclick: openNumbers });
+  const openNumbers = () => ui.openNumbers(companySheet(getState(), seenYet.get(getState())));
+  const more = h('button.nx-btn.nx-numbers', { type: 'button', hidden: true, onclick: openNumbers });
+  const about = h('button.nx-btn.nx-about', { type: 'button', onclick: openNumbers });
   let moreSig = '';
   const top = h('div.nx-frame.nx-top', { 'data-occludes': '' },
     h('div.nx-company', null, name, date),
@@ -309,7 +309,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     setText(cash, sum);
     if (money.getAttribute('aria-label') !== `Money: ${sum}`) money.setAttribute('aria-label', `Money: ${sum}`);
     toggleClass(cash, 'nx-neg', s.cash < 0);
-    toggleClass(cash, 'nx-long', sum.length > 8);
+    toggleClass(cash, 'nx-long', sum.length > 7);
     const speed = controls.getSpeed?.() ?? 0;
     if (speed > 0) lastSpeed = speed;
     speedBtns.forEach((b, i) => {
@@ -428,6 +428,9 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const waits = effects > 0 || signals.committed.length > 0;
       // With nothing coming up and nothing to explain, the bar has no calendar strip.
       setHidden(calendar, !waiting && !list.length && !waits);
+      setText(about, effects ? 'Effects' : 'Payments');
+      // A new company has nothing to put behind the phone's key.
+      setHidden(more, !(waits || ['income', 'brand', 'ik'].some((k) => seen.has(k))));
       const sig = waiting ? 'unstarted' : `${waits}|${list.map((x) => `${x.text}${x.in}`).join('|')}`;
       if (sig !== calSig) {
         calSig = sig;
@@ -435,13 +438,14 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
           : [h('span.nx-now', { text: 'Now' }), ...(waits ? [about] : []), ...list.map((x) => h(`span.nx-date-mark.nx-t-${x.tone}`, { text: `${x.text} in ${x.in} wk` }))]));
       }
       const low = fallenNumbers(s, seen);
-      const note = [effects && `${effects} effect${effects === 1 ? '' : 's'}`, signals.committed.length && `${signals.committed.length} to pay or get`].filter(Boolean).join(', ');
+      const paid = signals.committed.length;
+      const note = [effects && `${effects} effect${effects === 1 ? '' : 's'}`, paid && `${paid} payment${paid === 1 ? '' : 's'}`].filter(Boolean);
       if (`${low}|${note}` !== moreSig) {
         moreSig = `${low}|${note}`;
         toggleClass(more, 'nx-low', !!low.length);
         more.replaceChildren(...(low.length ? low.map((t) => h('b', { text: t })) : [h('b', { text: 'Numbers' })]),
-          ...(note && !low.length ? [h('span', { text: note })] : []));
-        more.setAttribute('aria-label', `Company numbers. ${[...low.map((t) => t.replace('▼', 'down ')), note].filter(Boolean).join('. ')}`);
+          ...(low.length ? [] : note.map((t) => h('span', { text: t }))));
+        more.setAttribute('aria-label', `Company numbers. ${[...low.map((t) => t.replace('▼', 'down ')), ...note].join('. ')}`);
       }
 
       // A small question is already on screen in the chat, so it has no row.

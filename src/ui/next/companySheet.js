@@ -37,14 +37,15 @@ function income(s) {
 
 export const SAYS = {
   Brand: 'Brand brings more sign-ups, and fewer customers leave. It is slow to build.',
-  'Know-how': 'Know-how is how well your people understand your own systems.',
+  'Know-how': 'Know-how is how well your people understand your own systems. Let it run low and messy code piles up faster.',
   Income: 'What customers pay you each month for your live products.',
   Team: 'People here, out of the room you have for them.',
 };
+const SAYS_BOXES = 'What your boxed copies sell each week.';
 
 // A figure says what it does under itself when pressed, and a second press puts that away.
-function figure(name, value, bad) {
-  const says = h('div.nx-cs-says', { hidden: true, text: SAYS[name] });
+function figure(name, value, bad, text = SAYS[name]) {
+  const says = h('div.nx-cs-says', { hidden: true, text });
   const key = h(`button.nx-cs-row.nx-cs-fig${bad ? '.nx-bad' : ''}`, {
     type: 'button',
     'aria-expanded': 'false',
@@ -53,16 +54,20 @@ function figure(name, value, bad) {
   return [key, says];
 }
 
-export function companySheet(s) {
+// `seen`, where given, holds what the bar has introduced: a figure not yet in it is left off.
+export function companySheet(s, seen = null) {
+  const has = (part) => !seen || seen.has(part);
+  const live = liveProducts(s);
+  const boxesOnly = live.length > 0 && live.every((p) => p.boxed);
   const row = (name, value, bad = false) => h(`div.nx-cs-row${bad ? '.nx-bad' : ''}`, null, h('span', { text: name }), h('b', { text: value }));
   const effects = groupEffects(s, Infinity);
   const owed = committed(s);
   const fall = fallen(s);
   const outOf = (value, by) => `${Math.round(value)} of 100${by ? `, down ${by} in ${FALL_WEEKS} weeks` : ''}`;
   return h('div.nx-sheet', null,
-    figure('Brand', outOf(s.brand, fall.brand), !!fall.brand),
-    figure('Know-how', outOf(s.institutionalKnowledge, fall.ik), !!fall.ik),
-    figure('Income', income(s)),
+    has('brand') ? figure('Brand', outOf(s.brand, fall.brand), !!fall.brand) : null,
+    has('ik') ? figure('Know-how', outOf(s.institutionalKnowledge, fall.ik), !!fall.ik) : null,
+    has('income') ? figure('Income', income(s), false, boxesOnly ? SAYS_BOXES : SAYS.Income) : null,
     figure('Team', `${s.staff.length} of ${capacityOf(s)} desks`),
     h('h3', { text: 'Effects' }),
     effects.length ? effects.map((e) => h('div.nx-cs-effect', null,

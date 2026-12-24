@@ -92,7 +92,9 @@
 .hitl .nx[data-size="phone"] .nx-numbers { display: flex; flex-direction: column; justify-content: center; align-items: center; grid-column: 1; grid-row: 2; justify-self: end; min-height: var(--size-hit); padding: 0 var(--space-3); margin-bottom: var(--space-1); font-size: var(--text-note); line-height: 1.15; }
 .hitl .nx[data-size="phone"] .nx-numbers span { font-weight: 400; }
 .hitl .nx[data-size="phone"] .nx-numbers.nx-low b { color: var(--bad); }
-.hitl .nx .nx-about { flex: none; min-height: 32px; padding: 0 var(--space-3); margin-block: -4px; font-size: var(--text-note); }
+.hitl .nx .nx-about { flex: none; min-height: 28px; padding: 0 var(--space-3); margin-bottom: var(--edge-button); font-size: var(--text-note); }
+/* The card is as narrow as a small pop-up, with its print at full size. */
+.hitl .modal.nx-sheetmodal { font-size: 1em; }
 .hitl .nx-sheet { display: flex; flex-direction: column; gap: var(--space-2); }
 .hitl .nx-sheet h3 { margin: var(--space-2) 0 0; }
 .hitl .nx-sheet .nx-cs-row { display: flex; justify-content: space-between; gap: var(--space-4); align-items: baseline; }

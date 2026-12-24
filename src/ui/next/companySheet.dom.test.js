@@ -26,6 +26,13 @@ it('carries the numbers, what each effect does and what is still to pay', () => 
   expect(text).not.toContain('None right now');
 });
 
+it('lists only the figures the bar has introduced', () => {
+  const s = createGame({ seed: 11 });
+  const names = (seen) => [...companySheet(s, seen).querySelectorAll('.nx-cs-fig span')].map((e) => e.textContent);
+  expect(names(new Set())).toEqual(['Team']);
+  expect(names(new Set(['income', 'brand']))).toEqual(['Brand', 'Income', 'Team']);
+});
+
 it('says what a figure does when it is pressed', () => {
   const sheet = companySheet(createGame({ seed: 11 }));
   const key = sheet.querySelector('.nx-cs-fig');
