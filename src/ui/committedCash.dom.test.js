@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest';
-import { createHud, weeklyNet } from './hud.js';
+import { createHud } from './hud.js';
+import { weeklyNet } from './money.js';
 import { needsSignals } from '../sim/needs.js';
 import { game } from '../../tests/sim/helpers.js';
 

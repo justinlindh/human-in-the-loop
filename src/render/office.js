@@ -1152,10 +1152,23 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     });
   }
 
+  // Ends an office move that is still running, for a company whose office stands there from the start.
+  function endDrop() {
+    if (leaving) { disposeStage(leaving.s); leaving = null; }
+    if (cur?.enterT === undefined) return;
+    delete cur.enterT;
+    delete cur.dropFrom;   // it never lands: no dust, no thump
+    cur.root.visible = true;
+    cur.root.position.y = 0;
+    cur.root.scale.setScalar(1);
+    cur.root.updateMatrixWorld(true);   // the furniture is merged by these before the next frame is drawn
+  }
+
   // Takes out all the furniture at once, ahead of a setPlaced for another company: its items reuse the
   // same ids, and would otherwise slide over from where the last company had them.
   let cleared = false;
   function clearPlaced() {
+    endDrop();
     dropBatch();
     for (const { obj } of [...placed.values(), ...dying]) discardFurniture(obj);
     placed.clear();
