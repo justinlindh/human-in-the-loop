@@ -6,7 +6,9 @@ which=$1 R=$2 AU=$3 OUT=$4
 KIT=${5:-$(dirname "${BASH_SOURCE[0]}")/../kit.sh}
 # shellcheck disable=SC1090
 source "$KIT"
+case "$which" in a|b) ;; *) echo "cut.sh: the cut is a or b, not '$which'" >&2; exit 2 ;; esac
 P=$(mktemp -d "${TMPDIR:-$HOME/.cache/hitl-ci/tmp}/cut-XXXXXX")
+trap 'rm -rf "$P"' EXIT
 n=0
 parts=()
 
@@ -25,7 +27,7 @@ beat() {
 end_card() { kit_end "$P/end.mp4" humanintheloopgame.com "$1"; parts+=("$P/end.mp4"); }
 
 if [ "$which" = a ]; then
-  # Human Resources: beats start at 0 7 13 21 27 36 44 54 60 67 74 80.
+  # Human Resources: beats start at 0 7 10 13 21 30 36 44 54 60 67 74 80.
   beat 1-3-garage-opening 2 7
   beat trail-hire 0 3
   beat trail-build 1 3
@@ -45,12 +47,12 @@ if [ "$which" = a ]; then
 else
   # One Desk: a year on screen at each desk, always in the same framing.
   beat d1990 1.5 6.5 1990
-  beat d1990b 1 5 1990
+  beat d1990b 2 5 1990
   beat d1999 1.5 6.5 1999
   # The first cut runs a second short over beats 1 to 3, so the user test starts on time.
   beat d1999 2 1 1999
   beat moment-user-test 4 8
-  beat d2008 1 3 2008
+  beat d2008 2 3 2008
   beat 5-1-first-launch 8 3
   beat site-loop-move 0 10
   beat share-printer 22.5 10
