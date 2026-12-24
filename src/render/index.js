@@ -178,7 +178,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     office = createOffice({ parent: scene, screens, lighting, low: () => q === 'low', onLanded: announceLanded });
     props = createProps(office, screens);
     surroundings = createSurroundings({ parent: scene, low: () => q === 'low', lighting });
-    staff = createStaffSync({ office, parent: scene, labels: floating, fx, loose, rig, caricature: (p) => portraits.caricature(p), setDim: (k) => { partyDim = k; }, setAccent: (p, i, c) => lighting.setAccent(p, i, c), setPictureLight: (a, b, i) => lighting.setPictureLight(a, b, i), getProps: () => props, low: () => q === 'low' });
+    staff = createStaffSync({ office, parent: scene, labels: floating, fx, loose, rig, caricature: (p) => portraits.caricature(p), setDim: (k) => { partyDim = k; }, setAccent: (...a) => lighting.setAccent(...a), setPictureLight: (a, b, i) => lighting.setPictureLight(a, b, i), getProps: () => props, low: () => q === 'low' });
     build = createBuild({ office, getCamera: () => rig.camera, canvas, hint: (q) => staff?.perks.playHint(q) ?? null, markers: () => staff?.perks.markers ?? [] });
     rival = createRival({ office, wallProps: () => office.hungSpans() });
     Promise.all([loadModels(), loadSurfaces(), loadEmotes(), rigLoaded]).then(() => { ready = true; });
@@ -346,7 +346,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     const stage = state.officeStage ?? 0;
     const moving = !firstStage && pendingUpgrade;
     const swoopIn = moving && stage !== office.current?.stage ? swoops.beforeMove() : null;
-    if (office.setStage(stage, { animate: moving, expansion: state.office?.expansion ?? 0, wait: swoopIn?.wait ?? 0 })) {
+    if (office.setStage(stage, { animate: moving, expansion: state.office?.expansion ?? 0, ...swoopIn })) {
       stageJustBuilt = true;
       surroundings?.setStage(stage, office.current.L);
       rig.setBounds(office.bounds, true, moving);

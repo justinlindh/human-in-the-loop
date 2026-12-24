@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PALETTE as P } from './palette.js';
 import { mat, color, glow, glass, paletteMaterial, setGlowBase } from './materials.js';
 import { dressNoc, nocObstacles } from './noc.js';
+import { dressFridge, fridgeModel } from './fridge.js';
 import { ROLE_COLORS } from './palette.js';
 import { roundedBox, roundedCylinder, mesh, mergeStatic, batchMeshes, spreadMerge } from './prims.js';
 import { getModel, hasModel, itemModelName } from './models.js';
@@ -9,6 +10,7 @@ import { stageLayout, createNav, placedTransform, footprint, tileCenter, spansMe
 import { surfaceMaterial, surfaceTexture, carpetColor, metreUV, matSheet } from './surfaces.js';
 import { eraArtActive, eraArtCrt, throwbackCrt } from './era-art.js';
 import { createLedBatch } from './led-batch.js';
+import { crateFloor } from './crate-floor.js';
 import { SEEN_THROUGH, seeThrough, boardPanel, hidesSomeone, stepPanel, createBoardSheets } from './see-through.js';
 
 const T = 0.2;            // wall thickness
@@ -446,6 +448,7 @@ export function buildPlacedModel(p, stageIdx, screens = null, seed = 0, era = 'c
   else if (kind === 'rack') inner = getModel('server_rack');
   else if (kind === 'pingpong') inner = getModel('ping_pong_table');
   else if (kind === 'foosball') inner = getModel('foosball');
+  else if (kind === 'fridge') inner = getModel(fridgeModel(eraArtActive() ? artEra : era));
   else if (p.itemId === 'boombox' && hasModel(itemModelName('boombox', stageIdx + 1))) inner = getModel(itemModelName('boombox', stageIdx + 1));
   else if (hasModel(itemModelName(p.itemId, p.level))) inner = getModel(itemModelName(p.itemId, p.level));
   else inner = crate(f.w, f.h);
@@ -473,6 +476,7 @@ export function buildPlacedModel(p, stageIdx, screens = null, seed = 0, era = 'c
   g.userData.mouse = inner.userData.mouse ?? null;
   g.userData.rug = inner.userData.rug ?? null;
   if (p.itemId === 'noc') dressNoc(g, inner, f);
+  if (kind === 'fridge') dressFridge(g);
   // The office robot's charging pad, in item space (the robot parks on it).
   if (p.itemId === 'office_robot') g.userData.dock = new THREE.Vector3(0, 0, 0.1).applyMatrix4(g.userData.fit);
   return g;
@@ -821,6 +825,8 @@ export function makeColumns(L, columns) {
 }
 const ENTER_S = 0.9;           // moving office: the new one comes down onto the old one's spot
 const DROP_OVER = 3.0;         // metres above the old office's walls the new one starts
+const DROP_FILMED = 26;        // and with a camera down on the street, so that it falls into the picture from above,
+const FALLING = 0.43;          // already this far through its fall
 const LAND_AT = 0.8;           // share of ENTER_S spent falling; the rest is the landing squash
 
 function buildStage(stageIdx, screens, expansion = 0) {
@@ -1045,7 +1051,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     return out;
   }
 
-  function setStage(stage, { animate = false, expansion = 0, wait = 0 } = {}) {
+  function setStage(stage, { animate = false, expansion = 0, wait = 0, back = false } = {}) {
     const ex = stage === 2 ? expansion : 0;
     if (cur && cur.key === `${stage}:${ex}`) return false;
     const next = buildStage(stage, screens, ex);
@@ -1073,20 +1079,32 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     if (animate) {
       // The new office comes down onto the old one's spot from just above its roof, pressing it
       // flat; dust on landing.
-      cur.dropFrom = leaving.s.L.wallH + DROP_OVER;
+      cur.dropFrom = leaving.s.L.wallH + (wait ? DROP_FILMED : DROP_OVER);
       cur.root.position.y = cur.dropFrom;
       // wait: seconds before it starts to come down (a camera on its way); it stays out of sight.
       cur.enterT = -wait;
       cur.root.visible = !wait;
+      // The camera sees it from below, from the far side when back.
+      if (wait) {
+        cur.crate = crateFloor({ w: cur.L.W + 2 * T + 0.3, d: cur.L.D + 2 * T + 0.3, y: -SLAB - 0.01, back });
+        cur.root.add(cur.crate.mesh);
+      }
     } else if (grow) {
       spawnDust(cur.L);
     }
     return true;
   }
   // The camera it waited for isn't coming (or has gone): it comes down now.
-  function dropNow() { if (cur?.enterT < 0) cur.enterT = 0; }
+  function dropNow() {
+    if (!(cur?.enterT < 0)) return;
+    cur.enterT = 0;
+    cur.dropFrom += DROP_OVER - DROP_FILMED;
+    uncrate(cur);
+  }
+  function uncrate(s) { s.crate?.dispose(); delete s.crate; }
 
   function disposeStage(s) {
+    uncrate(s);
     holder.remove(s.root);
     s.columnSet?.dispose();
     s.sheets.dispose();
@@ -1156,8 +1174,9 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
   function endDrop() {
     if (leaving) { disposeStage(leaving.s); leaving = null; }
     if (cur?.enterT === undefined) return;
+    uncrate(cur);
     delete cur.enterT;
-    delete cur.dropFrom;   // it never lands: no dust, no thump
+    delete cur.dropFrom;  // it never lands: no dust, no thump
     cur.root.visible = true;
     cur.root.position.y = 0;
     cur.root.scale.setScalar(1);
@@ -1187,6 +1206,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     const seen = new Set();
     const changed = [];
     let dirty = cleared;
+    let onlyAdds = !cleared;   // nothing that was there has gone, moved or changed
     cleared = false;
     for (const p of list) {
       if (!p) continue;
@@ -1196,10 +1216,11 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
         if (prev.x !== p.x || prev.y !== p.y || prev.rot !== p.rot) {
           Object.assign(prev, { x: p.x, y: p.y, rot: p.rot, target: placedTransform(cur.L, p), sliding: true });
           dirty = true;
+          onlyAdds = false;
         }
         continue;
       }
-      if (prev) discardFurniture(prev.obj);
+      if (prev) { discardFurniture(prev.obj); onlyAdds = false; }
       const e = makeEntry(p);
       placed.set(p.id, e);
       changed.push({ id: p.id, obj: e.obj, isNew: !prev });
@@ -1210,10 +1231,14 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       placed.delete(id);
       dying.push({ obj: e.obj, t: 0 });
       dirty = true;
+      onlyAdds = false;
     }
     if (dirty) {
       furnitureRev++;
-      dropBatch(); refresh();
+      // Furniture only added leaves the merged batch drawing: the new piece draws on its own until the
+      // next merge takes it in. Anything else gives the originals back at once.
+      if (onlyAdds && batch) { dropComing(); batch.stale = true; idleT = 0; } else dropBatch();
+      refresh();
       const key = blockKey;
       wallBlockers();
       updateSills();
@@ -1360,7 +1385,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     if (cur) eraQueue = [...placed.keys()].filter((pid) => kindOf(placed.get(pid).itemId) === 'desk');
   }
 
-  const ERA_DRESSED = new Set(['desk', 'meeting', 'cooler']);
+  const ERA_DRESSED = new Set(['desk', 'meeting', 'cooler', 'fridge']);
   const ERA_PER_FRAME = 4;
   let eraQueue = [];
   // A desk's chair as its own object, to roll it (someone getting up), or merged back in. Returns the
@@ -1500,8 +1525,9 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     rebatchSwaps();
   }
 
-  // Idle furniture is drawn as one merged batch per material. Any change (placement, era, an item
-  // hidden for a move) drops the batch and shows the originals until things settle. Parts that swap
+  // Idle furniture is drawn as one merged batch per material. A change (a sale or a move, an era, an item
+  // hidden for a move) drops the batch and shows the originals until things settle; a piece only added
+  // leaves it drawing, stale, until a new merge is whole. Parts that swap
   // material while idle (desk screens, team mats) sit in a small batch of their own, which a swap
   // rebuilds on the spot without touching the rest.
   let batch = null;
@@ -1577,6 +1603,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     const members = [];
     const swaps = [];
     const owners = [];
+    // What the batch being replaced draws is hidden, and still part of the office.
     const shows = (m) => m.visible || m.userData.drawnByBatch;
     for (const e of placed.values()) {
       if (!(e.obj.visible || (waiting && unshown.has(e.obj))) || e.sliding) continue;
@@ -1629,7 +1656,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       if (!coming.whole) coming.whole = coming.merge.step(POINTS); else if (!coming.waiting) swapBatch();
       return;
     }
-    if (batch) {
+    if (batch && !batch.stale) {
       if (!piecesFreed && (standingT += dt) >= FREE_AFTER) freePieces();
       return;
     }
@@ -1755,8 +1782,8 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       if (cur.enterT >= 0) cur.root.visible = true;
       const q = Math.min(1, Math.max(0, cur.enterT) / ENTER_S);
       // Falls for the first LAND_AT of the time, speeding up, then squashes on the landing.
-      const f = Math.min(1, q / LAND_AT);
-      cur.root.position.y = cur.dropFrom * (1 - f * f);
+      const f = Math.min(1, q / LAND_AT), fallen = cur.crate ? FALLING + (1 - FALLING) * f : f;
+      cur.root.position.y = cur.dropFrom * (1 - fallen * fallen);
       if (leaving) {
         const top = leaving.s.L.wallH + 0.1;
         const sy = Math.max(0.001, Math.min(1, cur.root.position.y / top));
@@ -1766,7 +1793,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       }
       const land = f >= 1 ? Math.sin(((q - LAND_AT) / (1 - LAND_AT)) * Math.PI) * 0.05 : 0;
       cur.root.scale.set(1 + land * 0.5, 1 - land, 1 + land * 0.5);
-      if (f >= 1 && !cur.landed) { cur.landed = true; spawnDust(cur.L); onLanded(); }
+      if (f >= 1 && !cur.landed) { cur.landed = true; uncrate(cur); spawnDust(cur.L); onLanded(); }
       if (q >= 1) { cur.root.position.y = 0; cur.root.scale.setScalar(1); delete cur.enterT; }
     }
     if (dust) {
@@ -1887,7 +1914,9 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
         const p = e.panel;
         if (!p) continue;
         const settled = e.obj.visible && !e.sliding && e.obj.scale.x === 1 && !buildMode;
-        const hides = settled && thin.length < cur.sheets.most && hidesSomeone(p.box, e.obj, camera, people);
+        // `leaf`: a door that stands open (fridge.js), where it is now.
+        const covers = () => hidesSomeone(p.box, e.obj, camera, people) || (!!p.leaf && hidesSomeone(p.leaf.box, p.leaf, camera, people));
+        const hides = settled && thin.length < cur.sheets.most && covers();
         if (!settled) Object.assign(p, { fade: 1, goal: 1, t: 0 });
         const less = settled && stepPanel(p, hides, dt);
         if (less) thin.push(e);

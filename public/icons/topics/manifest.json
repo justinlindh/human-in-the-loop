@@ -1,4 +1,56 @@
 {
+ "angle.agent": {
+  "file": "topics/angle.agent.webp",
+  "size": 44
+ },
+ "angle.api": {
+  "file": "topics/angle.api.webp",
+  "size": 44
+ },
+ "angle.boxed": {
+  "file": "topics/angle.boxed.webp",
+  "size": 44
+ },
+ "angle.copilot": {
+  "file": "topics/angle.copilot.webp",
+  "size": 44
+ },
+ "angle.freemium": {
+  "file": "topics/angle.freemium.webp",
+  "size": 44
+ },
+ "angle.mobile": {
+  "file": "topics/angle.mobile.webp",
+  "size": 44
+ },
+ "angle.native": {
+  "file": "topics/angle.native.webp",
+  "size": 44
+ },
+ "angle.onprem": {
+  "file": "topics/angle.onprem.webp",
+  "size": 44
+ },
+ "angle.summarizer": {
+  "file": "topics/angle.summarizer.webp",
+  "size": 44
+ },
+ "angle.vertical": {
+  "file": "topics/angle.vertical.webp",
+  "size": 44
+ },
+ "angle.voice": {
+  "file": "topics/angle.voice.webp",
+  "size": 44
+ },
+ "angle.web": {
+  "file": "topics/angle.web.webp",
+  "size": 44
+ },
+ "angle.workflow": {
+  "file": "topics/angle.workflow.webp",
+  "size": 44
+ },
  "cat.accounting": {
   "file": "topics/cat.accounting.webp",
   "size": 30
@@ -86,6 +138,34 @@
  "era.web2": {
   "file": "topics/era.web2.webp",
   "size": 24
+ },
+ "model.chatgbt": {
+  "file": "topics/model.chatgbt.webp",
+  "size": 44
+ },
+ "model.claudius": {
+  "file": "topics/model.claudius.webp",
+  "size": 44
+ },
+ "model.deepsleep": {
+  "file": "topics/model.deepsleep.webp",
+  "size": 44
+ },
+ "model.gemenai": {
+  "file": "topics/model.gemenai.webp",
+  "size": 44
+ },
+ "model.grokk": {
+  "file": "topics/model.grokk.webp",
+  "size": 44
+ },
+ "model.llamarama": {
+  "file": "topics/model.llamarama.webp",
+  "size": 44
+ },
+ "model.mistrale": {
+  "file": "topics/model.mistrale.webp",
+  "size": 44
  },
  "research.agent_sandbox": {
   "file": "topics/research.agent_sandbox.webp",

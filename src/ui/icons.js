@@ -1,7 +1,7 @@
 // Every icon in the UI goes through icon(name). Names map to emoji stand-ins until the
 // custom set in public/icons/ exists. ICONS also records where each icon appears and its
 // display size in px at 1080p (the overlay scales sizes with the window).
-import { CATEGORIES } from './content.js';
+import { CATEGORIES, ANGLES, MODELS } from './content.js';
 import { REACTION_GLYPH } from './tools/glyphs.js';
 
 const I = (glyph, where, size = 16) => ({ glyph, where, size });
@@ -103,6 +103,7 @@ export const ICONS = {
   'item.disk_duplicator': I('🗄️', 'Office shop item card', 30),
   'item.retail_shelf': I('📚', 'Office shop item card', 30),
   'item.trophy_case': I('🏆', 'Office shop item card', 30),
+  'item.fridge': { ...I('🧊', 'Office shop item card', 30), alias: 'item.water_cooler' },
   'research.eval_harness': I('🧪', 'Internal tools card', 26),
   'research.agent_sandbox': I('📦', 'Internal tools card', 26),
   'research.observability': I('🔭', 'Internal tools card', 26),
@@ -212,6 +213,9 @@ export const reactionIcon = (emo) => REACTION_GLYPH[emo] ?? null;
 
 // Category icons come from the content data's stand-in emoji.
 for (const c of CATEGORIES) ICONS[`cat.${c.id}`] = I(c.icon ?? '📦', 'Build category tile', 30);
+// Approaches and model vendors, for the new product's pictures.
+for (const a of ANGLES) ICONS[`angle.${a.id}`] = I(a.name[0], 'New product: approach picture', 44);
+for (const m of MODELS) ICONS[`model.${m.id}`] = I(m.name[0], 'New product: model picture', 44);
 
 const warned = new Set();
 

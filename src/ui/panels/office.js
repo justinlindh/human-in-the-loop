@@ -18,6 +18,7 @@ const EFFECT_LABEL = {
   staminaRecovery: 'energy recovery', meaningRecovery: 'meaning recovery', burnoutResign: 'burnout resignations',
   output: 'output', staminaDrain: 'energy drain', novelty: 'new ideas', knowledgeGain: 'knowledge gain',
   oversight: 'checking per person', maintenanceNeed: 'maintenance need', brandDecay: 'brand decay',
+  crunchStrain: 'extra tiredness from Crunch Mode',
 };
 
 // Plain words for an effects map, for example "+15% stamina recovery, -2% output".

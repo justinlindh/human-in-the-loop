@@ -3,8 +3,8 @@
 //
 // createSwoops({ rig, getOffice, getStaff, getSurroundings, busy }) ->
 //   setGame(id)          the game being played, by its seed.
-//   beforeMove()         an office move is about to start: null, or { wait }, the seconds the new office
-//                        should hold off for the camera.
+//   beforeMove()         an office move is about to start: null, or { wait, back }, the seconds the new
+//                        office should hold off for the camera, and whether that comes from the far side.
 //   move()               the new office and its furniture are in place: films it, or drops it at once.
 //   step(dt, playDt)     true while a swoop draws the frame, with `camera`.
 //   spotlight(s)         the spotlight on show, marked holds: true while a swoop films it: the game
@@ -96,7 +96,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
 
   function beforeMove() {
     moving = free() && rules.want('office_move');
-    return moving ? { wait: MOVE.fall } : null;
+    return moving ? { wait: MOVE.fall, back: Math.cos(rig.yaw) < 0 } : null;
   }
   function move() {
     if (!moving) return false;
