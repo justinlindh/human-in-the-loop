@@ -650,6 +650,56 @@ const CHECKS = {
     await longHud(page);
     await wait(page, 800);
     await clearCards(page);
+    // Upright, the pause and speed keys hold one place whatever the bar has to say.
+    if (await page.$('.hitl.nx-calm')) {
+      const whole = page.viewportSize();
+      const was = await page.evaluate(() => {
+        const s = window.__HITL.state;
+        return { comprehensionDebt: s.comprehensionDebt, brand: s.brand, cash: s.cash, lowCashWeeks: s.lowCashWeeks, mrr: s.products.at(-1).mrr };
+      });
+      const set = async (values) => {
+        await page.evaluate(({ mrr, ...rest }) => {
+          const s = window.__HITL.state;
+          Object.assign(s, rest);
+          if (mrr !== undefined) s.products.at(-1).mrr = mrr;
+          s.pendingDecision = null;
+          s.asks = [];
+        }, values);
+        await wait(page, 600);
+      };
+      for (const size of [whole, { width: 320, height: 568 }]) {
+        await page.setViewportSize(size);
+        await wait(page, 600);
+        let seat = null;
+        const sits = async (when) => {
+          const top = await page.evaluate(() => Math.round(document.querySelector('.nx-keys').getBoundingClientRect().top));
+          seat ??= top;
+          if (Math.abs(top - seat) > 1) fails.push(`${size.width}x${size.height}, ${when}: the keys moved ${top - seat}px`);
+        };
+        await sits('as it starts');
+        await set({ comprehensionDebt: 0 });
+        await sits('no messy code');
+        await set({ brand: 2 });
+        await sits('a fallen brand');
+        try {
+          await tap(page.locator('.nx-menu .nx-item').first());
+          await wait(page, 600);
+          await sits('a panel open');
+          await tap(page.locator('.hitl > .panel-wrap .x'));
+          await wait(page, 400);
+        } catch { fails.push(`${size.width}x${size.height}: a panel cannot be opened and closed`); }
+        await set({ cash: -8400, lowCashWeeks: 2, mrr: 5e6 });
+        await sits('holding with the money out');
+        const holding = await page.evaluate(() => {
+          const el = document.querySelector('.nx-top .nx-runway');
+          return { text: el.textContent, lines: el.offsetHeight / parseFloat(getComputedStyle(el).lineHeight) };
+        });
+        if (!/holding/.test(holding.text) || holding.lines > 1.5) fails.push(`${size.width}x${size.height}: the holding line reads "${holding.text}" on ${Math.round(holding.lines)} lines`);
+        await set(was);
+      }
+      await page.setViewportSize(whole);
+      await wait(page, 600);
+    }
     await page.evaluate(async () => {
       const { startOutage } = await import('/src/sim/incidents.js');
       const s = window.__HITL.state;
@@ -670,6 +720,14 @@ const CHECKS = {
     const turns = async (when) => {
       try { await tap(page.locator('.nx-cam')); await wait(page, 300); } catch { fails.push(`${when}: the camera key cannot be tapped`); return; }
       await reach(`turn buttons ${when}`, '.camrot-b', 2);
+      const hit = await page.evaluate(() => {
+        const count = document.querySelector('.nx-yakkey .nx-badge')?.getBoundingClientRect();
+        return !!count?.width && [...document.querySelectorAll('.camrot-b, .fp-walk')].some((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width && Math.min(r.right, count.right) - Math.max(r.left, count.left) > 1 && Math.min(r.bottom, count.bottom) - Math.max(r.top, count.top) > 1;
+        });
+      });
+      if (hit) fails.push(`${when}: the camera's keys cover the chat key's count`);
       await tap(page.locator('.nx-cam'));
       await wait(page, 300);
     };
@@ -678,10 +736,31 @@ const CHECKS = {
         await tap(page.locator('.nx-menukey'));
         await wait(page, 300);
         await reach('advisors and settings behind the menu key', '.nx-morepop .nx-btn', 2);
+        const astray = await page.evaluate(() => {
+          const mail = document.querySelector('.nx-morepop .nx-mail:not([hidden])'), count = mail?.querySelector('.nx-badge');
+          if (!count) return false;
+          const was = count.hidden;
+          count.hidden = false;
+          count.textContent ||= '3';
+          const a = mail.getBoundingClientRect(), b = count.getBoundingClientRect();
+          count.hidden = was;
+          return b.top < a.top - 1 || b.bottom > a.bottom + 1 || b.left < a.left || b.right > a.right;
+        });
+        if (astray) fails.push('the mail count stands outside the Mail button');
         await tap(page.locator('.nx-menukey'));
         await wait(page, 300);
       } catch { fails.push('the menu key cannot be tapped'); }
     } else await reach('advisors', '.nx-keys .advbtn');
+    // Money running out under the outage card opens nothing over it.
+    if (await calm()) {
+      const cash = await page.evaluate(() => { const s = window.__HITL.state, was = s.cash; s.cash = -8400; s.lowCashWeeks = 2; return was; });
+      await wait(page, 1000);
+      await shot('next-outage-broke');
+      await reach('outage card with the money out', '.inccard .incfoot button', 2);
+      await reach('outage costs with the money out', '.inccard .inccost b', 3);
+      await page.evaluate((was) => { const s = window.__HITL.state; s.cash = was; s.lowCashWeeks = 0; }, cash);
+      await wait(page, 600);
+    }
     await reach('needs list', '.nx-needhead');
     await reach('outage card', '.inccard .incfoot button');
     if (await calm()) await turns('with the outage card up');

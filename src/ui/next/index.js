@@ -147,6 +147,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   let unfolded = false;
   // The dangers the upright list has already opened for.
   let alarmed = new Set();
+  let carded = false;
+  let runwaySig = '';
   const needs = h('div.nx-frame.nx-needs', { 'data-occludes': '' });
   let needsSig = '';
 
@@ -483,8 +485,15 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       // Only losing weeks in the red count toward folding, so a week that earns there is holding.
       const holding = broke && net > 0;
       toggleClass(weekStat, 'nx-counted', counted);
-      // An upright phone's bar says it shorter, to hold one line: the amber and the week's gain show it is holding.
-      setText(runway, !counted ? '' : holding ? `${calm.on ? '' : 'holding, '}${weeksLeft} wk left` :broke ? `${weeksLeft} losing wk left` : weeksLeft ? `${weeksLeft} wk left` : 'under 1 wk left');
+      const words = !counted ? '' : holding ? `holding, ${weeksLeft} wk left` : broke ? `${weeksLeft} losing wk left` : weeksLeft ? `${weeksLeft} wk left` : 'under 1 wk left';
+      // Measured only when the words or the room for them change. Where an upright phone has no line for
+      // them, holding says it shorter.
+      const runSig = `${words}|${calm.on}|${innerWidth}|${cash.textContent}|${net}`;
+      if (runSig !== runwaySig) {
+        runwaySig = runSig;
+        setText(runway, words);
+        if (calm.on && holding && runway.offsetHeight > 1.5 * parseFloat(getComputedStyle(runway).lineHeight)) setText(runway, `holding ${weeksLeft} wk`);
+      }
       toggleClass(runway, 'nx-bad', counted && !holding && (broke || weeksLeft <= 12));
       toggleClass(runway, 'nx-warn', counted && (holding || (!broke && weeksLeft > 12 && weeksLeft <= 30)));
 
@@ -525,12 +534,18 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const danger = rows.find((r) => r.tone === 'danger' && !(r.go?.[0] === 'product' && r.go[1] === shown));
       setHidden(redline, !danger);
       if (danger) setText(redline, danger.note ? `${danger.title}. ${danger.note}` : danger.title);
-      // Upright, new danger opens the list once. An outage already has its card.
+      // Upright, new danger opens the list once. An outage already has its card, and the list would lie over
+      // its costs: it folds as the card arrives, and what came meanwhile opens it when the card has gone.
       if (calm.on) {
+        const card = layer.classList.contains('incident-open');
+        if (card && !carded) { unfolded = false; needsSig = ''; }
+        carded = card;
         const alarms = rows.filter((r) => r.tone === 'danger' && !(r.key === 'outage' && !ui.incidentHidden?.())).map((r) => r.key);
-        if (alarms.some((k) => !alarmed.has(k))) { unfolded = true; needsSig = ''; }
-        else if (alarmed.size && !alarms.length) unfolded = false;
-        alarmed = new Set(alarms);
+        if (!card) {
+          if (alarms.some((k) => !alarmed.has(k))) { unfolded = true; needsSig = ''; }
+          else if (alarmed.size && !alarms.length) unfolded = false;
+          alarmed = new Set(alarms);
+        }
       }
       toggleClass(needs, 'nx-alarm', rows.some((r) => r.tone === 'danger'));
       const folded = question.open || !!drawerClose() || (size !== 'desktop' && !unfolded);
