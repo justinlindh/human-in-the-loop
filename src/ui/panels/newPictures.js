@@ -11,6 +11,8 @@ import { startPreview, nameList } from './startPreview.js';
 import { moreBelow } from '../moreBelow.js';
 import { priceOf } from '../price.js';
 import { leavesNoMaintenance, NO_MAINTENANCE_NOTE } from './bulkAssign.js';
+import { AUDIENCES, audienceFit, audienceCampaign } from '../../sim/audience.js';
+import { audienceOn, AUDIENCE_WORDS, audienceArt, askList, askLabel } from '../audience.js';
 
 const SIZE_NAME = { small: 'Small', medium: 'Medium', large: 'Large' };
 const FACES = 3;
@@ -119,14 +121,29 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
     return tile(form.size === id, locked, pick('size', id), icon(`size.${id}`, { size: 44 }), SIZE_NAME[id], locked ? 'Needs a bigger office' : fmtMoney(sz.cost), said);
   });
 
+  // Who it is for. Nobody is picked for the player, and the campaign's price is marked as about, since it is
+  // worked out again at launch.
+  const forWhom = audienceOn() ? form.audience : null;
+  const adPrice = h('b.num');
+  // Where the foot is one row, the price rides under Costs instead of taking a figure of its own.
+  const adUnder = h('em.hud-adunder.num');
+  const whoSays = h('div.whosays');
+  const whoTiles = audienceOn() ? AUDIENCES.map((id) => {
+    const { asks } = audienceFit(s, { category: form.category, angle: form.angle }, id);
+    const said = asks.map((a) => `${askLabel(a, form.angle)}: ${a.met === null ? 'not known yet' : a.met ? 'met' : 'not met'}`).join(', ');
+    return tile(form.audience === id, false, pick('audience', id), audienceArt(id, 56), AUDIENCE_WORDS[id].name, null, said, askList(asks, form.angle));
+  }) : [];
+
   const kindSlot = slot('category', 'Kind of app', cat ? icon(`cat.${cat.id}`, { size: 40 }) : '?', cat?.name ?? 'Kind?');
   const madeSlot = slot('angle', 'Approach', form.angle ? icon(`angle.${form.angle}`, { size: 40 }) : '?', ANGLE[form.angle]?.name ?? 'Made how?');
+  const whoSlot = audienceOn() ? slot('who', 'Who is it for?', forWhom ? audienceArt(forWhom, 40) : '?', AUDIENCE_WORDS[forWhom]?.name ?? 'For whom?') : null;
+  if (whoSlot) toggleClass(whoSlot.el, 'go', !forWhom);
   const modelSlot = modelNeeded ? slot('model', 'Model', icon(`model.${form.model}`, { size: 40 }), MODEL[form.model]?.name ?? 'Model?') : null;
   const sizeSlot = slot('size', 'Size', icon(`size.${form.size}`, { size: 40 }), SIZE_NAME[form.size]);
   const teamSlot = slot('team', 'Team', null, '');
   const nameSlot = h('button.hud-nameslot', { type: 'button', onclick: () => open('name') }, h('span', { text: 'Called' }), h('b'), icon('dice', { size: 18 }));
   slots.set('name', nameSlot);
-  const row = h('div.hud-slots', null, kindSlot.el, madeSlot.el, modelSlot?.el ?? null, sizeSlot.el, teamSlot.el);
+  const row = h('div.hud-slots', null, kindSlot.el, madeSlot.el, whoSlot?.el ?? null, modelSlot?.el ?? null, sizeSlot.el, teamSlot.el);
 
   const fit = form.category && form.angle ? s.discoveredCombos?.[`${form.category}:${form.angle}`] : undefined;
   const pair = h('div.hud-pair', null, !form.category || !form.angle ? null
@@ -163,7 +180,7 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
   };
   const bar = h('div.hud-bar', null, risks, riskKey,
     h('div.hud-figures', null,
-      h('span', null, 'Costs', costs), h('span', null, 'Takes', takes), h('span', null, 'Cash after', after), startBtn),
+      h('span', null, 'Costs', costs, audienceOn() ? adUnder : null), audienceOn() ? h('span.hud-adfig', null, 'Ads at launch', adPrice) : null, h('span', null, 'Takes', takes), h('span', null, 'Cash after', after), startBtn),
     note);
   foot = h('div.hud-startfoot', null, bar);
 
@@ -187,6 +204,14 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
     nameSlot.setAttribute('aria-label', `Name: ${form.name}`);
     setText(after, fmtMoney(st.cash - B.sizes[form.size].cost));
     setClass(after, `num${st.cash < B.sizes[form.size].cost ? ' bad-t' : ''}`);
+    if (audienceOn()) {
+      const c = form.audience ? audienceCampaign(st, form.audience) : null;
+      setText(adPrice, c ? `~${fmtMoney(c.cost)}` : '?');
+      setText(adUnder, c ? `+~${fmtMoney(c.cost)} ads` : '+ ads');
+      setText(whoSays, c
+        ? `${c.name} starts by itself at launch: ${AUDIENCE_WORDS[form.audience].brings}. It costs a week of income, about ${fmtMoney(c.cost)}, paid then.`
+        : 'Pick who it is for. Their campaign starts by itself at launch.');
+    }
     // The copy of the game is only played again when the choice or the week has moved.
     const key = [st.week, form.category, form.angle, form.model, form.size, [...form.team].join(), st.staff.map((p) => `${p.assignment.type}${p.assignment.targetId}`).join()].join('|');
     if (key === seen) return;
@@ -204,13 +229,15 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
     showRisks();
   });
 
-  const el = h('div.hud-start.hud-pictures', null, row, pair,
+  // With an audience to pick, the pair's stars sit with the approaches, so they are not read as its fit.
+  const el = h('div.hud-start.hud-pictures', null, row, audienceOn() ? null : pair,
     group('category', 'What kind of app?', boxed ? 'price of a box' : 'a month, each customer', detail('category'), h('div.hud-tiles', null, ...kinds),
       // Why prices are not the category's own, the same for every kind. A box keeps its fixed price.
       ...(boxed || !form.category ? [] : priceOf(s, form.category).why.map((text) => h('div.hud-later.hud-pricewhy', { text }))),
       later.length ? h('div.hud-later', { text: `Later: ${later.join(', ')}` }) : null),
-    group('angle', 'Made how?', null, detail('angle'), h('div.hud-tiles', null, ...made),
+    group('angle', 'Made how?', null, audienceOn() ? pair : null, detail('angle'), h('div.hud-tiles', null, ...made),
       madeLater.length ? h('div.hud-later', { text: `Later: ${madeLater.join(', ')}` }) : null),
+    audienceOn() ? group('who', 'Who is it for?', null, h('div.hud-tiles.whotiles', null, ...whoTiles), whoSays) : null,
     modelNeeded ? group('model', 'On whose model?', 'each customer, a month', detail('model'), h('div.hud-tiles', null, ...vendors)) : null,
     group('size', 'How big?', null, detail('size'), h('div.hud-tiles', null, ...sizes),
       compatibilityMult(s, form.angle) > 1 ? h('div.hud-later', { text: `Senior engineers earn Legacy Whisperer after ${B.web2.legacyLaunches} contributed compatible launches, with a free trait slot. The estimate locks when you start.` }) : null),

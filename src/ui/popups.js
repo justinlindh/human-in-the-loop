@@ -15,6 +15,7 @@ import { interviewBlock } from './interviewCard.js';
 import { orderRow, masterLine } from './panels/boxedOrder.js';
 import { pressesControl, tabWithin } from './switch.js';
 import { awaitingFirstOrder } from '../sim/boxed.js';
+import { fitCard, audienceOn, verdictLine, campaignLine, BIG_CAMPAIGNS } from './audience.js';
 
 const LEADERSHIP_IDS = new Set(['ceo_replace_support', 'four_day_week', 'ai_first_mandate', 'rebrand', 'pivot_pitch', 'open_plan_office',
   'hackathon_week', 'founder_burnout', 'ceo_support_fallout', 'four_day_week_review', 'ai_first_review']);
@@ -78,6 +79,7 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
       crews.set(j.id, { name: j.name, productId: j.productId ?? null, team });
     }
     for (const c of s.campaigns ?? []) {
+      if (!c.channel) continue; // a launch's own campaign, which nobody buys again
       const key = c.productId ? `p:${c.productId}` : `j:${c.projectId}`;
       lastChannel.delete(key);
       lastChannel.set(key, c.channel);
@@ -116,7 +118,8 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     const key = `p:${p.id}`;
     const ch = lastChannel.get(key) ?? (crew ? lastChannel.get(`j:${crew[0]}`) : null);
     const running = (s.campaigns ?? []).some((c) => c.productId === p.id && c.channel === ch);
-    if (ch && CHANNEL[ch] && !p.killed && !running) {
+    // With a campaign of its own at every release, only a big one is worth buying again.
+    if (ch && CHANNEL[ch] && !p.killed && !running && (!audienceOn() || BIG_CAMPAIGNS.includes(ch))) {
       const cost = campaignCost(s, ch);
       const btn = h('button.btn', { onclick: () => {
         if (!ctx.act({ type: 'runCampaign', channel: ch, productId: p.id, projectId: null }).ok) return;
@@ -236,7 +239,7 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     const master = masterLine(p);
     const dock = h('div.modal-dock');
     backdrop.classList.remove('docked');
-    const body = h('div.mbody', null, h('div.revs', null, ...cards), final,
+    const body = h('div.mbody', null, h('div.revs', null, ...cards), final, fitCard(p),
       master ? h('div.small.masterline', { text: master }) : null,
       orders ? h('div.ordercard', null, h('b', { text: 'Order your first batch' }), h('span.small.muted', { text: 'Boxes only sell once copies are in stock.' }), orders.el) : null,
       h('div.row.lfoot', null, nextSteps(s, p), h('span.spacer'), ok));
@@ -286,6 +289,7 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
           h('span.small.muted', { text: p.version > 1 ? 'update' : 'new' }), h('span.spacer'),
           h(`span.lbscore.num.${tier(p.score)}`, { text: p.score.toFixed(1) }), h('span.verdict.small', { text: verdict })),
         p.scoreReason ? h('div.small.scorereason', { text: p.scoreReason.text }) : null,
+        audienceOn() && p.audienceFit ? h('div.small.fitcampaign', { text: `${verdictLine(p.audience, p.audienceFit.met)}. ${campaignLine(p.audienceFit)}` }) : null,
         best ? h('div.batch-review', null, pressOutlet(best.outlet, { compact: true }), h('div.rquote.small', { text: `"${best.quote}"` })) : null,
         (() => {
           if (!awaitingFirstOrder(p)) return null;

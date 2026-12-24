@@ -12,6 +12,8 @@ import { createSquadStrip, commitPlan } from '../squadPick.js';
 import { openAddPeople } from './addPeople.js';
 import { pictureView } from './newPictures.js';
 import { fillInProduct } from '../../sim/fill-in.js';
+import { audienceFit } from '../../sim/audience.js';
+import { audienceOn, fitProgress, canPromote } from '../audience.js';
 import { priceOf } from '../price.js';
 import { brokenTime } from '../../sim/products.js';
 import { WEB2_COPY } from '../../data/early-eras.js';
@@ -27,7 +29,7 @@ export const STAT_INFO = STATS.map((s) => ({ id: s.id, name: s.product, color: s
 
 export function buildPanel(ctx, arg) {
   let tab = arg?.projectId || arg?.productId ? 'projects' : 'new';
-  const form = { name: suggestName(null, ctx.getState().era.id, ctx.getState().seed), category: null, angle: null, model: 'chatgbt', size: 'small', team: null };
+  const form = { name: suggestName(null, ctx.getState().era.id, ctx.getState().seed), category: null, angle: null, model: 'chatgbt', size: 'small', team: null, audience: null };
   let getPlan = null; // the team picker's plan for confirming: squads to post and people to assign
   // A starter preset: fields plus the founders as the team.
   const preset = arg?.preset ?? null;
@@ -39,6 +41,9 @@ export function buildPanel(ctx, arg) {
     form.size = preset.size ?? form.size;
     form.name = suggestName(form.category, ctx.getState().era.id, ctx.getState().seed);
     form.team = new Set(s0.staff.filter((p) => p.founder && isAvailable(p)).map((p) => p.id));
+    // The starter product comes with its audience picked, as when the form fills itself in.
+    const fill = fillInProduct(s0);
+    if (fill.category === form.category && fill.angle === form.angle) form.audience = fill.audience ?? null;
   }
 
   // The first tab lists the products once there is one; the form is a press from there.
@@ -53,7 +58,7 @@ export function buildPanel(ctx, arg) {
   const inventoryLink = h('button.btn.inventory-link', { onclick: () => ctx.open('reports', { tab: 'inventory' }) }, 'Inventory and box sales: open Reports');
 
   const newView = liveView(
-    (s) => [form.category, form.angle, form.model, form.size, s.market.unlockedCategories.join(), s.market.unlockedAngles.join(),
+    (s) => [form.category, form.angle, form.model, form.size, form.audience, s.products.map((p) => `${p.id}${p.killed}`).join(), s.market.unlockedCategories.join(),s.market.unlockedAngles.join(),
       Object.values(s.models).map((m) => `${m.available}${m.deprecated}${m.capability}`).join(), s.officeStage, s.era?.id,
       priceOf(s, CATEGORIES[0].id).text,
       s.staff.map((p) => `${p.id}${faceOf(p)}${p.assignment.type}${p.assignment.targetId}`).join(), s.outage?.responderIds?.join()].join('|'),
@@ -105,7 +110,7 @@ export function buildPanel(ctx, arg) {
     // The form arrives filled in; what the player or a preset chose stands.
     if (!form.category && !form.angle) {
       const fill = fillInProduct(s);
-      Object.assign(form, { category: fill.category, angle: fill.angle, size: fill.size, model: fill.model ?? form.model });
+      Object.assign(form, { category: fill.category, angle: fill.angle, size: fill.size, model: fill.model ?? form.model, audience: form.audience ?? fill.audience ?? null });
       form.name = suggestName(form.category, s.era?.id, s.seed);
       form.namedFor = form.category;
     }
@@ -204,6 +209,7 @@ export function buildPanel(ctx, arg) {
   function blocker(s) {
     if (!form.category) return 'Pick a category';
     if (!form.angle) return s.era ? 'Pick an approach' : 'Pick an AI angle';
+    if (audienceOn() && !form.audience) return 'Say who it\u2019s for';
     if (modelNeeded() && !(s.models[form.model]?.available && !s.models[form.model]?.deprecated)) return 'Pick a model vendor';
     if (!form.name.trim()) return 'Name it';
     if (form.name.trim().length > NAME_MAX) return `Names are up to ${NAME_MAX} characters`;
@@ -217,7 +223,7 @@ export function buildPanel(ctx, arg) {
     if (why) { ctx.toast(why, 'warn'); return; }
     // Taken before the project exists: which squads post as squads and who is assigned by hand.
     const plan = getPlan?.() ?? { squads: [], people: [...form.team] };
-    const res = ctx.act({ type: 'startProject', kind: 'new', name: form.name.trim(), category: form.category, angle: form.angle, model: modelNeeded() ? form.model : null, size: form.size });
+    const res = ctx.act({ type: 'startProject', kind: 'new', name: form.name.trim(), category: form.category, angle: form.angle, model: modelNeeded() ? form.model : null, size: form.size, ...(audienceOn() ? { audience: form.audience } : {}) });
     if (!res.ok) return;
     const s = ctx.getState();
     const proj = s.projects.find((j) => j.id === res.projectId);
@@ -228,7 +234,7 @@ export function buildPanel(ctx, arg) {
     form.team = null;
     form.angle = null;
     // The next form is filled in again from nothing.
-    Object.assign(form, { category: null, typed: false, namedFor: null });
+    Object.assign(form, { category: null, typed: false, namedFor: null, audience: null });
     tab = 'projects';
     t.set(tab);
     render();
@@ -272,6 +278,10 @@ export function buildPanel(ctx, arg) {
           icon('team', { size: 12 }), ` ${q.name} · ${on} of ${q.memberIds.length}`);
       });
       const meta = j.kind === 'research' ? 'Internal tool' : j.kind === 'new' ? `${CATEGORY[j.category]?.name ?? j.category} × ${ANGLES.find((a) => a.id === j.angle)?.name ?? j.angle}${j.model ? ` · ${MODEL[j.model]?.name ?? j.model}` : ''}` : KIND_LABEL[j.kind];
+      // Who it is for, and how the work so far fits them. An update goes by the product's audience.
+      const updated = j.kind === 'update' ? s.products.find((p) => p.id === j.productId) : null;
+      const forWhom = audienceOn() ? (j.kind === 'new' ? j.audience : updated?.audience) : null;
+      const who = forWhom ? fitProgress(forWhom, audienceFit(s, j, forWhom), j.angle ?? updated?.angle) : null;
       out.push(h('div.card.proj', { dataset: { project: j.id } },
         h('div.row', null, h('span.pill.ink', { text: KIND_LABEL[j.kind] ?? j.kind }), h('b.ptitle', { text: projectLabel(s, j) }), ...squadChips, h('span.faint.small', { text: meta }), h('span.spacer'), pct,
           // Cancelling loses the progress, so it takes a second tap to confirm.
@@ -279,6 +289,7 @@ export function buildPanel(ctx, arg) {
         testWork(j) ? h('div.small.testwork', { text: testWork(j) }) : null,
         h('div.bar.thick', null, fill),
         j.kind === 'new' || j.kind === 'update' ? h('div.pstats', null, ...statEls.map((x) => x.el)) : null,
+        who?.el ?? null,
         j.compatibility ? h('div.small.legacy-compat', { text: `${WEB2_COPY.legacy_compat.name}: +${Math.round((j.compatibility.factor - 1) * 100)}% work, included in the total. ${WEB2_COPY.web2_best_viewed.text}` }) : null,
         crew));
       bind((st) => {
@@ -289,6 +300,7 @@ export function buildPanel(ctx, arg) {
         setText(pct, testWait(st, cur) ?? `${Math.floor(Math.min(1, f) * 100)}%  ${fmtNum(cur.progress)}/${fmtNum(cur.pointsNeeded)}`);
         const mx = Math.max(1, ...STAT_INFO.map((x) => cur.stats?.[x.id] ?? 0));
         for (const x of statEls) { const v = cur.stats?.[x.st.id] ?? 0; setWidth(x.f, v / mx); setText(x.v, Math.round(v)); }
+        who?.set(audienceFit(st, cur, forWhom));
       });
     }
 
@@ -332,7 +344,7 @@ export function buildPanel(ctx, arg) {
     // A failing product the player left is off "things need you", so it keeps a mark here.
     const isLeft = ctx.leftNeeds?.for(s);
     const failing = (p) => p.health < B.needsYou.health && !!isLeft?.(`weak:${p.id}`);
-    const promote = !s.unlocks || s.unlocks.marketing != null;
+    const promote = (!s.unlocks || s.unlocks.marketing != null) && canPromote(s);
     if (live.length && (promote || live.some(failing))) out.push(h('div.section.newonly', { style: { marginTop: '1em' } }, h('h3', null, 'Live products'),
       ...live.map((p) => h('div.row.liverow', { dataset: { live: p.id } }, h('b', { text: `${p.name} v${p.version}` }), h('span.small.muted', { text: `score ${p.score.toFixed(1)}` }),
         failing(p) ? h('span.small.bad-t.leftmark', { text: brokenTime(s, p).words }) : null, h('span.spacer'),

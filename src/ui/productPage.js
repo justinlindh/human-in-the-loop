@@ -5,6 +5,7 @@ import { h, fmtMoney } from './dom.js';
 import { B } from '../sim/balance.js';
 import { roleName } from './content.js';
 import { portrait, confirmButton } from './widgets.js';
+import { fitCard, canPromote } from './audience.js';
 import { ownerLine, productMoney, productTrend, weekMoney } from './panels/yourProducts.js';
 import { assignmentText, projectLabel } from './panels/common.js';
 import { STRAIN_WARN, strainOf } from './v2content.js';
@@ -119,7 +120,7 @@ function actions(ctx, s, p, leave) {
   return h('div.yp-acts', null,
     updating ? h('span.pill.good', { text: 'Updating...' })
       : h('button.btn.blue', { type: 'button', onclick: () => { if (ctx.act({ type: 'startProject', kind: 'update', productId: p.id }).ok) ctx.sfx?.('confirm'); } }, 'Update'),
-    !s.unlocks || s.unlocks.marketing != null ? h('button.btn', { type: 'button', text: 'Promote', onclick: () => leave('marketing', { productId: p.id }) }) : null,
+    (!s.unlocks || s.unlocks.marketing != null) && canPromote(s) ? h('button.btn', { type: 'button', text: 'Promote', onclick: () => leave('marketing', { productId: p.id }) }) : null,
     h('span.spacer'),
     confirmButton('Kill', 'Really kill?', 'danger', () => ctx.act({ type: 'killProduct', productId: p.id })));
 }
@@ -191,6 +192,7 @@ export function createProductPage(ctx) {
           h('span', { text: down[0].toUpperCase() + down.slice(1) })),
         week(s, p), ...staffed.map((c) => helpers(s, c, redraw)), list]).filter(Boolean),
       p.scoreReason ? h('p.scorereason', { text: `v${p.version} scored ${p.score.toFixed(1)}. ${p.scoreReason.text}.` }) : null,
+      fitCard(p),
       ownerLine(s, p),
       actions(ctx, s, p, leave),
       h('button.btn.hud-pmore',{ type: 'button', text: 'More about this product', onclick: () => leave('reports', { productId: p.id }) }),

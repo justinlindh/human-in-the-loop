@@ -1,0 +1,36 @@
+/* Who a product is for: the three asks and their marks, on the form, the project card, the launch card and
+   the product's page. */
+.hitl .asks { display: flex; flex-direction: column; gap: 0.2em; align-items: flex-start; text-align: left; font-size: 0.85em; }
+.hitl .ask { display: inline-flex; align-items: center; gap: 0.3em; line-height: 1.2; }
+.hitl .askmark { display: inline-grid; place-items: center; flex: none; width: 1.3em; height: 1.3em; border-radius: 50%; font-weight: 800; color: #fff; background: var(--ink-soft); }
+.hitl .ask[data-met='yes'] .askmark { background: var(--good); }
+.hitl .ask[data-met='no'] .askmark { background: var(--danger-ink); }
+.hitl .ask .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.hitl .hud-tiles.whotiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.hitl .hud-tiles.whotiles .hud-tile { min-width: 0; height: auto; padding: 0.5em 0.3em; gap: 0.3em; }
+.hitl .whosays { font-size: 0.85em; color: var(--ink-soft); }
+.hitl .hud-adunder { display: none; font-style: normal; font-weight: 700; white-space: nowrap; color: var(--ink); }
+@media (max-height: 500px), (max-width: 500px) and (max-height: 700px) {
+  .hitl .hud-figures > .hud-adfig { display: none; }
+  .hitl .hud-adunder { display: block; }
+}
+/* The price under Costs widens that figure, so the narrowest phone gives Start two lines to stay on the row. */
+@media (max-width: 360px) and (max-height: 700px) {
+  .hitl .hud-figures:has(.hud-adunder) .btn.big { flex: 0 0 5.4em; padding: 0.1em; font-size: 0.8em; white-space: normal; }
+  .hitl .hud-adunder { font-size: 0.9em; }
+}
+
+.hitl .fitcard { display: flex; flex-direction: column; gap: 0.35em; min-width: 0; padding: 0.5em 0.7em; background: var(--row); border: 0.13em solid var(--line); border-radius: 0.8em; }
+.hitl .fitline { display: flex; align-items: center; gap: 0.6em; flex-wrap: wrap; }
+.hitl .fitwords { display: flex; flex-direction: column; gap: 0.25em; min-width: 0; flex: 1; }
+.hitl .fitverdict { font-size: 1.3em; }
+.hitl .fitbuild .asks { flex-direction: row; flex-wrap: wrap; gap: 0.3em 0.9em; }
+.hitl .fitthird { display: grid; grid-template-columns: auto minmax(3em, 1fr) auto; gap: 0.6em; align-items: center; font-size: 0.85em; font-weight: 700; }
+.hitl .fitthird .ask { font-size: 1em; }
+.hitl .fittrack { position: relative; height: 0.8em; border-radius: 0.5em; background: var(--line); }
+.hitl .fittrack i { position: absolute; inset: 0 auto 0 0; border-radius: 0.5em; background: #4f8cff; }
+.hitl .fittrack b { position: absolute; top: -0.25em; bottom: -0.25em; width: 0.2em; background: var(--ink); }
+.hitl .fitcard.met .fittrack i { background: var(--good); }
+
+.hitl .fitrunning { display: flex; flex-direction: column; gap: 0.35em; }
+.hitl .fitrunning .bar { height: 0.8em; }

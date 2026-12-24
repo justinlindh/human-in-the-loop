@@ -6,6 +6,7 @@ import { campaignCost, hypeJab } from '../../sim/marketing.js';
 import { eraAtLeast } from '../../sim/eras.js';
 import { liveView, meter } from '../widgets.js';
 import { icon } from '../icons.js';
+import { audienceOn, audienceArt, bigCampaigns, AUDIENCE_WORDS } from '../audience.js';
 
 // A campaign target is a live product or a pre-launch 'new' project (hype banks until launch).
 function targets(s) {
@@ -36,7 +37,108 @@ export function wrapperRisk(p) {
   return null;
 }
 
+// With a campaign running itself at every launch, what is left here is the brand, what is running and for
+// whom, and the big campaigns once they arrive.
+function shortPanel(ctx, arg) {
+  let sel = arg?.productId ?? null;
+  const live = (s) => s.products.filter((p) => !p.killed);
+
+  const view = liveView(
+    (s) => [live(s).map((p) => `${p.id}${p.name}`).join(), sel, s.officeStage, s.era?.id, s.campaigns.map((c) => c.id).join(),
+      s.staff.filter((p) => p.assignment.type === 'marketing').length, s.automation.marketing?.level].join('|'),
+    (s, bind) => {
+      const list = live(s);
+      if (!list.some((p) => p.id === sel)) sel = list[0]?.id ?? null;
+      const big = bigCampaigns(s);
+
+      const brand = meter({ label: 'Brand', cls: 'brand thick' });
+      const riskIco = h('span');
+      const riskText = h('span');
+      const risk = h('div.riskline', null, riskIco, ' ', riskText);
+      let riskKind = null;
+      bind((st) => {
+        brand.set(st.brand);
+        // The product furthest past what it delivers, since any of them can be hyped by a post.
+        const worst = live(st).map((p) => ({ p, r: wrapperRisk(p) })).filter((x) => x.r).sort((a, b) => (b.r === 'hit') - (a.r === 'hit'))[0];
+        const r = worst?.r ?? null;
+        toggleClass(risk, 'show', !!r);
+        toggleClass(risk, 'hit', r === 'hit');
+        if (r && r !== riskKind) riskIco.replaceChildren(icon(r === 'hit' ? 'wrapper' : 'warn'));
+        riskKind = r;
+        if (worst) setText(riskText, r === 'hit'
+          ? `Hype (${Math.round(worst.p.hype)}) is way past what ${worst.p.name} delivers (score ${worst.p.score.toFixed(1)}). Expect "${hypeJab(worst.p)}" jokes and customers leaving.`
+          : `Hype is getting ahead of ${worst.p.name}'s quality. Improve it with an update before pushing harder.`);
+      });
+
+      const running = s.campaigns.map((cp) => {
+        const ch = CHANNEL[cp.channel];
+        const own = !cp.channel;
+        const tname = cp.productId ? s.products.find((p) => p.id === cp.productId)?.name : s.projects.find((j) => j.id === cp.projectId)?.name;
+        const total = own ? Math.max(B.audience.hypeWeeks, B.audience.brandWeeks) : ch?.weeks ?? cp.weeksLeft;
+        const fill = h('i', { style: { background: '#ffb020' } });
+        const left = h('span');
+        bind((st) => {
+          const now = st.campaigns.find((x) => x.id === cp.id);
+          if (!now) return;
+          setWidth(fill, now.weeksLeft / Math.max(1, total));
+          setText(left, `${now.weeksLeft} ${now.weeksLeft === 1 ? 'week' : 'weeks'} left`);
+        });
+        return h('div.fitcard.fitrunning', { dataset: { campaign: cp.id } },
+          h('div.fitline', null, own ? audienceArt(cp.audience, 36) : icon(`channel.${cp.channel}`),
+            h('div.fitwords', null, h('b', { text: own ? `${tname ?? '?'} \u00b7 for ${AUDIENCE_WORDS[cp.audience]?.name ?? '?'}` : `${ch?.name ?? cp.channel} \u00b7 ${tname ?? '?'}` }),
+              h('div.small.muted', null, own ? `${cp.name} \u00b7 ` : '', left))),
+          h('div.bar', null, fill));
+      });
+
+      const cards = big.map((c) => {
+        const smallOffice = s.officeStage < (c.minStage ?? 0);
+        const price = h('b.num');
+        const why = h('span.why.small');
+        const btn = h('button.btn.small.primary', {
+          onclick: () => { if (sel && ctx.act({ type: 'runCampaign', channel: c.id, productId: sel, projectId: null }).ok) ctx.sfx('coin'); },
+        }, 'Run');
+        bind((st) => {
+          const cost = campaignCost(st, c.id);
+          setText(price, fmtMoney(cost));
+          const r = smallOffice ? `Needs ${OFFICE_STAGES[c.minStage]?.name ?? 'a bigger office'}` : !sel ? 'Nothing to promote' : st.cash < cost ? 'Not enough cash' : '';
+          btn.disabled = !!r;
+          setText(why, r);
+        });
+        return h('div.card.chan', { dataset: { channel: c.id } },
+          h('div.row', null, h('span.cico', null, icon(`channel.${c.id}`)), h('b', { text: c.name }), h('span.spacer'), price),
+          h('div.small.muted', { text: `${c.weeks} ${c.weeks === 1 ? 'week' : 'weeks'} \u00b7 hype ${c.hype}/wk \u00b7 brand +${c.brand}/wk` }),
+          h('div.row', null, why, h('span.spacer'), btn));
+      });
+
+      const marketers = s.staff.filter((p) => p.assignment.type === 'marketing').length;
+      const auto = s.automation.marketing?.level ?? 0;
+      return [
+        h('div.section', null, h('div.card.mkstats', null,
+          h('div.mkmeters', null, brand.el),
+          risk,
+          h('div.row.wrap.small', null,
+            h('span', { class: marketers ? 'pill good' : 'pill warn' }, icon('marketer'), ` ${marketers} marketer${marketers === 1 ? '' : 's'} boosting campaigns`),
+            auto > 0 ? h('span.pill.warn', null, icon('agentic'), ` AI copy at ${Math.round(auto * 100)}%: more hype, less brand`) : h('span.pill', null, icon('humanCopy'), ' Human-written copy')))),
+        h('div.section', null, h('h3', null, 'Running now', h('span.aside', { text: 'every launch starts its own' })),
+          running.length ? h('div.col', null, ...running) : h('div.empty', { text: 'Nothing running. The next launch starts one.' })),
+        big.length
+          ? h('div.section', null, h('h3', null, 'Big campaigns', h('span.aside', { text: 'for one product' })),
+            list.length ? h('div.tiles.targets', null, ...list.map((p) => {
+              const b = h('button.tile', { dataset: { product: p.id }, onclick: () => { sel = p.id; view.update(ctx.getState(), true); } },
+                h('span.tn', { text: p.name }), h('span.ts', { text: `v${p.version} \u00b7 score ${p.score.toFixed(1)}` }));
+              toggleClass(b, 'on', p.id === sel);
+              return b;
+            })) : null,
+            h('div.col', null, ...cards))
+          : null,
+      ].filter(Boolean);
+    });
+
+  return { el: view.el, update: (s, f) => view.update(s, f) };
+}
+
 export function marketingPanel(ctx, arg) {
+  if (audienceOn()) return shortPanel(ctx, arg);
   // A productId (an advisor option) opens with that product picked as the campaign target.
   let sel = arg?.productId ? `p:${arg.productId}` : null;
 
