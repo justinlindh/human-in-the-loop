@@ -68,10 +68,11 @@
     .hitl.nxt.nx-calm.s-smallopen.s-smallopen .nx[data-size="phone"] .nx-yakkey.nx-btn:not([hidden]) { display: grid; }
   }
 
-  /* On the smallest phones the build line steps aside for an incident card, so the card's costs fit.
-     A build nobody is on is still in the needs list. */
+  /* On the smallest phones the build line steps aside for an incident card, and the name and date for a
+     card or a sheet, so costs and choices fit. A build nobody is on is still in the needs list. */
   @media (max-width: 360px) and (max-height: 640px) {
-    .hitl.nxt.nx-calm.s-inc .nx[data-size="phone"] .nx-builds { display: none; }
+    .hitl.nxt.nx-calm.incident-open .nx[data-size="phone"] .nx-builds { display: none; }
+    .hitl.nxt.nx-calm:is(.incident-open, .s-drawer) .nx .nx-top .nx-company { display: none; }
   }
 
   /* ---------- under a sheet ---------- */
