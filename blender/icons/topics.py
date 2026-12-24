@@ -724,10 +724,10 @@ def press_desktopreview():
     _slab('pages', _round(1.12, 1.26, 0.04, 0.02, 0.66), 0.12, 0.02, 'paper_sheet', bevel=0.015)
     _slab('cover', _round(1.16, 1.32, 0.05, 0, 0.66), 0.05, -0.06, 'out_orange', bevel=0.02)
     _slab('title', _round(0.92, 0.2, 0.06, 0, 1.13), 0.06, -0.09, 'role_marketer', bevel=0.02)
-    _slab('case', _round(0.8, 0.62, 0.1, 0, 0.62), 0.14, -0.13, 'paper', bevel=0.045)
-    _slab('screen', _round(0.6, 0.42, 0.07, 0, 0.64), 0.05, -0.21, 'screen_blue', bevel=0.018)
-    _slab('foot', _round(0.9, 0.16, 0.06, 0, 0.22), 0.2, -0.14, 'paper', bevel=0.045)
-    _slab('star', _star(0.44, 0.24, 0.42, 0.2, 5), 0.18, -0.32, 'role_marketer', bevel=0.045)
+    _slab('case', _round(0.8, 0.6, 0.1, -0.06, 0.69), 0.14, -0.13, 'paper', bevel=0.045)
+    _slab('screen', _round(0.6, 0.4, 0.07, -0.06, 0.71), 0.05, -0.21, 'screen_blue', bevel=0.018)
+    _slab('foot', _round(0.84, 0.16, 0.06, -0.03, 0.31), 0.2, -0.14, 'paper', bevel=0.045)
+    _slab('star', _star(0.56, 0.12, 0.36, 0.17, 5), 0.18, -0.26, 'role_marketer', bevel=0.04)
 
 
 def press_sharewarecircular():
