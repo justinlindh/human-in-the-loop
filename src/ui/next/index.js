@@ -529,13 +529,20 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   }
 
   // A kept line's time runs only while it can be read: not under a question, a card or a drawer.
-  let readAt = 0;
+  // Asking whether a line shows makes the page lay out, so it is asked a few times a second, not every frame.
+  const READ_EVERY_MS = 400;
+  let readAt = 0, reading = null;
   function readNews(now) {
     const el = newsLines.holding;
     toggleClass(yak, 'nx-fresh', !!el || now < freshUntil);
-    const dt = Math.min(250, now - readAt);
+    if (!el || el !== reading || !running() || question.open) {
+      reading = el;
+      readAt = now;
+      return;
+    }
+    if (now - readAt < READ_EVERY_MS) return;
+    const dt = Math.min(2 * READ_EVERY_MS, now - readAt);
     readAt = now;
-    if (!el || !running() || question.open) return;
     // A card's backdrop stays in the layer, hidden, between cards.
     if ([...layer.querySelectorAll(':scope > .announce-back, :scope > .modal-back:not(.generic)')].some((x) => x.checkVisibility?.())) return;
     if (el.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) === false) return;
