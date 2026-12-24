@@ -214,6 +214,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   let previewView = null;
   let officeSig = '';
   const question = createQuestion({ root, choose, resolutionFor, onPreview: (v) => { previewView = v; officeSig = ''; } });
+  // Today's decision card stays for the ones with their own furniture (an interview feed).
+  const handles = (d) => d.eventId !== 'ai_interview_watch';
 
   // What is being built. Pointing at one, or focusing it, rings the people on it in the office.
   let watched = null;
@@ -416,7 +418,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     }
     setHidden(mail, !mailOn(s));
     if (!mail.hidden) { const unread = unreadCount(s); setHidden(mailCount, !unread); setText(mailCount, unread); }
-    question.update(s, s.pendingDecision ?? null);
+    question.update(s, s.pendingDecision && handles(s.pendingDecision) ? s.pendingDecision : null);
     smallAsk.update(s);
     toggleClass(yak, 'nx-small-open', !smallAsk.el.hidden);
     toggleClass(layer, 'nx-asking', question.open);
@@ -683,8 +685,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     news(text, s, action, { urgent = false, important = false, soon = false, stillTrue } = {}) { seedChat(s); say({ from: 'News', text, action }, s, { news: true, keep: urgent || important || soon, urgent, soon, stillTrue }); freshen(); },
     // Whether the player can read this award in the chat: only a full screen shows the chat's lines.
     showsAward: (e) => root.dataset.size === 'desktop' && chatCarriesAward(e),
-    // Today's decision card stays for the ones with their own furniture (an interview feed).
-    handles: (d) => d.eventId !== 'ai_interview_watch',
+    handles,
     onKey: (e) => question.onKey(e),
   };
 }

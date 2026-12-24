@@ -301,6 +301,10 @@ const coverage = (state) => { const req = oversightRequired(state); return req >
 const rogueFunction = (state, kind) => FUNCTIONS.find((fn) => ROGUE_KINDS[fn]?.includes(kind) && state.automation[fn].level > 0)
   ?? FUNCTIONS.find((fn) => ROGUE_KINDS[fn]?.includes(kind));
 
+// Agents and their settings read as on the Automation panel: "the QA agent at 25%".
+const AGENT_NAME = { marketing: 'marketing copy', qa: 'QA' };
+const agentAt = (state, fn) => `the ${AGENT_NAME[fn] ?? fn} agent at ${pct(state.automation[fn]?.level ?? 0)}%`;
+
 // Why it happened, in plain words, plus the lines the resolution card lists as having helped or hurt.
 function explain(state, kind, model, fn) {
   const helped = [];
@@ -311,7 +315,6 @@ function explain(state, kind, model, fn) {
     return { cause: `${KIND_LABEL[kind]} got past a security posture of ${posture}`, helped, hurt };
   }
   const agent = fn ?? rogueFunction(state, kind);
-  const level = state.automation[agent]?.level ?? 0;
   // The wording follows the real share; a partial check never rounds to nothing or to everything.
   const share = coverage(state);
   const cov = clamp(pct(share), 1, 99);
@@ -323,7 +326,7 @@ function explain(state, kind, model, fn) {
   else checked = 'slipped past the people checking it';
   const sandbox = researchBonus(state, 'rogueDamage');
   if (sandbox < 0) helped.push(`The sandbox kept the damage ${pct(-sandbox)}% smaller`);
-  return { cause: `the ${agent} agent at level ${level} ${checked}`, helped, hurt };
+  return { cause: `${agentAt(state, agent)} ${checked}`, helped, hurt };
 }
 
 // A chat line from a pool with its placeholders filled; falls back to a line that needs none.
