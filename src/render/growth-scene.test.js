@@ -114,6 +114,16 @@ function play() {
     person(id).path = null;
     run(2);
   }
+
+  // With the cooler by the way in to someone's desk, where the easiest clear view has their plate edge-on.
+  S.office.placed = S.office.placed.map((q) => (q.id === 'cooler' ? { ...q, x: 12, y: 4 } : q));
+  run(5);
+  for (let i = 0; i < 40 && R.walkOf('s6').anim !== 'typing'; i++) run(1);
+  later(600);
+  person('s6').path = 'ux_lead';
+  R.sync(S);
+  tell('hitl:pathPicked', { staffId: 's6', pathId: 'ux_lead' });
+  out.beside = G.debug && { square: G.debug.square, cover: G.debug.cover };
   console.log('OUT' + JSON.stringify(out));
   process.exit(0);`;
 }
@@ -164,6 +174,10 @@ describe('a career path picked in a menu', () => {
   it('is never filmed from behind a water cooler', () => {
     expect(out.covered.s1).toBeDefined();
     for (const share of Object.values(out.covered)) expect(share).toBeLessThanOrEqual(0.2);
+  });
+  it('sees the plate on the desk from a side it can be read from', () => {
+    expect(out.beside.square).toBeGreaterThan(0.4);
+    expect(out.beside.cover).toBeLessThanOrEqual(0.2);
   });
   it('has one number for someone whose raise is not known', () => {
     expect(whats(out.noRaise)).toEqual(['open', 'stat0', 'means', 'close']);
