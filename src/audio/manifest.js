@@ -345,7 +345,10 @@ export const SPOTLIGHT_DEFAULT = { cues: [], cheers: true, stingers: true };
 export const MOMENT_CUES = {
   printer_jam: { eventId: 'printer_jam', file: 'moments/printer_smash', gain: 0.9 },
   // The ticking up to midnight, the silence, and the tick that says nothing happened.
-  y2k_rollover: { due: (s) => !!s?.flags?.y2k && s.flags.y2k.stage !== 'after', file: 'moments/y2k_clock', gain: 1 },
+  y2k_rollover: { due: (s) => !!s?.flags?.y2k && s.flags.y2k.stage !== 'after', file: 'moments/y2k_clock', gain: 1,
+    // Spans of scene time (s), quiet in the file and longer than the longest frame step, where the
+    // sound is lined up with the scene again.
+    sync: [[1.2, 1.52], [9.55, 9.82]] },
 };
 // Moments whose own sound has the room to itself: the music and the typing stop until they end.
 export const SILENT_MOMENTS = new Set(['y2k_rollover']);
