@@ -7,7 +7,7 @@ import { touchUI } from './media.js';
 import { h, setText, toggleClass, fmtMoney } from './dom.js';
 import { icon } from './icons.js';
 import { CATALOG, isDesk } from './v2content.js';
-import { checkPlace, adjacencyPreview, firstFit, footprint, itemAt, placedOf, rectOf } from './placement.js';
+import { checkPlace, adjacencyPreview, firstFit, footprint, itemAt, placedOf, rectOf, ownsAll } from './placement.js';
 import { effectWords } from './panels/office.js';
 import { failingHours } from '../sim/office.js';
 import { confirmButton } from './widgets.js';
@@ -115,7 +115,8 @@ export function createBuildMode({ layer, ctx, controls }) {
     if (!res.ok) return;
     ctx.sfx(m.moveId ? 'move' : 'coin');
     if (m.onPlaced) { m.onCancel = null; exit(); m.onPlaced(res); }
-    else if (m.moveId) exit();
+    // Build mode stays on for another copy, unless there is no other copy to buy.
+    else if (m.moveId || ownsAll(ctx.getState(), m.itemId)) exit();
     else { lastSig = ''; syncRenderer(); refresh(); }
   }
 
