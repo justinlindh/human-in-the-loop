@@ -21,6 +21,8 @@ export const SWOOP_KINDS = {
   goodbye: { quiet: SCENE_GAP_S, after: { training: SCENE_GAP_S, growth_scene: SCENE_GAP_S } },
   // The first incident of the worst kind (first-alarm.js). A later one gets the ordinary zoom.
   first_alarm: { after: { training: SCENE_GAP_S, growth_scene: SCENE_GAP_S } },
+  // The last seconds of 1999 (y2k.js), once a game, so nothing holds it back.
+  y2k: { unlimited: true },
   // Someone back from a course (training.js), which plays without the close camera when it can't have it.
   training: {
     everyTime: true, unlimited: true, uncounted: true,

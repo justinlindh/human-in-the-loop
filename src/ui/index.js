@@ -269,7 +269,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   ctx.spacing = spacing;
   const growth = createGrowth();
   ctx.growth = growth;
-  const announcer = createAnnouncer({ layer, sfx, held: holdForMoment, openMenu: (id, arg) => menu.open(id, arg), canShow: () => !holdForMoment() && spacing.ready() && !popups?.open });
+  const announcer = createAnnouncer({ layer, sfx, held: holdForMoment });
 
   // Progressive unlocks. A state without unlocks (the v1 sim) shows every menu.
   const UNLOCK_HOST = { meaning: 'staff', marketing: 'marketing', ops: 'ops', models: 'models', automation: 'automation', research: 'build', paths: 'staff', standups: 'policies' };
@@ -298,10 +298,9 @@ export function createUI({ root, getState, dispatch, controls }) {
     menu.setVisible('automation', !u || u.automation != null);
   }
   // One tick's unlocks and era arrive together (both are immediate events). An era card lists the
-  // unlocks that came with it; several unlocks without an era share one card; a lone one gets its own.
+  // unlocks that came with it; without an era, a whole new system is one news line.
   // A new policy after the first is a toast (the Policies NEW mark points the way); the
-  // first one keeps its card, since it brings the Policies menu itself. The sim owns that rule, since
-  // only cards hold the next decision back.
+  // first one is news, since it brings the Policies menu itself.
   function onUnlocksAndEra(keys, era, state) {
     if (keys.length) syncMenus(state);
     const quiet = toastUnlocks(state, keys, era);
@@ -316,14 +315,14 @@ export function createUI({ root, getState, dispatch, controls }) {
       const label = host ? (MENU.find((m) => m.id === host)?.label ?? host) : null;
       return { key, menuId: host, menuLabel: label };
     });
-    // Only a whole new system (a menu appearing, Meaning) gets a card without an era;
+    // Only a whole new system (a menu appearing, Meaning) is news without an era;
     // the rest wait behind the menu's New pip and one toast.
     const split = splitUnlocks(items, era);
     const pipped = pipToast(split.pip, (k) => unlockInfo(k).title);
     if (pipped) toasts.push(pipped.text, 'good', { important: true, action: pipped.menuId ? () => menu.open(pipped.menuId) : undefined });
     items = split.card;
     keys = keys.filter((k) => items.some((it) => it.key === k));
-    // Meaning always gets its own reveal card, after the era card when they arrive together.
+    // Meaning is always told on its own, after the era card when they arrive together.
     const revealMeaning = keys.includes('meaning');
     if (era) {
       const d = state.pendingDecision;

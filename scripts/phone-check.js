@@ -595,7 +595,7 @@ const CHECKS = {
     return { fails };
   },
 
-  // The HUD with the longest HUD: what a player taps during an outage and on a
+  // The HUD at its longest: what a player taps during an outage and on a
   // question can be reached, and nothing in the top bar spills or is covered.
   async next({ page, tap, shot }) {
     const fails = [];
@@ -1766,7 +1766,7 @@ const CHECKS = {
     });
     await wait(page, 900);
     if (await page.locator('.mcap-text').textContent() !== cap) fails.push('an overlapping moment replaced the spotlight caption');
-    // A warning from the office is a toast as a news line.
+    // A warning from the office shows as a toast or as a news line.
     const warned = () => page.locator('.toast .tt, .hud-line').filter({ hasText: 'Spotlight queue check' }).count();
     if (await page.locator('.toast .tt').filter({ hasText: 'Spotlight queue check' }).count()) fails.push('a queued warning interrupted the spotlight');
     await shot('skip');

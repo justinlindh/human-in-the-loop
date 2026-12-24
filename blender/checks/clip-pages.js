@@ -162,6 +162,11 @@ export const endingPage = async () => {
 // The offices a run is seen to end in, one of each size.
 export const ENDINGS = ['garage', 'floor', 'hq'];
 
+export const y2kClockPage = async () => {
+  const C = await import('/src/render/checks.js');
+  return C.runY2kClockChecks(window.__hitlRender, window.__HITL.state);
+};
+
 export const cutawayPage = async () => {
   const C = await import('/src/render/checks.js');
   return C.runCutawayChecks(window.__hitlRender, window.__HITL.state);
@@ -224,6 +229,7 @@ export const OWN_PAGES = {
   ...Object.fromEntries(GOODBYES.map((mock) => [`goodbye-${mock}`, { mock, rig: true, fn: goodbyePage, prefix: `${mock}:` }])),
   ...Object.fromEntries(ALARMS.map((mock) => [`first_alarm-${mock}`, { mock, rig: true, fn: firstAlarmPage, prefix: `${mock}:` }])),
   ...Object.fromEntries(ENDINGS.map((mock) => [`ending-${mock}`, { mock, rig: true, fn: endingPage, prefix: `${mock}:` }])),
+  y2k_clock: { mock: 'floor', rig: true, era: 'dotcom', fn: y2kClockPage, prefix: 'dotcom:' },
   control: { mock: 'floor', rig: false, fn: controlPage },
   ...Object.fromEntries(CUTAWAYS.map(([id, mock, era]) => [`cutaway-${id}`, { mock, rig: false, era, fn: cutawayPage, prefix: `${id}:` }])),
   // The seated poses and head bounds in a founded era's office (its desks, chairs and clothes), as
