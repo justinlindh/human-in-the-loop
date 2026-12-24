@@ -453,6 +453,16 @@
 /* Ahead of the sideways rules below, which narrow it. */
 .hitl .nx[data-size="phone"] .nx-yak { left: 6px; right: 6px; width: auto; bottom: 92px; }
 
+/* Upright, the video call takes the whole width and stands on top of the news line. */
+@media (max-width: 480px) {
+  .hitl.nxt .callgrid { left: 6px; right: 6px; width: auto; bottom: calc(var(--nx-cap-up, 92px) + 8px); }
+  .hitl.nxt .callgrid.folded { left: auto; }
+  .hitl.nxt .callgrid.folded .cgtiles { display: none; }
+  .hitl.nxt .cgtiles { grid-template-columns: repeat(5, 1fr); }
+  /* An open small decision stands where the call would. */
+  .hitl.nxt.s-smallopen-phone .callgrid { visibility: hidden; }
+}
+
 /* Sideways a question reaches up to the bar, so the stopped sign sits in the empty middle of the bar. */
 @media (orientation: landscape) and (max-height: 500px) {
   .hitl.nx-asking .nx[data-size="phone"] div.nx-time { left: 50%; right: auto; top: 56px; transform: translateX(-50%); }

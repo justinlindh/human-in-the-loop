@@ -515,13 +515,15 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     yak.classList.add('nx-fresh');
   }
 
-  // On a small window or a phone the chat rises into the needs list's room, so the list ends above it.
+  // On a small window or a phone the chat and the video call rise into the needs list's room, so the list ends above them.
   let needsCap = '';
+  const underNeeds = (el) => el?.offsetHeight && el.offsetLeft < needs.offsetLeft + needs.offsetWidth && needs.offsetLeft < el.offsetLeft + el.offsetWidth;
   function clearNews() {
     let cap = '';
-    if (root.dataset.size !== 'desktop' && yak.offsetHeight && !yak.classList.contains('nx-small-open')
-      && yak.offsetLeft < needs.offsetLeft + needs.offsetWidth && needs.offsetLeft < yak.offsetLeft + yak.offsetWidth) {
-      cap = `${Math.max(0, yak.offsetTop - needs.offsetTop - 8)}px`;
+    if (root.dataset.size !== 'desktop') {
+      const news = yak.classList.contains('nx-small-open') ? null : yak;
+      const tops = [news, layer.querySelector(':scope > .callgrid')].filter(underNeeds).map((el) => el.offsetTop);
+      if (tops.length) cap = `${Math.max(0, Math.min(...tops) - needs.offsetTop - 8)}px`;
     }
     if (cap === needsCap) return;
     needsCap = cap;
