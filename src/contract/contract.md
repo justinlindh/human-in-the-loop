@@ -215,7 +215,7 @@ Grid: OFFICE_STAGES[stage].grid = { w, h }, .door = { x, y }, .blocked = [[x, y]
 ### Events
 ```js
 { type: 'era', eraId }          // an era arrived (UI shows the era card)
-{ type: 'unlock', key }         // a system unlocked (UI slides in the menu button and explainer card)
+{ type: 'unlock', key }         // a system unlocked (UI slides in the menu button and posts a news line)
 { type: 'goal', goalId }        // a goal completed
 ```
 
@@ -1054,7 +1054,7 @@ policies: 'verify_masters'                           // "Verify every gold maste
 
 - A boxed launch queues no first-order or gold-master card. The launch card shows one order button per `B.preinternet.batches` size, each dispatching `orderBatch`. If no batch is ordered within `B.preinternet.firstOrderWeeks`, the team orders the smallest batch and posts one Yak line saying so.
 - While a product is in `outOfStock`, NEEDS YOU lists it right after runway, with the order buttons inline. If it stays out of stock with nothing ordered for `B.preinternet.soldOutWeeks`, the team orders the smallest batch and posts one Yak line saying so. No sold-out card is raised.
-- `verify_masters` unlocks at a pre-internet company's first launch, alongside Marketing and with no unlock card of its own, through `unlocks['policy.verify_masters']`; `setPolicy` turns it on and off.
+- `verify_masters` unlocks at a pre-internet company's first launch, alongside Marketing and with no unlock news line of its own, through `unlocks['policy.verify_masters']`; `setPolicy` turns it on and off.
 - The customers goal counts installed boxed copies plus subscribers in every era; its text reads "copies in use" while the company is in the pre-internet era.
 - Bots order through `orderBatch` and set `verify_masters` through `setPolicy`.
 - Saves without the policy load with it off; a saved first-order or sold-out card is dropped on load, and the rules above take over.
