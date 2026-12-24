@@ -15,4 +15,8 @@
 .yp-week > div { display: flex; justify-content: space-between; gap: 0.6em; }
 .yp-week > .yp-net { border-top: 2px solid var(--line, #d8cdb8); padding-top: 0.2em; font-weight: 700; }
 .yp-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6em; }
-.yp-acts .btn { min-height: 44px; min-width: 44px; }
+.hitl .nx-product .yp-acts .btn { min-height: 44px; min-width: 44px; }
+/* A short phone keeps the room for the pictures: the Your products tab goes back too. */
+@media (max-height: 500px), (max-width: 500px) and (max-height: 700px) {
+  .hitl .yp-back { display: none; }
+}
