@@ -17,6 +17,7 @@ import { sectionsFor, menuHidden, menuFor } from './next/model.js';
 import { PANELS } from './panels/index.js';
 import { forgetOverseers } from './panels/automation.js';
 import { createPopups, launchToastCarded } from './popups.js';
+import { launchHasNoCard } from './launchCard.js';
 import { splitUnlocks, pipToast, officePipText } from './unlockPips.js';
 import { bringAsk } from './askPresent.js';
 import { createSpacing } from './spacing.js';
@@ -740,7 +741,7 @@ export function createUI({ root, getState, dispatch, controls }) {
             break;
           }
           // The new screen keeps a note instead of a card for the launches the sim marks as minor.
-          if (!(next && e.card === false)) popups.queueLaunch(e.productId);
+          if (!(next && launchHasNoCard(e))) popups.queueLaunch(e.productId);
           if (p) carded.push(p.name);
           break;
         }
