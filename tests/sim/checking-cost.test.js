@@ -31,6 +31,22 @@ describe('who checks the agents decides what they cost', () => {
     expect(share(company(90, 50))).toBeCloseTo(1);
   });
 
+  it('putting anybody on an empty checking job never raises the cost', () => {
+    for (const level of [0.25, 1]) for (let rigor = 0; rigor <= 100; rigor += 5) {
+      const before = company(), after = company(rigor);
+      for (const s of [before, after]) for (const fn of Object.keys(s.automation)) s.automation[fn].level = level;
+      const [was, is] = [before, after].map((s) => weeklyCosts(s).automation);
+      expect(is, `Rigor ${rigor}, automation at ${level}`).toBeLessThanOrEqual(was + 1e-9);
+      if (rigor <= 40) expect(is).toBeCloseTo(was);
+      else expect(is).toBeLessThan(was);
+    }
+  });
+
+  it('a weak checker counts as Rigor 40 beside a good one, not less', () => {
+    expect(share(company(90, 10))).toBeCloseTo(share(company(90, 40)));
+    expect(share(company(90, 10))).toBeCloseTo(1.05);
+  });
+
   it('work that nobody gets round to checking counts as Rigor 40', () => {
     const s = company(90);
     for (const fn of Object.keys(s.automation)) s.automation[fn].level = 1;
