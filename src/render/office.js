@@ -1170,6 +1170,8 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
   function clearPlaced() {
     endDrop();
     dropBatch();
+    waits.clear();
+    unshown.clear();
     for (const { obj } of [...placed.values(), ...dying]) discardFurniture(obj);
     placed.clear();
     dying.length = 0;
@@ -1545,6 +1547,24 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     if (coming) disposeGroup(coming.merge.group);
     coming = null;
   }
+  // Pieces that stand-ins go up for as a company moves in (move-wave.js), by id: out of sight, and whoever
+  // sits at one, and what lies on it, waits until its stand-in is up. An empty list shows them all again.
+  // mergeWaiting() starts merging them with the rest meanwhile, so that they can be shown merged at once.
+  const waits = new Set(), unshown = new Set();
+  function setWaiting(ids) {
+    for (const obj of unshown) obj.visible = true;
+    unshown.clear();
+    waits.clear();
+    if (!ids.length && coming?.waiting && !stirred(coming)) { finishBatch(); return; }
+    for (const id of ids) {
+      const { obj } = placed.get(id);
+      obj.visible = false;
+      unshown.add(obj);
+      waits.add(id);
+    }
+    dropBatch();
+    unseen = true;   // merged before they are drawn
+  }
   function buildSwaps() {
     if (!batch.swaps.length) return;
     batch.swapGroup = batchMeshes(batch.swaps, cur.furniture);
@@ -1558,8 +1578,8 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     batch.swapGroup = null;
     buildSwaps();
   }
-  // Starts merging everything that stands still.
-  function startBatch() {
+  // Starts merging everything that stands still. waiting: with the pieces that are out of sight for now.
+  function startBatch({ waiting = false } = {}) {
     dropComing();
     const members = [];
     const swaps = [];
@@ -1567,7 +1587,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     // What the batch being replaced draws is hidden, and still part of the office.
     const shows = (m) => m.visible || m.userData.drawnByBatch;
     for (const e of placed.values()) {
-      if (!e.obj.visible || e.sliding) continue;
+      if (!(e.obj.visible || (waiting && unshown.has(e.obj))) || e.sliding) continue;
       owners.push(e.obj);
       for (const m of e.obj.children) {
         if (!m.isMesh || !shows(m) || (e.panel?.loose && e.panel.meshes.includes(m))) continue;
@@ -1587,7 +1607,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       }
     }
     if (members.length + swaps.length < 2) return;
-    coming = { merge: spreadMerge(members, cur.furniture), members, swaps, owners };
+    coming = { merge: spreadMerge(members, cur.furniture), members, swaps, owners, waiting };
     cur.furniture.add(coming.merge.group);
   }
   // Puts it, whole, in place of what is drawn.
@@ -1602,19 +1622,19 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     piecesFreed = false;
     buildSwaps();
   }
-  function buildBatch() {
-    startBatch();
+  function finishBatch() {
     if (!coming) return;
     coming.merge.step(Infinity);
     swapBatch();
   }
+  function buildBatch() { startBatch(); finishBatch(); }
   // Something hid or moved an item (build mode moving it, a pop).
-  const stirred = ({ owners }) => owners.some((o) => !o.visible || o.scale.x !== 1 || !o.parent);
+  const stirred = ({ owners }) => owners.some((o) => !(o.visible || unshown.has(o)) || o.scale.x !== 1 || !o.parent);
   function updateBatch(dt) {
     if ((batch && stirred(batch)) || (coming && stirred(coming))) { dropBatch(); return; }   // back to the originals
     if (coming) {
-      // The frame after the last bit, which uploads it.
-      if (coming.whole) swapBatch(); else coming.whole = coming.merge.step(POINTS);
+      // It goes in the frame after the last bit, which uploads it, or once its waiting pieces may show.
+      if (!coming.whole) coming.whole = coming.merge.step(POINTS); else if (!coming.waiting) swapBatch();
       return;
     }
     if (batch && !batch.stale) {
@@ -1793,6 +1813,10 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     // A new office is on its way down.
     get dropping() { return cur?.enterT !== undefined; },
     get placed() { return placed; },
+    setWaiting,
+    mergeWaiting() { startBatch({ waiting: true }); },
+    stand: (id) => waits.delete(id),
+    waiting: (id) => waits.has(id),
     // A placed item's model again, before its meshes are merged.
     unmerged(id) { const e = placed.get(id); return e ? buildPlacedModel(e, cur.stage, screens, e.seed, era, artEra) : null; },
     // Builders for these items (an item id, or a model name with its level) as they would look bought now,

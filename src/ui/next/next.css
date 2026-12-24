@@ -432,8 +432,8 @@
 .hitl .nx.nx-narrow .nx-top { max-width: calc(100% - 16px); column-gap: 2px; padding-right: 2px; }
 .hitl .nx.nx-narrow .nx-company { max-width: 6.5em; padding-inline: var(--space-1); }
 .hitl .nx.nx-narrow .nx-mlabel { gap: 2px; }
-.hitl .nx.nx-narrow .nx-time { top: 92px; }
-.hitl .nx.nx-narrow .nx-needs { top: 170px; max-height: calc(100% - 294px); }
+.hitl .nx.nx-narrow .nx-time { top: max(92px, var(--nx-bar-foot, 92px)); }
+.hitl .nx.nx-narrow .nx-needs { top: calc(max(92px, var(--nx-bar-foot, 92px)) + 78px); max-height: calc(100% - max(92px, var(--nx-bar-foot, 92px)) - 202px); }
 .hitl .nx.nx-narrow .nx-card { bottom: 100px; max-height: calc(100% - 270px); }
 
 /* The keys sit below the bar here, so the stopped sign goes beside them and stays off the card. */

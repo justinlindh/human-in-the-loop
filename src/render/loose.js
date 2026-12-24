@@ -117,8 +117,8 @@ export function columnBoxes(obj, { cell = CELL, top = TOP } = {}) {
   return out;
 }
 
-// ground: the height of the ground outside an office stage.
-export function createLoose({ parent, getOffice, ground = () => -0.3, low = () => false }) {
+// ground: the height of the ground outside an office stage. bare: whether a landing office's desks are not up yet.
+export function createLoose({ parent, getOffice, ground = () => -0.3, low = () => false, bare = () => false }) {
   const group = new THREE.Group();
   group.name = 'loose';
   parent.add(group);
@@ -299,7 +299,7 @@ export function createLoose({ parent, getOffice, ground = () => -0.3, low = () =
   function update(dt) {
     const cur = getOffice()?.current;
     if (cur && !low()) warm(getOffice());
-    if (cur?.dropFrom && cur.landed && cur !== hit) { hit = cur; thump(); }
+    if (cur?.dropFrom && cur.landed && cur !== hit) { hit = cur; if (!bare()) thump(); }
     if (!live.length && !wholes.length && !moved) { if (cur && !low()) prime(); return; }
     // Another office, or a switch to Low: nothing that was lying about comes along.
     if (!cur || low() || cur !== seen) clear();
