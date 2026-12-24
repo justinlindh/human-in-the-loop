@@ -13,7 +13,7 @@ const OUTS = [1.9, 2.1, 1.7, 2.4, 2.7, 1.5], SHIFTS = [0, 0.3, -0.3, 0.6, -0.6, 
 const LEGS = 0.3;         // metres behind somebody that have to be clear too: on their knees, their legs lie there
 const DIAL_Y = 0.2, DIAL_OUT = 0.1, HEAD_Y = 0.95;   // metres: the clock's face from its foot and its back; a standing person's eyes
 const FACES = ['worried', 'shocked', 'gritted', 'panicked', 'worried', 'questioning'];
-const DOWN = ['gritted', 'panicked', 'gritted', 'shocked'];   // while they duck
+const DOWN = ['panicked', 'worried'];   // while they duck
 const UP = ['relieved', 'questioning', 'awed', 'relieved'];   // when nothing has happened
 const RAGGED = 0.7;       // seconds between the first and the last of the others to come back up
 // Seconds from midnight to the invoice when they are lined up: the duck, and coming up from it.
@@ -225,7 +225,7 @@ export function createY2kMoment({ recs, office, parent, getProps, ringSpots, cle
       m.people.forEach((r, i) => r.char.express(FACES[i % FACES.length], { hold: midnight - m.t }));
     }
     const left = midnight - m.t, ducking = left <= Y2K.midnight - Y2K.duck;
-    if (ducking && !m.ducked) { m.ducked = true; m.people.forEach((r, i) => r.char.express(DOWN[i % DOWN.length], { hold: m.rises.get(r) - left })); }
+    if (ducking && !m.ducked) { m.ducked = true; m.people.forEach((r, i) => r.char.express(DOWN[i % DOWN.length], { hold: left + m.rises.get(r) + 0.1 })); }
     m.people.forEach((r, i) => {
       const up = -left >= m.rises.get(r);
       if (r.temp?.moment === 'y2k' && !r.path.length) r.temp.anim = ducking && !up ? 'cower' : 'idle';

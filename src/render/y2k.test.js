@@ -34,6 +34,7 @@ function play() {
     setupY2kClock(R, S);
     if (!swoops) dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops } }));
     const g = { row: false, on: null, frames: 0, down: [], rise: [], night: 0, wall: null, wallAtClock: null, jump: 0, gone: 0, lasts: 0 };
+    const faces = new Set();   // those worn by anybody who is down
     let hour = R.moments.hour(0.5);
     for (let i = 1; i <= 30 * 28; i++) {
       frame();
@@ -62,13 +63,15 @@ function play() {
         if (g.frames === Math.round(${Y2K.midnight} * 30)) g.wallAtClock = R.office.clock.up;
       }
       // When all of them are down, and when some still are.
-      const low = team.filter((id) => R.walkOf(id)?.temp?.anim === 'cower').length;
+      const downNow = team.filter((id) => R.walkOf(id)?.temp?.anim === 'cower'), low = downNow.length;
+      for (const id of downNow) faces.add(R.face(id).name);
       if (d) g.lasts = d.t;
       if (low && low === team.length) g.down.push(t);
       if (low) g.rise.push(t);
     }
     g.down = [g.down[0] ?? null, g.down.at(-1) ?? null, g.rise.at(-1) ?? null];
     delete g.rise;
+    g.faces = [...faces].sort();
     g.day = R.moments.hour(0.5);
     g.left = R.moments.active.length;
     g.wallAfter = !!R.office.clock?.up;
@@ -141,6 +144,9 @@ describe('the last seconds of 1999', () => {
       expect(last).toBeGreaterThan(first + 0.5);   // one of them looks up before the others
       expect(last).toBeLessThan(g.on + Y2K.leave - 1);
     }
+  });
+  it('scare them for as long as they are down', () => {
+    for (const g of [r.full, r.turned]) expect(g.faces).toEqual(['panicked', 'worried']);
   });
   it('take longer only where they duck at the clock', () => {
     for (const g of [r.full, r.turned, r.off]) expect(g.lasts).toBeCloseTo(MOMENT_KINDS.y2k_rollover.seconds, 0);

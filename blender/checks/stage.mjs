@@ -287,6 +287,7 @@ const SPECS = {
   ]),
   'y2k.clock_nothing': y2kClock('nothing', [
     share('ducks', 'they are down for a good part of it', (x) => x.anim === 'cower', 0.4),
+    share('scared', 'anybody who is down looks scared', (x) => x.anim !== 'cower' || x.face === 'panicked' || x.face === 'worried', 0.95),
   ]),
   'y2k.clock_invoice': y2kClock('invoice', []),
   'growth.honoree': { moment: 'growth', beat: 'cheer', role: 'honoree', rules: [
