@@ -677,13 +677,14 @@ const CHECKS = {
       await shot('next-note-outage');
       await reach('outage card beside a launch note', '.inccard .incfoot button', 2);
       await reach('outage costs beside a launch note', '.inccard .inccost b', 3);
-      // A little taller, the card only just fails to fit above the news: it must settle one way and stay.
-      for (const height of [656, 667]) {
+      // Taller, there is a height where the card only just fails to fit above the news, and it moves with what
+      // the card and the news line say: at every one it must settle one way and stay.
+      for (let height = 600; height <= 712; height += 8) {
         await page.setViewportSize({ width: 375, height });
-        await wait(page, 800);
+        await wait(page, 500);
         const seen = await page.evaluate(async () => {
           const out = new Set();
-          for (let i = 0; i < 30; i++) {
+          for (let i = 0; i < 12; i++) {
             const layer = document.querySelector('.hitl');
             out.add(`${layer.classList.contains('nx-cardfirst')} ${document.querySelector('.inccard').offsetHeight}`);
             await new Promise((done) => setTimeout(done, 50));
