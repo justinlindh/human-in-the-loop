@@ -1187,6 +1187,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     const seen = new Set();
     const changed = [];
     let dirty = cleared;
+    let onlyAdds = !cleared;   // nothing that was there has gone, moved or changed
     cleared = false;
     for (const p of list) {
       if (!p) continue;
@@ -1196,10 +1197,11 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
         if (prev.x !== p.x || prev.y !== p.y || prev.rot !== p.rot) {
           Object.assign(prev, { x: p.x, y: p.y, rot: p.rot, target: placedTransform(cur.L, p), sliding: true });
           dirty = true;
+          onlyAdds = false;
         }
         continue;
       }
-      if (prev) discardFurniture(prev.obj);
+      if (prev) { discardFurniture(prev.obj); onlyAdds = false; }
       const e = makeEntry(p);
       placed.set(p.id, e);
       changed.push({ id: p.id, obj: e.obj, isNew: !prev });
@@ -1210,10 +1212,14 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       placed.delete(id);
       dying.push({ obj: e.obj, t: 0 });
       dirty = true;
+      onlyAdds = false;
     }
     if (dirty) {
       furnitureRev++;
-      dropBatch(); refresh();
+      // Furniture only added leaves the merged batch drawing: the new piece draws on its own until the
+      // next merge takes it in. Anything else gives the originals back at once.
+      if (onlyAdds && batch) { dropComing(); batch.stale = true; idleT = 0; } else dropBatch();
+      refresh();
       const key = blockKey;
       wallBlockers();
       updateSills();
@@ -1500,8 +1506,9 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     rebatchSwaps();
   }
 
-  // Idle furniture is drawn as one merged batch per material. Any change (placement, era, an item
-  // hidden for a move) drops the batch and shows the originals until things settle. Parts that swap
+  // Idle furniture is drawn as one merged batch per material. A change (a sale or a move, an era, an item
+  // hidden for a move) drops the batch and shows the originals until things settle; a piece only added
+  // leaves it drawing, stale, until a new merge is whole. Parts that swap
   // material while idle (desk screens, team mats) sit in a small batch of their own, which a swap
   // rebuilds on the spot without touching the rest.
   let batch = null;
@@ -1577,6 +1584,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     const members = [];
     const swaps = [];
     const owners = [];
+    // What the batch being replaced draws is hidden, and still part of the office.
     const shows = (m) => m.visible || m.userData.drawnByBatch;
     for (const e of placed.values()) {
       if (!(e.obj.visible || (waiting && unshown.has(e.obj))) || e.sliding) continue;
@@ -1629,7 +1637,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       if (!coming.whole) coming.whole = coming.merge.step(POINTS); else if (!coming.waiting) swapBatch();
       return;
     }
-    if (batch) {
+    if (batch && !batch.stale) {
       if (!piecesFreed && (standingT += dt) >= FREE_AFTER) freePieces();
       return;
     }
