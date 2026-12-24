@@ -2228,7 +2228,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     clear: () => !(spotlights.current() || standup || incentives.party || incentives.dance || incidents.active || launches.active || training.debug || growthScenes.active || askSwoop('filming')
       || lastState?.pendingDecision || lastState?.gameOver || lastState?.chatPrompts?.some((c) => !c.resolved && c.stage)),
     party: companyParty,
-    banner: (text, at) => { checkAt.position.set(at.x, 0, at.z); group.add(checkAt); labels.banner?.(text, checkAt); },
+    banner: (text, at, seconds, y) => { checkAt.position.set(at.x, 0, at.z); group.add(checkAt); labels.banner?.(text, checkAt, seconds, y); },
     burst: (p) => { if (!low()) fx.confetti(p.x, 1.2, p.z, { spread: 0.6, power: 0.8 }); },
   });
   const nameplates = createNameplates({ office, recs, parent: group });

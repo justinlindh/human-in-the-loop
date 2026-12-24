@@ -80,12 +80,12 @@ function play() {
 `;
 }
 
-// The scene in an upright window: how far across the picture the check goes, -1 to 1, while they cheer.
-function upright() {
+// The scene in a window of this size: how far across the picture the check goes, -1 to 1, while they cheer.
+function across(width, height) {
   return `
   const at = (p) => import(${JSON.stringify(`file://${ROOT}/`)} + p);
   const { createRuntime } = await at('scripts/studio/runtime.mjs');
-  const { R, S: made, state, clock } = await createRuntime({ mock: 'hq', quality: 'medium', width: 390, height: 844 });
+  const { R, S: made, state, clock } = await createRuntime({ mock: 'hq', quality: 'medium', width: ${width}, height: ${height} });
   const THREE = await import('three');
   const S = made ?? state, M = R.million, edges = [], v = new THREE.Vector3();
   const run = (seconds, note) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.swoop.step(1 / 30); R.render(1 / 30, { draw: false }); note?.(); } };
@@ -117,10 +117,15 @@ describe('the first $1M month', () => {
   }, 260000);
 
   it('fills an upright window with the check, all of it in the picture', () => {
-    const { from, to } = played(upright());
+    const { from, to } = played(across(390, 844));
     expect(to - from).toBeGreaterThan(1.1);
     expect(from).toBeGreaterThan(-0.95);
     expect(to).toBeLessThan(0.95);
+  }, 120000);
+  it('comes in on a wide window until the check is about a third of the picture', () => {
+    const { from, to } = played(across(1280, 720));
+    expect((to - from) / 2).toBeGreaterThan(0.28);
+    expect((to - from) / 2).toBeLessThan(0.42);
   }, 120000);
   it('waits for the floor to be free, with nothing on the wall yet', () => {
     expect(out.before).toBe(false);

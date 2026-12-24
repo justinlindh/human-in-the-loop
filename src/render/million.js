@@ -37,6 +37,9 @@ const ROOM = 0.24, CLEAR_M = 1.1; // what a body needs; nobody walks this close 
 // The shot for an upright window (momentcam.js): the check from side to side with both faces over it, or
 // with little room the check alone.
 const UPRIGHT = { y: 0.6, across: 2.3, see: [{ dx: 0, dy: 0.1, w: 1.8, h: 1.4 }, { dx: 0, dy: -0.15, w: CHECK.w, h: CHECK.h }] };
+// And for a wide one: the check about a third of the picture, the faces and the banner over them.
+const WIDE = { y: 0.6, across: 4.3, see: [{ dx: 0, dy: 0.2, w: 2, h: 1.4 }, { dx: 0, dy: 0.1, w: 1.8, h: 1.2 }] };
+const BANNER_Y = 1.6;      // metres up: just over their heads
 const PILLAR = 1.6;        // half the width on screen the two and the check need free of a see-through column
 const SIGHT_M = 20;             // how far toward the overhead camera the view has to be free (it looks down isometrically)
 const wrap = (a) => atan2(sin(a), cos(a));
@@ -115,7 +118,7 @@ export function createMillion({ office, recs, walkTo, parent, spotlights, clear,
     s.held.scale.setScalar(0.001);
     parent.add(s.held);
     for (const r of people()) r.temp.stage.held = s.held;
-    s.key = spotlights.begin(KIND, () => finish(), () => BEATS.end - (run?.t ?? BEATS.end), () => ({ ...s.view.mid, upright: { ...s.view.mid, ...UPRIGHT } }), () => run === s);
+    s.key = spotlights.begin(KIND, () => finish(), () => BEATS.end - (run?.t ?? BEATS.end), () => ({ ...s.view.mid, upright: { ...s.view.mid, ...UPRIGHT }, wide: { ...s.view.mid, ...WIDE } }), () => run === s);
     for (const r of people()) { r.temp.keepPos = true; r.temp.tick = (o, dt) => stand(o, dt); r.char.express('delighted', { hold: BEATS.end }); }
     s.a.temp.anim = 'holdcheck';
     beat('show');
@@ -163,7 +166,7 @@ export function createMillion({ office, recs, walkTo, parent, spotlights, clear,
     once('cheered', BEATS.cheer, () => {
       s.a.temp.anim = s.b.temp.anim = 'bouncecheck';
       beat('cheer');
-      banner(BANNER, s.view.mid);
+      banner(BANNER, s.view.mid, BEATS.end - BEATS.cheer, BANNER_Y);   // gone before the camera leaves
       party(null, { rain: !lessMotion?.matches });
       if (!lessMotion?.matches) for (const side of [-1, 1]) burst({ x: s.view.mid.x + s.view.rt[0] * side * 1.2 - s.view.d[0] * 0.5, z: s.view.mid.z + s.view.rt[1] * side * 1.2 - s.view.d[1] * 0.5 });
     });
