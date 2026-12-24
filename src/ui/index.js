@@ -76,6 +76,7 @@ export function sfx(name) {
 watchPresses();
 
 const PANEL_REFRESH_MS = 150;
+const ALARM_HOLD_LIMIT_MS = 10000;
 
 export function createUI({ root, getState, dispatch, controls }) {
   const layer = h('div.hitl');
@@ -414,8 +415,14 @@ export function createUI({ root, getState, dispatch, controls }) {
   const growthCard = createGrowthCard(layer, { getState, getRenderer: () => controls.renderer ?? controls.getRenderer?.() ?? null });
   const stopWatch = createStopWatch({ getState, getSpeed: () => controls.getSpeed?.() ?? 1 });
   ctx.pathPicked = stopWatch.pathPicked;
-  // True while the camera is close on an incident: its question waits for the shot to end.
-  const alarmHold = () => (controls.renderer ?? controls.getRenderer?.())?.alarmHold?.() === true;
+  // True while the camera is close on an incident: its question waits for the shot to end. A hold that
+  // outlasts the limit is not believed, since the clock is stopped on a question nobody can see.
+  let alarmSince = null;
+  const alarmHold = () => {
+    if ((controls.renderer ?? controls.getRenderer?.())?.alarmHold?.() !== true) { alarmSince = null; return false; }
+    alarmSince ??= pnow();
+    return pnow() - alarmSince < ALARM_HOLD_LIMIT_MS;
+  };
   const swoopFade = createSwoopFade(layer, () => !!(popups.open || announcer.open || (getState()?.pendingDecision && !alarmHold()) || getState()?.gameOver) && !gameover.veiled, () => gameover.veiled);
   const whatsNew = createWhatsNew({ layer, sfx, version: BUILD_VERSION,
     note: next ? { id: 'new-interface', text: 'The game has a new interface. To get the old screens back, turn on Classic interface in Settings.' } : null });
@@ -584,7 +591,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     gameover.update(state);
     // A question from the week the run ended comes up once the score has.
     // The first user test's card waits while the player watches the stranger.
-    const asked = testHold.holds(state) || alarmHold() ?{ ...state, pendingDecision: null } : state;
+    const asked = testHold.holds(state) || alarmHold() ? { ...state, pendingDecision: null } : state;
     if (!gameover.holding) popups.update(asked, { holdLaunch: holdForMoment() || settings.isOpen });
     // A phone's card gets the room between the top bar and the bottom row, so Yak folds while one is up.
     chat.hold(PHONE.matches && !!(popups.open || announcer.open));

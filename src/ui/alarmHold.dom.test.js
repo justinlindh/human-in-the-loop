@@ -9,6 +9,20 @@ afterAll(() => vi.unstubAllGlobals());
 beforeEach(() => { vi.useFakeTimers(); localStorage.clear(); pReset(); });
 afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); document.body.replaceChildren(); });
 
+it('asks the question anyway when the renderer never lets go', () => {
+  const s = createGame({ seed: 11 });
+  const root = document.createElement('div');
+  document.body.append(root);
+  const ui = createUI({ root, getState: () => s, dispatch: () => ({ ok: true }), controls: { renderer: { alarmHold: () => true } } });
+  s.pendingDecision = { id: 'd1', kind: 'event', title: 'The attack', text: 'Now?', choices: [{ label: 'Yes' }] };
+  const run = (ms) => { for (let t = 0; t < ms; t += 100) { ui.update(s); pTick(100); } };
+
+  run(9000);
+  expect(root.textContent).not.toContain('The attack');
+  run(2000);
+  expect(root.textContent).toContain('The attack');
+});
+
 it('keeps a question back while the close-up plays, and asks it the moment the shot ends', () => {
   const s = createGame({ seed: 11 });
   const root = document.createElement('div');
