@@ -495,7 +495,46 @@ export async function runCutawayChecks(R, S) {
     }
     R.rotateView(1); step(60);
   }
-  if (grid.w >= 12) results.push(...tallChecks(R, S, { step, shown }));
+  if (grid.w >= 12) results.push(...tallChecks(R, S, { step, shown }), ...boardChecks(R, S, { step }));
+  return results;
+}
+
+// People at work at a wall-sized board out in the room. In every view nothing solid of the board stands
+// between the camera and their hands or faces; it gives way in the views from behind only, never in build
+// mode, and is whole again once they have gone.
+function boardChecks(R, S, { step }) {
+  const results = [], ray = new THREE.Raycaster(), dir = new THREE.Vector3(), keep = { staff: S.staff, placed: S.office.placed };
+  S.office.props = [];
+  S.staff = S.staff.slice(0, 4).map((p) => ({ ...p, mood: 'ok', strain: 0, remote: false, deskId: null, assignment: { type: 'hardProblem', targetId: null } }));
+  S.office.placed = [{ id: 'seen_board', itemId: 'whiteboard_wall', level: 3, x: 6, y: 5, rot: 0 }];
+  step(1100);
+  const e = R.office.placed.get('seen_board'), there = (m) => m.visible || m.userData.drawnByBatch;
+  const whole = () => e.panel.meshes.every(there);
+  for (let turn = 0; turn < 4; turn++) {
+    const hidden = [], front = new THREE.Vector3(0, 0, 1).applyQuaternion(e.obj.quaternion);
+    R.office.current.root.updateMatrixWorld(true);
+    R.camera.updateMatrixWorld(true);
+    R.camera.getWorldDirection(dir).negate();
+    const behind = front.dot(dir) < 0, solid = e.obj.children.filter((m) => m.isMesh && there(m)), was = solid.map((m) => m.visible);
+    const at = S.staff.map((p) => charOf(R.scene, p.id)?.position).filter((p) => p && p.distanceTo(e.obj.position) < 2.6);
+    for (const m of solid) m.visible = true;
+    at.forEach((p, i) => { for (const h of [0.6, 0.95, 1.15]) { ray.set(new THREE.Vector3(p.x, h, p.z), dir); if (ray.intersectObjects(solid, false).length) hidden.push(`${i}@${h}`); } });
+    solid.forEach((m, k) => { m.visible = was[k]; });
+    const out = { behind, whole: whole(), at: at.length, hidden };
+    results.push({ name: `cutaway:board-${turn}`, pass: at.length >= 3 && !hidden.length && out.whole === !behind, ...out });
+    if (behind && !results.some((r) => r.name === 'cutaway:board-build')) {
+      R.setBuildMode({ select: true }); step(3);
+      const inBuild = whole();
+      R.setBuildMode(null); step(60);
+      results.push({ name: 'cutaway:board-build', pass: inBuild && !whole(), inBuild, after: !whole() });
+      S.staff = S.staff.map((p) => ({ ...p, remote: true })); step(600);
+      const left = whole();
+      S.staff = S.staff.map((p) => ({ ...p, remote: false })); step(1100);
+      results.push({ name: 'cutaway:board-left', pass: left && !whole(), left });
+    }
+    R.rotateView(1); step(60);
+  }
+  S.staff = keep.staff; S.office.placed = keep.placed; step(60);
   return results;
 }
 
