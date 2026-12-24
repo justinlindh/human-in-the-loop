@@ -23,6 +23,22 @@ const BODY = 0.3;
 const ARRIVING = [T.in - 0.15, T.in, T.in + 0.15, T.in + 0.3];   // seconds
 const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
+// What the caption says while it plays, by how they look back: {name} and {years} are filled in.
+export const LINES = {
+  ok: ['{name} leaves after {years} years.'],
+  sad: ['{name} leaves after {years} years. It had been too much lately.'],
+};
+const ONES = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen',
+  'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+const inWords = (n) => (n > 99 ? String(n) : n < 20 ? ONES[n] : [TENS[Math.floor(n / 10)], ONES[n % 10]].filter(Boolean).join('-'));
+// Which wording is the leaver's own, so the same game always says the same one.
+export function goodbyeLine(staff, week, face) {
+  const lines = LINES[face], pick = [...`${staff.id}${staff.name}`].reduce((k, c) => k + c.charCodeAt(0), 0) % lines.length;
+  const says = { name: staff.name, years: inWords(Math.floor((week - staff.hiredWeek) / 52)) };
+  return lines[pick].replace(/\{(\w+)\}/g, (_, k) => says[k]);
+}
+
 // The point `far` metres along a path from `from`, and the corners passed on the way there.
 export function along(from, path, far) {
   const kept = [];
@@ -78,7 +94,7 @@ export function createGoodbyes({ office, recs, spotlights, walkTo, stepWalker, s
     r.char.setEmote(null);
     r.char.packBox();
     run = { r, d, screen, mark, lens: shot.lens, seat, t: 0, off: false, dark: false, stopped: false, face: e.reason === 'burnout' ? 'sad' : 'ok' };
-    run.key = spotlights.begin('goodbye', finish, T.seconds, () => r.pos, () => !!run);
+    run.key = spotlights.begin('goodbye', finish, T.seconds, () => r.pos, () => !!run, false, goodbyeLine(r.staff, state.week, run.face));
     return true;
   }
 

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { along } from './goodbye.js';
+import { along, goodbyeLine, LINES } from './goodbye.js';
 
 const ROOT = resolve(__dirname, '../..');
 // People leaving, as the renderer plays it, on the studio engine: the whole renderer, in a process of its own.
@@ -35,8 +35,9 @@ function play() {
   out.no = { fired: ask({ fired: true, reason: 'fired' }), exposed: ask({ reason: 'exposed' }), young: ask({}, 7.9), fast: ask({}, 9, 4) };
 
   const watch = () => {
+    const names = Object.fromEntries(S.staff.map((p) => [p.id, p.name]));
     const id = setupGoodbye(R, S), spot = R.spotlight(), desk = R.goodbyes.debug?.desk;
-    return { id, desk, spot: spot && { kind: spot.kind, holds: !!spot.holds }, beats: [], stoodAt: null, dark: null, seconds: 0 };
+    return { id, desk, name: names[id], spot: spot && { kind: spot.kind, holds: !!spot.holds }, caption: spot?.caption, beats: [], stoodAt: null, dark: null, seconds: 0 };
   };
   const follow = (g, seconds) => {
     for (let i = 0; i < seconds * 30 && R.goodbyes.active; i++) {
@@ -89,6 +90,26 @@ describe('the way out', () => {
   });
 });
 
+describe('what the caption says', () => {
+  const line = (years, face = 'ok', name = 'Raj Mishra') => goodbyeLine({ id: 's4', name, hiredWeek: 100 }, 100 + Math.round(years * 52), face);
+  it('names them and counts whole years in words', () => {
+    expect(line(8)).toMatch(/Raj Mishra.*\beight\b/);
+    expect(line(9.9)).toMatch(/\bnine\b/);
+    expect(line(20)).toMatch(/\btwenty\b/);
+    expect(line(21)).toMatch(/\btwenty-one\b/);
+  });
+  it('leaves nothing to fill in, whatever the name', () => {
+    for (const face of Object.keys(LINES)) for (const name of ['Raj Mishra', 'A$&B $1']) {
+      expect(line(9, face, name)).toContain(name);
+      expect(line(9, face, name)).not.toMatch(/[{}]|undefined/);
+    }
+  });
+  it('is quieter after a burnout', () => {
+    expect(LINES.ok).not.toContain(LINES.sad[0]);
+    expect(LINES.sad.map((s) => s.replace('{name}', 'Raj Mishra').replace('{years}', 'nine'))).toContain(line(9, 'sad'));
+  });
+});
+
 describe('someone leaving after years at the company', () => {
   let r;
   beforeAll(() => {
@@ -106,6 +127,8 @@ describe('someone leaving after years at the company', () => {
     const { full } = r;
     expect(full.id).toBeTruthy();
     expect(full.spot).toEqual({ kind: 'goodbye', holds: true });
+    expect(full.name).toBeTruthy();
+    expect(full.caption).toContain(full.name);
     expect(full.beats.map((b) => [b.beat, b.anim])).toEqual([['walk', 'carry'], ['look', 'carryhold'], ['go', 'carry']]);
     expect(full.beats[1].t).toBeCloseTo(1.7, 0);
     expect(full.beats[2].t).toBeCloseTo(3, 0);
