@@ -1,4 +1,4 @@
-"""The things pictured for product categories, approaches and sizes, AI vendors, research, training, eras and review
+"""The things pictured for product categories, approaches, audiences and sizes, AI vendors, research, training, eras and review
 outlets, the marks over people's heads and the mood faces. They exist only as pictures. A function named kind_id builds the picture `kind.id` (cat_notes makes cat.notes) in the
 current scene, Z up, facing -Y. Helpers start with an underscore.
 
@@ -26,6 +26,7 @@ VIEWS = {'cat.notes': FACE, 'cat.email': FACE, 'cat.pm': FACE, 'cat.crm': FACE, 
          'angle.boxed': (30, 18), 'angle.web': (20, 14), 'angle.mobile': (24, 14), 'angle.api': (14, 10), 'angle.freemium': (30, 24),
          'angle.onprem': (32, 20), 'angle.copilot': (20, 10), 'angle.agent': (20, 8), 'angle.summarizer': (30, 24),
          'angle.workflow': (34, 22), 'angle.native': (20, 14), 'angle.voice': (20, 14), 'angle.vertical': (24, 14),
+         'audience.everybody': (16, 24), 'audience.fans': (14, 10), 'audience.companies': (30, 16),
          'model.claudius': (16, 8), 'model.chatgbt': (16, 10), 'model.gemenai': (16, 12), 'model.grokk': (18, 12),
          'model.llamarama': (34, 10), 'model.deepsleep': (16, 10), 'model.mistrale': (16, 10),
          'mark.sweat': MARK, 'mark.sparkle': MARK, 'mark.storm': MARK, 'mark.lightbulb': MARK, 'mark.heart': MARK, 'mark.zzz': MARK,
@@ -895,6 +896,41 @@ def angle_vertical():
         _tube(f'slot{i}', [(x, -0.1, 0.24), (x, -0.1, 1.16)], 0.045, 'ink')
         _tube(f'level{i}', [(x, -0.115, 0.24), (x, -0.115, z)], 0.05, c)
         _slab(f'knob{i}', _round(0.29, 0.2, 0.07, x, z), 0.16, -0.18, 'paper', bevel=0.045)
+
+
+# Audiences: who a product is for
+
+def audience_everybody():
+    _person('c', -0.36, 0.52, 'led_red', 'skin_3', 'ink')
+    _person('d', 0.36, 0.52, 'role_sales', 'skin_1', 'gold')
+    _person('a', -0.68, 0.0, 'role_marketer', 'skin_4', 'ink', bun=True)
+    _person('b', 0.0, -0.06, 'role_support', 'skin_2', 'wood_walnut')
+    _person('e', 0.68, 0.0, 'role_engineer', 'skin_0', 'metal_soft', bun=True)
+
+
+def audience_fans():
+    _person('a', 0, 0, 'role_sales', 'skin_2', 'wood_walnut')
+    # Holding a heart up over their head, with a wide open smile.
+    _slab('smile', [(0.075 * math.cos(t), 0.735 + 0.08 * math.sin(t)) for t in (math.pi + math.pi * i / 16 for i in range(17))], 0.05, -0.225, 'wood_walnut', bevel=0.012)
+    for sx in (-1, 1):
+        _tube(f'arm{sx}', [(sx * 0.2, -0.02, 0.42), (sx * 0.44, -0.04, 0.54), (sx * 0.5, -0.06, 0.82)], 0.09, 'role_sales')
+        uvsphere(f'hand{sx}', 0.125, (sx * 0.49, -0.06, 0.96), 'skin_2', seg=28, rings=18)
+    _heart('heart', 0, 1.22, 0.62, 0.16, 'led_red')
+
+
+def audience_companies():
+    for name, x, y, w, h, color, cols, rows in (('low', -0.4, 0.0, 0.62, 0.98, 'role_engineer', 2, 3), ('high', 0.26, 0.14, 0.7, 1.62, 'fabric_navy', 2, 5)):
+        box(name, (w, 0.6, h), (x, y, h / 2), color, bevel=0.045, segments=4)
+        box(f'{name}roof', (w + 0.06, 0.66, 0.09), (x, y, h), 'metal_soft', bevel=0.03, segments=3)
+        for r in range(rows):
+            for c in range(cols):
+                at = (x + (c - (cols - 1) / 2) * 0.28, h - 0.24 - r * 0.27)
+                _slab(f'{name}pane{r}{c}', _round(0.18, 0.16, 0.03, *at), 0.05, y - 0.31, 'lamp_warm' if (r + c) % 3 else 'paper', bevel=0.015)
+    # What its people carry in.
+    _slab('case', _round(0.72, 0.5, 0.08, 0.12, 0.25), 0.24, -0.56, 'wood_dark', bevel=0.05)
+    _slab('flap', _round(0.72, 0.24, 0.08, 0.12, 0.38), 0.28, -0.56, 'wood_walnut', bevel=0.05)
+    _slab('lock', _round(0.14, 0.14, 0.03, 0.12, 0.27), 0.06, -0.71, 'gold', bevel=0.02)
+    _tube('grip', _arc(0.12, 0.5, 0.14, 0, 180, -0.56), 0.04, 'wood_walnut')
 
 
 # AI vendors: a mascot each, in the vendor's colour
