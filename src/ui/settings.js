@@ -1,6 +1,6 @@
 import { h, setText, toggleClass } from './dom.js';
 import { icon } from './icons.js';
-import { switchEl, setSwitch } from './switch.js';
+import { switchEl, setSwitch, tabWithin } from './switch.js';
 import { SAVE_NOTE } from './saveNote.js';
 import { downloadSave } from './saveFiles.js';
 import { resetUnlocks } from '../save/unlocks.js';
@@ -293,12 +293,7 @@ export function createSettings({ layer, controls, sfx, getState = null, toast = 
   function close() { if (back.style.display === 'none') return false; back.style.display = 'none'; offlineUnsub?.(); offlineUnsub = null; fsUnsub?.(); fsUnsub = null; sfx('close'); return true; }
 
   // Tab goes round the dialog's own controls, never out to the game behind it.
-  function tab(backwards) {
-    const all = [...back.querySelectorAll('button, input, select')].filter((x) => !x.disabled && x.getClientRects().length);
-    if (!all.length) return;
-    const at = all.indexOf(document.activeElement);
-    all[at < 0 ? (backwards ? all.length - 1 : 0) : (at + (backwards ? -1 : 1) + all.length) % all.length].focus();
-  }
+  const tab = (backwards) => tabWithin(back, backwards);
 
   // The HUD's quick mute: muted, or master volume at zero, counts as muted; unmuting from zero
   // brings the volume back to its default so the button always makes sound audible again.
