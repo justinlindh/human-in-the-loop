@@ -223,12 +223,16 @@ const BASE = `${import.meta.env?.BASE_URL ?? '/'}icons/`;
 
 async function loadManifests() {
   try {
+    const found = new Map();
     const root = await (await fetch(`${BASE}manifest.json`)).json();
     for (const inc of root.include ?? []) {
       const m = await (await fetch(`${BASE}${inc}`)).json();
-      for (const [name, entry] of Object.entries(m)) ART.set(name, entry);
+      for (const [name, entry] of Object.entries(m)) found.set(name, entry);
     }
-    for (const [name, entry] of Object.entries(root.icons ?? {})) ART.set(name, entry);
+    for (const [name, entry] of Object.entries(root.icons ?? {})) found.set(name, entry);
+    // Filled in one go: an icon made while the lists load must not take an earlier list's drawing, since a
+    // drawn icon is left as it is.
+    for (const [name, entry] of found) ART.set(name, entry);
     // Historical stand-ins share existing art until their own manifest entry is supplied.
     for (const [name, def] of Object.entries(ICONS)) if (!ART.has(name) && def.alias && ART.has(def.alias)) ART.set(name, ART.get(def.alias));
   } catch {

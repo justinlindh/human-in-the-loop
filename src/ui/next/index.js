@@ -19,6 +19,7 @@ import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatC
 import { createTips } from './tips.js';
 import { createFigureTips } from './figureTips.js';
 import { goNeed } from '../needs.js';
+import { wornOut } from '../panels/peopleList.js';
 import { createNumbers } from './numbers.js';
 import { createQuestion } from './question.js';
 import { createSmallQuestion } from './smallQuestion.js';
@@ -422,9 +423,12 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       setText(boxes, boxed && !boxesOnly ? `+${sales} boxes` : '');
       setHidden(boxes, !boxed || boxesOnly);
       setText(team, `${s.staff.length} of ${capacityOf(s)}`);
-      // One face for the team: flat as soon as anyone here is burnt out or coasting.
-      const mood = s.staff.some((p) => p.mood === 'burnout' || p.mood === 'coasting') ? 'coasting' : 'ok';
-      if (mood !== moodShown) teamMood.replaceChildren(moodFace((moodShown = mood), 20));
+      // One face for the team: flat as soon as anyone here is burnt out, coasting or worn out.
+      const unhappy = s.staff.filter((p) => p.mood === 'burnout' || p.mood === 'coasting').length;
+      const worn = s.staff.filter(wornOut).length;
+      const says = unhappy ? `${unhappy} unhappy` : worn ? `${worn} worn out` : null;
+      if (says !== moodShown) teamMood.replaceChildren(moodFace(says ? 'coasting' : 'ok', 20, says));
+      moodShown = says;
       const flow = s.debtFlow?.net;
       setText(debt.rate, Number.isFinite(flow) && Math.abs(flow) >= 0.05 ? `${flow > 0 ? '+' : ''}${flow.toFixed(1)}/wk` : '');
 

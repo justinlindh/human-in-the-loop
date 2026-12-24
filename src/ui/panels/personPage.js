@@ -9,7 +9,7 @@ import { STATS } from '../stats.js';
 import { offerLines } from '../trainingCard.js';
 import { restOptions, weeksToBurnout } from '../../sim/rest.js';
 import { trainOffer } from '../../sim/training.js';
-import { wornOut, jobTitle, changeText } from './peopleList.js';
+import { wornOut, faceOf, jobTitle, changeText } from './peopleList.js';
 import { energyOf, meaningShown } from '../v2content.js';
 import { doingText } from './common.js';
 
@@ -116,7 +116,7 @@ export function personPage(ctx, s, p, bind, parts) {
     h('div.nx-pp-head', { dataset: { staff: p.id } }, parts.back, h('h2', { text: p.name }), parts.pager),
     parts.landing,
     h('div.nx-pp-card', null,
-      withMood(portraitLive(p, 72), p.mood, 26),
+      withMood(portraitLive(p, 72), faceOf(p), 26),
       h('div.nx-pp-now', null, title,
         // Coasting has no number of its own, so it is named.
         p.mood === 'coasting' ? h('span.nx-p-flag', { text: mood.name }) : null,

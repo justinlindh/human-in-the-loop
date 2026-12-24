@@ -13,6 +13,8 @@ import { oversightRequired, oversightProvided } from '../../sim/automation.js';
 import { mentorOf, stalledProject, projectLabel, doingText, jobLabel } from './common.js';
 
 export const wornOut = (p) => p.mood !== 'away' && (p.mood === 'burnout' || strainOf(p) >= STRAIN_WARN);
+// Which face someone wears: a worn-out person's own mood can still be the happy one.
+export const faceOf = (p) => (p.mood !== 'burnout' && wornOut(p) ? 'worn' : p.mood);
 
 const first = (p) => p.name.split(' ')[0];
 const cap = (t) => t.replace(/^./, (c) => c.toUpperCase());
@@ -134,7 +136,7 @@ export function peopleList(ctx, { openCard, compare }) {
       ctx.growth?.hasUnseen(p.id) ? ['Grew', 'do'] : null,
     ].filter(Boolean);
     return h('button.nx-p-row', { type: 'button', dataset: { staff: p.id }, onclick: () => openCard(p.id) },
-      withMood(portrait(p, 32), p.mood),
+      withMood(portrait(p, 32), faceOf(p)),
       h('span.nx-p-who', null,
         h('span.nx-p-line', null, h('b', { text: p.name }), value),
         h('span.nx-p-line', null, h('span.nx-p-title', { text: jobTitle(p) })),
