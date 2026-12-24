@@ -37,7 +37,7 @@ export const SLAP_AT = 0.5;
 
 const ANIMS = ['idle', 'typing', 'walk', 'run', 'slumped', 'burnout', 'celebrate', 'sip', 'cupsip', 'eat', 'recoil', 'peer', 'shoulder', 'swing', 'sigh', 'fan', 'despair', 'readpaper', 'readpapersit', 'slump', 'fanfrantic', 'carryhold', 'shoulderwalk', 'batswing', 'hide', 'flinch', 'pointscreen', 'wave', 'carry',
   'lie', 'sit', 'sprawl', 'play', 'paddle', 'browse', 'water', 'groan', 'playsit', 'read', 'study', 'nap', 'tired', 'desknap', 'point', 'press', 'whisper', 'shake', 'facepalm', 'facepalmsit', 'pet', 'fidget', 'dilemma',
-  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare', 'reachbag', 'studyup', 'showplate', 'putplate','headshake', 'gotit', 'shrug', 'nodsit'];
+  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare', 'reachbag', 'studyup', 'showplate', 'putplate', 'holdcheck', 'holdcheckwalk', 'bouncecheck', 'headshake', 'gotit', 'shrug', 'nodsit'];
 // Dances always play their authored clips (rig on or off); the procedural pose is a stand-in bounce
 // for the moment before the rig model has loaded.
 const ALWAYS_CLIP = /^dance_/;
@@ -1081,6 +1081,24 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         tgt.armLZ = 0.15; tgt.armRZ = -0.15;
         tgt.lean = 0.2;
         tgt.headX = -0.1;
+        break;
+      case 'holdcheck':
+      case 'holdcheckwalk':
+      case 'bouncecheck':
+        // Both hands on the top edge of something wide held up in front, the face over it (million.js):
+        // still, walking with it, and bouncing it up and down with a hop.
+        tgt.armLX = tgt.armRX = -1.95;
+        tgt.armLZ = -0.15; tgt.armRZ = 0.15;
+        tgt.headX = -0.12;
+        if (anim === 'holdcheckwalk') {
+          tgt.legL = s(t * 8) * 0.4; tgt.legR = -s(t * 8) * 0.4;
+          tgt.bodyY = Math.abs(s(t * 8)) * 0.02;
+        } else if (anim === 'bouncecheck') {
+          const up = Math.max(0, s(animT * 7));
+          tgt.bodyY = up * 0.12;
+          tgt.armLX = tgt.armRX = -1.95 - up * 0.35;
+          tgt.headX = -0.18;
+        }
         break;
       case 'slump':
         // Standing, deflated: shoulders forward, head hanging, arms dangling.
