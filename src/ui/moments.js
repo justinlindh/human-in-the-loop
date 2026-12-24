@@ -18,7 +18,7 @@ const TOP_SPEED = 4;   // the fastest game speed: spotlights skip themselves
 
 export const momentCaption = (key) => MOMENT_CAPTIONS[key] ?? '';
 
-const FILMED = ['office_move', 'training', 'first_user_test', 'outage'];
+const FILMED = ['office_move', 'training', 'first_user_test', 'outage', 'goodbye'];
 const RESULT_MS = 6000;       // the user test's result line, on screen
 const RESULT_WAIT_MS = 10000; // and the longest it waits for the scene to reach its result
 const BEAT_FRESH_MS = 2000;
@@ -37,9 +37,16 @@ export function createMomentCaptions(layer, { getRenderer = () => null, getSpeed
   let under = '', result = null, pending = null, resultTimer = 0, beatAt = -Infinity;
   const say = (line) => { under = line; if (!result) setText(text, line); };
   function show() {
-    toggleClass(el, 'spot', !!spot);
-    toggleClass(el, 'bare', !!spot && !cur && !text.textContent);
-    el.classList.toggle('show', !!cur || !!spot || !!result);
+    // The goodbye's line is part of its shot: it stays up through the camera swoop, with no Skip (any
+    // press already ends the scene).
+    const inShot = spot?.kind === 'goodbye';
+    // With no Skip to hold it open, a shot's caption with no line would be an empty box.
+    const showing = !!cur || !!result || (!!spot && (!inShot || !!text.textContent));
+    // While it fades out it keeps its place at the foot of the shot.
+    if (showing || inShot) toggleClass(el, 'in-shot', inShot);
+    toggleClass(el, 'spot', !!spot && !inShot);
+    toggleClass(el, 'bare', !!spot && !inShot && !cur && !text.textContent);
+    el.classList.toggle('show', showing);
     // Placed last: the line and Skip decide how wide it is.
     if (el.classList.contains('show')) { place(); measure(); }
   }
@@ -127,9 +134,11 @@ export function createMomentCaptions(layer, { getRenderer = () => null, getSpeed
   function syncSpotlight() {
     const next = getRenderer()?.spotlight?.() ?? null;
     if (next?.key === spot?.key) return;
+    // A shot's line fades out with its words.
+    const keep = spot?.kind === 'goodbye';
     spot = next;
     if (spot) { say(spot.caption || momentCaption(spot.kind)); }
-    else { cur = null; pClear(timer); say(''); }
+    else { cur = null; pClear(timer); if (!keep) say(''); }
     show();
   }
   addEventListener('hitl:spotlight', syncSpotlight);
