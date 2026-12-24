@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createUI } from '../index.js';
 import { companySheet } from './companySheet.js';
 import { needsSignals } from '../../sim/needs.js';
-import { weeklyNet } from '../hud.js';
+import { weeklyNet } from '../money.js';
 import { B } from '../../sim/balance.js';
 import { game, addProduct } from '../../../tests/sim/helpers.js';
 
