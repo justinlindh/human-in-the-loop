@@ -500,9 +500,6 @@
 
 /* Walk and the turn buttons, still today's elements, in the new dress. */
 .hitl.nxt .camrot .btn, .hitl.nxt .btn.fp-walk { background: #f8f1e3; border: 0; border-radius: 12px; box-shadow: 0 5px 0 #cdbd9f, 1px 7px 6px -1px #1c241f2e; font-family: 'Baloo 2', system-ui, sans-serif; font-weight: 700; color: #2b2a33; min-width: 46px; min-height: 44px; }
-.hitl.nxt .camrot-b svg, .hitl.nxt .camrot-b img, .hitl.nxt .camrot-b .ico { display: none; }
-.hitl.nxt .camrot-b::after { content: '\25C0'; }
-.hitl.nxt .camrot-b + .camrot-b::after { content: '\25B6'; }
 /* On a phone the camera buttons clear the keys. */
 @media (max-width: 480px), (max-height: 500px) and (pointer: coarse) {
   .hitl.nxt .camrot { top: calc(var(--topbar-h, 4.6em) + 86px); }

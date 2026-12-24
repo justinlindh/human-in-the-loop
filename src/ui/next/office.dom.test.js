@@ -79,6 +79,19 @@ it('shows nothing when no chair is in view, or during a filmed moment', () => {
   expect(office({ d1: [100, 200] }, { spotlight: { kind: 'launch' } }).show(true).hidden).toBe(true);
 });
 
+it('leaves out a mark that would lie over the top bar', () => {
+  const t = office({ d1: [100, 200] });
+  document.elementFromPoint = () => null;
+  const el = t.show(false, 1000);
+  el.firstElementChild.getBoundingClientRect = () => ({ left: 100, top: 100, right: 200, bottom: 144, width: 100 });
+  const bar = document.createElement('div');
+  bar.className = 'nx-top';
+  bar.getBoundingClientRect = () => ({ left: 0, top: 0, right: 320, bottom: 120, width: 320 });
+  t.root.parentElement.append(bar);
+  t.place(1100);
+  expect(el.style.visibility).toBe('hidden');
+});
+
 it('leaves out a mark that would lie over the incident card, until the card goes', () => {
   const t = office({ d1: [100, 200] });
   document.elementFromPoint = () => null;

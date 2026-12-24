@@ -254,6 +254,21 @@ SWEEP="$seed_row; echo 'sweep: page errors: seed:2: boom'; exit 1" guarded 0; rc
 [ $rc -eq 1 ] && ! published || fail "page errors are red beside seeded rows too: $rc $(cat "$tmp/out")"
 
 # The long steps on GitHub: a stand-in for remote-balance.mjs plays each shard as $FAKE says.
+# The counts an exit shard prints: part <i> of 7, with <n> exits for pre-internet balanced and half of
+# each other start and bot.
+cat >"$tmp/bin/counts" <<'SH'
+#!/usr/bin/env bash
+i="$1" games=57
+[ "$i" != 1 ] || games=58
+for s in classic preinternet dotcom web2 chatgbt agents consolidation plateau; do
+  for b in balanced sensible; do
+    exits=28
+    [ "$s:$b" != preinternet:balanced ] || exits="${2:-28}"
+    echo "era-exits: part $i/7 $s:$b $exits exits in $games games"
+  done
+done
+SH
+chmod +x "$tmp/bin/counts"
 cat >"$tmp/bin/remote" <<'SH'
 #!/usr/bin/env bash
 # remote exec --ref <sha> --shards <n> -- bash -c <shard command>, whose first line says which of the
@@ -274,7 +289,9 @@ for ((i = off; i < off + n; i++)); do
   [[ "${FAKE:-pass}" != *part ]] || [ $i != 0 ] || continue
   [ "${FAKE:-pass}" != killed ] || [ $i != 0 ] || code=137
   [ "${FAKE:-pass}" != redpart ] || [ $i != 1 ] || code=1
-  echo "release-remote: shard $i at $sha"; echo "release-remote: shard $i exit $code"
+  echo "release-remote: shard $i at $sha"
+  if [ $i -lt 7 ] && [ "${FAKE:-pass}" != nocounts ]; then "$T/bin/counts" $((i + 1)) "$([ "${FAKE:-pass}" != band ] || echo 0)"; fi
+  echo "release-remote: shard $i exit $code"
 done
 [[ "${FAKE:-pass}" != red* ]]
 SH
@@ -290,6 +307,10 @@ judged() { # <fake> <part> <wanted exit of collect>
 : >"$tmp/remote"
 judged pass exits 0; judged pass balance 0; judged pass full 0
 judged redfull full 1; judged redfull exits 0; judged redfull balance 0; judged down full 75
+# Every shard passing is not enough for the exit games: their counts are judged together.
+judged band exits 1; grep -q "Error: preinternet balanced: 0 of 400 games against Classic's 196: outside its band" "$tmp/out" || fail "a rate outside its band is red: $(cat "$tmp/out")"
+judged nocounts exits 75; grep -q 'NOT JUDGED' "$tmp/out" || fail "games that are not all there are not judged: $(cat "$tmp/out")"
+judged pass exits 0
 for p in "for balanced, costs" "for sensible, is absorbed" "^(?!.*(for balanced, costs|for sensible, is absorbed))"; do
   grep -qF "preinternet-runway.full.test.js -t '$p'" "$tmp/remote" || fail "the runway file plays in three parts by name: $p"
 done
@@ -303,7 +324,7 @@ grep -F 'npx vitest run .full.test.js' "$tmp/remote" | grep -qF -- '--exclude te
 for n in 7 1 6; do
   grep -q -- "--shards $n --front --start-within 1800 --finish-within 5400 -- bash -c" "$tmp/remote" || fail "each step is its own run of $n shard(s): $(cat "$tmp/remote")"
 done
-grep -q 'ERA_EXITS_SHARD=.*npx vitest run tests/sim/era-exits.full.test.js' "$tmp/remote" && grep -q 'npx vitest run tests/sim/balance.test.js' "$tmp/remote" \
+grep -q 'ERA_EXITS_PART=.*npx vitest run tests/sim/era-exits.full.test.js' "$tmp/remote" && grep -q 'npx vitest run tests/sim/balance.test.js' "$tmp/remote" \
   || fail "the runs play the split era exit test, balance and the rest: $(cat "$tmp/remote")"
 # The starter says where each step is playing and how it ended, without leaving collect's notes.
 judged part exits 75
@@ -320,7 +341,11 @@ mkdir -p "$tmp/idle/passed"
 for p in exits balance full; do
   read -r n <<<"$(bash "$HERE/release-remote.sh" command "$p")"
   case $p in exits) i=0 ;; balance) i=7 ;; full) i=8 ;; esac
-  for ((s = i; s < i + n; s++)); do printf 'release-remote: shard %s at abc123\nrelease-remote: shard %s exit 0\n' "$s" "$s"; done >"$tmp/idle/passed/abc123.$p.out"
+  for ((s = i; s < i + n; s++)); do
+    printf 'release-remote: shard %s at abc123\n' "$s"
+    [ $p != exits ] || "$tmp/bin/counts" $((s + 1))
+    printf 'release-remote: shard %s exit 0\n' "$s"
+  done >"$tmp/idle/passed/abc123.$p.out"
 done
 : >"$tmp/remote"; judged down exits 0; judged down balance 0; judged down full 0
 [ ! -s "$tmp/remote" ] && grep -q '^release: full passed on GitHub for this commit while it was idle' "$tmp/said" || fail "kept passes are not played again: $(cat "$tmp/remote" "$tmp/said")"
