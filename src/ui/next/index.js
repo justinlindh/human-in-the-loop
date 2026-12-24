@@ -557,8 +557,13 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     if (root.dataset.size !== 'desktop') {
       const news = yak.classList.contains('nx-small-open') ? null : yak;
       const tops = [news, call].filter(underNeeds).map((el) => el.offsetTop);
-      // Upright, the turn buttons need a row under the list.
-      if (tops.length) cap = `${Math.max(0, Math.min(...tops) - needs.offsetTop - 8 - (innerWidth <= 480 ? 56 : 0))}px`;
+      if (tops.length) {
+        const room = Math.min(...tops) - needs.offsetTop - 8;
+        // Upright, the turn buttons take a row under the list, unless that would cut into its first answers.
+        const first = innerWidth <= 480 ? needs.querySelector('.nx-acts') : null;
+        const whole = first ? first.getBoundingClientRect().bottom - needs.getBoundingClientRect().top + needs.scrollTop : 0;
+        cap = `${Math.max(0, innerWidth <= 480 && whole <= room - 56 ? room - 56 : room)}px`;
+      }
     }
     if (cap === needsCap) return;
     needsCap = cap;
