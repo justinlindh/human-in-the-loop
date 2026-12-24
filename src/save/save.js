@@ -18,6 +18,7 @@ import { B } from '../sim/balance.js';
 import { tick } from '../sim/tick.js';
 import { MENUS } from '../sim/menus.js';
 import { addMillionGoal } from '../sim/goals.js';
+import { testTitle } from '../sim/purpose.js';
 
 export const SAVE_KEY = 'hitl.save.v1';
 
@@ -165,6 +166,9 @@ function normalize(state) {
     state.tipsSeen = null;
     for (const menu of MENUS) state.unlocks[menu] = 0;
   }
+  // Without a record of what shipped when, a product counts from its launch, and one that has had a new version
+  // counts from now, since nothing says how long ago that was.
+  state.flags.releasedWeek ??= Object.fromEntries(state.products.map((p) => [p.id, p.version > 1 ? state.week : p.launchedWeek]));
   // Installed copies include the launch release even when no patch has been mailed.
   for (const p of state.products) if (p.boxed) p.boxed.patchedVersion = Math.max(1, p.boxed.patchedVersion ?? 1);
   // Per-id maps gain an entry for every id the data knows, so lookups by id never miss.
@@ -199,6 +203,8 @@ function normalize(state) {
   state.scheduled = state.scheduled.filter((x) => !RETIRED_BOXED_EVENTS.includes(x.payload?.eventId));
   if (RETIRED_BOXED_EVENTS.includes(state.pendingDecision?.eventId)) state.pendingDecision = null;
   for (const p of state.products) if (p.boxed) { p.boxed.soldOutWeek ??= null; p.boxed.unmet ??= 0; delete p.boxed.soldOutAsked; }
+  // A Purpose test can hold an event's title with its {placeholders} still in it.
+  for (const t of state.purpose?.tests ?? []) if (t.text?.includes('{')) t.text = testTitle(state, t.text);
   state.office.expansion ??= 0;
   state.office.props ??= [];
   // A company keeps the packs it was founded with; one saved before packs existed has the base packs.

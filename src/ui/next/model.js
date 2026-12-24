@@ -12,7 +12,7 @@ export const firstName = (p) => String(p?.name ?? '').split(' ')[0];
 // once the company has it.
 const SECTIONS = [
   { menu: 'build', title: 'Products', tabs: [{ id: 'build', label: 'Build' }, { id: 'marketing', label: 'Marketing', unlock: 'marketing' }, { id: 'ops', label: 'Ops', unlock: 'ops' }] },
-  { menu: 'reports', title: 'Company', tabs: [{ id: 'reports', label: 'Reports' }, { id: 'policies', label: 'Policies', unlock: 'policies' }] },
+  { menu: 'reports', title: 'Company', tabs: [{ id: 'reports', label: 'Reports' }, { id: 'goals', label: 'Goals' }, { id: 'policies', label: 'Policies', unlock: 'policies' }] },
   { menu: 'models', title: 'AI', tabs: [{ id: 'models', label: 'Models' }, { id: 'automation', label: 'Automation', unlock: 'automation' }] },
   { menu: 'staff', title: 'People', tabs: [{ id: 'staff', label: 'Team' }] },
 ];
@@ -64,7 +64,7 @@ export function arrived(s) {
     income: shipped,
     brand: shipped,
     chat: shipped || openPrompts(s).length > 0,
-    know: broke || s.institutionalKnowledge < B.debtLowIkThreshold,
+    ik: broke || s.institutionalKnowledge < B.debtLowIkThreshold,
     debt: broke || s.comprehensionDebt >= DEBT_SHOWN,
   };
 }
@@ -134,7 +134,7 @@ export function shortAmount(part) {
   if (part.unit === 'pct') return `${a > 0 ? '+' : ''}${a}%`;
   // Points are whole; a sliver of one still says which way it goes.
   const n = Math.round(a);
-  return n ? `${n > 0 ? '+' : ''}${n}` : a > 0 ? 'up a little' : 'down a little';
+  return n ? `${n > 0 ? '+' : ''}${n.toLocaleString('en-US')}` : a > 0 ? 'up a little' : 'down a little';
 }
 
 // One choice's parts as the card draws them: a cell for each column it moves, the other changes as words,
@@ -142,7 +142,7 @@ export function shortAmount(part) {
 // `here` holds the ids of people on staff: a part can name someone who is not in the office yet.
 // Parts add up only when they land together: the same key, the same week and the same length, each with an
 // amount. Company amounts simply add; people's are averaged over the team. Anything else keeps its own line.
-function together(parts, team) {
+export function together(parts, team) {
   const groups = new Map();
   parts.forEach((p, i) => {
     const key = p.amount == null || p.vague ? i : `${p.key}|${p.inWeeks ?? 0}|${p.weeks ?? 0}`;

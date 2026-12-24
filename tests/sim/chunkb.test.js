@@ -254,7 +254,13 @@ describe('natural vacations', () => {
     const { EVENTS } = await import('../../src/data/events.js');
     const labels = new Set();
     const walk = (fx) => { if (!fx || typeof fx !== 'object') return; for (const [k, v] of Object.entries(fx)) { if (k === 'modifier') for (const m of [v].flat()) labels.add(m.label); else walk(v); } };
-    for (const ev of Object.values(EVENTS)) for (const c of ev.choices ?? []) walk(c.effects);
+    // The first user test pushes only with its switch off.
+    const { firstTest } = B.pacing;
+    for (const on of [true, false]) {
+      B.pacing.firstTest = on;
+      for (const ev of Object.values(EVENTS)) for (const c of ev.choices ?? []) walk(c.effects);
+    }
+    B.pacing.firstTest = firstTest;
     for (const label of Object.keys(VACATION_PUSHES)) expect(labels, label).toContain(label);
   });
 

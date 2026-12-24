@@ -43,8 +43,9 @@ const GAP_MS = 30000;
 const QUEUE_STALE_MS = 30000;
 const MAX_QUEUE = 5;
 // `news(text, opts)` may take good and plain news elsewhere (returns true if it did). Warnings, awards and
-// answers to the player always stay toasts.
-export function createToasts(root, { canShow = () => true, news = () => false } = {}) {
+// answers to the player always stay toasts. With `patient()` true, a toast waiting behind another in a
+// panel's dock does not time out: each gets its turn on screen.
+export function createToasts(root, { canShow = () => true, news = () => false, patient = () => false } = {}) {
   const el = h('div.toasts', { 'aria-live': 'polite' });
   root.append(el);
   // A toast raised just after the player's own tap or key press answers them (a failed action's
@@ -64,7 +65,15 @@ export function createToasts(root, { canShow = () => true, news = () => false } 
   function arm(t, ms) {
     pClear(t.timer);
     t.ms = ms;
+    t.idle = false;
     t.timer = frozen ? 0 : pAfter(ms, () => remove(t));
+  }
+  // In a patient dock only the toast on screen runs out its time; the rest hold until their turn.
+  function holdBehind(top) {
+    for (const t of live) {
+      if (t === top || !patient()) { if (t.idle) arm(t, LIFE[t.tone]); }
+      else if (!t.idle) { pClear(t.timer); t.timer = 0; t.idle = true; }
+    }
   }
   function freeze(on) {
     frozen = !!on;
@@ -101,6 +110,7 @@ export function createToasts(root, { canShow = () => true, news = () => false } 
     if (!live.length) { dock.replaceChildren(h('span.dockidle')); return; }
     // A toast that answers the player's own tap (a refusal's reason) outranks a severe one for a few seconds.
     const top = dockTop(live, pnow());
+    holdBehind(top);
     const key = `${top.id}:${live.length}`;
     if (dock.firstChild?.dataset?.key === key) return;
     const n = node(top, 'dtoast', live.length - 1);
@@ -284,7 +294,8 @@ export function createToasts(root, { canShow = () => true, news = () => false } 
     arm(t, LIFE[t.tone]);
     if (dock) renderDock();
     else { t.node = node(t, 'toast'); place(t); markCut(t.node); }
-    while (live.length > maxVisible()) remove(leastWorth(live, pnow()));
+    const cap = dock && patient() ? MAX_WAITING : maxVisible();
+    while (live.length > cap) remove(leastWorth(live, pnow()));
   }
 
   // Pass a panel's strip element to dock there, or null to go back to the corner stack.
@@ -293,7 +304,7 @@ export function createToasts(root, { canShow = () => true, news = () => false } 
     dock = d;
     for (const t of live) if (t.node) { t.node.remove(); t.node = null; }
     if (dock) renderDock();
-    else for (const t of live) { t.node = node(t, 'toast'); t.node.classList.add('still'); place(t); markCut(t.node); }
+    else for (const t of live) { if (t.idle) arm(t, LIFE[t.tone]); t.node = node(t, 'toast'); t.node.classList.add('still'); place(t); markCut(t.node); }
   }
 
   return { push, setDock, setWeek, setHidden, prune, freeze, clear, el };

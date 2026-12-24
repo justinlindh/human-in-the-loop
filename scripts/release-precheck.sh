@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The checks to run by hand on a commit before cutting a release of it, in a checkout of their own:
-# smoke, feature-media --check, toolkit --check and watched-media.test.sh at once, then the parts of
-# the release's render-checks step under its 600 s limit. Prints one line per part, and warns when a
+# smoke, feature-media --check, toolkit --check, watched-media.test.sh and the draw-count budget
+# (perf-budget) at once, then the parts of the release's render-checks step under its 600 s limit. Prints one line per part, and warns when a
 # render part takes more than half of that limit. It tags, publishes, deploys and posts nothing.
 # Usage: scripts/release-precheck.sh [<sha>]   (default: origin/main, fetched)
 # Exit 0 every part passed, 1 a part failed, 2 nothing could be judged, 128+signal when interrupted.
@@ -70,13 +70,38 @@ report() { # <name> <warn over seconds, 0 for never>
   else failed=1; printf '%-14s FAIL  %ss, exit %s (%s)%s\n' "$1" "$s" "$r" "$logs/$1.log" "$note"; fi
 }
 
-names=(smoke feature-media toolkit watched-media)
+
+# The draw-count budget as the release runs it: the perf_budget function of the commit's own
+# ci-local.sh, which takes a GPU slot itself and counts draws, so work beside it doesn't change them.
+budget="$(sed -n '/^perf_budget() {/,/^}/p' scripts/ci-local.sh 2>/dev/null)"
+{
+  if [ -n "$budget" ]; then
+    # The wait for a GPU slot ends (exit 75) while the group below still has time to report it.
+    wait="${RENDER_LOCK_WAIT:-600}"; [ "$wait" -le 600 ] || wait=600
+    printf 'SELF=%q LOGS=%q\nexport HITL_GL=gpu RENDER_LOCK_WAIT=%q\n%s\nperf_budget\n' "$tree/scripts" "$logs" "$wait" "$budget"
+  else
+    echo 'echo "no perf_budget function in scripts/ci-local.sh"; exit 1'
+  fi
+} >"$work/perf-budget.sh"
+
+names=(smoke feature-media toolkit watched-media perf-budget)
 run timeout 900 nice -n 5 bash scripts/lib/run-parallel.sh \
   "$(part smoke 'npm run -s smoke')" \
   "$(part feature-media 'npm run -s feature-media -- --check')" \
   "$(part toolkit 'node scripts/toolkit.mjs --check')" \
-  "$(part watched-media 'bash scripts/watched-media.test.sh')" >"$logs/run.log" 2>&1
-for n in "${names[@]}"; do report "$n" 0; done
+  "$(part watched-media 'bash scripts/watched-media.test.sh')" \
+  "$(part perf-budget "bash $(printf %q "$work/perf-budget.sh")")" >"$logs/run.log" 2>&1
+unrun=0
+if read -r r _ 2>/dev/null <"$logs/perf-budget.rc" && [ "$r" = 75 ]; then unrun=1; fi
+for n in "${names[@]}"; do [ $unrun = 1 ] && [ "$n" = perf-budget ] || report "$n" 0; done
+# A part that failed outweighs one that could not run.
+if [ $unrun = 1 ]; then
+  echo "release-precheck: no GPU slot came free, so perf-budget and the render parts were not run ($logs/perf-budget.log)" >&2
+  [ $failed = 0 ] || exit 1
+  exit 2
+fi
+# Which scenes are over budget, without opening the log.
+grep '^FAIL ' "$logs/perf-budget.log" 2>/dev/null | sed 's/^/  /'
 
 # The release leaves the sweep out of this step: its guard runs a strict one of its own.
 list="$tree/scripts/tools/render-parts.sh"
@@ -90,6 +115,7 @@ HITL_GL=gpu run nice -n 5 bash scripts/with-render-lock.sh --gpu --timeout $limi
 rc=$?
 if [ $rc = 75 ]; then
   echo "release-precheck: no GPU slot came free, so the render parts were not run ($logs/render.log)" >&2
+  [ $failed = 0 ] || exit 1
   exit 2
 fi
 for n in "${names[@]}"; do report "$n" $((limit / 2)); done

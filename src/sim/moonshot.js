@@ -4,7 +4,7 @@ import { chance, pick } from './rng.js';
 import { newId, clamp } from './util.js';
 import { raiseDecision } from './events.js';
 import { cardWaiting } from './asks.js';
-import { liveProducts } from './projects.js';
+import { liveProducts, noteRelease } from './projects.js';
 import { launchEvent } from './boxed.js';
 import { SKILLED } from './score-reason.js';
 import { totalMrr } from './products.js';
@@ -67,6 +67,7 @@ export function launchMoonshot(ctx, m) {
     launchedWeek: state.week, copyAtWeek: state.week + B.copyDelayWeeks[1], copied: false, wrapperHit: false, ownerId: null, migrationDueWeek: null, killed: false, causeOrder: [], userTest: null,
     scoreReason: { ...SKILLED }, scoreParts: null,
   });
+  noteRelease(state, state.products.at(-1));
   state.stats.launches++;
   addFame(state, B.moonshotWinFame);
   state.brand = clamp(state.brand + B.moonshotWinBrand, 0, 100);

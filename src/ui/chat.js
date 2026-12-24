@@ -21,6 +21,8 @@ const QUIET_WEEKS = 6;
 // Sizes: the feed's height and the panel's width, in em. A dragged height overrides the preset's.
 const SIZES = { small: { h: 12, w: null }, medium: { h: 20, w: 24 }, large: { h: 30, w: 30 } }; // small keeps the layout's width
 const MIN_H = 6, MAX_H = 44;
+// How long the big view stays after the one answer it was opened for.
+export const ANSWER_READ_MS = 2200;
 const LEVEL_ICON = { important: 'sound.on', off: 'sound.off' };
 export const BOT_ICON = {
   '@pagerbot': 'bot.pager', '@vendorbot': 'bot.vendor', '@launchbot': 'bot.launch', '@shipbot': 'bot.launch', '@hr-bot': 'bot.hr',
@@ -52,7 +54,8 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
   const maxBtn = h('button.ysz.ymax', { title: 'Open Yak big', 'aria-label': 'Maximize Yak', onclick: stop(() => setMax(!maximized)) }, icon('expand', { size: 13 }));
   let level = yakLevel();
   const levelBtn = h('button.ysz.ylevel', { type: 'button', role: 'switch', onclick: stop(() => setYakLevel(level === 'off' ? 'important' : 'off')) });
-  // A folded phone Yak with a small question waiting opens at it, and shows it in a line until then.
+  // A folded phone Yak with a small question waiting opens at it. Until the question is in view, folded or
+  // not, a line says what is asked.
   const waiting = () => (phoneLayout() && folded() ? prompts.open().find((p) => p.size === 'small') : null);
   const preview = createSmallPreview({
     onOpen: (id) => showPrompt(id),
@@ -134,10 +137,28 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
   const back = h('div.yak-back', { onpointerdown: (e) => { if (e.target === back) setMax(false); } });
   // An empty cell holds Yak's place in the bottom row, so the menu does not shift under the overlay.
   const slot = h('div.yak-slot');
+  let wasFolded = false;
+  // The small question the big view was opened to answer, while the player does nothing else in it: it closes
+  // by itself once that one is answered and no other question waits.
+  let onlyFor = null, closing = 0;
+  const keepOpen = () => { onlyFor = null; clearTimeout(closing); closing = 0; };
+  for (const type of ['pointerdown', 'wheel', 'keydown']) {
+    el.addEventListener(type, (e) => {
+      // Answering it is what the view was opened for.
+      if (onlyFor && !e.target.closest?.(`.yprompt[data-prompt="${CSS.escape(onlyFor)}"] .yp-opt`)) keepOpen();
+    }, { capture: true, passive: true });
+  }
+  function closeWhenAnswered() {
+    if (!onlyFor || closing || prompts.open().length) return;
+    // Long enough to read what happened.
+    closing = setTimeout(() => setMax(false), ANSWER_READ_MS);
+  }
   function setMax(on) {
     if (on === maximized) return;
+    keepOpen();
     maximized = on;
     if (on) {
+      wasFolded = collapsed;
       if (collapsed) toggle(false);
       el.replaceWith(slot);
       back.append(el);
@@ -145,6 +166,8 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
     } else {
       back.remove();
       slot.replaceWith(el);
+      // On a phone, closing the big view leaves the corner as the player had it.
+      if (phoneLayout() && wasFolded) collapsed = true;
     }
     globalThis.__hitlHooks?.opened?.(el);
     el.classList.toggle('max', on);
@@ -251,14 +274,22 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
   }
 
   // Brings an open prompt into view: its channel selected and Yak expanded (maximized on a phone).
-  function showPrompt(id) {
+  function showPrompt(id, opens = !maximized) {
     const list0 = prompts.open();
     const p = (id != null ? list0.find((x) => x.id === id || x.chatId === id) : null) ?? list0[0];
     if (!p) return;
     select(CHANNELS.includes(p.channel) ? p.channel : 'general');
     if (phoneLayout() || touchUI()) setMax(true); else toggle(false);
+    if (opens && maximized && p.size === 'small') onlyFor = p.id;
     asked = p.id;
     requestAnimationFrame(() => { fitAsk(); follow(); });
+  }
+
+  function smallInView() {
+    const p = folded() ? null : prompts.open().find((x) => x.size === 'small');
+    if (!p || (p.channel ?? 'general') !== current) return false;
+    const node = list.querySelector(`.yprompt[data-prompt="${CSS.escape(p.id)}"]`);
+    return !!node && inView(node);
   }
 
   // The big view is never folded.
@@ -321,6 +352,7 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
     return a.bottom > b.top && a.top < b.bottom;
   };
   let reveal = null; // id of a presented prompt to bring into view on the next update, or '' for the first open one
+  let revealOpens = null; // whether the caller opened the view for it, when it had done so already
   let quietText = '';
   let appName = 'Yak';
   let markSig = '';
@@ -346,10 +378,11 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
       setText(presence, `${app.status} · ${online} online`);
     }
     prompts.sync(s);
-    preview.update(phoneLayout() && folded() ? s : null);
+    preview.update(phoneLayout() && !maximized && !smallInView() ? s : null);
     posts.update(s);
     // A prompt the attention queue just presented waits here until the view has it.
-    if (reveal !== null && prompts.open().length) { const id = reveal; reveal = null; showPrompt(id); }
+    if (reveal !== null && prompts.open().length) { const id = reveal; reveal = null; showPrompt(id, revealOpens ?? !maximized); }
+    closeWhenAnswered();
     if (fitAsk()) follow();
     const open = prompts.open();
     // Tell the sim each prompt the first time it is really in front of the player: Yak expanded, the prompt's
@@ -443,7 +476,7 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
   // unread badge still counts new messages.
   if (phoneLayout()) toggle(true);
   applySize();
-  return { add, toggle, hold, update,reset, el, setMax, revealPrompt(id) { reveal = id ?? ''; }, get maximized() { return maximized; },
+  return { add, toggle, hold, update,reset, el, setMax, revealPrompt(id, { opened } = {}) { reveal = id ?? ''; revealOpens = opened ?? null; }, get maximized() { return maximized; },
     onKey(e) {
       if (e.key === 'Escape' && memeBox.close()) { e.preventDefault(); return true; }
       if (maximized && e.key === 'Escape') { e.preventDefault(); setMax(false); return true; }

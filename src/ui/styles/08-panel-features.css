@@ -139,6 +139,7 @@
 .hitl .statgrid .kv { display: flex; justify-content: space-between; font-size: 0.9em; border-bottom: 0.1em dashed var(--line); padding: 0.15em 0; }
 .hitl .prodgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(21em, 1fr)); gap: 0.8em; }
 .hitl .prodcard { display: flex; flex-direction: column; gap: 0.5em; }
+.hitl .prodcard .small.scorereason { font-size: var(--text-note); }
 .hitl .prodcard .pname { font-size: 1.15em; }
 .hitl .score { flex: none; width: 2.6em; height: 2.6em; border-radius: 0.7em; display: grid; place-items: center; font-weight: 700; font-size: 1.1em; border: 0.15em solid var(--ink); box-shadow: 0 0.14em 0 var(--ink); color: #fff; text-shadow: 0 0.08em 0 rgba(0,0,0,0.3); }
 .hitl .score.great { background: var(--green); }
@@ -157,7 +158,12 @@
 .hitl .stockline.soldout { color: var(--warn); }
 .hitl .pbars { display: flex; flex-direction: column; gap: 0.2em; }
 .hitl .pbars .pstat { grid-template-columns: 4.5em 1fr 2.4em; font-weight: 600; }
-.hitl .pacts .gpick { max-width: 11em; font-size: 0.85em; }
+.hitl .pacts .gpick { max-width: 11em; min-width: 6em; font-size: 0.85em; }
+/* A narrow card puts the buttons on more lines rather than cutting their words off. */
+.hitl .pacts { flex-wrap: wrap; row-gap: 0.4em; justify-content: flex-end; }
+.hitl .pacts > button { flex: none; white-space: nowrap; }
+/* Room for the longer confirm words from the start, so arming it never moves another button under the finger. */
+.hitl .pacts > .btn.danger { min-width: 7.5em; }
 
 /* toast strip docked at the bottom of an open panel */
 .hitl .panel-dock { flex: none; min-height: 2.3em; display: flex; align-items: center; padding: 0.25em 0.7em; border-top: var(--bw) solid var(--ink); background: var(--cream-2); }
