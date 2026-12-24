@@ -771,9 +771,10 @@ function addExpansion(L, statics) {
 // Builds one stage shell: slab, floor, walls, windows, and the door. Furniture is placed separately.
 const COLUMN_FADE = 0.25;      // opacity of a column standing in front of someone
 
-// All of a stage's columns in two instanced pairs (shaft and cap): an opaque pair that casts
-// shadows, and a see-through pair with a per-instance opacity for columns fading in or out.
-// A column moves between the pairs as it fades, so any number of columns costs 2 to 4 draws.
+// A stage's columns. A solid one is a shaft and a cap drawn as the walls are, with their materials and
+// so their shaders, and casts a shadow. Those fading in or out are an instanced see-through pair with
+// a per-instance opacity, always in the scene, empty or not: its shaders are built with the office
+// rather than when the first column fades.
 export function makeColumns(L, columns) {
   const H = L.wallH, n = columns.length;
   // roundedBox geometry is shared by everything of that size: move copies, never the shared one.
@@ -794,32 +795,33 @@ export function makeColumns(L, columns) {
   };
   const wall = plasterFor(L), cap = mat('slab_edge');
   const fadeWall = faded(wall), fadeCap = faded(cap);
-  const make = (geo, material, cast) => {
+  const make = (geo, material) => {
     const m = new THREE.InstancedMesh(geo, material, n);
-    m.castShadow = cast; m.receiveShadow = true; m.count = 0; m.frustumCulled = false;
+    m.receiveShadow = true; m.count = 0; m.frustumCulled = false;
     return m;
   };
-  const solid = [make(shaft, wall, true), make(capGeo, cap, true)];
-  const see = [make(shaft.clone(), fadeWall, false), make(capGeo.clone(), fadeCap, false)];
+  const solid = columns.map((c) => [mesh(shaft, wall, c.x, 0, c.z), mesh(capGeo, cap, c.x, 0, c.z)]);
+  const see = [make(shaft.clone(), fadeWall), make(capGeo.clone(), fadeCap)];
   const opacity = new THREE.InstancedBufferAttribute(new Float32Array(n).fill(1), 1);
   opacity.setUsage(THREE.DynamicDrawUsage);
   for (const m of see) m.geometry.setAttribute('aOpacity', opacity);
   const group = new THREE.Group();
   group.name = 'columns';
-  group.add(...solid, ...see);
+  group.add(...solid.flat(), ...see);
   const mtx = new THREE.Matrix4();
   let key = '';
   function refresh() {
     const k = columns.map((c) => (c.fade > 0.99 ? 's' : 'f')).join('');
-    let si = 0, fi = 0;
-    for (const c of columns) {
-      mtx.makeTranslation(c.x, 0, c.z);
-      if (c.fade > 0.99) { if (k !== key) for (const m of solid) m.setMatrixAt(si, mtx); si++; }
-      else { if (k !== key) for (const m of see) m.setMatrixAt(fi, mtx); opacity.setX(fi, c.fade); fi++; }
-    }
+    let fi = 0;
+    columns.forEach((c, i) => {
+      const whole = c.fade > 0.99;
+      if (k !== key) for (const m of solid[i]) m.visible = whole;
+      if (whole) return;
+      if (k !== key) for (const m of see) m.setMatrixAt(fi, mtx.makeTranslation(c.x, 0, c.z));
+      opacity.setX(fi++, c.fade);
+    });
     if (k !== key) {
-      for (const m of solid) { m.count = si; m.visible = si > 0; m.instanceMatrix.needsUpdate = true; }
-      for (const m of see) { m.count = fi; m.visible = fi > 0; m.instanceMatrix.needsUpdate = true; }
+      for (const m of see) { m.count = fi; m.instanceMatrix.needsUpdate = true; }
       key = k;
     }
     if (fi) opacity.needsUpdate = true;
@@ -827,7 +829,7 @@ export function makeColumns(L, columns) {
   refresh();
   return {
     group, refresh,
-    dispose() { for (const m of [...solid, ...see]) m.geometry.dispose(); fadeWall.dispose(); fadeCap.dispose(); },
+    dispose() { for (const g of [shaft, capGeo, ...see.map((m) => m.geometry)]) g.dispose(); fadeWall.dispose(); fadeCap.dispose(); },
   };
 }
 const ENTER_S = 0.9;           // moving office: the new one comes down onto the old one's spot

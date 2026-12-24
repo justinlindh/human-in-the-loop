@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { it, expect, vi, afterAll } from 'vitest';
 import { createMomentCaptions } from './moments.js';
+import { pTick, pReset } from './pclock.js';
 
 vi.hoisted(() => vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({}) }))));
 afterAll(() => vi.unstubAllGlobals());
@@ -20,6 +21,16 @@ it('updates the active Y2K caption by beat and keeps Skip operable', () => {
   expect(endSpotlight).toHaveBeenCalledOnce();
   captions.update(); expect(captions.shown).toBeNull();
   layer.remove();
+});
+
+it('says while a result line has the caption, so a tip can wait', () => {
+  pReset();
+  const captions = createMomentCaptions(document.createElement('div'));
+  captions.result('She found the button.');
+  pTick(10000);
+  expect(captions.resultUp).toBe(true);
+  pTick(6000);
+  expect(captions.resultUp).toBe(false);
 });
 
 it('skips a spotlight at top speed, but lets a filmed office move swoop', () => {

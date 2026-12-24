@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { dispatch, jobAfterLeave } from '../../src/sim/index.js';
 import { applyEffects } from '../../src/sim/effects.js';
-import { makeCtx } from '../../src/sim/registry.js';
+import { getSystems, makeCtx } from '../../src/sim/registry.js';
 import { defaultAssignment, removeStaff, staffUpkeep } from '../../src/sim/staff.js';
 import { vacationSystem } from '../../src/sim/strain.js';
 import { TRAINING } from '../../src/data/training.js';
@@ -10,6 +10,7 @@ import { game, addStaff } from './helpers.js';
 
 const job = (type, targetId = null) => ({ type, targetId });
 const upkeep = (s) => { staffUpkeep(makeCtx(s)); s.week++; };
+const startBooked = (s) => getSystems().find((x) => x.name === 'booked-leave').fn(makeCtx(s));
 // Runs the weeks until this person is back.
 function untilBack(s, p) {
   for (let i = 0; i < 10 && p.mood === 'away'; i++) upkeep(s);
@@ -74,9 +75,8 @@ describe('people come back from time off to the job they had (#2666)', () => {
     timeOff(s, p);
     expect(jobAfterLeave(s, p)).toBeNull();
     p.assignment = job('oversight');
-    s.flags.vacationDue = Object.fromEntries(s.staff.map((x) => [x.id, 1e6]));
     upkeep(s);
-    vacationSystem(makeCtx(s));
+    startBooked(s);
     expect(p.mood).toBe('away');
     untilBack(s, p);
     expect(p.assignment).toEqual(job('oversight'));
@@ -155,11 +155,10 @@ describe('saves from before', () => {
   it('leave booked by an older build remembers the job once it starts', () => {
     const { s, p } = company();
     s.flags.leaveBooked = { [p.id]: { weeks: 2, label: 'Time off', backToProject: true } };
-    s.flags.vacationDue = Object.fromEntries(s.staff.map((x) => [x.id, 1e6]));
     p.assignment = job('oversight');
     const loaded = reload(s);
     const same = loaded.staff.find((x) => x.id === p.id);
-    vacationSystem(makeCtx(loaded));
+    startBooked(loaded);
     expect(jobAfterLeave(loaded, same)).toEqual(job('oversight'));
   });
 });
