@@ -41,11 +41,11 @@ if [ "$which" = a ]; then
   beat goodbye-hq 1.5 6
   beat hq-pull 1.5 6
   end_card 6
-  lines=(1 7 12.5 19.5 34 52 58 70 76)
+  lines=(1 6 12.5 18.5 34 52 58 70 76)
   voice="$AU/A_human_resources" bed="$AU/A_human_resources/music_resources_s42102.wav"
   quiet=41.2:50.8
-  # The three lines that land on busy office sound, and the loud burst at 61.5.
-  under=(1:3.24:8:2.5 7:7.96:16:3 19.5:20.53:15.5:0 61.5:62.1:4:0)
+  # The line that lands on busy office sound, and the loud burst at 61.5.
+  under=(1:3.24:8:2.5 61.5:62.1:4:0)
 else
   # One Desk: a year on screen at each desk, always in the same framing.
   beat d1990 1.5 6.5 1990
