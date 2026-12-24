@@ -36,7 +36,7 @@ if [ "$which" = a ]; then
   beat site-loop-move 1 6.5
   beat site-loop-incident-clean 7.8 8
   beat share-printer 22.5 10
-  beat million-hq 7.5 6
+  beat million-hq 6.2 6
   beat agents-arrive 5 6
   beat goodbye-hq 1.5 6
   beat hq-pull 1.5 6
