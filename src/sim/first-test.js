@@ -1,5 +1,6 @@
 import { B } from './balance.js';
 import { createRng, pick } from './rng.js';
+import { cashWarning } from './needs.js';
 import { EVENTS } from '../data/events.js';
 import { FIRST_TEST_PROBLEMS } from '../data/first-test.js';
 import { periodText } from '../data/period-content.js';
@@ -60,9 +61,11 @@ export const awaitsFirstTest = (state, project) => workDone(project) && project.
   && (state.asks ?? []).some((a) => a.ref?.eventId === EVENT_ID);
 
 // Whether a finished build holds its launch this week for its question. Cards and open menus can keep the question
-// waiting while the company pays its people, so it holds for holdWeeks at most from the week the work was done.
+// waiting while the company pays its people, so it holds for holdWeeks at most from the week the work was done, and
+// not at all once the game warns about cash. A company gets those weeks once, whatever it builds first.
 export function holdFirstLaunch(state, project) {
   if (!awaitsFirstTest(state, project)) return false;
+  if (cashWarning(state)) return false;
   state.flags.firstLaunchHeld ??= state.week;
   return state.week - state.flags.firstLaunchHeld < B.firstTest.holdWeeks;
 }
