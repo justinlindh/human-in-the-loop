@@ -96,7 +96,21 @@ export function createOffice({ root, getRenderer }) {
       const box = boxOf(m, r);
       return box && anchor(m, box);
     });
-    spots.forEach((spot, i) => spot && move(layer.children[i], ...spot));
+    spots.forEach((spot, i) => spot && move(layer.children[i], spot[0], spot[1] + (layer.children[i].drop ?? 0)));
+  }
+
+  // A person's words that would lie on the bar, the keys, the folded list or the camera buttons stand just
+  // below instead.
+  function clearBar(el, x, y) {
+    const b = el.firstElementChild.getBoundingClientRect();
+    let top = b.top;
+    const layerEl = root.closest('.hitl') ?? root;
+    for (const sel of ['.nx-top', '.nx-keys', '.nx-needs.nx-folded', '.fp-walk', '.camrot']) {
+      const c = layerEl.querySelector(sel)?.getBoundingClientRect();
+      if (c?.width && b.left < c.right && b.right > c.left && top < c.bottom && top + b.height > c.top) top = c.bottom + 4;
+    }
+    el.drop = Math.ceil(top - b.top);
+    if (el.drop) move(el, x, y + el.drop);
   }
 
   // The marks draw above the incident card, so one that would lie over it is left out. Hidden by
@@ -132,7 +146,10 @@ export function createOffice({ root, getRenderer }) {
       if (m.seat) return placeSeat(el, m, r, now, cam);
       const box = boxOf(m, r);
       setHidden(el, !box);
-      if (box) move(el, ...anchor(m, box));
+      if (!box) return;
+      const [x, y] = anchor(m, box);
+      move(el, x, y);
+      clearBar(el, x, y);
     });
     clearCard();
   }

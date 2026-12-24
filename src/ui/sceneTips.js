@@ -75,6 +75,8 @@ export function createSceneTips({ tooltips, getRenderer, getState, isBlocked }) 
     eaten = false;
     clearTimeout(press?.timer);
     press = null;
+    // A press acts on what is under it, so a hover tip still waiting to show would land on whatever opens.
+    if (isScene(e)) clearTimeout(timer);
     if (e.pointerType === 'mouse' || !isScene(e) || isBlocked() || touchCount() > 1) return;
     const x = e.clientX, y = e.clientY;
     press = {

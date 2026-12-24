@@ -95,3 +95,18 @@ it('leaves out a mark that would lie over the incident card, until the card goes
   t.place(1200);
   expect(el.style.visibility).toBe('');
 });
+
+it("drops a person's words below the bar when they would lie under it", () => {
+  const root = document.createElement('div');
+  const bar = document.createElement('div');
+  bar.className = 'nx-top';
+  bar.getBoundingClientRect = () => ({ left: 0, top: 0, right: 320, bottom: 150, width: 320 });
+  root.append(bar);
+  document.body.append(root);
+  const o = createOffice({ root, getRenderer: () => ({ screenRectOf: () => ({ left: 100, top: 160, width: 20, height: 40 }) }) });
+  o.set([{ id: 's1', text: 'What are we making?', onClick: () => {} }]);
+  const el = root.querySelector('.nx-mark');
+  el.firstElementChild.getBoundingClientRect = () => ({ left: 40, top: 110, right: 190, bottom: 154, width: 150, height: 44 });
+  o.place(1000);
+  expect(el.style.transform).toBe('translate(110px, 204px)');
+});
