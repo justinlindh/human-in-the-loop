@@ -83,7 +83,7 @@ const Y2K_RULES = [
 
 // The same, lined up at the clock on the wall, with the close camera on them for the last seconds.
 const y2kClock = (beat, rules) => ({ moment: 'y2k', scenario: 'y2k_clock', beat, role: 'watcher', rules: [
-  share('watching', 'they face the clock within 45 degrees', (x) => x.targetAngle <= 45, 0.8), ...rules, noFade,
+  share('watching', 'they face the clock within 45 degrees, or are down with their heads covered', (x) => x.targetAngle <= 45 || x.anim === 'cower', 0.8), ...rules, noFade,
 ] });
 
 const FUMES_RULES = [

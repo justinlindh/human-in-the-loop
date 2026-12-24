@@ -24,11 +24,12 @@ function play() {
   const told = [];
   addEventListener('hitl:swoop', (e) => told.push(e.detail.active));
   let n = 0;
-  // One rollover in a game of its own. skip: the seconds after which the player ends it. turnAt: when they
-  // turn the view half round. away: the player leaves the window two seconds into the shot.
-  const scene = ({ turned = 0, swoops = true, quality = 'medium', skip = null, turnAt = null, away = false } = {}) => {
+  // One rollover in a game of its own. turned: the view is turned beforehand so that it cuts away the clock's
+  // wall. turnAt: the seconds after which it is turned so. skip: the seconds after which the player ends it.
+  // away: the player leaves the window two seconds into the shot.
+  const scene = ({ turned = false, swoops = true, quality = 'medium', skip = null, turnAt = null, away = false } = {}) => {
     R.setQuality(quality);
-    if (turned) { R.rotateView(turned); run(2); }
+    if (turned) { R.rotateView(-1); run(2); }
     R.swoop.setGame('y2k' + n++);
     setupY2kClock(R, S);
     if (!swoops) dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops } }));
@@ -37,7 +38,7 @@ function play() {
     for (let i = 1; i <= 30 * 28; i++) {
       frame();
       if (skip && i === skip * 30) R.endSpotlight();
-      if (i === (turnAt ?? 0) * 30) R.rotateView(2);
+      if (i === (turnAt ?? 0) * 30) R.rotateView(-1);
       if (away && !g.away && g.frames === 60) {
         const before = R.swoop.debug, heard = told.length;
         R.setSpeed(0); run(10);
@@ -72,12 +73,12 @@ function play() {
     g.left = R.moments.active.length;
     g.wallAfter = !!R.office.clock?.up;
     g.says = says();
-    if (turned || turnAt) R.rotateView(-(turned || 2));
+    if (turned || turnAt) R.rotateView(1);
     run(5);
     return g;
   };
   run(6);
-  const out = { full: scene(), turned: scene({ turned: 2 }), off: scene({ swoops: false }), offTurned: scene({ swoops: false, turned: 2 }), low: scene({ quality: 'low' }), cut: scene({ skip: 7 }),
+  const out = { full: scene(), turned: scene({ turned: true }), off: scene({ swoops: false }), offTurned: scene({ swoops: false, turned: true }), low: scene({ quality: 'low' }), cut: scene({ skip: 7 }),
     late: scene({ turnAt: 3 }), offLate: scene({ swoops: false, turnAt: 3 }), away: scene({ away: true }), early: scene({ skip: 1 }) };
   // The same company loaded again a week later, and another that hasn't got there yet.
   const later = structuredClone(S), before = structuredClone(S);
@@ -100,6 +101,12 @@ describe('where the team lines up', () => {
       const dx = clock.x - q.x, dz = clock.z - q.z;
       expect((Math.sin(q.yaw) * dx + Math.cos(q.yaw) * dz) / Math.hypot(dx, dz)).toBeCloseTo(1, 5);
     }
+  });
+  it('leaves room behind each of them for their legs when they kneel', () => {
+    // Something stands from 2.05 m out from the wall.
+    const { spots } = rowSpots(clock, 8, (q) => q.z - clock.z < 2.05);
+    expect(spots.length).toBeGreaterThanOrEqual(3);
+    for (const q of spots) expect(q.z - Math.cos(q.yaw) * 0.3 - clock.z).toBeLessThan(2.05);
   });
   it('is nowhere without room for three', () => {
     expect(rowSpots(clock, 8, (q) => Math.abs(q.x) < 0.5)).toBe(null);

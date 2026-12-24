@@ -10,6 +10,7 @@ const TOP_UP_REACH = 2.5; // metres a watcher may walk to a partly hidden spot
 // holds, the fewest worth lining up, and how far out from the wall and along it the front one may stand.
 const APART = 0.6, BEHIND = 0.62, IN_ROW = 6, FEWEST = 3;
 const OUTS = [1.9, 2.1, 1.7, 2.4, 2.7, 1.5], SHIFTS = [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9];
+const LEGS = 0.3;         // metres behind somebody that have to be clear too: on their knees, their legs lie there
 const DIAL_Y = 0.2, DIAL_OUT = 0.1, HEAD_Y = 0.95;   // metres: the clock's face from its foot and its back; a standing person's eyes
 const FACES = ['worried', 'shocked', 'gritted', 'panicked', 'worried', 'questioning'];
 const DOWN = ['gritted', 'panicked', 'gritted', 'shocked'];   // while they duck
@@ -51,13 +52,14 @@ function dialFace() {
 export function rowSpots(clock, n, clear) {
   const sin = Math.sin(clock.rotY), cos = Math.cos(clock.rotY);
   const at = (a, o) => ({ x: clock.x + cos * a + sin * o, z: clock.z - sin * a + cos * o, yaw: Math.atan2(-(cos * a + sin * o), sin * a - cos * o) });
+  const room = (q) => clear(q) && clear({ x: q.x - Math.sin(q.yaw) * LEGS, z: q.z - Math.cos(q.yaw) * LEGS });
   let best = null;
   for (const out of OUTS) for (const shift of SHIFTS) for (let k = Math.min(n, IN_ROW); k >= FEWEST; k--) {
     if (best && best.front >= k) break;
     const half = ((k - 1) * APART) / 2;
     const row = Array.from({ length: k }, (_, i) => at(shift - half + i * APART, out));
-    if (!row.every(clear)) continue;
-    const back = Array.from({ length: k - 1 }, (_, i) => at(shift - half + (i + 0.5) * APART, out + BEHIND)).filter(clear).slice(0, n - k);
+    if (!row.every(room)) continue;
+    const back = Array.from({ length: k - 1 }, (_, i) => at(shift - half + (i + 0.5) * APART, out + BEHIND)).filter(room).slice(0, n - k);
     best = { front: k, spots: [...row, ...back], row: { a: shift, half, out } };
   }
   return best;

@@ -1124,8 +1124,10 @@ export async function runY2kChecks(R, S, { dt = 1 / 30 } = {}) {
   return results;
 }
 
-// The rollover in an office with the countdown clock on its wall.
+// The rollover in an office with the countdown clock on its wall, and floor in front of it: the mock's
+// espresso machine would leave no room for a row.
 export function setupY2kClock(R, S) {
+  S.office.placed = S.office.placed.filter((p) => p.itemId !== 'espresso');
   R.perks.hold = true;
   S.pendingDecision = null;
   S.outage = null;
@@ -1193,8 +1195,8 @@ export async function runY2kClockChecks(R, S, { dt = 1 / 30 } = {}) {
         const cam = R.swoop.camera, p = new THREE.Vector3();
         const shown = (x, y, z) => { p.set(x, y, z).project(cam); return Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z < 1; };
         out.whole = Math.min(out.whole, team.filter((id) => {
-          const { x, z } = R.walkOf(id).pos;
-          return R.walkOf(id).temp?.anim === 'cower' && shown(x, 0, z) && shown(x, 0.85, z) && !between(pos, p.set(x, 0.45, z));
+          const { at: { x, z }, temp } = R.walkOf(id);
+          return temp?.anim === 'cower' && shown(x, 0, z) && shown(x, 0.85, z) && !between(pos, p.set(x, 0.45, z));
         }).length);
       }
     }
