@@ -15,8 +15,8 @@
 .hitl .sqcount { overflow-wrap: break-word; }
 .hitl .sqcount { color: var(--ink-soft); }
 .hitl .sqchip.off .sqcount { color: #8a5200; font-weight: 700; }
-.hitl .sqcoh { display: block; height: 0.35em; width: 100%; max-width: 5em; background: var(--cream-3); border-radius: 0.3em; overflow: hidden; }
-.hitl .sqcoh i { display: block; height: 100%; background: var(--green); }
+.hitl .sqchipcoh { display: block; height: 0.35em; width: 100%; max-width: 5em; background: var(--cream-3); border-radius: 0.3em; overflow: hidden; }
+.hitl .sqchipcoh i { display: block; height: 100%; background: var(--green); }
 .hitl .sqchev { flex: none; min-width: 40px; min-height: 44px; background: transparent; border: 0; border-left: 0.12em solid var(--ink); display: grid; place-items: center; }
 .hitl .sqhint { color: #8a5200; font-weight: 700; }
 .hitl .sqbreak { max-height: 11em; overflow-y: auto; width: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 0.25em; background: var(--cream-2); border: 0.14em solid var(--ink); border-radius: 0.8em; padding: 0.45em 0.6em; }
