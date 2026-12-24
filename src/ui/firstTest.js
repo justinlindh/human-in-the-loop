@@ -1,5 +1,6 @@
 // The first user test (B.pacing.firstTest): when its card may open, and what the product is doing after it.
 import { B } from '../sim/balance.js';
+import { awaitsFirstTest } from '../sim/index.js';
 import { FIRST_TEST_PROBLEMS } from '../data/first-test.js';
 import { pnow } from './pclock.js';
 
@@ -35,6 +36,9 @@ export function createCardHold(getRenderer, now = pnow) {
     },
   };
 }
+
+// What a finished first product says while its launch waits for the test's question, or null.
+export const testWait = (s, j) => (awaitsFirstTest(s, j) ? 'Waiting for the user test' : null);
 
 // What a project is busy with because the test showed a problem, or null.
 export const testWork = (j) => (j.userTest?.fixed ? FIRST_TEST_PROBLEMS[j.userTest.problem]?.work ?? null : null);
