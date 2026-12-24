@@ -16,7 +16,7 @@ function play() {
   const { createMockSim } = await at('src/dev/mockSim.js');
   const S0 = createMockSim({ scenario: 'floor', seed: 7 }).state;
   const { R, clock } = await createRuntime({ state: S0, quality: 'medium' });
-  const { kitOf, madeKits, KITS } = await at('src/render/assemble.js');
+  const { kitOf, madeLate, KITS } = await at('src/render/assemble.js');
   const { buildPlacedModel } = await at('src/render/office.js');
   const run = (S, seconds, each) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.render(1 / 30, { draw: false }); each?.((i + 1) / 30); } };
   const kits = () => { const out = []; R.scene.traverse((o) => { if (o.name === 'assembly') out.push(o); }); return out; };
@@ -38,8 +38,8 @@ function play() {
     return on.isEmpty() ? 0 : +(on.max.y - on.min.y).toFixed(3);
   };
   const buy = (S, id, x) => S.office.placed.push({ id, itemId: 'desk', level: 1, x, y: 1, rot: 0 });
-  // What a purchase still has to make in the very frame it is bought.
-  const late = (S) => { const n = madeKits(); clock.tick(); R.sync(S); return madeKits() - n; };
+  // What a purchase still has to make as its parts come, in the frame after it.
+  const late = (S) => { const n = madeLate(); run(S, 0.1); return madeLate() - n; };
   const out = { offices: {}, late: {} };
   for (const [name, scenario, era] of [['garage', 'garage'], ['floor', 'floor'], ['hq', 'hq'], ['old', 'floor', 'preinternet']]) {
     const S = createMockSim({ scenario, seed: 7 }).state;
