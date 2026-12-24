@@ -7,7 +7,7 @@ import { answerFirstTest } from './first-test.js';
 import { chance, pick } from './rng.js';
 import { clamp, newId, marketYear, shortText } from './util.js';
 import { sunsetProduct } from './products.js';
-import { findStaff, tryAssign, removeStaff, resignFrom, makeCandidate, staffMods, goAway, mentorProblem } from './staff.js';
+import { findStaff, tryAssign, letGo, resignFrom, makeCandidate, staffMods, goAway, mentorProblem } from './staff.js';
 import { liveProducts, findProduct } from './projects.js';
 import { priceHike } from './vendors.js';
 import { retire } from './endgame.js';
@@ -252,10 +252,7 @@ export function applyEffects(ctx, fx, subjectId = null, source = null, vars = nu
   }
   if (fx.efficiencyCuts) {
     const cut = cuttable(state).sort((a, b) => consultantRating(a) - consultantRating(b)).slice(0, fx.efficiencyCuts);
-    for (const p of cut) {
-      removeStaff(state, p);
-      ctx.emit({ type: 'resign', staffId: p.id, name: p.name, fired: true, reason: 'fired' });
-    }
+    for (const p of cut) letGo(ctx, p);
   }
   if (fx.teamStrain) for (const p of state.staff) p.strain = clamp((p.strain ?? 0) + fx.teamStrain, 0, 100);
   // The subject owns something until they leave; onDeparture then sets `${name}Gone`.
