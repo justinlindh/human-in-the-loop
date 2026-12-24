@@ -323,7 +323,7 @@ const list = [
     title: 'Four-day week: keep going?',
     text: 'Time to review the four-day week. Output dipped a bit. People look like they sleep now. What does {company} do?',
     choices: [
-      { label: 'Keep it', hint: 'Less output, better recovery for 260 weeks, then review again', effects: { modifier: [{ key: 'output', value: -0.1, weeks: 260, label: 'Four-day week' }, { key: 'meaningRecovery', value: 0.4, weeks: 260, label: 'Four-day week' }], followUp: { eventId: 'four_day_week_review', inWeeks: 260 } }, outcome: 'It is official. Someone makes a banner. It is slightly crooked and perfect.' },
+      { label: 'Keep it', hint: '10% less output, but work is half as tiring. Good for a tired team. Review again in 260 weeks.', effects: { modifier: [{ key: 'output', value: -0.1, weeks: 260, label: 'Four-day week' }, { key: 'staminaDrain', value: -0.5, weeks: 260, label: 'Four-day week' }, { key: 'meaningRecovery', value: 0.4, weeks: 260, label: 'Four-day week' }], followUp: { eventId: 'four_day_week_review', inWeeks: 260 } }, outcome: 'It is official. Someone makes a banner. It is slightly crooked and perfect.' },
       { label: 'Back to five days', hint: 'The team hates it', effects: { teamMeaning: -4 }, outcome: 'Friday returns. It is greeted like a tax audit.' },
     ],
   },
