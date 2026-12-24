@@ -17,7 +17,7 @@ import { ITEMS } from '../data/items.js';
 import { MODIFIER_KEYS } from '../data/modifiers.js';
 
 // Points added to a meter that runs from 0 to 100, kept in `field` (the effect's own key when absent). sign -1:
-// the label runs the other way from the effect (strain up is stamina down). Listed in the order applyEffects
+// the label runs the other way from the effect (strain up is Energy down). Listed in the order applyEffects
 // applies them, which matters when two of them meet a full or empty meter.
 const POINTS = {
   brand: { label: 'Brand', who: 'company' },
@@ -27,8 +27,8 @@ const POINTS = {
   teamMeaning: { label: 'Meaning', who: 'team', field: 'meaning' },
   meaning: { label: 'Meaning', who: 'person' },
   knowledge: { label: 'Knowledge', who: 'person' },
-  strain: { label: 'Stamina', who: 'person', sign: -1 },
-  teamStrain: { label: 'Stamina', who: 'team', field: 'strain', sign: -1 },
+  strain: { label: 'Energy', who: 'person', sign: -1 },
+  teamStrain: { label: 'Energy', who: 'team', field: 'strain', sign: -1 },
   hype: { label: 'Hype', who: 'product' },
   health: { label: '', who: 'product' }, // part() words it
 };

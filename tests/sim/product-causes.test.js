@@ -500,12 +500,12 @@ describe('who could help', () => {
     const onProject = eng('Pat Project', 1, 90, project(s, 'j1'));
     const secured = eng('Sam Security', 2, 90, { type: 'security', targetId: null });
     const newer = eng('Nia New', 9, 95, idle);
-    const older = eng('Ola Old', 3, 91, idle);
+    const older = eng('Ola Old', 3, 91, idle, { strain: 12.4 });
     eng('Lo Skill', 0, 5, idle);
     eng('Lo Two', 0, 5, idle);
     const out = helpers();
     expect(out.map((h) => h.staffId)).toEqual([older.id, newer.id, secured.id, onProject.id]);
-    expect(out[0]).toEqual({ staffId: older.id, skill: 'reliability', value: 91, seniority: 'mid', stamina: older.stamina, leaves: null, delay: null, stops: false });
+    expect(out[0]).toEqual({ staffId: older.id, skill: 'reliability', value: 91, seniority: 'mid', energy: 88, leaves: null, delay: null, stops: false });
     expect(out[2].leaves).toEqual({ type: 'security', targetId: null });
   });
 
