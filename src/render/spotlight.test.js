@@ -1,7 +1,20 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createSpotlights } from './spotlight.js';
+import { MOMENT_KINDS } from './spotlight-kinds.js';
 import { createGrowthMoments } from './growth-moments.js';
 import { B } from '../sim/balance.js';
+
+describe('spotlight captions', () => {
+  it('shows a line of its own, and its kind\'s when it has none', () => {
+    const s = createSpotlights();
+    const own = s.begin('goodbye', null, 5, null, null, false, 'Raj Mishra leaves after nine years.');
+    expect(s.current().caption).toBe('Raj Mishra leaves after nine years.');
+    s.end(own);
+    const plain = s.begin('letter');
+    expect(s.current().caption).toBe(MOMENT_KINDS.letter.caption);
+    s.end(plain);
+  });
+});
 
 describe('spotlight ownership', () => {
   it('keeps camera and Skip on the same oldest scene through overlapping lifetimes', () => {
