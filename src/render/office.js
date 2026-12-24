@@ -476,6 +476,7 @@ export function buildPlacedModel(p, stageIdx, screens = null, seed = 0, era = 'c
   g.userData.mouse = inner.userData.mouse ?? null;
   g.userData.rug = inner.userData.rug ?? null;
   if (p.itemId === 'noc') dressNoc(g, inner, f);
+  g.userData.alarm = inner.getObjectByName('wall_beacon_led') ?? null;
   if (kind === 'fridge') dressFridge(g);
   // The office robot's charging pad, in item space (the robot parks on it).
   if (p.itemId === 'office_robot') g.userData.dock = new THREE.Vector3(0, 0, 0.1).applyMatrix4(g.userData.fit);
@@ -1692,6 +1693,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       const key = e.tall ? wallFacing(e) : wallAt(e);
       if (e.legs && !key !== (e.legsUp ?? true)) {
         e.legsUp = !key;
+        e.obj.userData.offLegs = !!key;
         dropBatch();
         for (const m of e.legs) m.visible = e.legsUp;
       }
