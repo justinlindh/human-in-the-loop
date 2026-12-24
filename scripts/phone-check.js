@@ -1717,7 +1717,7 @@ const CHECKS = {
     who = await find();
     if (!who) { await shot('tap-person'); return { fails: [...fails, 'no person on screen to tap after the two-finger rest'] }; }
     await page.touchscreen.tap(who.x, who.y); await wait(page, 700);
-    const opened = await page.evaluate(() => window.__clicks > 0 && [...document.querySelectorAll('.stafftable, .detail, .nx-pp-head')].some((e) => e.getBoundingClientRect().width));
+    const opened = await page.evaluate(() => window.__clicks > 0 && [...document.querySelectorAll('.nx-pp-head')].some((e) => e.getBoundingClientRect().width));
     await shot('tap-person');
     if (!opened) fails.push(`a tap on a person did not open them (under the finger: ${await under(page, who)}; clicks heard: ${await page.evaluate(() => window.__clicks)})`);
     await page.keyboard.press('Escape'); await wait(page, 300);
