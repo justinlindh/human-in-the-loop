@@ -47,6 +47,19 @@ function injectStyle() {
   .hitl-stat.hitl-note .in { background: ${P.sign_green}; color: ${P.sign_ink}; border-color: ${P.sign_edge}; }
   .hitl-stat.hitl-banner .in { background: ${P.cheer_gold}; border-color: ${P.cheer_edge}; font: 700 clamp(17px, 5vw, 25px)/1.2 ${WORDS}; padding: 8px 22px 5px; border-width: 3px; border-radius: 14px;
     display: block; max-width: min(86vw, 560px); white-space: normal; text-align: center; }
+  .hitl-sign .in, .hitl-flat .hitl-sign .in { --face: ${P.say_paper}; --edge: ${P.say_rim}; display: block; pointer-events: auto; cursor: pointer; white-space: normal; text-align: center;
+    max-width: min(86vw, 520px); padding: 8px 20px 7px; border: 3px solid var(--edge); border-radius: 14px; background: var(--face);
+    box-shadow: 0 5px 0 var(--edge), 0 9px 12px rgba(43,42,51,.3); }
+  .hitl-flat .hitl-sign .in { box-shadow: 0 5px 0 var(--edge); }
+  .hitl-lbl.hitl-sign.flat .in { pointer-events: none; box-shadow: none; }
+  .hitl-sign .in:hover { filter: brightness(1.04); }
+  .hitl-sign .in:active { box-shadow: 0 1px 0 var(--edge); }
+  .hitl-lbl.hitl-sign.mood-good .in { --face: ${P.cheer_gold}; --edge: ${P.cheer_edge}; }
+  .hitl-lbl.hitl-sign.mood-poor .in { --face: color-mix(in srgb, ${P.fabric_slate} 38%, ${P.say_paper}); --edge: ${P.fabric_slate}; }
+  .hitl-sign b { display: block; font: 700 clamp(18px, 5vw, 25px)/1.2 ${WORDS}; }
+  .hitl-sign span.why { display: block; font: 600 clamp(14px, 4vw, 17px)/1.25 ${WORDS}; }
+  .hitl-sign.update b { font-size: clamp(17px, 4.6vw, 20px); }
+  .hitl-sign.update span.why { font-size: clamp(14px, 3.8vw, 15px); }
   .hitl-note .in { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
   .hitl-note .in img { width: 18px; height: 18px; flex: none; }
   .hitl-say.hitl-think .in { font-style: italic; border-radius: 20px; }
@@ -99,7 +112,9 @@ export function createLabels(parent) {
       l = { el, inner, obj, t: 0, life: 1, kind: '', follow: null, jit: new THREE.Vector3(), rise: 0, dx: 0, dy: 0 };
     }
     l.growthOwner = null;
-    l.retiring = l.over = l.wide = false;
+    l.inner.onclick = null;
+    l.inner.removeAttribute?.('role');
+    l.retiring = l.over = l.wide = l.sign = false;
     l.dx = l.dy = 0;
     l.px = 0; l.hideK = 1;
     return l;
@@ -159,6 +174,30 @@ export function createLabels(parent) {
     l.w = null;
     l.t = 0; l.life = seconds; l.rise = 0.12; l.follow = follow; l.offsetY = offsetY;
     l.wide = true; l.spot = null;
+    l.jit.set(0, 0, 0);
+    parent.add(l.obj);
+    live.push(l);
+    place(l);
+    return l;
+  }
+
+  // A launch's sign: what it scored and why. Raised when it can be pressed (onPress), flat otherwise.
+  // It keeps to the window, off faces, panels and other labels, like a banner (layoutWide).
+  function sign({ title, reason, mood, kind, follow, seconds, offsetY, onPress }) {
+    const l = acquire();
+    l.tone = null; l.num = null;
+    l.kind = 'stat'; l.sign = l.wide = true; l.spot = null;
+    l.el.className = `hitl-lbl hitl-sign mood-${mood}${kind === 'update' ? ' update' : ''}${onPress ? '' : ' flat'}`;
+    const [top, why] = ['b', 'span'].map((tag) => document.createElement(tag));
+    top.textContent = title; why.textContent = reason; why.className = 'why';
+    l.inner.textContent = '';
+    l.inner.append(top, why);
+    if (onPress) {
+      l.inner.setAttribute?.('role', 'button');
+      l.inner.onclick = (e) => { e.stopPropagation?.(); onPress(); };
+    }
+    l.w = null;
+    l.t = 0; l.life = seconds; l.rise = 0.12; l.follow = follow; l.offsetY = offsetY;
     l.jit.set(0, 0, 0);
     parent.add(l.obj);
     live.push(l);
@@ -478,12 +517,13 @@ export function createLabels(parent) {
       l.spot ??= { x: 0, y: 0 };
       l.pickT = (l.pickT ?? 0) + dt;
       let at = box(l.spot);
-      if ((first || l.pickT > PICK_S) && covered(at) > 0) {
+      const above = l.sign && at.top < GAP;   // a sign that stands off the top of the window comes down into it
+      if ((first || l.pickT > PICK_S) && (above || covered(at) > 0)) {
         l.pickT = 0;
         let best = Infinity;
         for (const s of SPOTS) {
           const b = box(s);
-          if (s.y && (b.top < GAP || b.bottom > h - GAP)) continue;
+          if ((s.y || above) && (b.top < GAP || b.bottom > h - GAP)) continue;
           const bare = taken.some((q) => hits(b, q)) ? covered(b) * COVER_PX + GAP_PX : 0;
           const cost = bare + Math.hypot(s.x, s.y) + (first ? 0 : Math.hypot(s.x - l.spot.x, s.y - l.spot.y));
           if (cost < best) { best = cost; at = b; l.next = s; }
@@ -535,7 +575,12 @@ export function createLabels(parent) {
       else if (l.kind === 'stat') (l.wide ? wide : stats).push(l);
     }
     const k = 1 - Math.exp(-dt * 14);
-    for (const l of wide) if (!l.w) { l.w = l.el.offsetWidth; l.h = l.el.offsetHeight; }
+    // A sign can be pressed, so it picks its place first and nothing is drawn over it.
+    wide.sort((a, b) => Number(b.sign) - Number(a.sign));
+    for (const l of wide) {
+      if (!l.w) { l.w = l.el.offsetWidth; l.h = l.el.offsetHeight; }
+      if (l.sign) l.el.style.zIndex = String(Number(l.el.style.zIndex || 0) + 2000);
+    }
     const panels = [...occluders, ...[...kept].filter(shown).map((m) => meshRect(m, camera, w, h))];
     if (!says.length) {
       if (wide.length) layoutWide(wide, [...panels,...obstacles([], camera, w, h, dt)], camera, w, h, dt, k);
@@ -645,5 +690,5 @@ export function createLabels(parent) {
   // for, since a note replaces the bubble over the same person (speaking() lets chatter follow on in
   // the last 0.3 s).
   const lineUp = (follow) => live.some((l) => l.kind === 'say' && l.follow === follow && !l.retiring && l.t < l.life);
-  return { stat, banner, say, note, growth, update, layout, keepOff, clearFor, clearSpeech, speechCount, speaking, lineUp, get count() { return live.length; } };
+  return { stat, banner, sign, say, note, growth, update, layout, keepOff, clearFor, clearSpeech, speechCount, speaking, lineUp, get count() { return live.length; } };
 }
