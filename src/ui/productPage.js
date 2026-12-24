@@ -5,7 +5,7 @@ import { h, fmtMoney } from './dom.js';
 import { B } from '../sim/balance.js';
 import { roleName } from './content.js';
 import { portrait, confirmButton } from './widgets.js';
-import { productMoney, productTrend, weekMoney } from './panels/yourProducts.js';
+import { ownerLine, productMoney, productTrend, weekMoney } from './panels/yourProducts.js';
 import { assignmentText, projectLabel } from './panels/common.js';
 import { STRAIN_WARN, strainOf } from './v2content.js';
 import { customerChange, productCauses, CAUSE_JOBS } from '../sim/causes.js';
@@ -183,6 +183,7 @@ export function createProductPage(ctx) {
           h('span', { text: down[0].toUpperCase() + down.slice(1) })),
         week(s, p), ...staffed.map((c) => helpers(s, c, redraw)), list]).filter(Boolean),
       p.scoreReason ? h('p.scorereason', { text: `v${p.version} scored ${p.score.toFixed(1)}. ${p.scoreReason.text}.` }) : null,
+      ownerLine(s, p),
       actions(ctx, s, p, leave),
       h('button.btn.nx-pmore',{ type: 'button', text: 'More about this product', onclick: () => leave('reports', { productId: p.id }) }),
     ];
@@ -194,7 +195,7 @@ export function createProductPage(ctx) {
     const causes = productCauses(s, p.id);
     const sig = JSON.stringify([causes, s.outage, customerChange(s, p.id).net, p.customers, p.boxed?.installed, brokenTime(s, p).words, causes.flatMap((c) => c.helpers.map((x) => helperCost(s, x))),
       causes.map((c) => (c.fix === 'staff' && !c.helpers.length ? runwayAfterHire(s, { job: CAUSE_JOBS[c.key] }) : null)),
-      p.version, p.scoreReason?.text,
+      p.version, p.scoreReason?.text, p.ownerId,
       Object.values(productMoney(s, p)).map(weekMoney), productTrend(s, p).word,
       s.projects.some((j) => j.kind === 'update' && j.productId === p.id), s.unlocks?.marketing,
       // What each responder's row says moves with their job, which the outage itself does not record.

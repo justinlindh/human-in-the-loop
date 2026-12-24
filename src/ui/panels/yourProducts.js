@@ -1,6 +1,7 @@
 // What each live product brings in a week, and the list of them that the Products menu opens on.
 import { h, setText, setClass, setHidden, fmtMoney, fmtNum } from '../dom.js';
 import { icon } from '../icons.js';
+import { portrait } from '../widgets.js';
 import { modelCostPerCustomer } from '../../sim/economy.js';
 import { boxRevenue, outOfStock } from '../../sim/boxed.js';
 import { customerChange } from '../../sim/causes.js';
@@ -42,6 +43,12 @@ export function totals(s) {
   return liveOnes(s).map((p) => productMoney(s, p)).reduce((a, m) => ({ in: a.in + m.monthly + m.boxes, model: a.model + m.model, net: a.net + m.net }), { in: 0, model: 0, net: 0 });
 }
 
+// The game names the owner, so it is only shown.
+export function ownerLine(s, p) {
+  const who = s.staff.find((x) => x.id === p.ownerId);
+  return h('span.yp-owner.small.muted', null, ...(who ? ['Owner: ', portrait(who, 30), who.name] : ['No owner until its next update']));
+}
+
 export function productList(ctx, s, bind, onNew) {
   const total = h('b.num.yp-total');
   const split = h('div.small.muted');
@@ -55,9 +62,17 @@ export function productList(ctx, s, bind, onNew) {
     const trend = h('span.small');
     const count = h('span.small.muted.num');
     const problem = h('span.yp-problem.warn-t.small');
+    const who = h('span.yp-who', null, h('b', { text: `${p.name} v${p.version}` }), h('span.small.muted', { text: `Score ${p.score.toFixed(1)}` }), count);
+    let owner = null, shown;
     bind((st) => {
       const cur = st.products.find((x) => x.id === p.id);
       if (!cur) return;
+      if (!owner || shown !== cur.ownerId) {
+        owner?.remove();
+        shown = cur.ownerId;
+        owner = ownerLine(st, cur);
+        who.append(owner);
+      }
       const m = productMoney(st, cur);
       setText(money, `${weekMoney(m.net)}/wk`);
       setClass(money, `num yp-money${m.net < 0 ? ' bad-t' : ''}`);
@@ -71,7 +86,7 @@ export function productList(ctx, s, bind, onNew) {
     });
     return h('button.card.yp-row', { type: 'button', dataset: { product: p.id }, onclick: () => ctx.productPage?.open(p.id) },
       h('span.yp-pic', null, icon(`cat.${p.category}`, { size: 36 })),
-      h('span.yp-who', null, h('b', { text: `${p.name} v${p.version}` }), h('span.small.muted', { text: `Score ${p.score.toFixed(1)}` }), count),
+      who,
       h('span.yp-sum', null, money, trend),
       problem);
   });

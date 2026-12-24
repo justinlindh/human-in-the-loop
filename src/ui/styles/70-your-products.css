@@ -5,7 +5,9 @@
 .yp-new { min-height: 44px; }
 .yp-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.2em 0.6em; width: 100%; min-height: 56px; text-align: left; font: inherit; color: inherit; cursor: pointer; }
 .yp-who { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
-.yp-sum { display: flex; flex-direction: column; align-items: flex-end; white-space: nowrap; }
+.yp-owner { display: flex; align-items: center; flex-wrap: wrap; gap: 0.3em; }
+.yp-owner .portrait { flex: none; border-radius: 50%; }
+.yp-sum {display: flex; flex-direction: column; align-items: flex-end; white-space: nowrap; }
 .yp-money { font-size: 1.15em; }
 .yp-problem { grid-column: 2 / -1; font-weight: 700; }
 .yp-back { align-self: flex-start; min-height: 44px; margin-bottom: 0.4em; }
