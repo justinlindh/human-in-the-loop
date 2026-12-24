@@ -479,10 +479,12 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
 
       const list = dates(s, signals.committed);
       const effects = groupEffects(s, Infinity).length;
-      const waits = effects > 0 || signals.committed.length > 0;
+      // A market trend and Fame are on the card too, once there is something to sell into the market.
+      const extra = !seen.has('income') ? null : s.market?.trend && s.market.trend !== 'steady' ? 'Market trend' : s.fame > 0 ? 'Fame' : null;
+      const waits = effects > 0 || signals.committed.length > 0 || !!extra;
       // With nothing coming up and nothing to explain, the bar has no calendar strip.
       setHidden(calendar, !waiting && !list.length && !waits);
-      setText(about, effects ? 'Effects' : 'Payments');
+      setText(about, effects ? 'Effects' : signals.committed.length ? 'Payments' : extra ?? 'Payments');
       // A new company has nothing to put behind the phone's key.
       setHidden(more, !(waits || ['income', 'brand', 'ik'].some((k) => seen.has(k))));
       const sig = waiting ? 'unstarted' : `${waits}|${list.map((x) => `${x.text}${x.in}`).join('|')}`;

@@ -62,6 +62,19 @@ it('counts the same weeks left in the red on the bar and the needs row, also jus
   expect(bar).toBe(row);
 });
 
+it('gives a company that has shipped a way to the market trend with nothing else waiting', () => {
+  const s = game(1);
+  const p = addProduct(s);
+  p.mrr = 500;
+  s.market.trend = 'api_economy';
+  s.market.trendWeeksLeft = 7;
+  const { root } = screen(s);
+  const key = root.querySelector('.nx-calendar .nx-about');
+  expect(key.textContent).toBe('Market trend');
+  key.click();
+  expect(root.textContent).toContain('7 weeks left');
+});
+
 it('names a boxed product\'s outage by what is wrong with its disks', () => {
   for (const [kind, words] of [['supply_chain', 'ships infected disks'], ['outage', "is broken on customers' machines"]]) {
     const s = game(1);
