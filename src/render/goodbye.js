@@ -73,7 +73,8 @@ export function along(from, path, far) {
 export function createGoodbyes({ office, recs, spotlights, walkTo, stepWalker, speed = () => 1 }) {
   let run = null, refused = null, hadOne = false;
 
-  function meet(state) { hadOne = (state?.flags?.longestServedLeft ?? 0) >= VETERAN_WEEKS; }
+  // Someone who goes during a tick is counted before the week moves on, and filmed after it: a week less.
+  function meet(state) { hadOne = (state?.flags?.longestServedLeft ?? 0) + 1 >= VETERAN_WEEKS; }
 
   function start(state, e) {
     const r = recs.get(e.staffId);
