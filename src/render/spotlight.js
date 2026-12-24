@@ -2,19 +2,20 @@
 // (renderer.spotlight()) and stops ticking while one plays; the office, the moment and the sound go on.
 // Routine life (standups, coffee, pair games) never spotlights.
 //
-// createSpotlights() -> { begin(kind, cut, expect, at, alive, holds), end(key), current(), where(), cut(), clear() }
+// createSpotlights() -> { begin(kind, cut, expect, at, alive, holds, caption), end(key), current(), where(), cut(), clear() }
 //   begin  a moment starts: kind is its hitl:moment key ('printer_jam', 'waffle_party'), cut ends it
 //          early (the Skip control), expect is how long it should play in seconds (a number, or a
 //          function for a moment whose length changes as it goes), at where it plays (a function
 //          returning { x, z }), holds that it stops the clock for all of it, however lately another
-//          moment did. Returns the spotlight's own key.
+//          moment did, caption the line shown while it plays (else its kind's own). Returns the
+//          spotlight's own key.
 //   end    it ended (its own end, or cut): safe to call twice.
-//   current() -> null | { kind, key, since, expectedSeconds, window, holds }: the oldest spotlight still
+//   current() -> null | { kind, key, since, caption, expectedSeconds, window, holds }: the oldest spotlight still
 //          playing; window, when its kind has one, is how many seconds of play it keeps others away;
 //          holds, when begin() asked for it or its kind always does.
 //   where() -> null | { x, z }: where the current one plays, for quieting chatter round it.
 //   cut()  ends the current one early; false when none plays.
-// Every start and end is announced: window event hitl:spotlight { active, kind, key }.
+// Every start and end is announced: window event hitl:spotlight { active, kind, key, caption }.
 
 import { MOMENT_KINDS } from './spotlight-kinds.js';
 
@@ -30,11 +31,11 @@ export function createSpotlights({ camera = null } = {}) {
     if (s?.at) camera?.hold(s.key, s.at, { zoom: MOMENT_KINDS[s.kind]?.zoom ?? 1.8 });
   }
   const announce = (active, s) => {
-    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('hitl:spotlight', { detail: { active, kind: s.kind, key: s.key, caption: MOMENT_KINDS[s.kind]?.caption } }));
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('hitl:spotlight', { detail: { active, kind: s.kind, key: s.key, caption: s.caption ?? MOMENT_KINDS[s.kind]?.caption } }));
   };
-  function begin(kind, cut = null, expect = null, at = null, alive = null, holds = false) {
+  function begin(kind, cut = null, expect = null, at = null, alive = null, holds = false, caption = undefined) {
     if (!MOMENT_KINDS[kind]?.spotlight) return null;
-    const s = { kind, key: `${kind}-${++seq}`, since: typeof performance !== 'undefined' ? performance.now() : 0, cut, expect, at, alive, holds };
+    const s = { kind, key: `${kind}-${++seq}`, since: typeof performance !== 'undefined' ? performance.now() : 0, cut, expect, at, alive, holds, caption };
     live.set(s.key, s);
     focus();
     announce(true, s);
@@ -52,7 +53,7 @@ export function createSpotlights({ camera = null } = {}) {
     if (!s) return null;
     const e = typeof s.expect === 'function' ? s.expect() : s.expect;
     const { caption, window, holds } = MOMENT_KINDS[s.kind] ?? {};
-    return { kind: s.kind, key: s.key, since: s.since, caption, ...(s.holds || holds ? { holds: true } : {}), ...(Number.isFinite(e) ? { expectedSeconds: e } : {}), ...(window === undefined ? {} : { window }) };
+    return { kind: s.kind, key: s.key, since: s.since, caption: s.caption ?? caption, ...(s.holds || holds ? { holds: true } : {}), ...(Number.isFinite(e) ? { expectedSeconds: e } : {}), ...(window === undefined ? {} : { window }) };
   }
   function where() {
     const s = live.values().next().value;

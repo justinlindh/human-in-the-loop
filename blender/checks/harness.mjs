@@ -80,12 +80,13 @@ export async function startHarness({ gpu = wantGpu(), browsers = 1, auditDraws =
   // Every check renders under the render lock for its mode: a GPU slot, or the software lock.
   holdRenderLock(gpu ? 'gpu' : 'software');
   timer.mark('lock');
-  // HITL_VITE_CACHE gives the server its own dependency cache, so checks running side by side never
-  // re-optimize (and reload) each other's dependencies.
-  const cacheDir = process.env.HITL_VITE_CACHE || undefined;
+  // The harness bundles another dependency list from a plain dev server, so it has a cache of its own:
+  // sharing one, whichever starts second rebundles under the first, whose page then gets HTTP 504 for
+  // a dependency. HITL_VITE_CACHE moves it, for checks running side by side.
+  const cacheDir = process.env.HITL_VITE_CACHE || '.vite/harness';
   // three-mesh-bvh is bundled when the server starts: found later, on a tool's first import, it would
   // make Vite rebundle dependencies and reload the page mid-run.
-  const server = await createServer({ ...(cacheDir ? { cacheDir } : {}), plugins: params.length ? [paramPlugin(params)] : [], server: { port: 0, strictPort: false }, optimizeDeps: { include: ['three-mesh-bvh'] }, logLevel: 'error' });
+  const server = await createServer({ cacheDir,plugins: params.length ? [paramPlugin(params)] : [], server: { port: 0, strictPort: false }, optimizeDeps: { include: ['three-mesh-bvh'] }, logLevel: 'error' });
   timer.mark('createServer');
   await server.listen();
   timer.mark('listen');
@@ -129,9 +130,16 @@ export async function startHarness({ gpu = wantGpu(), browsers = 1, auditDraws =
       });
       await page.addInitScript(`${auditDraws ? `(${installDrawAudit.toString()})();` : ''}${INIT}`);
       pt.mark('initScript');
-      await page.goto(`${base}?snap=1&${query}`, { waitUntil: 'load', timeout: 90000 });
+      // A failure while the page loads says what the page saw (failed requests, errors) on its first
+      // line, which is all a check prints.
+      const explain = (e) => {
+        const seen = [...failedLoads, ...errors].slice(0, 4);
+        if (seen.length) e.message = e.message.replace(/$/m, ` [page saw: ${seen.join('; ').replace(/\s+/g, ' ')}]`);
+        throw e;
+      };
+      await page.goto(`${base}?snap=1&${query}`, { waitUntil: 'load', timeout: 90000 }).catch(explain);
       pt.mark('goto');
-      await page.waitForFunction(() => window.__HITL && window.__hitlRender?.ready, null, { timeout: 120000, polling: 50 });
+      await page.waitForFunction(() => window.__HITL && window.__hitlRender?.ready, null, { timeout: 120000, polling: 50 }).catch(explain);
       pt.mark('waitReady');
       if (blocked.length) throw new Error(`harness: the page requested the network (blocked): ${blocked.slice(0, 3).join(', ')}`);
       // Reset the game stream now, once model loading and the page's own bootstrap draws are behind
@@ -191,7 +199,7 @@ export async function startHarness({ gpu = wantGpu(), browsers = 1, auditDraws =
         const gameRandom = Math.random;
         Math.random = window.__tool(() => Math.random);
         try { await import('/blender/checks/tool-preload.js'); } finally { Math.random = gameRandom; }
-      });
+      }).catch(explain);
       pt.mark('toolPreload');
       // Cold-start cost for this one page: navigation, model/font readiness, and tool preload. Added
       // to startHarness()'s own phases, this is where openScene's time actually goes.

@@ -108,6 +108,8 @@ export const B = {
   pointsGrowthPerYear: 0.1, expectationGrowth: 0.1, expectationYearsCap: 5, reviewNoise: 0.9, balancePenaltyBelow: 0.08, balancePenalty: 0.8,
   qualityBase: 0.5, autoQualityBase: 0.3, autoQualityPerCap: 0.6, autoAssistQuality: 0.9,
   reviewBase: 6.1, reviewScale: 4.1, fitScoreScale: 3.3, reviewsReliabilityBonus: 0.1, updateDropWarn: 0.5,
+  // A new product scoring `hit` or more, or under `flop`, gets the launch card wherever it launches (launch-note.js).
+  launchCard: { hit: 9, flop: 5 },
   // The line that says why a launch scored what it did, in review points: from `good` up a new product names what
   // helped it, below that whatever cost it `heldBack` or more; an update that moved by `same` or less is about as good
   // as the last version; a part that did less than `noticed` is never named.
@@ -316,8 +318,9 @@ export const B = {
     shownExpiry: true, droughtRule: true, smallDecisions: true, firstTest: true,
   },
   // The first user test under B.pacing.firstTest: the share of the project's work that fixing the problem adds and
-  // skipping the test saves, and the points a fixed problem adds to every review.
-  firstTest: { fixWork: 0.1, skipWork: 0.1, reviewBonus: 1 },
+  // skipping the test saves, and the points a fixed problem adds to every review. Once the work is done, the launch
+  // waits holdWeeks at most for a question that has not opened yet, and goes ahead at once under a cash warning.
+  firstTest: { fixWork: 0.1, skipWork: 0.1, reviewBonus: 1, holdWeeks: 3 },
   // The attention clock, in real seconds: `gap` is the least running play between two asks (`gapFast` above
   // 1x speed), `launchGap` the least between two launch cards (`launchGapFast` above 1x), `quiet` the hush
   // after a modal or beat, `expiry` how long a low-priority ask waits before it resolves to its default, and at
@@ -333,13 +336,14 @@ export const B = {
   // another waits emergencyGapShare of the fast gap after the first was presented. A card from the attack last
   // presented, or a rush card, opens followUpGap seconds of running play after the last card closes. After a
   // panel the player opened closes, an ask waits panelBreath real seconds of running play, an emergency
-  // panelBreathEmergency. Above 1x a question that never expires may open after the 1x gap, and the next
-  // everyday ask then waits longer by the time it came early, bigWaitCap seconds of running play at most.
+  // panelBreathEmergency. While a finished first launch waits for its question, that question needs only
+  // launchBreath after a panel or a card. Above 1x a question that never expires may open after the 1x gap, and
+  // the next everyday ask then waits longer by the time it came early, bigWaitCap seconds of running play at most.
   attention: {
     gap: 90, gapFast: 150, launchGap: 90, launchGapFast: 150, quiet: 45, expiry: 180, momentWindow: 300, momentCap: 25, watchWindow: 600, watchStretch: 180, yakGap: 20,
     botGapWeeks: 11, botExpiryWeeks: 22, staleWeeks: 52, queueCap: 3, openExpiry: 120,
     drought: 240, botDroughtWeeks: 30, emergencyGapShare: 0.5, followUpGap: 5,
-    panelBreath: 5, panelBreathEmergency: 3, bigWaitCap: 150,
+    panelBreath: 5, panelBreathEmergency: 3, launchBreath: 1, bigWaitCap: 150,
   },
   // Under B.pacing.askRates the game shows about 0.4 asks per running minute at 1x in all. The staff-prompt
   // roll is cut. Random events still roll at randomEventChance; cardChance is the share that becomes a card,

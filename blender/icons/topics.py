@@ -1,5 +1,5 @@
-"""The things pictured for product categories, research, training, product sizes and eras, the marks over
-people's heads and the mood faces. They exist only as pictures. A function named kind_id builds the picture `kind.id` (cat_notes makes cat.notes) in the
+"""The things pictured for product categories, approaches and sizes, AI vendors, research, training, eras and review
+outlets, the marks over people's heads and the mood faces. They exist only as pictures. A function named kind_id builds the picture `kind.id` (cat_notes makes cat.notes) in the
 current scene, Z up, facing -Y. Helpers start with an underscore.
 
 Shapes are few and fat, with wide round edges, so they read at 24 px. items.mjs notes a fingerprint of
@@ -21,6 +21,13 @@ VIEWS = {'cat.notes': FACE, 'cat.email': FACE, 'cat.pm': FACE, 'cat.crm': FACE, 
          'research.squish': (30, 18), 'research.onboarding_kit': (30, 34), 'train.conference': (30, 14), 'train.course': (32, 26),
          'era.preinternet': (30, 18), 'era.dotcom': (18, 14), 'era.web2': (24, 16), 'era.classic': (24, 24), 'era.chatgbt': (24, 14),
          'era.agents': (26, 14), 'era.consolidation': (22, 14), 'era.plateau': (24, 22),
+         'press.techcrunchy': (22, 16), 'press.vergence': (12, 10), 'press.hackerolds': (20, 12), 'press.wiredish': (18, 12),
+         'press.byteregister': (26, 20), 'press.desktopreview': (26, 14), 'press.sharewarecircular': (18, 12),
+         'angle.boxed': (30, 18), 'angle.web': (20, 14), 'angle.mobile': (24, 14), 'angle.api': (14, 10), 'angle.freemium': (30, 24),
+         'angle.onprem': (32, 20), 'angle.copilot': (20, 10), 'angle.agent': (20, 8), 'angle.summarizer': (30, 24),
+         'angle.workflow': (34, 22), 'angle.native': (20, 14), 'angle.voice': (20, 14), 'angle.vertical': (24, 14),
+         'model.claudius': (16, 8), 'model.chatgbt': (16, 10), 'model.gemenai': (16, 12), 'model.grokk': (18, 12),
+         'model.llamarama': (34, 10), 'model.deepsleep': (16, 10), 'model.mistrale': (16, 10),
          'mark.sweat': MARK, 'mark.sparkle': MARK, 'mark.storm': MARK, 'mark.lightbulb': MARK, 'mark.heart': MARK, 'mark.zzz': MARK,
          'mark.exclamation': MARK, 'mark.music': MARK, 'mark.typing': MARK, 'mark.tired': MARK, 'mark.music_like': MARK,
          'mark.music_dislike': MARK, 'mark.study': MARK, 'mood.ok': MOOD, 'mood.coasting': MOOD, 'mood.burnout': MOOD, 'mood.away': MARK}
@@ -639,6 +646,378 @@ def era_plateau():
     _cliff('grass', (0.575, 0.84), (0.575, 0.99), 'leaf', bevel=0.05)
     _tube('mast', [(0.0, 0, 0.96), (0.0, 0, 1.72)], 0.045, 'plastic_charcoal')
     _slab('flag', [(0.03, 1.28), (0.03, 1.7), (0.64, 1.49)], 0.09, 0, 'role_sales', bevel=0.025)
+
+
+# Review outlets
+
+def press_techcrunchy():
+    # A biscuit in the shape of a microchip, with a bite out of its corner.
+    bite = [(x, z) for at in ((0.55, 0.9, 0.19, 270, 177), (0.36, 1.1, 0.19, 270, 158)) for x, _, z in _arc(*at, n=8)]
+    _slab('biscuit', [*bite, *_round(1.1, 1.1, 0.16, 0, 0.62)[7:]], 0.26, 0.0, 'wood_honey', bevel=0.04)
+    for i, at in enumerate((-0.3, 0.0, 0.3)):
+        box(f'left{i}', (0.2, 0.1, 0.13), (-0.6, 0, 0.62 + at), 'gold', bevel=0.035, segments=3)
+        box(f'low{i}', (0.13, 0.1, 0.2), (at, 0, 0.02), 'gold', bevel=0.035, segments=3)
+    box('right', (0.2, 0.1, 0.13), (0.6, 0, 0.32), 'gold', bevel=0.035, segments=3)
+    box('top', (0.13, 0.1, 0.2), (-0.3, 0, 1.22), 'gold', bevel=0.035, segments=3)
+    for i, (x, z, r) in enumerate(((-0.24, 0.88, 0.14), (0.1, 0.62, 0.14), (-0.27, 0.38, 0.13), (0.3, 0.32, 0.12))):
+        uvsphere(f'choc{i}', r, (x, -0.12, z), 'coffee', seg=28, rings=18, scale=(1, 0.6, 1))
+    for i, (x, z, r) in enumerate(((0.56, 1.1, 0.085), (0.66, 0.9, 0.055))):
+        uvsphere(f'crumb{i}', r, (x, -0.02, z), 'wood_honey', seg=20, rings=14)
+
+
+def press_vergence():
+    # Two eyes that meet on the same small thing.
+    for sx in (-1, 1):
+        torus(f'rim{sx}', 0.4, 0.105, (sx * 0.47, 0, 0.72), 'led_red', rot=FRONT, major_seg=64, minor_seg=18).scale = (1, 1, 1.42)
+        cyl(f'white{sx}', 0.4, 0.12, (sx * 0.47, 0, 0.72), 'paper', verts=64, bevel=0.02, rot=FRONT).scale = (1, 1, 1.42)
+        cyl(f'iris{sx}', 0.2, 0.08, (sx * 0.35, -0.08, 0.6), 'role_support', verts=48, bevel=0.03, segments=4, rot=FRONT)
+        cyl(f'pupil{sx}', 0.13, 0.06, (sx * 0.31, -0.13, 0.58), 'eye', verts=40, bevel=0.025, segments=4, rot=FRONT)
+        uvsphere(f'shine{sx}', 0.045, (sx * 0.31 - 0.045, -0.16, 0.635), 'paper', seg=20, rings=14)
+    uvsphere('bridge', 0.15, (0, -0.02, 0.74), 'led_red', seg=36, rings=24, scale=(1, 0.8, 1.7))
+
+
+def press_hackerolds():
+    # A computer old enough to have grown a moustache.
+    box('monitor', (1.2, 0.6, 1.08), (0, 0.1, 0.62), 'wall_trim', bevel=0.13, segments=6)
+    _slab('screen', _round(0.94, 0.7, 0.14, 0, 0.7), 0.08, -0.21, 'screen_bg', bevel=0.03)
+    for sx in (-1, 1):
+        _tube(f'eye{sx}', [(sx * 0.21, -0.27, 0.66), (sx * 0.21, -0.27, 0.8)], 0.075, 'screen_green')
+        o = uvsphere(f'brow{sx}', 0.2, (sx * 0.24, -0.27, 1.0), 'paper', seg=32, rings=20, scale=(1.15, 0.5, 0.45))
+        o.rotation_euler = (0, sx * math.radians(14), 0)
+        o = uvsphere(f'tash{sx}', 0.24, (sx * 0.21, -0.32, 0.36), 'paper', seg=36, rings=24, scale=(1.15, 0.6, 0.62))
+        o.rotation_euler = (0, sx * math.radians(24), 0)
+        uvsphere(f'tip{sx}', 0.12, (sx * 0.47, -0.32, 0.23), 'paper', seg=28, rings=18, scale=(1.1, 0.7, 0.8))
+
+
+def press_wiredish():
+    # A cable that almost spells something, with one bent prong.
+    line = [(-0.7, 1.12), (-0.66, 0.66), (-0.5, 0.18), (-0.26, 0.2), (-0.12, 0.6), (0.06, 0.62), (0.18, 0.2), (0.42, 0.16), (0.52, 0.42), (0.54, 0.74)]
+    _tube('cable', _front(_smooth(line), 0), 0.14, 'role_support')
+    _slab('plug', [(0.36, 0.66), (0.74, 0.66), (0.92, 0.84), (0.92, 1.14), (0.18, 1.14), (0.18, 0.84)], 0.44, 0, 'plastic_charcoal', bevel=0.07)
+    _tube('prong', [(0.36, 0, 1.12), (0.36, 0, 1.46)], 0.08, 'metal_dark')
+    _tube('bent', [(0.72, 0, 1.12), (0.72, 0, 1.28), (0.92, 0, 1.42)], 0.08, 'metal_dark')
+
+
+def press_byteregister():
+    # A cash register that rings up in ones and noughts.
+    box('drawer', (1.2, 0.96, 0.3), (0, 0, 0.15), 'fabric_navy', bevel=0.06, segments=4)
+    _slab('pull', _round(0.34, 0.1, 0.045, 0, 0.15), 0.07, -0.5, 'gold', bevel=0.025)
+    body = _slab('body', [(-0.42, 0.28), (0.44, 0.28), (0.44, 0.98), (0.14, 0.98), (-0.42, 0.5)], 1.1, 0, 'role_engineer', bevel=0.06)
+    body.rotation_euler = (0, 0, math.pi / 2)
+    slope = math.atan2(0.48, 0.56)
+    for r, t in enumerate((0.27, 0.68)):
+        for c in range(4):
+            cyl(f'key{r}{c}', 0.1, 0.12, (-0.36 + c * 0.24, -0.42 + 0.56 * t - 0.02, 0.5 + 0.48 * t + 0.03), 'role_marketer' if c == 3 else 'paper', verts=28, bevel=0.035, segments=4, rot=(slope, 0, 0))
+    _slab('sign', _round(0.94, 0.46, 0.1, 0, 1.2), 0.3, 0.26, 'role_engineer', bevel=0.06)
+    _slab('glass', _round(0.76, 0.3, 0.06, 0, 1.21), 0.05, 0.1, 'screen_bg', bevel=0.02)
+    for x, digit in ((-0.2, 1), (0.02, 0), (0.24, 1)):
+        if digit:
+            _tube(f'one{x}', [(x, 0.06, 1.13), (x, 0.06, 1.29)], 0.036, 'screen_green')
+        else:
+            torus(f'nought{x}', 0.078, 0.034, (x, 0.06, 1.21), 'screen_green', rot=FRONT, major_seg=32, minor_seg=12).scale = (0.85, 1, 1.1)
+    _tube('crank', [(0.56, 0.05, 0.62), (0.72, 0.05, 0.62), (0.72, -0.08, 0.96)], 0.045, 'metal_soft')
+    uvsphere('knob', 0.095, (0.72, -0.09, 1.02), 'led_red', seg=28, rings=18)
+
+
+def press_desktopreview():
+    # A glossy monthly with a computer on its cover and a star for it.
+    _slab('back', _round(1.16, 1.32, 0.05, 0.03, 0.66), 0.05, 0.09, 'out_orange', bevel=0.02)
+    _slab('pages', _round(1.12, 1.26, 0.04, 0.02, 0.66), 0.12, 0.02, 'paper_sheet', bevel=0.015)
+    _slab('cover', _round(1.16, 1.32, 0.05, 0, 0.66), 0.05, -0.06, 'out_orange', bevel=0.02)
+    _slab('title', _round(0.92, 0.2, 0.06, 0, 1.13), 0.06, -0.09, 'role_marketer', bevel=0.02)
+    _slab('case', _round(0.8, 0.6, 0.1, -0.06, 0.69), 0.14, -0.13, 'paper', bevel=0.045)
+    _slab('screen', _round(0.6, 0.4, 0.07, -0.06, 0.71), 0.05, -0.21, 'screen_blue', bevel=0.018)
+    _slab('foot', _round(0.84, 0.16, 0.06, -0.03, 0.31), 0.2, -0.14, 'paper', bevel=0.045)
+    _slab('star', _star(0.56, 0.12, 0.36, 0.17, 5), 0.18, -0.26, 'role_marketer', bevel=0.04)
+
+
+def press_sharewarecircular():
+    # A disk that goes round and round.
+    for i in range(2):
+        a = 180 * i
+        _tube(f'way{i}', _arc(0, 0.7, 0.76, a + 22, a + 150, y=0.04), 0.095, 'role_marketer')
+        t = math.radians(a + 158)
+        put = lambda u, v: ((0.76 + v) * math.cos(t) - u * math.sin(t), 0.7 + (0.76 + v) * math.sin(t) + u * math.cos(t))
+        _slab(f'head{i}', [put(-0.1, -0.25), put(-0.1, 0.25), put(0.27, 0.0)], 0.2, 0.04, 'role_marketer', bevel=0.05)
+    _slab('disk', [(-0.55, 0.13), (0.55, 0.13), (0.55, 1.12), (0.4, 1.27), (-0.55, 1.27)], 0.18, -0.22, 'role_sales', bevel=0.045)
+    _slab('shutter', _round(0.54, 0.34, 0.05, 0.0, 1.09), 0.06, -0.32, 'metal_soft', bevel=0.02)
+    _slab('label', _round(0.8, 0.56, 0.06, 0.0, 0.45), 0.05, -0.32, 'paper', bevel=0.02)
+    _heart('heart', 0.0, 0.46, 0.23, -0.37, 'led_red')
+
+
+# Product approaches
+
+def _smooth(line, n=8):
+    """A smooth curve through a line of flat points."""
+    ends, pts = [line[0], *line, line[-1]], []
+    for a, b, c, d in zip(ends, ends[1:], ends[2:], ends[3:]):
+        for t in (i / n for i in range(n)):
+            pts.append(tuple(0.5 * (2 * q + (r - p) * t + (2 * p - 5 * q + 4 * r - s) * t * t + (3 * q - p - 3 * r + s) * t ** 3) for p, q, r, s in zip(a, b, c, d)))
+    return [*pts, line[-1]]
+
+
+def _front(line, y):
+    return [(x, y, z) for x, z in line]
+
+
+def angle_boxed():
+    box('box', (0.96, 0.4, 1.3), (-0.12, 0.12, 0.65), 'role_engineer', bevel=0.045, segments=4)
+    _slab('band', _round(0.94, 0.26, 0.03, -0.12, 0.24), 0.05, -0.08, 'role_marketer', bevel=0.02)
+    _slab('panel', _round(0.7, 0.52, 0.07, -0.12, 0.88), 0.06, -0.09, 'paper', bevel=0.025)
+    _slab('star', _star(-0.12, 0.87, 0.23, 0.11, 5), 0.07, -0.13, 'led_red', bevel=0.025)
+    _slab('disk', [(0.08, 0.0), (0.76, 0.0), (0.76, 0.58), (0.66, 0.68), (0.08, 0.68)], 0.12, -0.34, 'plastic_charcoal', bevel=0.03)
+    _slab('shutter', _round(0.32, 0.2, 0.03, 0.42, 0.56), 0.05, -0.41, 'metal_soft', bevel=0.015)
+    _slab('label', _round(0.46, 0.28, 0.04, 0.42, 0.21), 0.05, -0.41, 'paper', bevel=0.015)
+
+
+def angle_web():
+    _slab('window', _round(1.4, 1.1, 0.12, 0, 0.55), 0.2, 0.0, 'paper', bevel=0.05)
+    _slab('bar', _round(1.4, 0.28, 0.1, 0, 0.96), 0.23, 0.0, 'role_support', bevel=0.05)
+    for i in range(3):
+        uvsphere(f'dot{i}', 0.055, (-0.53 + i * 0.16, -0.12, 0.96), 'paper', seg=20, rings=12, scale=(1, 0.5, 1))
+    _slab('name', _round(0.84, 0.18, 0.08, -0.1, 0.6), 0.06, -0.1, 'plastic_grey', bevel=0.025)
+    _slab('key', _round(0.84, 0.2, 0.09, -0.1, 0.3), 0.08, -0.1, 'role_engineer', bevel=0.035)
+    arrow = [(0, 0), (0, -0.7), (0.17, -0.55), (0.29, -0.82), (0.43, -0.75), (0.31, -0.49), (0.53, -0.49)]
+    _slab('pointer', [(0.26 + x, 0.42 + z) for x, z in arrow], 0.16, -0.3, 'role_marketer', bevel=0.04)
+
+
+def angle_mobile():
+    _slab('phone', _round(0.86, 1.5, 0.17, 0, 0.75), 0.2, 0.0, 'plastic_charcoal', bevel=0.06)
+    _slab('screen', _round(0.7, 1.32, 0.1, 0, 0.75), 0.05, -0.1, 'screen_blue', bevel=0.018)
+    for i, c in enumerate(('role_marketer', 'role_designer', 'role_support', 'paper', 'led_red', 'role_sales')):
+        _slab(f'app{i}', _round(0.24, 0.24, 0.07, -0.16 + (i % 2) * 0.32, 1.17 - (i // 2) * 0.33), 0.1, -0.14, c, bevel=0.035)
+    _slab('home', _round(0.34, 0.09, 0.04, 0, 0.21), 0.06, -0.13, 'paper', bevel=0.025)
+
+
+def angle_api():
+    brace = _smooth([(-0.36, 1.2), (-0.52, 1.17), (-0.6, 1.02), (-0.6, 0.78), (-0.66, 0.65), (-0.8, 0.6), (-0.66, 0.55), (-0.6, 0.42), (-0.6, 0.18), (-0.52, 0.03), (-0.36, 0.0)])
+    for sx in (-1, 1):
+        _tube(f'brace{sx}', _front([(-sx * x, z) for x, z in brace], 0), 0.12, 'role_engineer')
+    for i, c in enumerate(('role_marketer', 'led_red', 'role_support')):
+        uvsphere(f'dot{i}', 0.125, (-0.3 + i * 0.3, 0, 0.6), c, seg=32, rings=20)
+
+
+def angle_freemium():
+    box('gift', (0.92, 0.92, 0.66), (0, 0, 0.33), 'role_designer', bevel=0.05, segments=4)
+    box('lid', (1.04, 1.04, 0.22), (0, 0, 0.72), 'role_designer', bevel=0.05, segments=4)
+    for i, size in enumerate(((0.2, 0.96, 0.66), (0.96, 0.2, 0.66))):
+        box(f'ribbon{i}', size, (0, 0, 0.33), 'paper', bevel=0.02)
+    for i, size in enumerate(((0.2, 1.08, 0.24), (1.08, 0.2, 0.24))):
+        box(f'over{i}', size, (0, 0, 0.72), 'paper', bevel=0.03)
+    for sx in (-1, 1):
+        torus(f'bow{sx}', 0.15, 0.085, (sx * 0.22, sx * 0.1, 1.0), 'paper', rot=(math.pi / 2, 0, math.radians(24)), major_seg=44, minor_seg=16)
+    uvsphere('knot', 0.13, (0, 0, 0.94), 'paper', seg=28, rings=18)
+    # Its price: nothing, for now.
+    cyl('coin', 0.34, 0.12, (0.4, -0.66, 0.34), 'role_marketer', verts=56, bevel=0.035, segments=4, rot=FRONT)
+    torus('nought', 0.15, 0.05, (0.4, -0.73, 0.34), 'paper', rot=FRONT, major_seg=40, minor_seg=14).scale = (0.8, 1, 1.15)
+
+
+def angle_onprem():
+    _slab('house', [(-0.6, 0), (0.6, 0), (0.6, 0.86), (0, 1.3), (-0.6, 0.86)], 0.86, 0, 'paper', bevel=0.04)
+    _slab('roof', [(-0.8, 0.72), (0, 1.32), (0.8, 0.72), (0.8, 0.92), (0, 1.54), (-0.8, 0.92)], 1.06, 0, 'led_red', bevel=0.05)
+    for i, c in enumerate(('led_green', 'led_green', 'led_amber')):
+        z = 0.18 + i * 0.28
+        _slab(f'server{i}', _round(0.92, 0.23, 0.05, 0, z), 0.12, -0.45, 'plastic_charcoal', bevel=0.03)
+        uvsphere(f'light{i}', 0.055, (-0.32, -0.51, z), c, seg=20, rings=14)
+        _bar(f'slot{i}', 0.42, 0.14, z, -0.51, 'plastic_grey')
+
+
+def angle_copilot():
+    _robot(0, 0)
+    # A flying helmet, its goggles pushed up, and a scarf.
+    _turned('helmet', [(0.4, 0.92), (0.44, 0.97), (0.42, 1.12), (0.3, 1.3), (0.12, 1.38), (0.001, 1.39)], 0, 'wood_dark')
+    for sx in (-1, 1):
+        uvsphere(f'flap{sx}', 0.2, (sx * 0.38, 0.04, 0.8), 'wood_dark', seg=32, rings=20, scale=(0.5, 1, 1.3))
+        cyl(f'lens{sx}', 0.14, 0.1, (sx * 0.18, -0.32, 1.13), 'screen_blue', verts=40, bevel=0.03, segments=4, rot=FRONT)
+        torus(f'rim{sx}', 0.15, 0.05, (sx * 0.18, -0.34, 1.13), 'gold', rot=FRONT, major_seg=44, minor_seg=14)
+    torus('scarf', 0.27, 0.12, (0, 0, 0.36), 'led_red', major_seg=48, minor_seg=16)
+    _slab('end', [(0.06, 0.34), (0.28, 0.32), (0.34, 0.0), (0.12, -0.02)], 0.1, -0.34, 'led_red', bevel=0.035)
+
+
+def angle_agent():
+    lathe('suit', [(0.001, 0), (0.46, 0), (0.5, 0.08), (0.46, 0.3), (0.3, 0.46), (0.001, 0.5)], (0, 0, 0), 'plastic_charcoal', steps=56)
+    _slab('shirt', [(-0.17, 0.46), (0, 0.1), (0.17, 0.46)], 0.1, -0.4, 'paper', bevel=0.02)
+    _slab('tie', [(-0.055, 0.44), (-0.08, 0.16), (0, 0.06), (0.08, 0.16), (0.055, 0.44)], 0.08, -0.46, 'led_red', bevel=0.02)
+    box('head', (0.74, 0.54, 0.54), (0, 0, 0.74), 'paper', bevel=0.14, segments=6)
+    for sx in (-1, 1):
+        cyl(f'ear{sx}', 0.11, 0.08, (sx * 0.4, 0, 0.72), 'role_support', verts=28, bevel=0.025, rot=(0, math.pi / 2, 0))
+        _slab(f'glass{sx}', _round(0.29, 0.2, 0.07, sx * 0.17, 0.74), 0.08, -0.29, 'ink', bevel=0.03)
+    _slab('bridge', _round(0.2, 0.06, 0.025, 0, 0.8), 0.06, -0.29, 'ink', bevel=0.02)
+    lathe('hat', [(0.001, 0), (0.54, 0), (0.58, 0.04), (0.54, 0.08), (0.36, 0.09), (0.34, 0.3), (0.28, 0.38), (0.001, 0.34)], (0, 0, 0.96), 'fabric_navy', steps=56)
+    cyl('ribbon', 0.37, 0.1, (0, 0, 1.11), 'led_red', verts=56, bevel=0.02)
+
+
+def angle_summarizer():
+    for i in range(7):
+        box(f'page{i}', (1.0, 0.78, 0.115), (0.05 * math.sin(i * 2.3), 0.04 * math.cos(i * 1.7), 0.06 + i * 0.125), 'paper_loose' if i % 2 else 'paper', bevel=0.03, segments=3, rot=(0, 0, 0.09 * math.sin(i * 1.9)))
+    _slab('note', _round(0.62, 0.62, 0.05, 0.3, 0.33), 0.08, -0.56, 'role_marketer', bevel=0.025)
+    _bar('line', 0.4, 0.3, 0.4, -0.61, 'ink', h=0.09)
+    _bar('rest', 0.22, 0.21, 0.23, -0.61, 'ink', h=0.09)
+
+
+def angle_workflow():
+    for i, (x, tilt, c) in enumerate(((-0.72, 54, 'role_engineer'), (-0.28, 36, 'role_support'), (0.16, 17, 'role_marketer'), (0.6, 0, 'led_red'))):
+        t = math.radians(tilt)
+        at = lambda u, y, w: (x + u * math.cos(t) + w * math.sin(t), y, -u * math.sin(t) + w * math.cos(t))
+        box(f'tile{i}', (0.2, 0.62, 1.0), at(-0.1, 0, 0.5), c, bevel=0.05, segments=4, rot=(0, t, 0))
+        for j, (y, w) in enumerate(((-0.14, 0.76), (0.14, 0.28))):
+            cyl(f'pip{i}{j}', 0.09, 0.04, at(0.0, y, w), 'paper', verts=28, bevel=0.012, rot=(0, t + math.pi / 2, 0))
+
+
+def angle_native():
+    _slab('old', _round(1.3, 1.04, 0.1, -0.08, 0.66), 0.2, 0.08, 'wall_trim', bevel=0.05)
+    _slab('bar', _round(1.3, 0.26, 0.09, -0.08, 1.05), 0.23, 0.08, 'plastic_grey', bevel=0.05)
+    for i in range(3):
+        uvsphere(f'dot{i}', 0.05, (-0.58 + i * 0.15, -0.05, 1.05), 'paper', seg=20, rings=12, scale=(1, 0.5, 1))
+    _slab('chat', _round(1.16, 0.72, 0.24, 0.12, 0.5, n=10), 0.26, -0.2, 'role_support', bevel=0.08)
+    _slab('tail', [(-0.24, 0.24), (-0.3, -0.06), (0.06, 0.2)], 0.2, -0.2, 'role_support', bevel=0.05)
+    for i in range(3):
+        uvsphere(f'word{i}', 0.095, (-0.16 + i * 0.28, -0.33, 0.5), 'paper', seg=28, rings=18, scale=(1, 0.6, 1))
+
+
+def angle_voice():
+    lathe('speaker', [(0.001, 0), (0.36, 0), (0.42, 0.06), (0.42, 0.82), (0.36, 0.94), (0.001, 0.96)], (0, 0, 0), 'role_sales', steps=56)
+    torus('ring', 0.31, 0.05, (0, 0, 0.95), 'screen_cyan', major_seg=56, minor_seg=14)
+    for r in range(3):
+        for a in range(-2, 3):
+            t = math.radians(a * 24 + (12 if r % 2 else 0) - 90)
+            uvsphere(f'hole{r}{a}', 0.045, (0.395 * math.cos(t), 0.395 * math.sin(t), 0.22 + r * 0.17), 'ink', seg=14, rings=10)
+    for sx in (-1, 1):
+        for i, r in enumerate((0.64, 0.86)):
+            _tube(f'wave{sx}{i}', _arc(0, 0.5, r, -30 + (0 if sx > 0 else 180), 30 + (0 if sx > 0 else 180)), 0.065, 'role_marketer')
+
+
+def angle_vertical():
+    # Every slider in the middle, and one turned all the way up.
+    _slab('panel', _round(1.24, 1.4, 0.14, 0, 0.7), 0.2, 0, 'fabric_navy', bevel=0.055)
+    for i, (z, c) in enumerate(((0.44, 'role_engineer'), (1.12, 'role_marketer'), (0.34, 'role_support'))):
+        x = -0.36 + i * 0.36
+        _tube(f'slot{i}', [(x, -0.1, 0.24), (x, -0.1, 1.16)], 0.045, 'ink')
+        _tube(f'level{i}', [(x, -0.115, 0.24), (x, -0.115, z)], 0.05, c)
+        _slab(f'knob{i}', _round(0.29, 0.2, 0.07, x, z), 0.16, -0.18, 'paper', bevel=0.045)
+
+
+# AI vendors: a mascot each, in the vendor's colour
+
+def _eyes(z, y, gap=0.18, r=0.09, x=0.0):
+    for sx in (-1, 1):
+        uvsphere(f'eye{sx}', r, (x + sx * gap, y, z), 'eye', seg=28, rings=18, scale=(0.85, 0.5, 1.15))
+        uvsphere(f'shine{sx}', r * 0.32, (x + sx * gap - r * 0.25, y - r * 0.42, z + r * 0.45), 'paper', seg=16, rings=10)
+
+
+def model_claudius():
+    # A clay bust of a small emperor, on its stand.
+    cyl('stand', 0.3, 0.16, (0, 0, 0.0), 'wood_walnut', verts=48, bevel=0.04, segments=4)
+    _turned('bust', [(0.24, 0.06), (0.4, 0.16), (0.52, 0.28), (0.46, 0.4), (0.26, 0.46), (0.001, 0.47)], 0, 'paper')
+    sash = []
+    for t in (i / 12 for i in range(13)):
+        x, r = 0.56 * t - 0.3, 0.46 - 0.02 * t + 0.06 * math.sin(math.pi * t)
+        sash.append((x, -0.7 * math.sqrt(r * r - x * x) - 0.015, 0.4 - 0.2 * t))
+    _tube('sash', sash, 0.05, 'role_sales')
+    uvsphere('head', 0.46, (0, 0, 0.84), 'out_orange', seg=56, rings=36)
+    uvsphere('nose', 0.075, (0, -0.46, 0.76), 'out_orange', seg=24, rings=16)
+    _tube('smile', [(x, -0.4 - 0.02 * (1 - (x / 0.1) ** 2), 0.62 + 2.4 * x * x) for x in (i / 80 - 0.1 for i in range(17))], 0.024, 'ink')
+    _eyes(0.84, -0.415, 0.17, 0.095)
+    for sx in (-1, 1):
+        for i, a in enumerate((8, 34, 60, 86)):
+            t = math.radians(-90 + sx * a)
+            o = uvsphere(f'leaf{sx}{i}', 0.15, (0.42 * math.cos(t), 0.42 * math.sin(t), 1.07 + i * 0.012), 'gold', seg=24, rings=16, scale=(1.1, 0.45, 0.6))
+            o.rotation_euler = (0, -sx * math.radians(28), t + math.pi / 2)
+
+
+def model_chatgbt():
+    # A chat bubble that is also a cat.
+    _slab('bubble', _round(1.3, 0.98, 0.36, 0, 0.7, n=12), 0.4, 0.0, 'role_support', bevel=0.12, segments=6)
+    _slab('tail', [(-0.4, 0.3), (-0.52, -0.06), (-0.04, 0.24)], 0.26, 0.0, 'role_support', bevel=0.06)
+    for sx in (-1, 1):
+        _slab(f'ear{sx}', [(sx * 0.2, 1.1), (sx * 0.58, 0.96), (sx * 0.55, 1.5)][::sx], 0.24, 0.0, 'role_support', bevel=0.06)
+        _slab(f'inner{sx}', [(sx * 0.33, 1.14), (sx * 0.5, 1.08), (sx * 0.49, 1.34)][::sx], 0.06, -0.12, 'role_designer', bevel=0.02)
+        for i in (-1, 1):
+            _tube(f'whisker{sx}{i}', [(sx * 0.42, -0.2, 0.6 + i * 0.04), (sx * 0.7, -0.24, 0.6 + i * 0.1)], 0.026, 'paper')
+    _eyes(0.8, -0.2, 0.25, 0.115)
+    uvsphere('nose', 0.05, (0, -0.22, 0.64), 'role_designer', seg=20, rings=14, scale=(1.3, 0.7, 0.9))
+    _tube('mouth', _front(_smooth([(-0.16, 0.53), (-0.09, 0.47), (0, 0.55), (0.09, 0.47), (0.16, 0.53)]), -0.21), 0.027, 'ink')
+
+
+def _gem(p, x, y, z, s, material):
+    cyl(f'{p}low', 0.03 * s, 0.62 * s, (x, y, z + 0.31 * s), material, verts=8, r2=0.5 * s, bevel=0.02)
+    cyl(f'{p}top', 0.5 * s, 0.24 * s, (x, y, z + 0.74 * s), material, verts=8, r2=0.32 * s, bevel=0.02)
+
+
+def model_gemenai():
+    # Twin gems.
+    _gem('a', -0.2, 0.2, 0.3, 1.2, 'role_engineer')
+    _gem('b', 0.24, -0.34, 0.0, 0.98, 'screen_blue')
+    _eyes(1.12, -0.36, 0.18, 0.1, x=-0.22)
+    _eyes(0.64, -0.78, 0.15, 0.09, x=0.24)
+
+
+def model_grokk():
+    # A rock with opinions.
+    _slab('rock', [(-0.6, 0.0), (0.56, 0.0), (0.7, 0.34), (0.56, 0.86), (0.2, 1.12), (-0.26, 1.06), (-0.62, 0.74), (-0.72, 0.3)], 0.86, 0.0, 'plastic_grey', bevel=0.17, segments=2)
+    _eyes(0.58, -0.42, 0.24, 0.12)
+    for sx in (-1, 1):
+        _tube(f'brow{sx}', [(sx * 0.42, -0.45, 0.88), (sx * 0.12, -0.47, 0.76)], 0.055, 'ink')
+    _tube('mouth', _front(_smooth([(-0.16, 0.24), (0, 0.31), (0.18, 0.27)]), -0.43), 0.04, 'ink')
+    for i, (x, y, z, r) in enumerate(((-0.3, -0.1, 1.05, 0.17), (-0.08, -0.14, 1.12, 0.2), (0.14, -0.08, 1.12, 0.15))):
+        uvsphere(f'moss{i}', r, (x, y, z), 'leaf', seg=28, rings=18, scale=(1.2, 1.1, 0.6))
+
+
+def model_llamarama():
+    lathe('neck', [(0.001, 0), (0.4, 0), (0.46, 0.08), (0.36, 0.34), (0.3, 0.6), (0.001, 0.62)], (0, 0.12, 0), 'role_sales', steps=56)
+    uvsphere('head', 0.45, (0, 0, 0.88), 'role_sales', seg=56, rings=36, scale=(1, 0.95, 0.92))
+    uvsphere('muzzle', 0.27, (0, -0.36, 0.75), 'paper', seg=44, rings=28, scale=(1.1, 0.95, 0.8))
+    uvsphere('nose', 0.075, (0, -0.6, 0.84), 'ink', seg=20, rings=14, scale=(1.35, 0.6, 0.8))
+    _eyes(1.0, -0.375, 0.23, 0.105)
+    for sx in (-1, 1):
+        o = uvsphere(f'ear{sx}', 0.25, (sx * 0.32, 0.08, 1.36), 'role_sales', seg=32, rings=20, scale=(0.5, 0.45, 1.2))
+        o.rotation_euler = (0, sx * math.radians(16), 0)
+        o = uvsphere(f'inner{sx}', 0.16, (sx * 0.32, 0.0, 1.36), 'role_designer', seg=28, rings=18, scale=(0.45, 0.4, 1.2))
+        o.rotation_euler = (0, sx * math.radians(16), 0)
+    for i, (x, y, z, r) in enumerate(((0, -0.14, 1.27, 0.19), (-0.17, -0.02, 1.25, 0.16), (0.17, -0.02, 1.25, 0.16), (0, 0.08, 1.34, 0.18))):
+        uvsphere(f'tuft{i}', r, (x, y, z), 'paper', seg=28, rings=18)
+    torus('scarf', 0.36, 0.11, (0, 0.1, 0.38), 'role_marketer', major_seg=48, minor_seg=16)
+    for i, x in enumerate((0.14, 0.3)):
+        _slab(f'tassel{i}', _round(0.15, 0.3, 0.05, x, 0.19), 0.1, -0.36, 'role_marketer', bevel=0.035)
+
+
+def model_deepsleep():
+    uvsphere('sleeper', 0.56, (0, 0, 0.54), 'marker_blue', seg=60, rings=40, scale=(1.08, 1, 0.95))
+    for sx in (-1, 1):
+        _tube(f'eye{sx}', [(x, y - 0.01, z) for x, y, z in _arc(sx * 0.22, 0.58, 0.11, 200, 340, y=-0.52)], 0.032, 'ink')
+        uvsphere(f'cheek{sx}', 0.09, (sx * 0.38, -0.41, 0.42), 'role_designer', seg=24, rings=16, scale=(1, 0.5, 0.7))
+    uvsphere('mouth', 0.06, (0.02, -0.545, 0.38), 'ink', seg=20, rings=14, scale=(1, 0.4, 1.1))
+    lean = (0, math.radians(20), 0)
+    torus('brim', 0.42, 0.085, (0.1, 0, 0.94), 'role_sales', rot=lean, major_seg=56, minor_seg=18)
+    # The cap's rings follow its lean, striped like a nightcap.
+    for i, (r, r2, c) in enumerate(((0.42, 0.34, 'paper'), (0.34, 0.26, 'role_sales'), (0.26, 0.18, 'paper'))):
+        d = 0.09 + i * 0.17
+        cyl(f'cap{i}', r, 0.18, (0.1 + d * math.sin(lean[1]), 0, 0.96 + d * math.cos(lean[1])), c, verts=56, r2=r2, bevel=0.015, rot=lean)
+    _tube('tip', [(0.3, 0, 1.44), (0.48, 0, 1.46), (0.64, 0, 1.3)], 0.14, 'role_sales')
+    uvsphere('bobble', 0.15, (0.7, 0, 1.14), 'role_marketer', seg=32, rings=20)
+    for i, (x, z, k) in enumerate(((-0.5, 1.14, 0.14), (-0.22, 1.5, 0.11))):
+        zed = [(x - k, z + k), (x + k, z + k), (x - k, z - k), (x + k, z - k)]
+        for j in range(3):
+            _tube(f'z{i}{j}', _front(zed[j:j + 2], -0.1), 0.05, 'role_marketer')
+
+
+def model_mistrale():
+    # A warm southern wind in a beret.
+    for i, (x, y, z, r) in enumerate(((-0.38, 0.04, 0.42, 0.34), (0.0, 0, 0.56, 0.48), (0.4, 0.04, 0.44, 0.35), (-0.12, -0.04, 0.32, 0.32), (0.2, -0.04, 0.32, 0.32))):
+        uvsphere(f'puff{i}', r, (x, y, z), 'role_marketer', seg=48, rings=30)
+    _eyes(0.62, -0.45, 0.18, 0.095)
+    for sx in (-1, 1):
+        uvsphere(f'cheek{sx}', 0.08, (sx * 0.31, -0.39, 0.48), 'out_orange', seg=24, rings=16, scale=(1, 0.5, 0.7))
+    torus('blow', 0.055, 0.032, (0.0, -0.48, 0.42), 'ink', rot=FRONT, major_seg=28, minor_seg=12)
+    o = uvsphere('beret', 0.44, (0.06, 0, 1.0), 'led_red', seg=48, rings=30, scale=(1.05, 1, 0.34))
+    o.rotation_euler = (0, math.radians(12), 0)
+    _tube('stalk', [(0.09, 0, 1.12), (0.12, 0, 1.22)], 0.04, 'led_red')
+    lean = math.radians(52)
+    s, c = math.sin(lean), math.cos(lean)
+    uvsphere('baguette', 0.5, (0.36, -0.52, 0.22), 'wood_honey', seg=40, rings=26, scale=(0.24, 0.24, 1.0)).rotation_euler = (0, lean, 0)
+    for i in (-1, 0, 1):
+        o = uvsphere(f'cut{i}', 0.09, (0.36 + i * 0.22 * s, -0.625, 0.22 + i * 0.22 * c), 'wood_light', seg=20, rings=14, scale=(0.38, 0.35, 1.0))
+        o.rotation_euler = (0, lean - math.radians(40), 0)
 
 
 # Marks over people's heads. The game draws them about 30 px tall, so each is one or two very fat shapes,

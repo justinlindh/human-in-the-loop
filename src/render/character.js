@@ -3,6 +3,7 @@ import { GROWTH, DEAL } from './growth-tune.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { getTemplate } from './models.js';
 import { mat, color, paletteMaterial } from './materials.js';
+import { pill, roundedBox, roundedCylinder } from './prims.js';
 import { ROLE_COLORS, PALETTE } from './palette.js';
 import { characterLook, HEADSCARF } from './look.js';
 import { printParts, wardrobePrintParts } from './prints.js';
@@ -37,7 +38,7 @@ export const SLAP_AT = 0.5;
 
 const ANIMS = ['idle', 'typing', 'walk', 'run', 'slumped', 'burnout', 'celebrate', 'sip', 'cupsip', 'eat', 'recoil', 'peer', 'shoulder', 'swing', 'sigh', 'fan', 'despair', 'readpaper', 'readpapersit', 'slump', 'fanfrantic', 'carryhold', 'shoulderwalk', 'batswing', 'hide', 'flinch', 'pointscreen', 'wave', 'carry',
   'lie', 'sit', 'sprawl', 'play', 'paddle', 'browse', 'water', 'groan', 'playsit', 'read', 'study', 'nap', 'tired', 'desknap', 'point', 'press', 'whisper', 'shake', 'facepalm', 'facepalmsit', 'pet', 'fidget', 'dilemma',
-  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare', 'reachbag', 'studyup', 'headshake', 'gotit', 'shrug', 'nodsit'];
+  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare', 'reachbag', 'studyup', 'showplate', 'putplate', 'holdcheck', 'holdcheckwalk', 'bouncecheck', 'headshake', 'gotit', 'shrug', 'nodsit'];
 // Dances always play their authored clips (rig on or off); the procedural pose is a stand-in bounce
 // for the moment before the rig model has loaded.
 const ALWAYS_CLIP = /^dance_/;
@@ -1070,6 +1071,39 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         tgt.headX = 0.34 +s(t * 0.9 + phase) * 0.03;
         tgt.lean = 0.02;
         break;
+      case 'showplate':
+        // Standing tall with a nameplate held out in both hands, for whoever is looking.
+        tgt.armLX = tgt.armRX = -1.2;
+        tgt.armLZ = 0.05; tgt.armRZ = -0.05;
+        tgt.headX = -0.06;
+        tgt.headZ = s(t * 2 + phase) * 0.07;
+        tgt.bodyY = Math.abs(s(t * 4)) * 0.008;
+        break;
+      case 'putplate':
+        // Both hands up and over the desk with it.
+        tgt.armLX = tgt.armRX = -2.2;
+        tgt.armLZ = 0.15; tgt.armRZ = -0.15;
+        tgt.lean = 0.2;
+        tgt.headX = -0.1;
+        break;
+      case 'holdcheck':
+      case 'holdcheckwalk':
+      case 'bouncecheck':
+        // Both hands on the top edge of something wide held up in front, the face over it (million.js):
+        // still, walking with it, and bouncing it up and down with a hop.
+        tgt.armLX = tgt.armRX = -1.95;
+        tgt.armLZ = -0.15; tgt.armRZ = 0.15;
+        tgt.headX = -0.12;
+        if (anim === 'holdcheckwalk') {
+          tgt.legL = s(t * 8) * 0.4; tgt.legR = -s(t * 8) * 0.4;
+          tgt.bodyY = Math.abs(s(t * 8)) * 0.02;
+        } else if (anim === 'bouncecheck') {
+          const up = Math.max(0, s(animT * 7));
+          tgt.bodyY = up * 0.12;
+          tgt.armLX = tgt.armRX = -1.95 - up * 0.35;
+          tgt.headX = -0.18;
+        }
+        break;
       case 'slump':
         // Standing, deflated: shoulders forward, head hanging, arms dangling.
         // Head hangs only a little, so the camera still sees the face.
@@ -1489,7 +1523,27 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     if (held) attach(held, mugParent, true);
     // Lying people are lifted onto furniture with their root, and the floor ring would float with them.
     ring.visible = !LYING.has(name);
-    attach(box, boxParent, name === 'carry');
+    attach(box, boxParent, name === 'carry' || (!!packed && name === 'carryhold'));
+  }
+  // The box they carry holds years of desk: a plant and a framed picture stick out of it. From then on
+  // it stays in their arms standing still too.
+  let packed = null;
+  function packBox() {
+    if (packed) return;
+    packed = new THREE.Group();
+    const part = (geo, name, x, y, z, rx = 0, rz = 0) => {
+      const m = new THREE.Mesh(geo, mat(name));
+      m.position.set(x, y, z); m.rotation.set(rx, 0, rz); m.castShadow = true;
+      packed.add(m);
+    };
+    part(roundedCylinder(0.042, 0.034, 0.06, 0.008, 14), 'pot_terracotta', -0.09, 0.13, 0.02);
+    // Fat upright leaves, fanned out from the pot.
+    for (const [name, x, y, z, rx, rz] of [['leaf', 0, 0.215, 0, 0, 0], ['leaf_light', -0.032, 0.2, 0.012, 0.25, 0.55], ['leaf_light', 0.032, 0.2, 0.012, 0.25, -0.55], ['leaf', -0.02, 0.2, -0.022, -0.5, 0.3], ['leaf', 0.018, 0.195, 0.032, 0.6, -0.2]]) {
+      part(pill(0.02, 0.07, 12), name, -0.09 + x, y, 0.02 + z, rx, rz);
+    }
+    part(roundedBox(0.13, 0.15, 0.016, 0.006), 'wood_honey', 0.075, 0.15, -0.02, -0.14, -0.12);
+    part(roundedBox(0.1, 0.12, 0.006, 0.002), 'paper_sheet', 0.0765, 0.1512, -0.0102, -0.14, -0.12);
+    box.add(packed);
   }
 
   function setEmote(kind) {
@@ -1562,7 +1616,8 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   // whether the desk is a high one, which they doze at sitting up straighter.
   function setNap(side, high) { napSide = side; napHigh = high; }
 
-  function setLegend(on) {
+  // grow: how big the halo is as it comes on, 1 at rest; below that it is still on its way down.
+  function setLegend(on, grow = 1) {
     if (on && !halo) {
       haloMat ??= new THREE.MeshStandardMaterial({ color: color('gold'), emissive: color('gold'), emissiveIntensity: 0.9, roughness: 0.3, metalness: 0.4 });
       halo = new THREE.Mesh(haloGeo, haloMat);
@@ -1570,7 +1625,10 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
       halo.castShadow = false;
       root.add(halo);
     }
-    if (halo) halo.visible = !!on;
+    if (!halo) return;
+    halo.visible = !!on;
+    halo.scale.setScalar(Math.max(0.001, grow));
+    halo.position.y = HEAD_TOP + 0.08 + Math.max(0, 1 - grow) * 0.3;
   }
 
   function update(dt) {
@@ -1668,7 +1726,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   return {
     setWardrobe,
     gesture: playGesture,
-    root, head: headGroup, dealBell: () => (dealProp === 'box' ? retailBox : bell), setDealProp, setShadows, setAnim, setHeld, setMoveSpeed, setAnimRate, update, breathe, setEmote, setTint, setMood, setLegend, setTired, setNap, setRingScale, dispose, pickProxy,
+    root, head: headGroup, dealBell: () => (dealProp === 'box' ? retailBox : bell), setDealProp, setShadows, setAnim, setHeld, packBox, setMoveSpeed, setAnimRate, update, breathe, setEmote, setTint, setMood, setLegend, setTired, setNap, setRingScale, dispose, pickProxy,
     express, lookAt,
     // Someone is squeezing past: on the left (up to 1) or right (down to -1), and in front (up to 1) or
     // behind (down to -1), nearer 0 the more room there is. `lean` is the share of the sideways lean

@@ -16,6 +16,20 @@ import { join, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ROOT, simHash, readIndex, match, parseQuery, indexDir } from './lib.js';
 
+// The index for this sim code, building one first when there is none. The build blocks this process
+// for minutes on a busy machine, so a tool that serves pages from its own process calls this before
+// it starts the server.
+export function ensureIndex(hash = simHash()) {
+  const have = readIndex(hash);
+  if (have) return have;
+  // Build one rather than answer from old code.
+  console.log(`events: no index for this sim code (${hash}); building it`);
+  const r = spawnSync(process.execPath, [join(ROOT, 'scripts/events/build.js')], { stdio: 'inherit' });
+  const idx = r.status === 0 ? readIndex(hash) : null;
+  if (!idx) throw new Error('events: building the index failed');
+  return idx;
+}
+
 export function resolveTarget({ snapshot, event }) {
   const hash = simHash();
   if (snapshot) {
@@ -26,14 +40,7 @@ export function resolveTarget({ snapshot, event }) {
     if (!row) console.warn(`events: ${basename(snapshot)} is not in the index for this sim code (${hash}); it may come from older code`);
     return { file: snapshot, row };
   }
-  let idx = readIndex(hash);
-  if (!idx) {
-    // No index for this sim code yet: build one (about half a minute) rather than answer from old code.
-    console.log(`events: no index for this sim code (${hash}); building it`);
-    const r = spawnSync(process.execPath, [join(ROOT, 'scripts/events/build.js')], { stdio: 'inherit' });
-    idx = r.status === 0 ? readIndex(hash) : null;
-    if (!idx) throw new Error('events: building the index failed');
-  }
+  const idx = ensureIndex(hash);
   const q = { ...parseQuery(event), snapshot: true };
   const [row] = match(idx.rows, q);
   if (!row) throw new Error(`no indexed moment with a snapshot matches "${event}"`);

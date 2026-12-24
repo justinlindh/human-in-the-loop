@@ -18,6 +18,7 @@ export { trainReason, trainOffer } from './training.js';
 export { careerPaths } from './progression.js';
 export { jobAfterLeave } from './staff.js';
 export { opensEarly, isDated } from './asks.js';
+export { awaitsFirstTest } from './first-test.js';
 export { stageIncentive } from './incentives.js';
 export { postOptions } from './posts.js';
 export { goalHelpers, goalText } from './goals.js';

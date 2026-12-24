@@ -10,6 +10,7 @@
 //           office by its width, so the same zoom shows everything far smaller there. across is the metres from side to side
 //           at its closest; see the boxes to keep clear of every panel, { dx, dy, w, h } in metres right of the point and
 //           above it in the picture, the fullest first. It comes in as close as the first box fits, or else the next.
+//           Its wide is a shot of the same shape for every other window; without one the zoom holds there.
 //   giveBack: the player's own view again at once, without the glide.
 //
 // The glide is a critically damped spring on the point the camera looks at: it starts from rest,
@@ -123,7 +124,7 @@ export function createMomentCamera(rig) {
     }
     return best;
   }
-  function upright(p, dt) {
+  function framed(p, dt) {
     const { w, wpp } = rig.windowAt(1), widest = held.from.zoom;
     held.look = (held.look ?? 0) - dt;
     if (held.look <= 0 || !held.close) {
@@ -141,9 +142,10 @@ export function createMomentCamera(rig) {
       if (!enabled || rig.lastInput >= held.at) { held = null; glide = null; return; }
       const p = point(held.target);
       if (!p) return;
-      // Neither shot is wider than the player had it. An upright one may come in closer than a player can.
-      const all = p.upright && rig.windowAt?.(1);
-      if (all && all.w < all.h) { upright(p.upright, dt); return; }
+      // No shot is wider than the player had it. A framed one may come in closer than a player can.
+      const all = (p.upright || p.wide) && rig.windowAt?.(1), tall = !!all && all.w < all.h, shot = all && (tall ? p.upright : p.wide);
+      if (held.tall !== tall) { held.tall = tall; held.close = null; }   // the window was turned: framed anew
+      if (shot) { framed(shot, dt); return; }
       const set = p.zoom ?? held.zoom, zoom = Math.max(Math.min(set * (rig.officeScale ?? 1), rig.zoomMax ?? set), held.from.zoom);
       step(aimed({ x: p.x, y: 0.6, z: p.z }, zoom, dt), zoom, dt);
       return;

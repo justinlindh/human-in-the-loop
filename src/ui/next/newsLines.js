@@ -19,6 +19,8 @@ export function createNewsLines(list) {
   // Skips to the next one waiting, for a player who has read this one.
   const more = h('button.nx-btn.nx-morenews', { type: 'button', onclick: () => advance() });
 
+  const drop = () => { more.parentNode?.classList.remove('nx-hasmore'); more.remove(); };
+
   const draw = () => {
     // News that has stopped being true is dropped unsaid.
     const front = kept[0];
@@ -29,8 +31,8 @@ export function createNewsLines(list) {
     if (now && kept.length > 1) {
       more.textContent = `${kept.length - 1} more news`;
       more.setAttribute('aria-label', `${kept.length - 1} more news, show the next`);
-      if (more.parentNode !== now.el) now.el.append(more);
-    } else more.remove();
+      if (more.parentNode !== now.el) { drop(); now.el.append(more); now.el.classList.add('nx-hasmore'); }
+    } else drop();
     if (next.length === drawn.length && next.every((el, i) => el === drawn[i])) return;
     list.replaceChildren(...(drawn = next));
   };
@@ -57,7 +59,7 @@ export function createNewsLines(list) {
   function advance() {
     const now = kept.shift();
     if (!now) return;
-    more.remove();
+    drop();
     pass(now.el);
     choose();
     draw();

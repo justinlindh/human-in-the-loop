@@ -1,9 +1,10 @@
 import { createYakPacer } from './yak-pacing.js';
 import { createMockSim } from './dev/mockSim.js';
-import { createPacer, createFrameClock, createAttention, outsideClock, createFramePacer, createFrameGuard, createWeekGuard, startFrames,frameCapOn, speedOnStart, MAX_CATCHUP, MAX_STEP, INPUT_GRACE } from './pacing.js';
+import { createPacer, createFrameClock, createAttention, outsideClock, markPressing,createFramePacer, createFrameGuard, createWeekGuard, startFrames,frameCapOn, speedOnStart, MAX_CATCHUP, MAX_STEP, INPUT_GRACE } from './pacing.js';
 import { B } from './sim/balance.js';
 import { autoQuality, deviceTraits, glRendererName } from './quality.js';
 import { registerPwa } from './dev/pwa.js';
+import { quietNewLaunch } from './ui/launchCard.js';
 
 // Optional layers: each lane's worktree renders whatever layers exist there.
 const renderMods = import.meta.glob('./render/index.js');
@@ -101,6 +102,8 @@ async function boot() {
   const route = (events, state, direct = false) => {
     if (!events?.length) return;
     if (events.some((e) => e.type === 'askPresented')) attention.asked();
+    // A new product that launches without a card still keeps questions back as closing a card does.
+    if (events.some((e) => quietNewLaunch(e, state))) attention.beat();
     if (window.__hitlHooks?.origin?.() === 'player') direct = true;
     const urgentIds = new Set((state.chatPrompts ?? []).filter(p => !p.resolved).map(p => p.chatId));
     if (direct) for (const e of events) if (e.type === 'chat') urgentIds.add(e.id);
@@ -467,7 +470,7 @@ async function boot() {
     // Only decisions and the game's own cards are beats; the player's own menus pause the clock but do not start a quiet.
     const out = attention.tick(dt, {
       scene: { on: filming || renderer?.askHold?.() === true, filming },
-      running, held, speed, asks, askOpen, aside, decisionOpen: decision, savedAttack: s.flags?.lastAskAttackId ?? null,
+      running, held, speed, asks: markPressing(s, asks), askOpen, aside, decisionOpen: decision, savedAttack: s.flags?.lastAskAttackId ?? null,
       modal: decision || !!ui?.beatOpen?.(),
       // With "Pause in menus" off the clock runs under a panel, and the question still waits for it to close.
       panel: nextUi && ui?.playerMenu?.() === true,

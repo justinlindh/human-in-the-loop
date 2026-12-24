@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createGame } from '../../src/sim/index.js';
 import { incidentsSystem, startOutage, clearOutage, fixCapacity, landIncident, responding, fixRanking } from '../../src/sim/incidents.js';
 import { processScheduled } from '../../src/sim/effects.js';
+import { oversightProvided, oversightRequired } from '../../src/sim/automation.js';
 import { raiseDecision } from '../../src/sim/events.js';
 import { workSystem } from '../../src/sim/work.js';
 import { productsSystem } from '../../src/sim/products.js';
@@ -110,6 +111,68 @@ describe('incidents explain themselves (#830)', () => {
     s.automation.engineering = { level: 2, model: 'grokk' };
     landIncident(makeCtx(s), { kind: 'db_wipe', severity: 3, caught: false, model: 'grokk' });
     expect(s.outage.cause).toMatch(/engineering agent/);
+  });
+
+  describe('how much of the agents\' work people checked (#2958)', () => {
+    const NOBODY = "Nobody was checking the agents' work";
+    // An agent incident with the given people: what the review lists as having hurt, and the outage's cause.
+    const review = (people) => {
+      const s = quiet(game());
+      s.automation.engineering = { level: 1, model: 'grokk' };
+      s.staff = [];
+      people(s);
+      const ev = makeCtx(s);
+      landIncident(ev, { kind: 'db_wipe', severity: 4, caught: false, model: 'grokk', fn: 'engineering' });
+      addProduct(s, { customers: 1000 });
+      landIncident(makeCtx(s), { kind: 'db_wipe', severity: 3, caught: false, model: 'grokk', fn: 'engineering' });
+      return { hurt: ev.events.find((e) => e.type === 'incidentResolved').hurt, cause: s.outage.cause };
+    };
+    const checker = (s, over = {}) => addStaff(s, 'engineer', 'mid', { traits: [], speed: 1, assignment: { type: 'oversight', targetId: null }, ...over });
+
+    it.each([
+      ['people work on other things', (s) => team(s, 3)],
+      ['the only checker is away', (s) => checker(s, { mood: 'away' })],
+      ['nobody is left at the company', () => {}],
+    ])('says nobody was checking when %s', (_, people) => {
+      const { hurt, cause } = review(people);
+      expect(hurt).toContain(NOBODY);
+      expect(cause).toBe('the engineering agent at 100% had nobody checking its work');
+      expect([...hurt, cause].join(' ')).not.toMatch(/\b0%/);
+    });
+
+    it('keeps the share when someone checked part of it, however little', () => {
+      const some = review((s) => checker(s, { speed: 0.2 }));
+      expect(some.hurt.join(' ')).toMatch(/People checked only [1-9]\d?% of what the agents needed/);
+      expect(some.cause).toMatch(/got only [1-9]\d?% of the checking it needed$/);
+      const barely = review((s) => checker(s, { speed: 0.0001 }));
+      expect(barely.hurt).toContain('People checked only 1% of what the agents needed');
+      expect(barely.hurt).not.toContain(NOBODY);
+      expect(barely.cause).toMatch(/got only 1% of the checking it needed$/);
+    });
+
+    it('never rounds an unfinished check up to everything', () => {
+      const almost = review((s) => { const p = checker(s); p.speed *= 0.998 * oversightRequired(s) / oversightProvided(s); });
+      expect(almost.hurt).toContain('People checked only 99% of what the agents needed');
+      expect(almost.cause).toMatch(/got only 99% of the checking it needed$/);
+    });
+
+    it('says the agent slipped past them when people checked everything', () => {
+      const { hurt, cause } = review((s) => { for (let i = 0; i < 4; i++) checker(s); });
+      expect(cause).toBe('the engineering agent at 100% slipped past the people checking it');
+      expect(hurt.join(' ')).not.toMatch(/check/i);
+    });
+  });
+
+  it.each([
+    ['engineering', 'db_wipe', 0.25, 'the engineering agent at 25% '],
+    ['qa', 'prompt_injection_leak', 0.75, 'the QA agent at 75% '],
+    ['marketing', 'mass_email', 0.3, 'the marketing copy agent at 30% '],
+  ])('names the %s agent and its setting as the Automation panel does (#2958)', (fn, kind, level, start) => {
+    const s = quiet(game());
+    s.automation[fn] = { level, model: 'grokk' };
+    addProduct(s, { customers: 1000 });
+    landIncident(makeCtx(s), { kind, severity: 3, caught: false, model: 'grokk', fn });
+    expect(s.outage.cause.slice(0, start.length)).toBe(start);
   });
 });
 

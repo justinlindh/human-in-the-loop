@@ -2,14 +2,14 @@
 // help, their skills, and the rest behind two buttons. Reads state; acts through ctx.act.
 import { h, setText, fmtMoney } from '../dom.js';
 import { MOOD_INFO, roleName } from '../content.js';
-import { portraitLive } from '../widgets.js';
+import { portraitLive, withMood } from '../widgets.js';
 import { createWire } from '../next/beads.js';
 import { createTube } from '../next/tube.js';
 import { STATS } from '../stats.js';
 import { offerLines } from '../trainingCard.js';
 import { restOptions, weeksToBurnout } from '../../sim/rest.js';
 import { trainOffer } from '../../sim/training.js';
-import { wornOut, jobTitle, changeText } from './peopleList.js';
+import { wornOut, faceOf, jobTitle, changeText } from './peopleList.js';
 import { energyOf, meaningShown } from '../v2content.js';
 import { doingText } from './common.js';
 
@@ -31,8 +31,11 @@ export function stateOf(s, p) {
 // brought Meaning in, so it can be spoken of.
 export function forecastText(p, ahead, named = true) {
   const why = ahead?.why !== 'meaning' ? '' : named ? ' The work has stopped meaning much to them, and rest alone won\'t fix that.' : ' Rest alone won\'t fix it.';
-  if (p.mood === 'burnout' || ahead?.weeks === 0) return `Still working, at a fraction of their usual pace, and they may quit.${why}`;
-  return ahead ? `Burns out in about ${weeks(ahead.weeks)} at this rate.${why}` : null;
+  // A founder never resigns.
+  const quits = (words) => (p.founder ? '' : words);
+  if (p.mood === 'burnout' || ahead?.weeks === 0) return `Still working, at a fraction of their usual pace${quits(', and they may quit')}.${why}`;
+  if (ahead) return `Burns out in about ${weeks(ahead.weeks)} at this rate${quits(', and after that they may quit')}.${why}`;
+  return wornOut(p) ? `Running on empty. Keep this up and they burn out${quits(', and after that they may quit')}.` : null;
 }
 
 export function costText({ cash, weeksAway, startsIn }) {
@@ -116,7 +119,7 @@ export function personPage(ctx, s, p, bind, parts) {
     h('div.nx-pp-head', { dataset: { staff: p.id } }, parts.back, h('h2', { text: p.name }), parts.pager),
     parts.landing,
     h('div.nx-pp-card', null,
-      portraitLive(p, 72),
+      withMood(portraitLive(p, 72), faceOf(p), 26),
       h('div.nx-pp-now', null, title,
         // Coasting has no number of its own, so it is named.
         p.mood === 'coasting' ? h('span.nx-p-flag', { text: mood.name }) : null,
@@ -128,7 +131,7 @@ export function personPage(ctx, s, p, bind, parts) {
     h('section', null,
       h('h3', null, h('span', { text: 'Skills' }), h('span.nx-pp-aside', { text: `${p.seniority} ${roleName(p.role).toLowerCase()}, level ${p.level}` })),
       h('div.nx-pp-skills', null, ...STATS.map((st) => skill(bind, p, st)))),
-    h('div.nx-pp-foot', null, toggle('growth', 'Growth'), toggle('work', 'Other work'), see, parts.leave),
+    h('div.nx-pp-foot', null, toggle('growth', 'Growth'), toggle('work', p.assignment?.type === 'idle' && p.mood !== 'away' ? 'Give work' : 'Other work'), see, parts.leave),
     parts.open === 'work' ? h('div.nx-pp-more', null, h('p', null, h('b', { text: `${jobTitle(p)}. Doing: ` }), doingText(s, p)), parts.assign, parts.acts) : null,
     parts.open === 'growth' ? h('div.nx-pp-more', null, ...parts.growth) : null,
   ].filter(Boolean);

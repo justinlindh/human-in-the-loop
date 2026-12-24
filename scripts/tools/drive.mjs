@@ -3,7 +3,7 @@
 // click through the UI, screenshot at several sizes). Exits 1 on a console error or a failed expect.
 //
 //   node scripts/tools/drive.mjs --seed 11 --play squads:90 --sizes desktop,phone --out shots/x \
-//     --steps '[{"click":".menu button","text":"Staff"},{"shot":"staff"}]'
+//     --steps '[{"menu":"staff"},{"shot":"staff"}]'
 //
 // Game:    --mock <name> | --seed <N> [--query 'k=v&k=v'] [--quality high] [--wait 1500] [--speed 0] [--settle 1500]
 // State:   --play <bot>:<weeks> [--until '<js over s>']   bot plays a seeded game (real game only)
@@ -13,10 +13,12 @@
 //          localStorage before the page loads, so the title screen lists them; --storage-file <json>
 //          seeds more keys ({"key": "string" | any JSON, ...}, over the saves). Seeded once per browser
 //          context, before any page script, so a reload keeps whatever the page did to them.
+// Speed:   --cpu <rate> (1 or more) slows each page's CPU that many times for the steps, after load,
+//          --play and --setup: frame and response times as a slower device would give them
 // Steps:   --steps '<json array>' | --steps-file <f>, run in order at every size:
 //   {"click": "<css>", "text": "<regex>", "nth": 0, "optional": true, "timeout": ms}   the visible matches; tap on touch, click otherwise
 //   {"dismiss": true} closes toasts and info cards and takes an open decision's first choice
-//   {"menu": "build|staff|office|reports|models|..."}   opens that menu in either interface (?ui=next too)
+//   {"menu": "build|staff|office|reports|models|..."}   opens that menu's panel
 //   {"answer": n}   presses choice n (0 first) on the open question card, and Agree where it asks for it
 //   {"wait": ms}   {"waitFor": "<js>", "timeout": ms}   {"press": "Escape"}   {"dismiss": true}
 //   {"eval": "<js>", "as": "key"}   {"count": "<css>", "as": "key"}   {"expect": "<js>", "msg": "..."}
@@ -29,7 +31,7 @@ import { createServer } from 'vite';
 import { chromium } from 'playwright';
 import { PAGE_LOAD_TIMEOUT, glMode, holdRenderLock, launchChromium } from '../lib/gl.js';
 import { waitForBoot } from '../lib/boot.js';
-import { MENUS, NEXT_MENUS, SURFACES, menuButton } from './ui-surfaces.mjs';
+import { MENUS, SURFACES, openMenu } from './ui-surfaces.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -43,6 +45,13 @@ function parseArgs(argv) {
     else { out[a.slice(2)] = next; i++; }
   }
   return out;
+}
+const NEEDS_ARG = ['seed', 'mock', 'play', 'until', 'sizes', 'quality', 'query', 'steps', 'steps-file', 'setup', 'setup-file', 'out', 'name', 'json', 'cpu'];
+export function checkArgs(args) {
+  const bare = NEEDS_ARG.find((k) => args[k] === true);
+  if (bare) throw new Error(`drive: --${bare} wants a value`);
+  if (args.cpu !== undefined && !(Number.isFinite(Number(args.cpu)) && Number(args.cpu) >= 1)) throw new Error(`drive: --cpu wants a rate of 1 or more, got "${args.cpu}"`);
+  return args;
 }
 const SIZES = { desktop: [1920, 1080, false], laptop: [1440, 900, false], small: [1024, 640, false], hd720: [1280, 720, false], phone: [390, 844, true] };
 export function parseSize(name) {
@@ -121,10 +130,8 @@ async function runStep(page, st, ctx) {
     if (ctx.touch) await loc.tap(to); else await loc.click(to);
     await page.waitForTimeout(st.after ?? 300);
   } else if (st.menu) {
-    if (!NEXT_MENUS[st.menu] && await page.locator('.nx-menu').filter({ visible: true }).count()) throw new Error(`drive: the new interface's bar has no key for "${st.menu}" (it has ${Object.keys(NEXT_MENUS).join(', ')})`);
-    const loc = menuButton(page, st.menu);
     const to = { timeout: st.timeout ?? 10000 };
-    if (ctx.touch) await loc.tap(to); else await loc.click(to);
+    await openMenu(page, st.menu, (loc) => (ctx.touch ? loc.tap(to) : loc.click(to)));
     await page.waitForTimeout(st.after ?? 300);
   } else if ('answer' in st) {
     const to = { timeout: st.timeout ?? 10000 };
@@ -165,6 +172,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const args = parseArgs(process.argv.slice(2));
   let sizes, steps, seeded = {};
   try {
+    checkArgs(args);
     seeded = await storageEntries({ saves: args.saves, storageFile: args['storage-file'], seed: args.seed === undefined || args.seed === true ? 1 : args.seed });
     sizes = String(args.sizes ?? 'desktop').split(',').map(parseSize);
     steps = checkSteps(args.steps ? JSON.parse(args.steps) : args['steps-file'] ? JSON.parse(readFileSync(args['steps-file'], 'utf8')) : []);
@@ -212,6 +220,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         if (args.play) { const [bot, weeks] = String(args.play).split(':'); ctx.results.play = await play(page, { bot, weeks: Number(weeks), until: args.until }); }
         if (setupCode) ctx.results.setup = await page.evaluate(async ({ code }) => new (Object.getPrototypeOf(async () => {}).constructor)('H', 's', code)(window.__HITL, window.__HITL.state), { code: setupCode });
         if (args.play || setupCode) await page.waitForTimeout(Number(args.settle ?? 1500));
+        // Only now, so a load or a bot's weeks don't run slowed.
+        if (args.cpu !== undefined) await (await c.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(args.cpu) });
         for (const st of steps) await runStep(page, st, ctx);
       } catch (e) { ctx.fails.push(`${sz.name}: ${String(e.message).split('\n').slice(0, 12).join(' | ')}`); }
       delete ctx.results._n;

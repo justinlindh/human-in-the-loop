@@ -4,6 +4,7 @@ import { h } from './dom.js';
 import { B, roleName } from './content.js';
 import { portrait } from './widgets.js';
 import { doingText } from './panels/common.js';
+import { staffingNote } from './staffing.js';
 import { idleStaff, exhaustedStaff } from './needs.js';
 import { personPoints } from '../sim/work.js';
 import { overseerCandidates, overseerHours } from './panels/automation.js';
@@ -64,7 +65,8 @@ export function createPickPeople(ctx) {
     const redraw = () => {
       const s = ctx.getState();
       const people = def.people(s);
-      body.replaceChildren(...(people.length ? people.map((p) => h('div.pk-row', null,
+      const count = staffingNote(s, kind);
+      body.replaceChildren(...(count ? [h('p.small', { text: `On it: ${count}.` })] : []), ...(people.length ? people.map((p) => h('div.pk-row', null,
         portrait(p, 44),
         h('div.pk-who', null, h('b', { text: p.name }), h('span', { text: `${roleName(p.role)}. ${doingText(s, p)}${def.adds?.(s, p) ?? ''}` })),
         def.button(ctx, s, p, redraw, close)))

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { groupEffects } from './hud.js';
+import { groupEffects } from './effects.js';
 import { EVENTS } from '../data/events.js';
 import { game } from '../../tests/sim/helpers.js';
 

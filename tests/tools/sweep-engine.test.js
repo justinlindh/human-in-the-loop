@@ -124,9 +124,9 @@ describe.concurrent('sweep --engine', () => {
     const dir = mkdtempSync(join(toolTmp(), 'sweep-replay-'));
     const v = (state) => ({ check: 'person', key: 'person|a|b', state, states: [state], a: 'a', b: 'b', value: 0.1 });
     const write = (name, report) => { const f = join(dir, name); writeFileSync(f, JSON.stringify({ mode: 'fast', ...report })); return f; };
-    const r = await spawnAsync(process.execPath, [script('blender/checks/sweep.mjs'), '--no-screen', '--replay', write('seed.json', { windows: [], violations: [v('seed:1:w5')] }), '--out', join(dir, 'out')], { timeout: 180000 });
+    const r = await spawnAsync(process.execPath, [script('blender/checks/sweep.mjs'), '--no-screen', '--replay', write('seed.json', { windows: [], violations: [v('seed:1:w0')] }), '--out', join(dir, 'out')], { timeout: 180000 });
     expect(r.status, r.stdout + r.stderr).toBe(0);
-    expect(r.stdout).toMatch(/seed:1 played to week 6; windows: w5/);
+    expect(r.stdout).toMatch(/seed:1 played to week 1; windows: w0/);
     expect(r.stdout).toMatch(/replay: 0 of 1 reported violation\(s\) still present, 1 gone/);
     rmSync(dir, { recursive: true, force: true });
   }, 200000);
@@ -144,9 +144,16 @@ describe.concurrent('sweep --engine', () => {
     let r = first;
     expect(r.status, r.stdout + r.stderr).toBe(0);
     expect(r.stdout).toMatch(/sweep: event:printer_jam:\S+ \d+ violation/);
+    // Whether the scene has a violation of its own depends on the sim, and a replay wants one to check, so the
+    // report gets a made-up row in the moment's state: that one is gone, and every real one is still there.
+    const report = JSON.parse(readFileSync(join(dir, 'a/report.json'), 'utf8'));
+    const real = report.violations.length;
+    const { state } = report.windows[0];
+    report.violations.push({ check: 'person', key: 'person|a|b', state, states: [state], a: 'a', b: 'b', value: 0.1 });
+    writeFileSync(join(dir, 'a/report.json'), JSON.stringify(report));
     r = await sweep('--replay', join(dir, 'a/report.json'), '--out', join(dir, 'b'));
     expect(r.status, r.stdout + r.stderr).toBe(0);
-    expect(r.stdout).toMatch(/replay: (\d+) of \1 reported violation\(s\) still present, 0 gone/);
+    expect(r.stdout).toContain(`replay: ${real} of ${real + 1} reported violation(s) still present, 1 gone`);
     // The same moment on this checkout as the control: nothing is new against itself.
     r = control;
     expect(r.status, r.stdout + r.stderr).toBe(0);

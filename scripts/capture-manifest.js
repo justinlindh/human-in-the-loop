@@ -68,7 +68,7 @@ export const PLAY = ({ weeks, bot = 'balanced', until = 'false', keepDecision = 
 // The new interface (`?ui=next`) mounts everything in `.nx`; all of it but the question card is overlay.
 export const NX_HIDE = '#ui .nx > :not(.nx-card, .nx-below)';
 const NX_HIDE_BUT_YAK = '#ui .nx > :not(.nx-card, .nx-below, .nx-yak)';
-export const BARE = `(() => { const st = document.createElement('style'); st.id = 'reel-bare'; st.textContent = '#ui .topbar, #ui .tray, #ui .bottom, #ui .toasts, #ui .camrot, #ui .camhint, #ui .fp-walk, ${NX_HIDE} { display: none !important; }'; document.head.append(st); })()`;
+export const BARE = `(() => { const st = document.createElement('style'); st.id = 'reel-bare'; st.textContent = '#ui .topbar, #ui .tray, #ui .bottom, #ui .toasts, #ui .camrot, #ui .camhint, #ui .fp-walk, #ui .mcap-skip,${NX_HIDE} { display: none !important; }'; document.head.append(st); })()`;
 const YAK = `(() => { const st = document.getElementById('reel-bare'); if (st) st.textContent = '#ui .topbar, #ui .tray, #ui .menu, #ui .toasts, #ui .fp-walk, ${NX_HIDE_BUT_YAK} { display: none !important; }#ui .chat.yak { position: fixed !important; left: auto !important; right: 24px !important; top: 300px !important; bottom: auto !important; width: 380px !important; }'; })()`;
 // Unlock and tip cards that queue up during a fast-forward, closed the way a player would ("Later",
 // "Got it"), so the nod's decision card is what shows.
@@ -183,7 +183,7 @@ export const PRE_UNTIL = ({ weeks, hit, bot = 'allHumans', prep = '', after = ''
 export const PRE_DECISION = (eventId, weeks, cond = 'true') => PRE_UNTIL({ weeks, hit: `(c) => c.pendingDecision?.eventId === '${eventId}' && (${cond})` });
 // The side overlays hidden (top bar, tray, bottom bar, toasts, tray toggle), Yak included; cards and
 // captions stay. The style element's id is 'clean-shot', for a shot that hides more.
-export const CLEAN = `(() => { const st = document.createElement('style'); st.id = 'clean-shot'; st.textContent = '#ui .topbar, #ui .tray, #ui .bottom, #ui .toasts, #ui .tray-toggle, #ui .camrot, #ui .camhint, #ui .fp-walk, ${NX_HIDE} { display: none !important; }'; document.head.append(st); })()`;
+export const CLEAN = `(() => { const st = document.createElement('style'); st.id = 'clean-shot'; st.textContent = '#ui .topbar, #ui .tray, #ui .bottom, #ui .toasts, #ui .tray-toggle, #ui .camrot, #ui .camhint, #ui .fp-walk, #ui .mcap-skip,${NX_HIDE} { display: none !important; }'; document.head.append(st); })()`;
 // Only the office: every overlay is invisible but still laid out, so the cards a fast-forward queues
 // can still be closed (a paused game would freeze the shot).
 export const STAGE_ONLY = `(() => { const st = document.createElement('style'); st.textContent = '#ui > * { visibility: hidden !important; }'; document.head.append(st); })()`;

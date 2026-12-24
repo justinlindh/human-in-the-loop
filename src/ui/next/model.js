@@ -95,6 +95,8 @@ export function firstWeekRows(s, rows) {
 function toProduct(n, s) {
   const [to, arg] = n.go ?? [];
   if (n.key === 'outage' && s.outage) return { go: ['product', s.outage.productId] };
+  // The People list has the jobs for whoever is idle in it; a person's page keeps them a press away.
+  if (n.key === 'idle' && to === 'staff') return { go: ['staff', { tab: 'team' }] };
   if (!n.key.startsWith('weak:') || !((to === 'pick' && arg === 'maintenance') || (to === 'reports' && arg?.productId))) return null;
   return { verb: 'See why', go: ['product', arg?.productId ?? n.leave[0].slice('weak:'.length)] };
 }

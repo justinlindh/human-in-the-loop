@@ -1,7 +1,7 @@
 // Every icon in the UI goes through icon(name). Names map to emoji stand-ins until the
 // custom set in public/icons/ exists. ICONS also records where each icon appears and its
 // display size in px at 1080p (the overlay scales sizes with the window).
-import { CATEGORIES } from './content.js';
+import { CATEGORIES, ANGLES, MODELS } from './content.js';
 import { REACTION_GLYPH } from './tools/glyphs.js';
 
 const I = (glyph, where, size = 16) => ({ glyph, where, size });
@@ -212,6 +212,9 @@ export const reactionIcon = (emo) => REACTION_GLYPH[emo] ?? null;
 
 // Category icons come from the content data's stand-in emoji.
 for (const c of CATEGORIES) ICONS[`cat.${c.id}`] = I(c.icon ?? '📦', 'Build category tile', 30);
+// Approaches and model vendors, for the new product's pictures.
+for (const a of ANGLES) ICONS[`angle.${a.id}`] = I(a.name[0], 'New product: approach picture', 44);
+for (const m of MODELS) ICONS[`model.${m.id}`] = I(m.name[0], 'New product: model picture', 44);
 
 const warned = new Set();
 
@@ -223,12 +226,16 @@ const BASE = `${import.meta.env?.BASE_URL ?? '/'}icons/`;
 
 async function loadManifests() {
   try {
+    const found = new Map();
     const root = await (await fetch(`${BASE}manifest.json`)).json();
     for (const inc of root.include ?? []) {
       const m = await (await fetch(`${BASE}${inc}`)).json();
-      for (const [name, entry] of Object.entries(m)) ART.set(name, entry);
+      for (const [name, entry] of Object.entries(m)) found.set(name, entry);
     }
-    for (const [name, entry] of Object.entries(root.icons ?? {})) ART.set(name, entry);
+    for (const [name, entry] of Object.entries(root.icons ?? {})) found.set(name, entry);
+    // Filled in one go: an icon made while the lists load must not take an earlier list's drawing, since a
+    // drawn icon is left as it is.
+    for (const [name, entry] of found) ART.set(name, entry);
     // Historical stand-ins share existing art until their own manifest entry is supplied.
     for (const [name, def] of Object.entries(ICONS)) if (!ART.has(name) && def.alias && ART.has(def.alias)) ART.set(name, ART.get(def.alias));
   } catch {

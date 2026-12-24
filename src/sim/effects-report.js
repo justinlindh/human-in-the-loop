@@ -74,7 +74,7 @@ const SPECIAL = {
   rivalMerge: () => 'you buy the rival (priced by its strength)',
   rivalFate: (v) => `the rival ${v === 'dead' ? 'shuts down' : v}`,
   agentAudit: () => `an agent audit: ${B.agentAuditWeeks} weeks of agent spend, rogue risk -${Math.round(B.agentAuditRogueRelief * 100)}% for 52 weeks`,
-  agentCap: () => `every automation is capped at level ${B.agentCapLevel}`,
+  agentCap: () => `every automation is capped at ${Math.round(B.agentCapLevel * 100)}%`,
   agentInvoice: (v) => `pay ${v === 1 ? '' : `${v}× `}${B.agentInvoiceWeeks} weeks of agent spend`,
   expandNow: () => 'the office expands now',
   acquireBest: () => 'you buy the best company for sale',
@@ -109,7 +109,7 @@ export function describeEffects(fx) {
   if (fx.resign) out.push('they leave the company');
   for (const m of [fx.modifier].flat().filter(Boolean)) out.push(modifierText(m));
   if (fx.candidates) out.push(`new candidates (${fx.candidates})`);
-  if (fx.automationBump) out.push(`automation level +1 (${fx.automationBump})`);
+  if (fx.automationBump) out.push(`every automation dial ${pct(fx.automationBump)}`);
   if (fx.setAutomation) out.push('automation set by the choice');
   if (fx.workPolicy) out.push(`work policy: ${fx.workPolicy}`);
   if (fx.adoptPet) out.push(`a ${fx.adoptPet} joins the office`);

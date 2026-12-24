@@ -19,6 +19,11 @@ function screen(change = () => {}) {
   return { s, root, top };
 }
 
+it('gives a new, happy company the smile', () => {
+  const { top } = screen();
+  expect(top.querySelector('.nx-teammood [data-icon^="mood."]').dataset.icon).toBe('mood.ok');
+});
+
 it('shows Know-how once it is low', () => {
   const { top } = screen((s) => { s.institutionalKnowledge = 10; });
   expect(top.querySelector('.nx-m-know').hidden).toBe(false);
@@ -66,6 +71,21 @@ it('says the clock is stopped while a drawer holds it, and runs again on a speed
   expect(pause.classList.contains('nx-held')).toBe(true);
   run.click();
   expect(root.querySelector('.panel-wrap .panel-head .x')).toBeNull();
+});
+
+it('says why the game is paused after the window lost focus', () => {
+  const s = createGame({ seed: 11 });
+  const root = document.createElement('div');
+  document.body.append(root);
+  const controls = { getSpeed: () => 0, awayPaused: true };
+  const ui = createUI({ root, getState: () => s, dispatch: () => ({ ok: true }), controls });
+  ui.update(s);
+  const line = root.querySelector('.nx-stopped');
+  expect(line.hidden).toBe(false);
+  expect(line.textContent).toBe('Paused while you were away');
+  controls.awayPaused = false;
+  ui.update(s);
+  expect(line.hidden).toBe(true);
 });
 
 it('reads box sales where nothing earns by the month', () => {
