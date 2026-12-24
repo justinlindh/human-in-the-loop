@@ -9,7 +9,8 @@ import { capacityOf } from './content.js';
 import { deskCost, deskFits, desksNeeded, hireFee } from './panels/hire.js';
 import { runwayAfterHire } from '../sim/hire-runway.js';
 import { needsSignals } from '../sim/needs.js';
-import { brokenTime, maintenanceNeed, shortOf } from '../sim/products.js';
+import { brokenTime, maintenanceNeed, shortOf, supportLoad } from '../sim/products.js';
+import { offered } from '../sim/advisors.js';
 import { planWork } from '../sim/work.js';
 import { outageHeadline, rogueRisk } from '../sim/incidents.js';
 import { overseers } from '../sim/automation.js';
@@ -33,7 +34,14 @@ const moving = (s, p) => s.projects.some((j) => j.kind === 'migration' && j.prod
 const agentRisk = (s) => Object.keys(s.automation ?? {}).reduce((sum, fn) => sum + rogueRisk(s, fn), 0);
 
 export const idleStaff =(s) => s.staff.filter((p) => p.assignment?.type === 'idle' && p.mood !== 'away');
-export const exhaustedStaff = (s) => s.staff
+// Tickets go unanswered and this person's role is never offered support. Without saying so, the People list's
+// "covered" figure has no answer on their row.
+export function cantAnswerTickets(s, p) {
+  const { have, need } = supportLoad(s);
+  return need > 0 && have / need < 0.995 && !offered(p, 'support');
+}
+export const TICKETS_NOTE = 'Only engineers and support staff can answer tickets.';
+export const exhaustedStaff =(s) => s.staff
   .filter((p) => p.mood !== 'away' && p.mood !== 'burnout' && !s.flags?.leaveBooked?.[p.id] && strainOf(p) >= STRAIN_WARN)
   .sort((a, b) => strainOf(b) - strainOf(a));
 
@@ -215,7 +223,7 @@ export function needList(s, { extra = [], left = () => false, full = false } = {
     const many = idle.length > 1;
     out.push({
       key: 'idle', icon: 'team', verb: 'Give them work', leave: idle.map((p) => `idle:${p.id}`), person: many ? null : idle[0],
-      text: many ? `${idle.length} people have nothing to do` : `${first(idle[0])} has nothing to do`, note: "They're resting, but you still pay them.",
+      text: many ? `${idle.length} people have nothing to do` : `${first(idle[0])} has nothing to do`, note: !many && cantAnswerTickets(s, idle[0]) ? `You still pay them. ${TICKETS_NOTE}` : "They're resting, but you still pay them.",
       go: many ? ['pick', 'idle'] : ['staff', { staffId: idle[0].id }],
     });
   }

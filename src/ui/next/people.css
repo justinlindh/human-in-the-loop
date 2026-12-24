@@ -79,6 +79,8 @@
 .hitl.nxt .nx-h-money b { font-size: 1.25em; }
 .hitl.nxt .nx-h-money > .nx-h-act { margin-left: auto; align-items: flex-end; max-width: 100%; }
 .hitl.nxt .nx-h-act .btn { min-height: 44px; min-width: 8em; }
+/* The line under Hire says what else the press costs, so it stands clear of the button's raised edge. */
+.hitl.nxt .nx-h-act .why { margin-top: 8px; font-size: max(12px, 0.9em); line-height: 1.3; text-align: right; }
 .hitl.nxt .nx-h-row { display: flex; align-items: center; gap: 0.6em; width: 100%; min-height: 48px; margin: 0 0 0.3em; padding: 0.25em 0.6em; border: 2px solid var(--line); border-radius: 0.7em; background: var(--paper); color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .hitl.nxt .nx-h-row:is(:hover, :focus-visible) { border-color: var(--frame); }
 .hitl.nxt .nx-h-name { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.3; }

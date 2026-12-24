@@ -68,6 +68,21 @@ it('says the clock is stopped while a drawer holds it, and runs again on a speed
   expect(root.querySelector('.panel-wrap .panel-head .x')).toBeNull();
 });
 
+it('says why the game is paused after the window lost focus', () => {
+  const s = createGame({ seed: 11 });
+  const root = document.createElement('div');
+  document.body.append(root);
+  const controls = { getSpeed: () => 0, awayPaused: true };
+  const ui = createUI({ root, getState: () => s, dispatch: () => ({ ok: true }), controls });
+  ui.update(s);
+  const line = root.querySelector('.nx-stopped');
+  expect(line.hidden).toBe(false);
+  expect(line.textContent).toBe('Paused while you were away');
+  controls.awayPaused = false;
+  ui.update(s);
+  expect(line.hidden).toBe(true);
+});
+
 it('reads box sales where nothing earns by the month', () => {
   const { top } = screen((s) => { s.stats.launches = 1; s.products.push({ id: 'p1', boxed: true, mrr: 0, customers: 0, name: 'Boxed', health: 100 }); });
   expect(top.textContent).toContain('Boxes');

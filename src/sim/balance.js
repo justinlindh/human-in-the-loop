@@ -118,6 +118,8 @@ export const B = {
   pointsGrowthPerYear: 0.1, expectationGrowth: 0.1, expectationYearsCap: 5, reviewNoise: 0.9, balancePenaltyBelow: 0.08, balancePenalty: 0.8,
   qualityBase: 0.5, autoQualityBase: 0.3, autoQualityPerCap: 0.6, autoAssistQuality: 0.9,
   reviewBase: 6.1, reviewScale: 4.1, fitScoreScale: 3.3, reviewsReliabilityBonus: 0.1, updateDropWarn: 0.5,
+  // A new product scoring `hit` or more, or under `flop`, gets the launch card wherever it launches (launch-note.js).
+  launchCard: { hit: 9, flop: 5 },
   // The line that says why a launch scored what it did, in review points: from `good` up a new product names what
   // helped it, below that whatever cost it `heldBack` or more; an update that moved by `same` or less is about as good
   // as the last version; a part that did less than `noticed` is never named.

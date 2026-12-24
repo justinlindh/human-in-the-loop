@@ -252,7 +252,7 @@ registerAction('killProduct', (ctx, { productId }) => {
 // Sunsets a live product: zeroes it, hurts its builders, and cancels its update and migration work.
 export function sunsetProduct(ctx, p, { quiet = false } = {}) {
   const { state } = ctx;
-  Object.assign(p, { killed: true, customers: 0, mrr: 0 });
+  Object.assign(p, { killed: true, customers: 0, mrr: 0, launchNote: false });
   if (p.boxed) {
     p.boxed.withdrawn += p.boxed.stock + sum(p.boxed.deliveries, (d) => d.units);
     Object.assign(p.boxed, { stock: 0, stockCost: 0, deliveries: [], weeklyNet: 0 });

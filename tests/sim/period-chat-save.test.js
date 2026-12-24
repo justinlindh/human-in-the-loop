@@ -60,6 +60,8 @@ it.each(Object.keys(fixtures))('round trips an existing %s save with open replie
   // Nothing in an old save says when its products last shipped, and these companies have none.
   expect(s.flags.releasedWeek).toEqual({});
   original.flags.releasedWeek ??= {};
+  expect(s.flags.launchedIn).toEqual({});
+  original.flags.launchedIn ??= {};
   expect(s.flags.posts).toEqual(original.flags.posts);
   expect(s.founding).toEqual(original.founding);
   expect(s.era).toEqual(original.era);
