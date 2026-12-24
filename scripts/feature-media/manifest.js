@@ -361,7 +361,7 @@ export const ITEMS = [
     setup: `(async () => { await ${PLAY({ weeks: 600, until: "s.era.id === 'agents' && s.office.stage === 1", after: `${IN_OFFICE}${DROP_UNSTAFFED}${STAFF_IDLE} for (const fn of Object.keys(s.automation)) sim.dispatch(s, { type: 'setAutomation', fn, level: 0 }); s.cash = Math.max(s.cash, 1e8);` })}; ${CLEAN}; ${NO_CARD}; ${NO_SAY}; })()`,
     actions: [...CLEAR_EARLY, { at: 1.5, js: `(() => { for (const fn of Object.keys(window.__HITL.state.automation)) { const r = window.__HITL.dispatch({ type: 'setAutomation', fn, level: 1 }); if (r && r.ok === false) console.warn('agents: ' + fn + ' ' + r.reason); } if (!Object.values(window.__HITL.state.automation).some((a) => a.level > 0)) console.error('capture: no dial went up'); })()` }],
     // Held wide while they come up, then in on the bot with the most others round it.
-    camera: [{ at: 0, target: { js: CROWD }, zoom: 1.6 }, { at: 5, target: { js: CROWD }, zoom: 1.6 }, { at: 9, target: { js: CROWD }, zoom: 5, ease: 'inOut' }],
+    camera: [{ at: 0, target: [0, 0], zoom: 1.6 }, { at: 5, target: [0, 0], zoom: 1.6 }, { at: 9, target: { js: CROWD }, zoom: 5, ease: 'inOut' }],
     screenshots: [1, 5, 9, 13],
     out: [{ path: 'moments/agents.mp4', size: '1280x720', from: 0.5, seconds: 13, loop: 'none' }],
     publish: true,
