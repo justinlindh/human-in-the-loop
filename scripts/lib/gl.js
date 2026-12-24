@@ -131,6 +131,26 @@ async function withBrowserTmp(launch) {
   }
 }
 
+// How long a page may take to load: on a busy machine a load outlasts Playwright's 30 s.
+export const PAGE_LOAD_TIMEOUT = 90000;
+
+// Gives every page of `browser`, from newPage or a new context, PAGE_LOAD_TIMEOUT to load. A tool
+// that calls page.setDefaultTimeout overrides it, and sets the navigation timeout again after.
+export function allowSlowLoads(browser) {
+  const newPage = browser.newPage.bind(browser);
+  browser.newPage = async (...a) => {
+    const page = await newPage(...a);
+    page.setDefaultNavigationTimeout(PAGE_LOAD_TIMEOUT);
+    return page;
+  };
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async (...a) => {
+    const ctx = await newContext(...a);
+    ctx.setDefaultNavigationTimeout(PAGE_LOAD_TIMEOUT);
+    return ctx;
+  };
+}
+
 // Launches Chromium in `mode`, prints "<label>: GL <mode> (<renderer>)", and throws when the GPU was
 // asked for but the browser fell back to software GL (a missing Vulkan driver, a blocked GPU).
 // Every tool that launches here also logs its run (wall and CPU time, GL mode, exit code) to the
@@ -150,6 +170,7 @@ export async function launchChromium(chromium, { mode = glMode(), label = 'brows
   const renderer = await rendererOf(browser);
   console.log(`${label}: GL ${mode} (${renderer ?? 'no WebGL2'})`);
   watchWebglLoss(browser, { label, mode });
+  allowSlowLoads(browser);
   if (!rendererMatches(mode, renderer)) {
     await browser.close();
     throw new Error(mode === 'igpu' ? `${label}: asked for the built-in GPU but got ${renderer ?? 'no WebGL2'}`

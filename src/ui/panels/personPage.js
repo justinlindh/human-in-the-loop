@@ -128,7 +128,7 @@ export function personPage(ctx, s, p, bind, parts) {
     h('section', null,
       h('h3', null, h('span', { text: 'Skills' }), h('span.nx-pp-aside', { text: `${p.seniority} ${roleName(p.role).toLowerCase()}, level ${p.level}` })),
       h('div.nx-pp-skills', null, ...STATS.map((st) => skill(bind, p, st)))),
-    h('div.nx-pp-foot', null, toggle('growth', 'Growth'), toggle('work', 'Other work'), see, parts.leave),
+    h('div.nx-pp-foot', null, toggle('growth', 'Growth'), toggle('work', p.assignment?.type === 'idle' && p.mood !== 'away' ? 'Give work' : 'Other work'), see, parts.leave),
     parts.open === 'work' ? h('div.nx-pp-more', null, h('p', null, h('b', { text: `${jobTitle(p)}. Doing: ` }), doingText(s, p)), parts.assign, parts.acts) : null,
     parts.open === 'growth' ? h('div.nx-pp-more', null, ...parts.growth) : null,
   ].filter(Boolean);
