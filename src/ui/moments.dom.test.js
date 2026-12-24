@@ -44,3 +44,20 @@ it('skips a spotlight at top speed, but lets a filmed office move swoop', () => 
   captions.update();
   expect(endSpotlight).toHaveBeenCalledOnce();
 });
+
+it("keeps the goodbye's line in its shot, with no Skip, and lets it play at top speed", () => {
+  const layer = document.createElement('div');
+  let spot = { kind: 'goodbye', holds: true, caption: 'Raj leaves after nine years.' };
+  const endSpotlight = vi.fn();
+  const captions = createMomentCaptions(layer, { getRenderer: () => ({ spotlight: () => spot, endSpotlight }), getSpeed: () => 4 });
+  captions.update();
+  const el = layer.querySelector('.moment-cap');
+  expect(endSpotlight).not.toHaveBeenCalled();
+  expect(captions.shown).toBe('Raj leaves after nine years.');
+  expect(el.classList.contains('in-shot')).toBe(true);
+  expect(el.classList.contains('spot')).toBe(false);
+  spot = null;
+  captions.update();
+  expect(captions.shown).toBeNull();
+  expect(el.classList.contains('in-shot')).toBe(false);
+});
