@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PALETTE as P } from './palette.js';
+import { seatsOf } from './layout.js';
 import { roundedBox, roundedCylinder } from './prims.js';
 
 // The agents a company runs, standing in its office. Each quarter of a function's automation dial is one
@@ -326,7 +327,7 @@ export function createAgents({ office, parent, screens, low = () => false, view 
     }
     replan();
     screens.setAgentsRed(!!state.outage);
-    sitters = new Set(state.staff.map((s) => s.deskId));
+    sitters = new Set(seatsOf(state, office.deskById).values());
     const desks = stage.desks.filter((d) => !sitters.has(d.id));
     // Staged props (a printer, a stack of pizza) come and go: they only take the places they stand on. Nor does a
     // station come up where somebody is.

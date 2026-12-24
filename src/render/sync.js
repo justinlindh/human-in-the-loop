@@ -34,7 +34,7 @@ import { holdSeconds } from './reading.js';
 import { nextQuietCaption, quietCaption } from './quiet-captions.js';
 import { REPLY_ALL, ambientCarriers, ambientGlyph, ambientListener, ambientSeconds, createAmbientQueue } from './ambient.js';
 import { handsOn, lookYaw, standYaw, turnedAway } from './turn.js';
-import { pathLength } from './layout.js';
+import { pathLength, seatsOf } from './layout.js';
 import { REACT, faceTriggers, sleepyBubble } from './face-triggers.js';
 import { MISREAD_GREEN } from './screens.js';
 import { matchSpots, pickSpot, spotDebug, spotRing } from './spots.js';
@@ -283,16 +283,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     r.char.dispose();
   }
 
-  // Seats follow the sim's staff.deskId (null: no desk). Without the field, staff[i] takes the
-  // i-th desk in office.placed.
-  function assignSeats(list, state) {
-    const deskIds = (state.office?.placed ?? []).filter((p) => office.deskById(p.id)).map((p) => p.id);
-    let k = 0;
-    for (const s of list) {
-      const r = recs.get(s.id);
-      if ('deskId' in s) r.seat = s.deskId && office.deskById(s.deskId) ? s.deskId : null;
-      else r.seat = deskIds[k++] ?? null;
-    }
+  function assignSeats(state) {
+    for (const [id, desk] of seatsOf(state, office.deskById)) recs.get(id).seat = desk;
   }
 
   function openSpot() {
@@ -844,7 +836,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       r.char.setWardrobe(wardrobeEra(state));
     }
     if (stageChanged) { for (const r of recs.values()) r.seat = null; dropScenes(true); }
-    assignSeats(list, state);
+    assignSeats(state);
 
     const roleIndex = { oversight: 0, security: 0 };
     const look = nocLook(state);

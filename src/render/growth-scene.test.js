@@ -140,8 +140,10 @@ function play() {
   turnView();
 
   // The camera flies in over the top of a column: how solid the nearest is on the way, and while it stays.
+  // Somebody walking by their desk would be in the picture, so it waits for a quiet moment.
   out.columns = { passing: 1, staying: 1, near: 9 };
-  for (let i = 0; i < 40 && R.walkOf(a).anim !== 'typing'; i++) run(1);
+  const passing = () => S.staff.some((p) => R.walkOf(p.id)?.path?.length);
+  for (let i = 0; i < 60 && (R.walkOf(a).anim !== 'typing' || passing()); i++) run(1);
   later(600);
   person(a).path = 'ux_lead';
   R.sync(S);
@@ -235,7 +237,9 @@ function play() {
   take();
 
   // One who goes off sick while waiting, and is back before two minutes are up. Then one who leaves for good.
-  const [f, g] = S.staff.map((p) => p.id).filter((id) => ![a, b, c, d, e, 's6'].includes(id) && R.walkOf(id).anim === 'typing');
+  const others = () => S.staff.map((p) => p.id).filter((id) => ![a, b, c, d, e, 's6'].includes(id) && R.walkOf(id).anim === 'typing');
+  for (let i = 0; i < 40 && others().length < 2; i++) run(1);
+  const [f, g] = others();
   const crown = (id) => {
     person(id).legend = true;
     person(id).growth = [...(person(id).growth ?? []), { week: S.week, kind: 'legend', detail: {} }];

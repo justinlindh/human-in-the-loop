@@ -215,6 +215,13 @@ function sillRects(L) {
     return { x0: a, x1: b, z0: d - SILL_IN, z1: d };
   });
 }
+// Who sits where: staff id -> desk id, or null. Seats follow the sim's staff.deskId; without the field, staff[i]
+// takes the i-th desk in office.placed. isDesk(id): whether that desk stands in the office.
+export function seatsOf(state, isDesk) {
+  const desks = (state.office?.placed ?? []).filter((p) => isDesk(p.id)).map((p) => p.id);
+  let k = 0;
+  return new Map((state.staff ?? []).map((s) => [s.id, 'deskId' in s ? (s.deskId && isDesk(s.deskId) ? s.deskId : null) : desks[k++] ?? null]));
+}
 // How far it is from a point along a walk path, in metres.
 export function pathLength(from, path) {
   let n = 0, at = from;

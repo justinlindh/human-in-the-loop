@@ -83,6 +83,7 @@ function play() { return `
   const { createRuntime } = await at('scripts/studio/runtime.mjs');
   const { createMockSim } = await at('src/dev/mockSim.js');
   let S = createMockSim({ scenario: 'floor', seed: 7 }).state;
+  S.staff.splice(8);      // everybody has a desk: two of them go free
   const { R, clock } = await createRuntime({ state: S, quality: 'medium' });
   const dial = (level) => { for (const f of Object.keys(S.automation)) S.automation[f].level = level; };
   const run = (seconds) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.render(1 / 30, { draw: false }); } };
@@ -110,6 +111,9 @@ function play() { return `
   for (let v = 0; v < 3; v++) { R.rotateView(1); run(3); views.push(away()); shown.push(lit()); }
   const up = heard.splice(0);
   const free = units.filter((u) => u.id.startsWith('desk:')).length, floor = R.office.agentFloor.length;
+  // The mock's staff carry no desk of their own: they sit at the first desks placed.
+  const sat = S.office.placed.filter((p) => R.office.deskById(p.id)).slice(0, S.staff.length).map((p) => 'desk:' + p.id);
+  const shared = units.filter((u) => sat.includes(u.id)).length;
   const red = [!!faces.material.userData.red];
   for (const o of [{ productId: 'none', weeks: 1 }, null]) { S.outage = o; run(0.2); red.push(!!faces.material.userData.red); }
   dial(0); run(8);
@@ -130,7 +134,7 @@ function play() { return `
   heard.length = 0;
   S = createMockSim({ scenario: 'floor', seed: 7 }).state;
   dial(0); run(1);
-  console.log('RESULT ' + JSON.stringify({ old, early, units: units.length, free, floor, views, shown, red, up, down, left, still, near, ducked: ducked.size, moved: heard }));
+  console.log('RESULT ' + JSON.stringify({ old, early, units: units.length, free, floor, sat: sat.length, shared, views, shown, red, up, down, left, still, near, ducked: ducked.size, moved: heard }));
   process.exit(0);
 `; }
 
@@ -153,6 +157,10 @@ describe('in the office', () => {
     expect(out.floor).toBe(24 - out.free);
     expect(out.up.map((h) => h.phase)).toEqual([...Array(out.free).fill('desk'), ...Array(24 - out.free).fill('in')]);
     expect(out.up.map((h) => h.running)).toEqual(Array.from({ length: 24 }, (_, i) => i + 1));
+  });
+  it('takes nobody\'s desk', () => {
+    expect(out.sat).toBeGreaterThan(0);
+    expect(out.shared).toBe(0);
   });
   it('turns their screens to the camera in all four views', () => {
     for (const n of out.shown) expect(n).toBeGreaterThan(8);
