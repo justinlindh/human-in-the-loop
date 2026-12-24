@@ -309,6 +309,8 @@ export function staffPanel(ctx, arg) {
     ];
   }
 
+  const showMore = () => host.querySelector('.nx-pp-more')?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+
   function renderDetail(s, bind) {
     const p = s.staff.find((x) => x.id === detailId);
     const back = h('button.btn.small', { onclick: () => { detailId = null; sinceFor = null; landing = null; render(); } }, icon('arrow.back'), ctx.next ? ' Back' : ' Back to team');
@@ -322,6 +324,8 @@ export function staffPanel(ctx, arg) {
       ctx.growth?.markSeen(p.id);
       // An advisor who points at a job or a control gets it in view.
       more = wantsWork || landing?.assign || landing?.focus ? 'work' : null;
+      // Asked for the jobs: bring them into view once the page is on screen.
+      if (wantsWork) requestAnimationFrame(() => requestAnimationFrame(showMore));
       wantsWork = false;
     }
     const since = sinceList;
@@ -479,7 +483,7 @@ export function staffPanel(ctx, arg) {
           more = more === which ? null : which;
           detail.update(ctx.getState(), true);
           // What opens is below the fold, so bring it up.
-          if (more) detail.el.querySelector('.nx-pp-more')?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+          if (more) showMore();
         },
         done: () => detail.update(ctx.getState(), true),
       });
