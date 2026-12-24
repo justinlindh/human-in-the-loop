@@ -81,7 +81,8 @@ export function buildPanel(ctx, arg) {
     const view = viewFor();
     inventoryLink.hidden = !hasInventory(ctx.getState());
     back.hidden = !(ctx.closeDrawer && tab === 'new' && view === newView && hasProducts());
-    host.replaceChildren(back, inventoryLink, view.el);
+    // The list leads with the money; the way to the inventory follows it.
+    host.replaceChildren(...(view === listView ? [view.el, inventoryLink] : [back, inventoryLink, view.el]));
     viewFor().update(ctx.getState(), true);
     if (tab === 'projects' && focusProject) {
       const card = host.querySelector(`[data-project="${focusProject}"]`);
