@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as THREE from 'three';
 import { createSwoop, askSwoop, curve, slopes, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, y2kShot, endShot, MOVE, SMASH, LAUNCH, AGAIN, GOODBYE, ALARM, Y2K, ENDING, buttonAt } from './swoop.js';
 import { createSwoops } from './swoops.js';
+import { createCameraRig } from './camera.js';
 import { createMomentCamera } from './momentcam.js';
 import { showMarks } from './emotes.js';
 
@@ -486,6 +487,52 @@ describe('ending it by a press', () => {
     s.play('office_move', moveShot(FLOOR));
     expect(press('keydown', { ctrlKey: true, key: 'r' }).defaultPrevented).toBe(false);
     expect(s.active).toBe(false);
+  });
+});
+
+describe('waiting in the middle of a shot', () => {
+  let rig, canvas, s;
+  const on = (el, type, init) => el.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), init));
+  const drag = (x) => { on(canvas, 'pointerdown', { pointerId: 1, clientX: 0, clientY: 0 }); on(canvas, 'pointermove', { pointerId: 1, clientX: x, clientY: 40 }); };
+  const lift = () => on(canvas, 'pointerup', { pointerId: 1 });
+  const view = () => { for (let i = 0; i < 60; i++) rig.update(1 / 30); return [...rig.target.toArray(), rig.zoom, rig.yaw]; };
+  const tries = {
+    drag: () => { drag(200); lift(); },
+    wheel: () => on(canvas, 'wheel', { deltaY: -300 }),
+    turn: () => on(document.body, 'keydown', { key: 'e' }),
+    'turn button': () => rig.rotate(1),
+    'pan key': () => { on(document.body, 'keydown', { key: 'd' }); view(); on(document.body, 'keyup', { key: 'd' }); },
+  };
+  beforeEach(() => {
+    canvas = document.body.appendChild(document.createElement('canvas'));
+    rig = createCameraRig(canvas);
+    rig.setBounds(new THREE.Box3(new THREE.Vector3(-7, 0, -5), new THREE.Vector3(7, 3, 5)));
+    rig.resize(1440, 900);
+    s = createSwoop({ rig });
+    s.play('y2k', moveShot(FLOOR));
+    s.step(1);
+  });
+  afterEach(() => { s.cancel(); rig.dispose(); canvas.remove(); });
+
+  it.each(Object.keys(tries))("a %s moves nothing until the player has the view back", (name) => {
+    s.hold(true);
+    const before = view();
+    tries[name]();
+    expect(view()).toEqual(before);
+    expect(s.active).toBe(true);
+    s.cancel();
+    tries[name]();
+    expect(view()).not.toEqual(before);
+  });
+
+  it('drops a drag that began while it waited, once it goes on', () => {
+    s.hold(true);
+    const before = view();
+    drag(100);
+    s.hold(false);
+    on(canvas, 'pointermove', { pointerId: 1, clientX: 300, clientY: 90 });
+    expect(rig.dragging).toBe(false);
+    expect(view()).toEqual(before);
   });
 });
 
