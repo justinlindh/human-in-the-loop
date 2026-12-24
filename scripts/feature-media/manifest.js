@@ -419,7 +419,7 @@ export const ITEMS = [
   {
     // A real incident on the Office Floor: the alarm, and the nearest people run to the servers. A
     // decision the same week freezes the office, so it is answered quickly.
-    id: 'site-loop-incident', title: 'Landing page loop: an incident', query: 'seed=2&speed=1', seconds: 16, warmup: 0.5,
+    id: 'site-loop-incident', title: 'Landing page loop: an incident', query: 'seed=11&speed=1', seconds: 16, warmup: 0.5,
     setup: `(async () => { await ${PRE_UNTIL({ weeks: 500, hit: INCIDENT_ON_FLOOR, prep: IN_OFFICE })}; ${CLEAN}; })()`,
     actions: [...CLEAR_EARLY, ...DISMISS_AT([3, 5, 7, 9, 11, 13], { escape: false }), ...CHOOSE_WHEN(null, 1, 1, 16, 0.5), ...CAMLOG(16)],
     screenshots: [8, 10, 12],
