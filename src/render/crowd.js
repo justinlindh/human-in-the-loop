@@ -16,6 +16,7 @@ const AHEAD_S = 0.8;             // how long before and after a pass the offset 
 const STEP_S = 0.1, STEPS = 14;  // how finely and how far ahead routes are followed, seconds and steps
 const ROOM_STEPS = 3;            // of those, how many an offset has to stay clear of furniture for
 const PARTS = [1, 0.75, 0.5, 0.25];   // the shares of an offset tried when the whole of it doesn't fit
+const HEAD_M = 0.3;             // room from furniture an offset leaves for a person's head, or what their walk has if less
 const FAR = 4;                 // pairs further apart than this are skipped, metres
 const SETTLE_S = 0.09;          // how long an offset takes to follow where it should be
 const SIDE_V = 1.1;             // metres a second an offset may change
@@ -47,7 +48,9 @@ function shareOf(a, b) {
 
 const ease = (k) => { const c = Math.cos(Math.min(1, Math.max(0, k)) * Math.PI / 2); return c * c; };
 
-export function createCrowd({ isBlocked = () => false } = {}) {
+// isBlocked(x, z): whether a point is in furniture; room(x, z): how far it is from the nearest.
+export function createCrowd({ isBlocked = () => false, room = () => Infinity } = {}) {
+  const passes = [];             // the pairs making room this frame
   const state = new Map();       // id -> offset, its velocity, the push it carries, and the side kept from others
   const fresh = () => ({ x: 0, z: 0, vx: 0, vz: 0, px: 0, pz: 0, ux: 0, uz: 0, bx: 0, bz: 0, slow: 1, fresh: true, sides: new Map() });
   const of = (id) => { let s = state.get(id); if (!s) state.set(id, s = fresh()); return s; };
@@ -71,13 +74,21 @@ export function createCrowd({ isBlocked = () => false } = {}) {
       for (const [k, v] of s.sides) if ((v.t -= dt) <= 0) s.sides.delete(k);
     }
     for (const b of bodies) lay(b);
+    passes.length = 0;
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) lookAhead(bodies[i], bodies[j]);
     for (const b of bodies) {
       const l = Math.hypot(b.wx, b.wz);
       if (l > AIM) { b.wx *= AIM / l; b.wz *= AIM / l; }
       place(b, b.wx + b.s.px * keep, b.wz + b.s.pz * keep);
+      b.mx = b.mz = 0;
     }
-    for (let it = 0; it < PASSES && pushApart(bodies); it++);
+    for (const p of passes) handOver(p);
+    for (const b of bodies) if (b.mx || b.mz) placeMore(b);
+    // Two people through each other show more than a head at a shelf, so whoever still overlaps with
+    // every head clear goes closer.
+    let left = true;
+    for (let it = 0; it < PASSES && left; it++) left = pushApart(bodies, false);
+    for (let it = 0; it < PASSES && left; it++) left = pushApart(bodies, true);
     for (const b of bodies) settle(b, dt);
     return bodies;
   }
@@ -136,6 +147,20 @@ export function createCrowd({ isBlocked = () => false } = {}) {
       const left = Math.abs(full * part) - (w.s.x * nx + w.s.z * nz) * Math.sign(part), time = t - near;
       if (part && time > 0 && left > SIDE_V * time) w.want = Math.min(w.want, SIDE_V * time / left);
     }
+    if (need > 0 && !a.light && !b.light) passes.push({ a, b, nx, nz, need, full, share, time: t - near });
+  }
+
+  // What furniture keeps one of a pair from making of their room goes to the other while there is
+  // still time to step over smoothly, and slows them when there is too little of it.
+  function handOver({ a, b, nx, nz, need, full, share, time }) {
+    const short = (w, part, sign) => Math.min(need * part, Math.max(0, need * part - (w.ox * nx + w.oz * nz) * sign));
+    const lackA = short(a, share, -1), lackB = short(b, 1 - share, 1);
+    for (const [w, lack, part, sign] of [[a, lackB, share, -1], [b, lackA, 1 - share, 1]]) {
+      if (lack < TINY_M || !w.give) continue;
+      w.mx += nx * lack * sign; w.mz += nz * lack * sign;
+      const left = full * (part + lack / need) - (w.s.x * nx + w.s.z * nz) * sign;
+      if (time > 0 && left > SIDE_V * time) w.want = Math.min(w.want, SIDE_V * time / left);
+    }
   }
 
   // Where someone will be over the next STEPS steps: along their route to its end, where they are
@@ -159,15 +184,32 @@ export function createCrowd({ isBlocked = () => false } = {}) {
 
   // Whether someone can be drawn (x, z) off their walk without going into furniture, now and over the
   // next ROOM_STEPS steps of it. Steps in furniture (their own seat) say nothing, and nobody getting
-  // up from or into their seat is moved aside.
-  function roomFor(b, x, z) {
+  // up from or into their seat is moved aside. A head is wider than the feet under it, so an offset
+  // also leaves it HEAD_M, or as much as the walk itself has there, unless they may go `close`. A pet's
+  // fits anywhere its feet do.
+  function roomFor(b, x, z, close = false) {
     if (!b.free) return false;
     if (isBlocked(b.x + x, b.z + z)) return false;
-    for (let k = 1; k <= ROOM_STEPS; k++) {
+    for (let k = 0; k <= ROOM_STEPS; k++) {
       const tx = b.track[2 * k], tz = b.track[2 * k + 1];
-      if (isBlocked(tx + x, tz + z) && !isBlocked(tx, tz)) return false;
+      if (k && isBlocked(tx, tz)) continue;
+      if (k && isBlocked(tx + x, tz + z)) return false;
+      if (!close && !b.light && room(tx + x, tz + z) < Math.min(HEAD_M, room(tx, tz)) - 1e-3) return false;
     }
     return true;
+  }
+
+  // The share of a lean that takes a head (dx, dz) from where someone is drawn that there is room for,
+  // now and over the next ROOM_STEPS steps, by the same measure as roomFor.
+  function leanRoom(b, dx, dz) {
+    const fits = (f) => {
+      for (let k = 0; k <= ROOM_STEPS; k++) {
+        const x = b.track[2 * k] + b.ox, z = b.track[2 * k + 1] + b.oz;
+        if (room(x + dx * f, z + dz * f) < Math.min(HEAD_M, room(x, z)) - 1e-3) return false;
+      }
+      return true;
+    };
+    return PARTS.find(fits) ?? 0;
   }
 
   // Sets where the offset should go: as much of it as there is room for.
@@ -176,8 +218,16 @@ export function createCrowd({ isBlocked = () => false } = {}) {
     b.ox = x * part; b.oz = z * part;
   }
 
+  // Adds what was handed over (mx, mz) to an offset already placed: as much of it as there is room for.
+  function placeMore(b) {
+    const part = PARTS.find((f) => Math.hypot(b.ox + b.mx * f, b.oz + b.mz * f) <= OFF_M && roomFor(b, b.ox + b.mx * f, b.oz + b.mz * f)) ?? 0;
+    b.ox += b.mx * part; b.oz += b.mz * part;
+    b.wx += b.mx * part; b.wz += b.mz * part;
+  }
+
   // One round of pushing apart whoever would still overlap, never into furniture.
-  function pushApart(bodies) {
+  // `close` lets them nearer to it than a head has room for.
+  function pushApart(bodies, close) {
     let any = false;
     for (let i = 0; i < bodies.length; i++) for (let j = i + 1; j < bodies.length; j++) {
       const a = bodies[i], b = bodies[j], aim = aimOf(a, b);
@@ -192,7 +242,7 @@ export function createCrowd({ isBlocked = () => false } = {}) {
       const move = (p, k) => {
         const x = p.ox + ux * k, z = p.oz + uz * k;
         if (Math.hypot(x, z) > OFF_M) return false;
-        if (!roomFor(p, x, z)) return false;
+        if (!roomFor(p, x, z, close)) return false;
         p.ox = x; p.oz = z;
         return true;
       };
@@ -235,5 +285,5 @@ export function createCrowd({ isBlocked = () => false } = {}) {
   }
 
   function forget(id) { state.delete(id); for (const s of state.values()) s.sides.delete(id); }
-  return { step, forget };
+  return { step, forget, leanRoom };
 }
