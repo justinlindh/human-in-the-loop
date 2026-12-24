@@ -229,8 +229,9 @@ export function createAudio({ quality = 'high' } = {}) {
     lastCtx = c;
     lastUpdateAt = performance.now();
     clock.advance(dt, ctx?.currentTime);
-    if (ready()) runD(director.update(state, now(), { ...c, audioT: ctx.currentTime }));
+    if (ready()) runD(director.update(state, now(), { ...c, effects: effectsOn(), audioT: ctx.currentTime }));
   }
+  const effectsOn = () => Number(busUser.sfx ?? 1) > 0;
 
   // Until the host calls update() every frame, keep music and ambient barks going from the last state seen.
   if (typeof window !== 'undefined' && typeof requestAnimationFrame === 'function') {
@@ -243,7 +244,7 @@ export function createAudio({ quality = 'high' } = {}) {
       if (idle) clock.advance((t - lastTickAt) / 1000, ctx?.currentTime);
       lastTickAt = t;
       if (ready()) ducked?.pump();
-      if (ready() && s && idle) runD(director.update(s, now(), { ...lastCtx, ...hostCtx(), audioT: ctx.currentTime }));
+      if (ready() && s && idle) runD(director.update(s, now(), { ...lastCtx, ...hostCtx(), effects: effectsOn(), audioT: ctx.currentTime }));
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
