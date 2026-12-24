@@ -1,7 +1,8 @@
 // The company's numbers on one card, for whatever the bar has no room for: brand, know-how, income and team,
 // then every temporary effect with what it does and every payment still to come.
 import { h, fmtMoney } from '../dom.js';
-import { totalMrr, liveProducts, groupEffects, effectLine } from '../hud.js';
+import { totalMrr, liveProducts } from '../money.js';
+import { groupEffects, effectLine } from '../effects.js';
 import { boxRevenue } from '../../sim/boxed.js';
 import { committed } from '../../sim/needs.js';
 import { capacityOf } from '../content.js';
