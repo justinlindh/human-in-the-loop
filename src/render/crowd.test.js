@@ -6,9 +6,9 @@ const DT = 1 / 30, TOUCH = 0.44;
 // Plays people in straight lines for `secs`. Each is { x, z, vx, vz, give, from }; vx, vz are their
 // walk, which starts `from` seconds in. With `routes` the pass is told where each is going, as the
 // office tells it; without, it has only their movement to go by.
-function play(people, secs, { isBlocked, routes = false } = {}) {
-  const crowd = createCrowd({ isBlocked }), bodies = people.map((p, i) => ({ id: i, give: 1, ...p }));
-  let nearest = Infinity, side = 0, slowest = 1, prev = null;
+function play(people, secs, { isBlocked, room, routes = false } = {}) {
+  const crowd = createCrowd({ isBlocked, room }), bodies = people.map((p, i) => ({ id: i, give: 1, ...p }));
+  let nearest = Infinity, farthest = -Infinity, side = 0, slowest = 1, prev = null;   // farthest: the greatest z anyone was drawn at
   for (let t = 0; t < secs; t += DT) {
     for (const b of bodies) if (t >= (b.from ?? 0)) { b.x += (b.vx ?? 0) * (b.slow ?? 1) * DT; b.z += (b.vz ?? 0) * (b.slow ?? 1) * DT; }
     if (routes) for (const b of bodies) {
@@ -20,11 +20,12 @@ function play(people, secs, { isBlocked, routes = false } = {}) {
     for (let i = 0; i < at.length; i++) {
       if (prev) side = Math.max(side, Math.hypot(at[i].ox - prev[i].ox, at[i].oz - prev[i].oz) / DT);
       slowest = Math.min(slowest, bodies[i].slow);
+      farthest = Math.max(farthest, at[i].z);
       for (let j = i + 1; j < at.length; j++) nearest = Math.min(nearest, Math.hypot(at[i].x - at[j].x, at[i].z - at[j].z));
     }
     prev = at;
   }
-  return { nearest, side, slowest, bodies };
+  return { nearest, farthest, side, slowest, bodies };
 }
 
 describe('crowd', () => {
@@ -133,6 +134,50 @@ describe('crowd', () => {
     const isBlocked = (x, z) => z > 0.1;
     const { bodies } = play([{ x: -3, z: 0, vx: 1.25 }, { x: 3, z: 0, vx: -1.25 }], 2.4, { isBlocked });
     for (const b of bodies) expect(b.z + b.oz).toBeLessThanOrEqual(0.1);
+  });
+
+  // A shelf's face at z = 0.5, whose blocked cells start further in.
+  const shelf = { isBlocked: (x, z) => z > 0.55, room: (x, z) => Math.max(0, 0.5 - z) };
+  it('leaves a passer room for their head beside furniture, and the other makes the way', () => {
+    const people = [{ x: -3, z: 0.1, vx: 1.25 }, { x: 3, z: 0.1, vx: -1.25 }];
+    const { farthest, nearest } = play(people, 4, shelf);
+    expect(farthest).toBeLessThan(0.23);
+    expect(nearest).toBeGreaterThan(TOUCH);
+    expect(play(people, 4, { isBlocked: shelf.isBlocked }).farthest).toBeGreaterThan(0.3);
+  });
+
+  it('has the other step over in time when furniture keeps one from making room', () => {
+    // Every pass beside the shelf: head-on, someone standing there, and catching up with someone slower.
+    for (let z1 = -0.1; z1 <= 0.31; z1 += 0.1) for (let z2 = -0.1; z2 <= 0.31; z2 += 0.1) {
+      for (const other of [{ x: 3, vx: -1.25 }, { x: 0, vx: 0 }, { x: -2, vx: 0.65 }]) {
+        const { nearest } = play([{ x: -3, z: z1, vx: 1.25 }, { ...other, z: z2 }], 5, { ...shelf, routes: true });
+        expect(nearest).toBeGreaterThan(TOUCH);
+      }
+    }
+  });
+
+  it('goes closer to furniture than a head has room for rather than through someone', () => {
+    // A metre between two shelves, and someone in it who doesn't move.
+    const gap = { isBlocked: (x, z) => Math.abs(z) > 0.55, room: (x, z) => Math.max(0, 0.5 - Math.abs(z)) };
+    const { nearest } = play([{ x: -3, z: 0.1, vx: 1.25 }, { x: 0, z: -0.1, give: 0 }], 5, gap);
+    expect(nearest).toBeGreaterThan(TOUCH);
+  });
+
+  it('gives only the lean there is room for beside furniture', () => {
+    const lean = (z, dz) => {
+      const crowd = createCrowd(shelf), b = { id: 1, x: 0, z, give: 1 };
+      crowd.step([b], DT);
+      return crowd.leanRoom(b, 0, dz);
+    };
+    expect(lean(0, 0.16)).toBe(1);
+    expect(lean(0.1, 0.16)).toBeLessThan(1);
+    expect(lean(0.2, 0.16)).toBe(0);
+    expect(lean(0.2, -0.16)).toBe(1);
+  });
+
+  it('still lets a walk that passes close to furniture go where it goes', () => {
+    const { bodies } = play([{ x: -3, z: 0.4, vx: 1.25 }], 2, shelf);
+    expect(Math.hypot(bodies[0].ox, bodies[0].oz)).toBeLessThan(0.01);
   });
 
   it('eases back, without popping, when a walk brings an offset up against furniture', () => {
