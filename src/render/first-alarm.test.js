@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { createFirstAlarm, isFirst } from './first-alarm.js';
+import { createFirstAlarm, hadWorst } from './first-alarm.js';
 import { ALARM } from './swoop.js';
 
 const ROOT = resolve(__dirname, '../..');
@@ -23,14 +23,19 @@ function play() {
   const over = () => { S.outage = null; S.pendingDecision = null; run(27); };
   let n = 0, why = null;
   const no = (how) => strike(how) || why;   // true, or why it was not filmed
-  // An incident in a game of its own, unless \`same\`. log: how many this bad came before it.
-  const strike = ({ severity = 5, caught = false, down = true, before = 0, speed = 1, swoops = true, same = false } = {}) => {
-    over();
+  // An incident in a game of its own, unless \`same\`. before: how many this bad the game was loaded with.
+  // during: the one before is still playing.
+  const strike = ({ severity = 5, caught = false, down = true, before = 0, speed = 1, swoops = true, same = false, during = false } = {}) => {
+    if (!during) over();
     settings(swoops);
-    if (!same) R.swoop.setGame('game' + n++);
-    R.swoop.step(0, 601);
     const productId = S.products[0]?.id ?? null, e = { kind: 'db_wipe', productId, caught, severity };
-    S.incidentLog = Array.from({ length: before + 1 }, () => ({ week: S.week, ...e }));
+    if (!same) {
+      R.swoop.setGame('game' + n++);
+      S.incidentLog = Array.from({ length: before }, () => ({ week: S.week, ...e }));
+      R.firstAlarm.meet(S);
+    }
+    R.swoop.step(0, 601);
+    S.incidentLog.push({ week: S.week, ...e });
     if (down && !caught) S.outage = { productId, kind: 'db_wipe', severity, weeks: 0, unrecoverable: false, responderIds: S.staff.slice(0, 2).map((p) => p.id), etaWeeks: 2, cost: { cash: 0, brand: 0, customers: 0 }, cause: 'x' };
     R.sync(S);
     R.setSpeed(speed);
@@ -60,7 +65,12 @@ function play() {
   out.no = { mild: no({ severity: 4 }), caught: no({ caught: true }), second: no({ before: 1 }), fast: no({ speed: 4 }), swoopsOff: no({ swoops: false }) };
   out.full = strike() && watch(6);
   out.no.again = no({ same: true });
+  // The first two of a game can't be filmed: one lands on a milder one, the other at top speed.
+  strike({ severity: 2, down: false });
+  run(1);
+  out.missed = [strike({ same: true, during: true }), strike({ same: true, speed: 4 }), strike({ same: true }), strike({ same: true })];
   out.early = strike() && watch(1, 0.4);
+  out.no.skipped = no({ same: true });
   out.late = strike() && watch(3, 2);
   out.up = strike({ down: false }) && watch(3.2);
   out.held = strike() && (() => { run(1); R.firstAlarm.forget(); run(0.2); return { active: R.firstAlarm.active }; })();
@@ -74,8 +84,9 @@ function play() {
 describe('which incident is filmed', () => {
   const bad = { severity: 5, caught: false };
   it('counts only the worst ones that got through', () => {
-    expect(isFirst({ incidentLog: [{ ...bad, severity: 4 }, { ...bad, caught: true }, bad] })).toBe(true);
-    expect(isFirst({ incidentLog: [bad, { ...bad, severity: 2 }, bad] })).toBe(false);
+    expect(hadWorst({ incidentLog: [{ ...bad, severity: 4 }, { ...bad, caught: true }] })).toBe(false);
+    expect(hadWorst({ incidentLog: [bad, { ...bad, severity: 2 }] })).toBe(true);
+    expect(hadWorst({})).toBe(false);
   });
   it('is none on Low', () => {
     const scene = createFirstAlarm({ office: {}, recs: new Map(), spotlights: {}, calmKind: () => 'code', low: () => true, on: () => true });
@@ -93,8 +104,8 @@ describe('the first of the worst incidents', () => {
     r = JSON.parse(line.slice(7));
   }, 260000);
 
-  it('is not a milder or a caught one, a second one, one at top speed, or one with the close camera or the trial off', () => {
-    expect(r.no).toEqual({ mild: null, caught: null, second: 'not the first', fast: 'busy', swoopsOff: 'no shot', again: 'no shot', off: null });
+  it('is not a milder or a caught one, one in a game loaded with one behind it, one at top speed, or one with the close camera or the trial off', () => {
+    expect(r.no).toEqual({ mild: null, caught: null, second: 'not the first', fast: 'busy', swoopsOff: 'no shot', again: 'not the first', skipped: 'not the first', off: null });
   });
   it('holds the clock, turns their screen first and every other one before the incident starts', () => {
     expect(r.full.spot).toEqual({ kind: 'first_alarm', holds: true });
@@ -104,6 +115,9 @@ describe('the first of the worst incidents', () => {
     expect(r.full.landed).toBeCloseTo(ALARM.land, 1);
     expect(r.full.swoopEnd).toBeCloseTo(ALARM.seconds, 1);
     expect(r.full.next).not.toBe('first_alarm');
+  });
+  it('is the first that can be filmed when an earlier one could not, and only that one', () => {
+    expect(r.missed).toEqual([false, false, true, false]);
   });
   it('goes straight to the incident at a press, early or late', () => {
     for (const g of [r.early, r.late]) {

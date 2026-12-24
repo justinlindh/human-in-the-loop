@@ -1,11 +1,14 @@
-// The worst incident a company has had, filmed from beside whoever sees it first: they are at work, their
-// screen turns red, they start back from it, and as the camera leaves the red spreads from desk to desk.
-// Then the incident plays as every other one does (incident-scene.js).
+// The first of a company's worst incidents that can be filmed, seen from beside whoever sees it first: they
+// are at work, their screen turns red, they start back from it, and as the camera leaves the red spreads
+// from desk to desk. Then the incident plays as every other one does (incident-scene.js).
 //
 // A trial, off unless the page has ?sev5=1.
 //
 // createFirstAlarm({ office, recs, spotlights, calmKind, low, speed }) ->
-//   { start(state, e, land), update(dt), finish(), forget(), holdsDesk(id), active, calm, at, debug }
+//   { meet(state), start(state, e, land), update(dt), finish(), forget(), holdsDesk(id), active, calm, at, debug }
+//   meet       a game begins or is loaded: one that has had an incident this bad already films none, since it
+//              may have been filmed. From then on one that can't be filmed leaves it to the next. One that
+//              is filmed is the only one, however soon the player skips it.
 //   start      an incident event: true when it is filmed. `land` starts the incident itself: it runs once,
 //              as the camera leaves, or at once when the player skips.
 //   calmKind   what a desk's screen shows with nothing wrong.
@@ -21,11 +24,13 @@ const HEAD_Y = 1.02;               // metres: a seated person's eyes
 const TRIES = 8;                   // people whose desk it tries for a clear shot
 export const firstAlarmOn = () => new URLSearchParams(globalThis.location?.search ?? '').get('sev5') === '1';
 
-// Whether this is the first incident this bad to reach the company. The log already has the new one.
-export const isFirst = (state) => (state.incidentLog ?? []).filter((i) => i.severity >= WORST && !i.caught).length <= 1;
+// Whether an incident this bad has reached the company.
+export const hadWorst = (state) => (state?.incidentLog ?? []).some((i) => i.severity >= WORST && !i.caught);
 
 export function createFirstAlarm({ office, recs, spotlights, calmKind, low = () => false, speed = () => 1, on = firstAlarmOn }) {
-  let run = null, refused = null;
+  let run = null, refused = null, hadOne = false;
+
+  function meet(state) { hadOne = hadWorst(state); }
 
   // Those at their own desk with nothing else on: whoever the outage names first, then the others.
   function watchers(state) {
@@ -45,7 +50,7 @@ export function createFirstAlarm({ office, recs, spotlights, calmKind, low = () 
     const no = (why) => { refused = why; return false; };
     if (!on() || run || e.caught || e.severity < WORST) return false;
     if (low()) return no('low quality');
-    if (!isFirst(state)) return no('not the first');
+    if (hadOne) return no('not the first');
     if (spotlights.current() || speed() >= 4) return no('busy');
     const people = watchers(state);
     if (!people.length) return no('nobody at a desk');
@@ -56,6 +61,7 @@ export function createFirstAlarm({ office, recs, spotlights, calmKind, low = () 
     }));
     const shot = askSwoop('first_alarm', { stars });
     if (!shot) return no('no shot');
+    hadOne = true;
     const { r, d } = people[shot.who];
     // The product is down already, so every screen is held as it was until its turn.
     const far = (q) => Math.hypot(q.seat.x - d.seat.x, q.seat.z - d.seat.z);
@@ -102,7 +108,7 @@ export function createFirstAlarm({ office, recs, spotlights, calmKind, low = () 
   }
 
   return {
-    start, update, finish, forget,
+    meet, start, update, finish, forget,
     holdsDesk: (id) => !!run && (id === run.d.id || run.reds.has(id)),
     get active() { return !!run; },
     get calm() { return !!run && run.t < T.red; },

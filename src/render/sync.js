@@ -771,7 +771,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
 
   function sync(state) {
     // The sim changes one state object in place for as long as a game lasts.
-    if (state !== company) { if (company) forgetCompany(); company = state; goodbyes.meet(state); }
+    if (state !== company) { if (company) forgetCompany(); company = state; goodbyes.meet(state); firstAlarm.meet(state); }
     lastState = state;
     if (!state?.pendingDecision) releaseFaces(['decision', 'emergency']);
     if (!state?.gameOver) releaseFaces(['won', 'lost']);
