@@ -46,8 +46,6 @@ async function boot() {
   const realSim = !!simMod && !mockScenario;
   // Loaded after the sim's entry point, so the sim's modules evaluate in their own order.
   const askMod = realSim ? await loadOptional(askMods) : null;
-  // The interface decides which of its two forms a player gets.
-  const nextUi = uiMod ? (await import('./ui/next/index.js')).nextWanted() : false;
 
   let sim;
   let playing = false;
@@ -473,7 +471,7 @@ async function boot() {
       running, held, speed, asks: markPressing(s, asks), askOpen, aside, decisionOpen: decision, savedAttack: s.flags?.lastAskAttackId ?? null,
       modal: decision || !!ui?.beatOpen?.(),
       // With "Pause in menus" off the clock runs under a panel, and the question still waits for it to close.
-      panel: nextUi && ui?.playerMenu?.() === true,
+      panel: ui?.playerMenu?.() === true,
       expiry: queued && !!B.pacing?.askExpiry,
       openExpiry: !!B.pacing?.shownExpiry && !s.gameOver && !waiting,
       // A state without the drought flag (a mock game) reads as already waiting.

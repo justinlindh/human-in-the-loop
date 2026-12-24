@@ -48,9 +48,10 @@ export function useLightKit(on) { lightKit = on; }
 function loadOne(name) {
   let p = pending.get(name);
   if (!p) {
-    const url = `${import.meta.env.BASE_URL}models/${name}${lightKit && LIGHT.has(name) ? '_low' : ''}.glb`;
+    const light = lightKit && LIGHT.has(name);
+    const url = `${import.meta.env.BASE_URL}models/${name}${light ? '_low' : ''}.glb`;
     p = loader.loadAsync(url).then(
-      (gltf) => { gltf.scene.userData.clips = gltf.animations; templates.set(name, prepare(gltf.scene)); },
+      (gltf) => { gltf.scene.userData.clips = gltf.animations; gltf.scene.userData.light = light; templates.set(name, prepare(gltf.scene)); },
       (err) => { console.warn(`models: could not load ${name}: ${err?.message ?? err}`); },
     );
     pending.set(name, p);

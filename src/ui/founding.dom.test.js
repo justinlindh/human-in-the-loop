@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterAll, afterEach, expect, it, vi } from 'vitest';
 import { createTitle } from './title.js';
+import { loadSettings } from './settings.js';
 import { createGame } from '../sim/state.js';
 import { clockHeld } from '../sim/clock.js';
 import { DEFAULT_FOUNDERS } from '../data/founders.js';
@@ -17,7 +18,6 @@ const click = (text) => {
 };
 
 it('founds in two taps, leaves who pays to the game, and starts the very game shown behind the card', () => {
-  window.happyDOM.setURL('http://localhost/?ui=old');
   vi.spyOn(Math, 'random').mockReturnValue(0.25);
   const layer = document.createElement('div');
   document.body.append(layer);
@@ -32,25 +32,25 @@ it('founds in two taps, leaves who pays to the game, and starts the very game sh
   click('Open the garage');
   const options = newGame.mock.calls[0][0];
   expect(options).not.toHaveProperty('startMode');
-  expect(options).not.toHaveProperty('clock');
-  expect(options).toMatchObject({ funding: 'ask', seed: 250000000, founders: DEFAULT_FOUNDERS, startEra: 'classic' });
+  expect(options).toMatchObject({ funding: 'ask', seed: 250000000, founders: DEFAULT_FOUNDERS, startEra: 'classic', clock: 'firstProduct' });
+  // Time starts with the first product.
+  expect(clockHeld(createGame(options))).toBe(true);
   const shown = previewScene.mock.calls.findLast(([o]) => o)[0];
   const look = (s) => s.staff.map((p) => [p.name, p.role, p.appearance]);
   expect(look(createGame(options))).toEqual(look(createGame(shown)));
 });
 
-it('founds a new-interface company with its clock held until the first product', () => {
-  const at = location.href;
-  window.happyDOM.setURL('http://localhost/?ui=next');
+it('gives a player who had chosen the classic interface the same founding, with their settings kept', () => {
+  localStorage.setItem('hitl.settings', JSON.stringify({ classicUi: true, volume: 0.3, yakLevel: 'off' }));
   const layer = document.createElement('div');
   document.body.append(layer);
   const newGame = vi.fn();
   createTitle({ layer, controls: { newGame }, sfx: () => {}, toast: () => {}, onStart: () => {}, openSettings: () => {} }).show();
   click('Play');
   click('Open the garage');
-  window.happyDOM.setURL(at);
   expect(newGame.mock.calls[0][0]).toMatchObject({ clock: 'firstProduct' });
-  expect(clockHeld(createGame(newGame.mock.calls[0][0]))).toBe(true);
+  expect(loadSettings()).toMatchObject({ volume: 0.3, yakLevel: 'off' });
+  localStorage.clear();
 });
 
 it('lists the founders with a Swap where there is no renderer, and a swap changes only the role', () => {
