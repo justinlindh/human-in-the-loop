@@ -27,7 +27,7 @@
 //          a WebM per size; --json <file> writes the collected eval, count and expect results.
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
-import { glMode, holdRenderLock, launchChromium } from '../lib/gl.js';
+import { PAGE_LOAD_TIMEOUT, glMode, holdRenderLock, launchChromium } from '../lib/gl.js';
 import { waitForBoot } from '../lib/boot.js';
 import { MENUS, NEXT_MENUS, SURFACES, menuButton } from './ui-surfaces.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -198,7 +198,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
           } catch { /* storage blocked */ }
         }, seeded);
       }
-      const page = await c.newPage(); page.setDefaultTimeout(10000);
+      // The short limit is for actions; a page load keeps the longer one.
+      const page = await c.newPage(); page.setDefaultTimeout(10000); page.setDefaultNavigationTimeout(PAGE_LOAD_TIMEOUT);
       const errors = [];
       page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
       page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
