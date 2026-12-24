@@ -63,7 +63,7 @@ describe('a failing product\'s page', () => {
 
   it('words an amount as a cost, by the unit it comes in', () => {
     expect(costWords({ amount: 13000, per: 'month', kind: 'upTo' })).toBe('costs up to $13K a month');
-    expect(costWords({ amount: 850, per: 'week', kind: 'upTo' })).toBe('costs up to $850 a week');
+    expect(costWords({ amount: 850, per: 'week', kind: 'upTo' })).toBe('costs up to $850 a week over the next year');
     expect(costWords({ amount: 900, per: 'week', kind: 'missed' })).toBe('missed about $900 of sales this week');
     expect(costWords({ amount: 60, per: 'month', kind: 'upTo' })).toBe('costs under $100 a month');
     expect(costWords({ amount: 60, per: 'week', kind: 'missed' })).toBe('missed under $100 of sales this week');

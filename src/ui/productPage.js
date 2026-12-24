@@ -37,11 +37,12 @@ const num = (n) => Math.round(n).toLocaleString('en-US');
 // Which way the count is going in the week ahead.
 const trend = (net) => (net < 0 ? `losing ${num(-net)} a week` : net > 0 ? `gaining ${num(net)} a week` : 'holding steady');
 
-// What a cause costs the product now, from the sim's estimate; never worded as something a fix would bring in.
+// What a cause costs the product, from the sim's estimate; never worded as something a fix would bring in. A
+// weekly estimate is a boxed product's, averaged over the coming year.
 export function costWords({ amount, per, kind }) {
   const sum = amount < 100 ? 'under $100' : null;
   if (kind === 'missed') return `missed ${sum ?? `about ${fmtMoney(amount)}`} of sales this week`;
-  return `costs ${sum ?? `up to ${fmtMoney(amount)}`} a ${per}`;
+  return `costs ${sum ?? `up to ${fmtMoney(amount)}`} a ${per}${per === 'week' ? ' over the next year' : ''}`;
 }
 
 // What an outage is holding up for someone on it: the game puts them there, whatever they were doing.
