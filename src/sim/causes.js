@@ -15,9 +15,26 @@ import { MODELS } from '../data/models.js';
 const weeks = (n) => `${n} ${n === 1 ? 'week' : 'weeks'}`;
 const count = (n) => Math.round(n).toLocaleString('en-US');
 
+const targetAgainst = (state, p, rivals) => targetCustomers(state, p, { ...rivals, total: rivals.appeal + rivals.incumbent + rivals.clones + rivals.ownOthers });
+
+// A boxed product's average weekly sales over the next B.causes.costWeeks, from the copies in use today, if the
+// shelf stays stocked and nothing about it or its market changes. Gross.
+function yearRevenue(state, p, force, rivals) {
+  const target = targetAgainst(state, p, rivals);
+  const join = joinRate(state, p, force);
+  let installed = p.boxed.installed;
+  let sold = 0;
+  for (let i = 0; i < B.causes.costWeeks; i++) {
+    const buys = boxDemand(state, { boxed: { installed } }, target, join);
+    sold += buys;
+    installed = (installed + buys) * (1 - 1 / B.preinternet.upgradeWeeks);
+  }
+  return sold / B.causes.costWeeks * B.preinternet.price;
+}
+
 // The weekly revenue a product settles at if nothing about it or its market changes. Boxed sales are gross.
 function steadyRevenue(state, p, force, rivals) {
-  const target = targetCustomers(state, p, { ...rivals, total: rivals.appeal + rivals.incumbent + rivals.clones + rivals.ownOthers });
+  const target = targetAgainst(state, p, rivals);
   const join = Math.min(1, joinRate(state, p, force));
   if (p.boxed) {
     // Installed copies settle where new buyers replace the copies that age out.
@@ -70,22 +87,22 @@ export function today(state) {
   return { ...state, ops: { ...state.ops, supportShortfall: short(support.have, support.need), maintenanceShortfall: short(planWork(state).maintenance, maintenanceNeed(state)) } };
 }
 
-// Every cause worth B.causes.minShare or more of the product's steady revenue, with what putting it right would
-// add. Each is measured with everything else left as it is, and as if an outage were over and the shelf stocked.
-// state is the company as today() has it.
-function measured(state, product) {
+// Every cause worth minShare or more of the product's revenue, with what putting it right would add. Each is
+// measured with everything else left as it is, and as if an outage were over and the shelf stocked. revenue says
+// what the product brings in a week. state is the company as today() has it.
+function measured(state, product, revenue = steadyRevenue, minShare = B.causes.minShare) {
   const p = { ...product, uptime: uptimeAt(state, product.health) };
   const force = salesForce(state);
   const rivals = competition(state, p);
-  const base = steadyRevenue(state, p, force, rivals);
+  const base = revenue(state, p, force, rivals);
   const out = [];
-  const add = (key, label, detail, fix, worth) => { if (worth > 0 && worth >= base * B.causes.minShare) out.push({ key, label, detail, urgent: false, fix, worth }); };
+  const add = (key, label, detail, fix, worth) => { if (worth > 0 && worth >= base * minShare)out.push({ key, label, detail, urgent: false, fix, worth }); };
   // The product with some of its own numbers put right.
   const better = (over) => {
     const fixed = { ...p, ...over };
-    return steadyRevenue(state, fixed, force, { ...rivals, appeal: productAppeal(state, fixed) }) - base;
+    return revenue(state, fixed, force, { ...rivals, appeal: productAppeal(state, fixed) }) - base;
   };
-  const against = (over) => steadyRevenue(state, p, force, { ...rivals, ...over }) - base;
+  const against = (over) => revenue(state, p, force, { ...rivals, ...over }) - base;
 
   const { maintenanceShortfall, supportShortfall } = state.ops;
   const upkeepDrain = B.healthDecay * Math.max(0, 1 + perk(state, 'healthDecay')) * maintenanceShortfall;
@@ -110,7 +127,7 @@ function measured(state, product) {
 
   if (supportShortfall > 0) {
     const answered = { ...state, ops: { ...state.ops, supportShortfall: 0 } };
-    add('support', 'Unanswered support', `Support covers ${Math.round(100 * (1 - supportShortfall))}% of tickets`, 'staff', steadyRevenue(answered, p, force, rivals) - base);
+    add('support', 'Unanswered support', `Support covers ${Math.round(100 * (1 - supportShortfall))}% of tickets`, 'staff', revenue(answered, p, force, rivals) - base);
   }
   const update = underWay(state, p, 'update') ? null : 'update';
   const released = Math.max(p.novelty, p.releaseFreshness ?? 0);
@@ -228,14 +245,20 @@ function shownCost(p, weekly, kind) {
 
 // cost: up to how much the cause costs the product now, or for an empty shelf the sales missed this week; null for
 // an outage, whose cost so far is on state.outage. The costs overlap, so they don't add up. The order holds until a
-// cause is B.causes.moveUp times the one above it, so a bigger one below shows the amount of the one above.
+// cause is B.causes.moveUp times the one above it, so a bigger one below shows the amount of the one above. A boxed
+// product's causes are ranked by what they cost once its sales settle, and show what they cost over the next
+// B.causes.costWeeks. One that costs nothing in that time shows no amount and holds none below it down.
 export function productCauses(state, productId) {
   const p = findProduct(state, productId);
   if (!p || p.killed) return [];
+  const now = today(state);
+  const year = p.boxed ? new Map(measured(now, p, yearRevenue, 0).map((c) => [c.key, c.worth])) : null;
   let above = Infinity;
-  return ranked(today(state), p).map(({ worth, ...c }) => {
-    if (!c.urgent) above = Math.min(above, worth);
-    return { ...c, cost: c.urgent ? shownCost(p, worth, 'missed') : shownCost(p, above, 'upTo'), helpers: c.fix === 'staff' ? helpersFor(state, CAUSE_JOBS[c.key]) : [] };
+  return ranked(now, p).map(({ worth, ...c }) => {
+    const costs = c.urgent || !year ? worth : year.get(c.key) ?? 0;
+    if (!c.urgent && costs > 0) above = Math.min(above, costs);
+    const cost = c.urgent ? shownCost(p, costs, 'missed') : shownCost(p, costs > 0 ? above : 0, 'upTo');
+    return { ...c, cost, helpers: c.fix === 'staff' ? helpersFor(state, CAUSE_JOBS[c.key]) : [] };
   });
 }
 
