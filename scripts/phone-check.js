@@ -1302,6 +1302,14 @@ const CHECKS = {
     });
     fails.push(...bad);
     await shot('compare');
+    // An upright tablet, with every column showing: they all fit.
+    await page.evaluate(() => { window.__HITL.state.unlocks.meaning ??= 1; });
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await wait(page, 900);
+    const spare = await page.evaluate(() => document.querySelector('.nx-c-scroll').clientWidth - document.querySelector('.nx-cmp').offsetWidth);
+    if (spare < -1) fails.push(`an upright tablet cuts off ${-spare}px of the table`);
+    await shot('compare-upright');
+    await page.setViewportSize(vp);
     return { fails };
   },
 
