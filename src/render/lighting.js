@@ -37,13 +37,15 @@ export function createLighting(scene, { shadowSize = 2048 } = {}) {
     interior.push(l);
   }
   let interiorSpots = [];
-  // One extra warm light that scenes can borrow (the waffle party lamp). It always exists, so
-  // using it never changes the light count and never recompiles shaders.
-  const accent = new THREE.PointLight(C('lamp_warm'), 0, 4.5, 1.8);
+  // One extra warm light that scenes can borrow (the waffle party lamp, an open fridge). It always
+  // exists, so using it never changes the light count and never recompiles shaders.
+  const ACCENT_REACH = 4.5;
+  const accent = new THREE.PointLight(C('lamp_warm'), 0, ACCENT_REACH, 1.8);
   accent.position.set(0, -50, 0);
   scene.add(accent);
   const accentWarm = C('lamp_warm');
-  function setAccent(p, intensity = 0, hex = null) {
+  function setAccent(p, intensity = 0, hex = null, reach = ACCENT_REACH) {
+    accent.distance = reach;
     if (p) accent.position.set(p.x, p.y ?? 1.7, p.z);
     accent.intensity = p ? intensity : 0;
     accent.color.copy(hex ? new THREE.Color(hex) : accentWarm);

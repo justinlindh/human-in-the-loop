@@ -29,6 +29,18 @@ describe('a board in front of the people at it', () => {
     expect(boardPanel(rolling(), 'bookshelf', 'bookshelf', false)).toBe(null);
   });
 
+  it('gives way whole when it is a fridge, but for the lunch and the note inside', () => {
+    const g = new THREE.Group(), lunch = new THREE.Group();
+    lunch.name = 'fridge_lunch';
+    lunch.add(part('pal_marker_blue', 0.2, 0.2, 1, 0));
+    g.add(part('pal_paper', 0.8, 1.6, 0.8, 0), lunch);
+    g.position.set(3, 0, 2);
+    g.rotation.y = 1;
+    const p = boardPanel(g, 'fridge', 'fridge', false);
+    expect(names(p)).toEqual(['pal_paper']);
+    expect([...p.box.min.toArray(), ...p.box.max.toArray()].map((v) => +v.toFixed(2) + 0)).toEqual([-0.4, 0, -0.02, 0.4, 1.6, 0.02]);
+  });
+
   it('hides somebody close behind it, and nobody in front, beside or far beyond it', () => {
     const obj = rolling(), { box } = boardPanel(obj, 'whiteboard', 'whiteboard', false);
     const at = (x, z) => [{ x, z }];

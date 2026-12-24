@@ -6,6 +6,7 @@ import { kindOf, frontEdge } from './office.js';
 import { sinkDepth, furnitureMeshes } from './contact.js';
 import { between, draw } from './rand.js';
 import { solidHits } from './solid-hits.js';
+import { createFridges, fridgeSpot } from './fridge.js';
 
 // Perk visits: people leave their desks to use what is placed in the office (coffee, nap pod,
 // couch, arcade, shelves, plant wall, ping pong, foosball). One visit holds one slot on an item;
@@ -31,7 +32,10 @@ const PERKS = {
   foosball: { pair: true, anim: 'play', dur: [7, 11], weight: 1.2, spots: (f) => [[0, -(f.h / 2 + 0.2)], [0, f.h / 2 + 0.2]], face: 'item', sides: true },
   // Two people in front of the water cooler, paper cups in hand, chatting.
   cooler: { pair: true, anim: 'cupsip', dur: [8, 12], weight: 2, spots: (f) => [[-0.35, f.h / 2 - 0.1], [0.35, f.h / 2 - 0.1]], face: 'partner', chat: true },
+  // Its own scene from the door to the last sip (fridge.js), which says when it is over.
+  fridge: { cap: 1, anim: 'idle', dur: [20, 20], weight: 1.6, spots: (f) => [[0, f.h / 2 + 0.5]], face: 'item', fridge: true },
 };
+const LUNCH_GONE = 0.15;         // the share of fridge visits that find their lunch gone
 
 // Per-model spots, authored in the model's own frame (x right, z toward its front, meters as built
 // in Blender). seat: the seat height to sit on; look: a model-space point to face; yaw: a fixed
@@ -73,9 +77,11 @@ const ASSIGN_W = { idle: 3, maintenance: 1, support: 1, sales: 1, marketing: 1, 
 const MOOD_W = { ok: 1, coasting: 1.6, burnout: 1.2 };
 
 // shut: whether something going on round a place on the floor closes the items there to new visits.
-export function createPerks({ office, recs, walkTo, emote, parent, isBusy, shut = () => false, low = () => false, meeting = () => false }) {
+// lamp: the light an open fridge borrows (fridge.js).
+export function createPerks({ office, recs, walkTo, emote, parent, isBusy, shut = () => false, low = () => false, lamp, meeting = () => false }) {
   const slots = new Map();      // `${placedId}:${i}` -> rec
   const sessions = [];
+  const fridges = createFridges({ office, lamp });
   let clock = rnd(2, 4);
   const ballGeo = new THREE.SphereGeometry(0.028, 10, 8);
   // A ping pong paddle in the fist: the grip in the hand, the blade beyond it, face forward.
@@ -200,6 +206,7 @@ export function createPerks({ office, recs, walkTo, emote, parent, isBusy, shut 
   }
 
   function spotFor(e, def, i, other) {
+    if (def.fridge) return fridgeSpot(e);
     const ms = modelSpots(e)?.[i];
     if (ms) {
       const fit = e.obj.userData.fit;
@@ -397,6 +404,7 @@ export function createPerks({ office, recs, walkTo, emote, parent, isBusy, shut 
       anim, t: rnd(...def.dur), goal: spot, back: true, wander: true, perkKey: key,
       lift: lying ? lieHeight(e, spot) : spot.lift ?? 0, tick: perkTick, def, burstT: rnd(2, 4), emoteT: rnd(1, 3),
     };
+    if (def.fridge) r.temp.gone = chance() < LUNCH_GONE;
     const q = def.stepIn ? stepOutFor(e, def, i) : null;
     if (q) r.temp.stepOut = q;
     walkToSpot(r, e, spot);
@@ -433,6 +441,10 @@ export function createPerks({ office, recs, walkTo, emote, parent, isBusy, shut 
   function perkTick(r, dt, tp) {
     const def = tp.def;
     if (!tp.announced) { tp.announced = true; announceUse(office.placed.get(tp.perkKey?.split(':')[0]), [r.id]); }
+    if (def.fridge) {
+      const e = office.placed.get(tp.perkKey.split(':')[0]);
+      return !!e && fridges.tick(r, dt, tp, e);
+    }
     settle(r, dt, tp);
     tp.emoteT -= dt;
     if (def.emote && tp.emoteT <= 0) {
@@ -731,6 +743,8 @@ export function createPerks({ office, recs, walkTo, emote, parent, isBusy, shut 
 
   function update(dt, state) {
     cleanSlots();
+    fridges.release((id) => !!recs.get(id)?.temp?.def?.fridge);
+    fridges.update(dt, state);
     turnBack();
     updateMarkers();
     updatePairs(dt);
@@ -758,6 +772,7 @@ export function createPerks({ office, recs, walkTo, emote, parent, isBusy, shut 
     get sessions() { return sessions.length; },
     // New toys still waiting for takers, and why (checks): [{ id, t, wait, busy, free }].
     get newToys() { return newToys.map((n) => ({ id: n.id, t: +n.t.toFixed(2), wait: +n.wait.toFixed(1), held, free: [...recs.values()].filter((r) => eligible(r) && r.staff.mood !== 'burnout').length })); },
+    fridges,
     pairReady,
     playHint,
     // The "!" bubbles over placed tables that get no games, for picking.
@@ -769,7 +784,7 @@ export function createPerks({ office, recs, walkTo, emote, parent, isBusy, shut 
     get phases() { return sessions.map((x) => `${x.phase}:${x.t.toFixed(1)}/${x.dur.toFixed(1)}`); },
     // Test hook: send a person (or a pair) to a specific placed item now.
     // nap: true lies the person along a couch, as the lockdown stayer does.
-    send(ids, placedId, { dur, slot = 0, nap = false } = {}) {
+    send(ids, placedId, { dur, slot = 0, nap = false, gone = false } = {}) {
       const e = office.placed.get(placedId);
       const kind = e && perkOf(e);
       if (!kind) return false;
@@ -784,6 +799,7 @@ export function createPerks({ office, recs, walkTo, emote, parent, isBusy, shut 
         return true;
       }
       visit(rs[0], { e, kind, def, i: slot });
+      if (def.fridge) rs[0].temp.gone = gone;
       if (nap && kind === 'couch') {
         const n = couchNap(e);
         Object.assign(rs[0].temp, { goal: n, anim: 'nap', lift: n.lift });

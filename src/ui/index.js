@@ -12,7 +12,7 @@ import { createHud } from './hud.js';
 import { createToasts, toastCondition } from './toasts.js';
 import { createChat } from './chat.js';
 import { createMenu, MENU, menuOrder } from './menu.js';
-import { createNextUI, nextWanted } from './next/index.js';
+import { createNextUI } from './next/index.js';
 import { sectionsFor, menuHidden, menuFor } from './next/model.js';
 import { PANELS } from './panels/index.js';
 import { forgetOverseers } from './panels/automation.js';
@@ -76,6 +76,7 @@ export function sfx(name) {
 watchPresses();
 
 const PANEL_REFRESH_MS = 150;
+const ALARM_HOLD_LIMIT_MS = 10000;
 
 export function createUI({ root, getState, dispatch, controls }) {
   const layer = h('div.hitl');
@@ -157,8 +158,8 @@ export function createUI({ root, getState, dispatch, controls }) {
     currentMenu: () => menu.current,
     controls,
     sfx,
-    // The new screen (?ui=next) is on: panels lay themselves out its way.
-    next: nextWanted(),
+    // Panels lay themselves out the new screen's way.
+    next: true,
     meaningLog: new Map(),
     modal: null,
     // A simple modal card for panel-owned dialogs (career paths, training). Returns a close function.
@@ -231,15 +232,15 @@ export function createUI({ root, getState, dispatch, controls }) {
   });
   const menu = createMenu({
     bottom, panelRoot: layer, panels: PANELS, ctx,
-    sections: nextWanted() ? (id) => {
+    sections: (id) => {
       const group = sectionsFor(id, getState());
       return group && { ...group, tabs: group.tabs.map((t) => ({ ...t, isNew: t.id !== id && newMenus.has(t.id) })) };
-    } : undefined,
+    },
     onChange: (id) => {
       if (id === 'office') officePrompt.opened(getState());
       // The new screen has one key over several panels, and opening it takes the key's mark off whichever
       // of them it was about.
-      const opened = openedMarks(newMenus, id, nextWanted() ? menuFor : undefined);
+      const opened = openedMarks(newMenus, id, menuFor);
       if (opened.length) {
         const notes = opened.flatMap((m) => {
           newMenus.delete(m);
@@ -247,7 +248,7 @@ export function createUI({ root, getState, dispatch, controls }) {
           return marks.opened(m);
         });
         // The new screen says at the top of the panel what the mark was about.
-        const body = nextWanted() && notes.length ? layer.querySelector(':scope > .panel-wrap > .panel .panel-body') : null;
+        const body = notes.length ?layer.querySelector(':scope > .panel-wrap > .panel .panel-body') : null;
         body?.prepend(...newNotes(notes, { phone: phoneLayout() }));
       }
       sfx(id ? 'open' : 'close');
@@ -389,16 +390,16 @@ export function createUI({ root, getState, dispatch, controls }) {
   // The tray's outage card brings a hidden incident card back, else opens Ops.
   ui.showIncident = () => { if (incidentCard.hidden) incidentCard.reveal(); else menu.open('ops'); };
   ui.incidentHidden = () => incidentCard.hidden;
-  const next = nextWanted() ? createNextUI({
+  const next = createNextUI({
     layer, getState, controls, ui, chatPanel: chat, running: () => !title.isOpen,
     resolutionFor: (d, s) => resolutions.forDecision(d, s),
     choose: (i) => { if (act({ type: 'resolveDecision', choice: i }).ok) sfx('confirm'); },
     // No card, film or placement has the screen, so a tip can be read.
     // A result line stands where a phone's tip does.
     quiet: () => !(captions.resultUp || holdForMoment() || spotlightActive() || ctx.modal ||buildMode.on || announcer.open || popups.open || popups.launchOpen || popups.letterOpen || settings.isOpen),
-  }) : null;
-  if (next) ctx.closeDrawer = next.closeDrawer;
-  if (next) chatNews = (text, opts) => {
+  });
+  ctx.closeDrawer = next.closeDrawer;
+  chatNews = (text, opts) => {
     if (title.isOpen || !getState()) return false;
     next.news(text, getState(), opts.action, { important: opts.important, stillTrue: opts.stillTrue });
     return true;
@@ -414,10 +415,17 @@ export function createUI({ root, getState, dispatch, controls }) {
   const growthCard = createGrowthCard(layer, { getState, getRenderer: () => controls.renderer ?? controls.getRenderer?.() ?? null });
   const stopWatch = createStopWatch({ getState, getSpeed: () => controls.getSpeed?.() ?? 1 });
   ctx.pathPicked = stopWatch.pathPicked;
-  const swoopFade = createSwoopFade(layer, () => !!(popups.open || announcer.open || getState()?.pendingDecision || getState()?.gameOver) && !gameover.veiled, () => gameover.veiled);
-  const whatsNew = createWhatsNew({ layer, sfx, version: BUILD_VERSION,
-    note: next ? { id: 'new-interface', text: 'The game has a new interface. To get the old screens back, turn on Classic interface in Settings.' } : null });
-  const settings = createSettings({ layer, controls, sfx, getState, toast: (text, tone) => toasts.push(text, tone), whatsNew, classicShown: () => !next });
+  // True while the camera is close on an incident: its question waits for the shot to end. A hold that
+  // outlasts the limit is not believed, since the clock is stopped on a question nobody can see.
+  let alarmSince = null;
+  const alarmHold = () => {
+    if ((controls.renderer ?? controls.getRenderer?.())?.alarmHold?.() !== true) { alarmSince = null; return false; }
+    alarmSince ??= pnow();
+    return pnow() - alarmSince < ALARM_HOLD_LIMIT_MS;
+  };
+  const swoopFade = createSwoopFade(layer, () => !!(popups.open || announcer.open || (getState()?.pendingDecision && !alarmHold()) || getState()?.gameOver) && !gameover.veiled, () => gameover.veiled);
+  const whatsNew = createWhatsNew({ layer, sfx, version: BUILD_VERSION });
+  const settings = createSettings({ layer, controls, sfx, getState, toast: (text, tone) => toasts.push(text, tone), whatsNew });
   watchFullscreen(layer);
   ui.openSettings = () => settings.open();
   ui.isMuted = () => settings.isMuted();
@@ -567,13 +575,11 @@ export function createUI({ root, getState, dispatch, controls }) {
     toasts.setWeek(state.week);
     advisors.update(state);
     mailBtn.update(state);
-    // The office move's New pip follows its Needs you row. On the new screen it is a mark like any other,
-    // which opening Office takes off.
+    // The office move's New pip follows its Needs you row, as a mark that opening Office takes off.
     const movePip = !!officePrompt.current(state);
     if (movePip !== lastMovePip) {
       lastMovePip = movePip;
-      if (nextWanted()) { if (movePip) markNew('office'); }
-      else if (!newMenus.has('office')) menu.setNew('office', movePip);
+      if (movePip) markNew('office');
     }
     // Low quality is read by the stylesheet (beads lose their shine).
     const quality = controls.getQuality?.() === 'low' ? 'low' : 'high';
@@ -582,7 +588,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     gameover.update(state);
     // A question from the week the run ended comes up once the score has.
     // The first user test's card waits while the player watches the stranger.
-    const asked = testHold.holds(state) ? { ...state, pendingDecision: null } : state;
+    const asked = testHold.holds(state) || alarmHold() ? { ...state, pendingDecision: null } : state;
     if (!gameover.holding) popups.update(asked, { holdLaunch: holdForMoment() || settings.isOpen });
     // A phone's card gets the room between the top bar and the bottom row, so Yak folds while one is up.
     chat.hold(PHONE.matches && !!(popups.open || announcer.open));
@@ -838,6 +844,8 @@ export function createUI({ root, getState, dispatch, controls }) {
       return el;
     },
     hideTip: () => tooltips.hide(),
+    // Raises a toast as the interface does; the game's own messages are lines in the chat.
+    toast: (text, tone) => toasts.push(text, tone),
     // Holds every toast on screen (true) or lets them time out again (false).
     freezeToasts: (on) => toasts.freeze(on),
     build: buildMode,
