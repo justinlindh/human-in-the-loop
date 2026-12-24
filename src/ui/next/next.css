@@ -537,6 +537,8 @@
 .hitl .nx[data-size="phone"] .nx-have .nx-head { font-size: var(--text-note); }
 .hitl.nx-asking .nx[data-size="phone"] .nx-menu, .hitl.nx-asking .nx[data-size="phone"] .nx-needs, .hitl.nx-asking .nx[data-size="phone"] .nx-yak { display: none; }
 .hitl.nx-asking .nx[data-size="phone"] .nx-keys { display: none; }
+/* The interview keeps its own card, over the same furniture. */
+.hitl:has(.modal.decision .iv) .nx[data-size="phone"] :is(.nx-menu, .nx-needs, .nx-yak, .nx-yakkey, .nx-keys) { display: none; }
 /* A phone card keeps its furniture small, and scrolls when its choices are long. */
 .hitl .nx[data-size="phone"] .nx-card { gap: var(--space-2); }
 .hitl .nx[data-size="phone"] .nx-asker > :first-child { width: 36px; height: 36px; }
