@@ -183,6 +183,7 @@ export function createFridges({ office, lamp = () => {} }) {
   }
   function hang(e, d) {
     d.obj = e.obj;
+    d.swung = false;           // a new one is built with its door shut
     d.side = hangs(e.target.rotY);
     const fit = e.obj.userData.fit, mid = new THREE.Vector3(0, 0, 0).applyMatrix4(fit).x;
     d.at = HINGE.clone().setX(HINGE.x * d.side).applyMatrix4(fit);

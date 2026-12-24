@@ -1369,7 +1369,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     if (cur) eraQueue = [...placed.keys()].filter((pid) => kindOf(placed.get(pid).itemId) === 'desk');
   }
 
-  const ERA_DRESSED = new Set(['desk', 'meeting', 'cooler']);
+  const ERA_DRESSED = new Set(['desk', 'meeting', 'cooler', 'fridge']);
   const ERA_PER_FRAME = 4;
   let eraQueue = [];
   // A desk's chair as its own object, to roll it (someone getting up), or merged back in. Returns the
