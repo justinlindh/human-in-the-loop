@@ -13,6 +13,7 @@
 
 - A short list of things that need you, each with a fix and, unless it is red, "Leave it": what is left stays away for that company, saving and loading included, until the problem was solved and starts again (a move comes back once when its date passes; maintenance and an idle person stay away for a year whatever happens in between, then come back; a career path, an office or a chat question never returns); a number only where pressing leads to the thing (on a menu, on the cash for money trouble, on the chat box for a question), and a menu opened with one shows the thing on a line at the top with its button.
 - People in trouble have rows of their own: burnt out (with time off beside it, for one person), unhappy, and without a desk. One person's row opens them, several open the People menu, and "Get a desk" opens the shop at the desk.
+- "You can afford to hire" comes once, to a company that has hired nobody, eight weeks after its first launch, once the cash would last a year with the cheapest candidate on the payroll: it names their weekly pay, the fee and any desk, "See who" opens Hire, and "Leave it" puts it away for good.
 
 ## The first week
 

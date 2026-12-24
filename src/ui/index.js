@@ -564,9 +564,14 @@ export function createUI({ root, getState, dispatch, controls }) {
     toasts.setWeek(state.week);
     advisors.update(state);
     mailBtn.update(state);
-    // The office move's New pip follows its Needs you row.
+    // The office move's New pip follows its Needs you row. On the new screen it is a mark like any other,
+    // which opening Office takes off.
     const movePip = !!officePrompt.current(state);
-    if (movePip !== lastMovePip) { lastMovePip = movePip; if (!newMenus.has('office')) menu.setNew('office', movePip); }
+    if (movePip !== lastMovePip) {
+      lastMovePip = movePip;
+      if (nextWanted()) { if (movePip) markNew('office'); }
+      else if (!newMenus.has('office')) menu.setNew('office', movePip);
+    }
     // Low quality is read by the stylesheet (beads lose their shine).
     const quality = controls.getQuality?.() === 'low' ? 'low' : 'high';
     if (layer.dataset.quality !== quality) layer.dataset.quality = quality;
