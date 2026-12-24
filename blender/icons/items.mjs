@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The pictures the interface shows: every furniture item, as the game builds it, and the things of
 // topics.py for product categories, research, training, product sizes and eras. It also makes the marks
-// over people's heads (src/render/emotes.js) and the mood faces, which the topics manifest leaves out. All
+// over people's heads (src/render/emotes.js), the mood faces and the review outlets, which the topics manifest leaves out. All
 // are rendered in the interface kit's style (matt moulded plastic, no outline, lit from the upper left, a
 // clear background).
 //   node blender/icons/items.mjs [--only couch,cat.notes] [--check]
