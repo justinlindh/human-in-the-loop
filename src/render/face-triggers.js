@@ -13,6 +13,8 @@ export const REACT = {
   // awayEmote: a bystander turned away from the camera shows this instead of a face it can't see.
   movedOn: { name: 'sad', hold: 3, awayEmote: 'sweat' },
   poached: { name: 'sideeye', hold: 3, awayEmote: 'storm' },
+  burntOut: { name: 'worried', hold: 1.3, then: 'burntOutAfter', awayEmote: 'sweat' },
+  burntOutAfter: { name: 'sad', hold: 1.7 },
   decision: { name: 'worried', hold: Infinity, emote: 'sweat', emoteS: 3 },
   emergency: { name: 'panicked', hold: Infinity, emote: 'exclamation', emoteS: 3 },
   levelUp: { name: 'proud', hold: 1.5 },
@@ -67,6 +69,7 @@ export function faceTriggers(e, state, events = []) {
     case 'resign':
       if (e.reason === 'moved_on') return [{ who: { bystandersOf: e.staffId }, key: 'movedOn' }];
       if (e.reason === 'poached') return [{ who: { bystandersOf: e.staffId }, key: 'poached' }];
+      if (e.reason === 'burnout') return [{ who: { bystandersOf: e.staffId }, key: 'burntOut' }];
       if (e.reason === 'exposed') return [{ who: { bystandersOf: e.staffId }, key: 'exposedSeen' }];
       return [];
     case 'decision': {
