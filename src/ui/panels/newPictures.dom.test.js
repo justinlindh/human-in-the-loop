@@ -58,6 +58,14 @@ describe('the new product chosen by picture', () => {
     expect(shown(root)).toEqual(['size']);
   });
 
+  it('says on a greyed picture what stops it', () => {
+    const s = createGame({ seed: 11 });
+    const { root } = mount(s);
+    const off = [...root.querySelectorAll('[data-options="size"] .nx-tile:disabled, [data-options="model"] .nx-tile:disabled')];
+    expect(off.length).toBeGreaterThan(0);
+    for (const t of off) expect(t.querySelector('.num').textContent).toMatch(/Needs a bigger office|Not out yet|Deprecated/);
+  });
+
   it('asks who, and marks that slot, when nobody is on it', () => {
     const s = createGame({ seed: 11 });
     const { root } = mount(s);

@@ -97,9 +97,11 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
   const vendors = modelNeeded ? MODELS.map((m) => {
     const ms = s.models[m.id] ?? {};
     const ok = ms.available && !ms.deprecated;
-    const price = ok ? `$${modelCostPerCustomer(s, m.id).toFixed(2)}` : null;
+    // A greyed picture can't be pressed to ask, so what stops it stands where the price goes.
+    const why = ok ? null : ms.deprecated ? 'Deprecated' : `Not out yet${m.releaseYear ? `, ${m.releaseYear}` : ''}`;
+    const price = why ?? `$${modelCostPerCustomer(s, m.id).toFixed(2)}`;
     const said = [
-      ok ? `Brains ${Math.round(ms.capability ?? m.capability)} · Guardrails ${Math.round(m.guardrails * 100)} · Trust ${Math.round(m.trust * 100)}` : ms.deprecated ? 'Deprecated' : `Not out yet${m.releaseYear ? `, ${m.releaseYear}` : ''}`,
+      ok ? `Brains ${Math.round(ms.capability ?? m.capability)} · Guardrails ${Math.round(m.guardrails * 100)} · Trust ${Math.round(m.trust * 100)}` : null,
       !ok ? null : m.complianceOk ? 'passes compliance' : cat?.compliance ? 'fails compliance, and buyers here will balk' : 'fails compliance',
     ].filter(Boolean).join(' · ');
     if (form.model === m.id) about.model = said;
@@ -110,9 +112,9 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
   const sizes = Object.entries(B.sizes).map(([id, sz]) => {
     const locked = s.officeStage < (sz.minStage ?? 0);
     const pts = Math.round(sz.points * (1 + (B.pointsGrowthPerYear ?? 0.1) * dateOf(s.week).yearIndex) * compatibilityMult(s, form.angle));
-    const said = locked ? 'needs a bigger office' : `${pts} work points to finish. A bigger one draws more customers.`;
+    const said = locked ? null : `${pts} work points to finish. A bigger one draws more customers.`;
     if (form.size === id) about.size = said;
-    return tile(form.size === id, locked, pick('size', id), icon(`size.${id}`, { size: 44 }), SIZE_NAME[id], locked ? null : fmtMoney(sz.cost), said);
+    return tile(form.size === id, locked, pick('size', id), icon(`size.${id}`, { size: 44 }), SIZE_NAME[id], locked ? 'Needs a bigger office' : fmtMoney(sz.cost), said);
   });
 
   const kindSlot = slot('category', 'Kind of app', cat ? icon(`cat.${cat.id}`, { size: 40 }) : '?', cat?.name ?? 'Kind?');
