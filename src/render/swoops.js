@@ -22,6 +22,7 @@
 //   { phase: 'end' }               the player has the camera again
 // busy() is true while the player is doing something a camera move would interrupt: placing furniture,
 // reading a card, looking through someone's eyes. A swoop never starts then, and ends if it begins.
+// busy(closing, cardWaits): with cardWaits an open question doesn't count, since its card waits for the shot.
 
 import * as THREE from 'three';
 import { createSwoop, setSwoopAsk, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, offLine, endShot, MOVE, GOODBYE, ALARM, ENDING } from './swoop.js';
@@ -73,7 +74,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     tell({ phase: 'wide', skipped });
   }
 
-  const free = (closing = false) => swoopsOn() && !swoop.active && !busy(closing) &&!rig.dragging && performance.now() - rig.lastInput >= HANDS_OFF_MS;
+  const free = (closing = false, cardWaits = false) => swoopsOn() && !swoop.active && !busy(closing, cardWaits) && !rig.dragging && performance.now() - rig.lastInput >= HANDS_OFF_MS;
 
   function onEnd(kind, skipped) {
     const staff = getStaff();
@@ -232,7 +233,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     if (kind === 'filming') return swoop.active && swoop.kind !== 'training';
     const own = kind === 'training' || kind === 'growth_scene';
     if (own && ended) return swoop.kind === kind ? swoop.cancel() : false;
-    if (!free(kind === 'growth_scene')) return null;
+    if (!free(kind === 'growth_scene', kind === 'first_alarm')) return null;
     if (own) return rules.want(kind) ? plan || swoop.play(kind, given) || null : null;
     if (kind === 'launch' || kind === 'launch_again') {
       if (!rules.want(kind)) return null;
@@ -273,7 +274,8 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     rules.tick(playDt);
     if (getStaff()?.spotlights.current?.()) rules.scene();
     // A question can come up in the week the run ends: it waits behind the score, so the ending plays on.
-    if (swoop.active && swoop.kind !== 'ending' && busy()) swoop.cancel(true);
+    // An incident can bring its question with it: that waits for the close-up too.
+    if (swoop.active && swoop.kind !== 'ending' && busy(false, swoop.kind === 'first_alarm')) swoop.cancel(true);
     if (!swoop.active) return false;
     // The clock holds for the office move as it does for any staged moment, from its first frame.
     if (swoop.kind === 'office_move') key ??= getStaff()?.spotlights.begin('office_move', () => swoop.cancel(true), MOVE.seconds) ?? null;

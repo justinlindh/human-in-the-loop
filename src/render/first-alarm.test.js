@@ -14,7 +14,8 @@ function play() {
   const S = createMockSim({ scenario: 'floor', seed: 7 }).state;
   const { R, clock } = await createRuntime({ state: S, quality: 'medium' });
   globalThis.location.search += '&sev5=1';
-  const frame = () => { clock.tick(); R.sync(S); R.swoop.step(1 / 30); R.advance(1 / 30); };
+  // As the game runs one: an open question freezes the picture (setPaused).
+  const frame = () => { clock.tick(); R.sync(S); R.setPaused(!!S.pendingDecision); R.render(1 / 30, { draw: false }); };
   const run = (seconds) => { for (let i = 0; i < seconds * 30; i++) frame(); };
   const reds = () => R.office.current.desks.filter((d) => d.screenKind === 'red').length;
   const settings = (swoops) => dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops } }));
@@ -37,6 +38,8 @@ function play() {
     R.swoop.step(0, 601);
     S.incidentLog.push({ week: S.week, ...e });
     if (down && !caught) S.outage = { productId, kind: 'db_wipe', severity, weeks: 0, unrecoverable: false, responderIds: S.staff.slice(0, 2).map((p) => p.id), etaWeeks: 2, cost: { cash: 0, brand: 0, customers: 0 }, cause: 'x' };
+    // An attack's question comes with it.
+    if (severity >= 4 && !caught) S.pendingDecision = { eventId: 'ransomware', title: 'x', text: 'x', choices: [], stage: { prop: 'screens_skull', anchor: 'screens' } };
     R.sync(S);
     R.setSpeed(speed);
     R.handleEvents([{ type: 'incident', ...e }], S);
