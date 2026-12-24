@@ -424,9 +424,9 @@ export function staffPanel(ctx, arg) {
     const fire = p.founder
       ? h('button.btn.small.danger', { disabled: true, title: 'Founders cannot be fired' }, 'Founder')
       // The new page has no card around it to say what goes, so the first press says it.
-      : confirmButton('Let go', ctx.next ? 'Their know-how goes too. Again?' : 'Really? Click again', 'small.danger',() => { if (ctx.act({ type: 'fire', staffId: p.id }).ok) { detailId = null; render(); } });
+      : confirmButton('Let go', ctx.next ? 'They leave messy code behind. Again?' : 'Really? Click again', 'small.danger',() => { if (ctx.act({ type: 'fire', staffId: p.id }).ok) { detailId = null; render(); } });
     // The new page keeps this one in its foot.
-    if (!ctx.next) acts.append(h('div.act', null, h('b', null, icon('letgo'), ' Let go'), h('span.small.muted', { text: 'Their knowledge walks out the door with them.' }), fire));
+    if (!ctx.next) acts.append(h('div.act', null, h('b', null, icon('letgo'), ' Let go'), h('span.small.muted', { text: 'They leave messy code behind.' }), fire));
 
     // Advice to train someone who can't go is not shown.
     const hint = landing?.focus === 'training' && trainReason(s, p.id) ? null : landing;
