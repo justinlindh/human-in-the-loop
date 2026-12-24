@@ -73,7 +73,7 @@ const ASSIGN_W = { idle: 3, maintenance: 1, support: 1, sales: 1, marketing: 1, 
 const MOOD_W = { ok: 1, coasting: 1.6, burnout: 1.2 };
 
 // shut: whether something going on round a place on the floor closes the items there to new visits.
-export function createPerks({ office, recs, walkTo, emote, parent, isBusy, shut = () => false, low = () => false }) {
+export function createPerks({ office, recs, walkTo, emote, parent, isBusy, shut = () => false, low = () => false, meeting = () => false }) {
   const slots = new Map();      // `${placedId}:${i}` -> rec
   const sessions = [];
   let clock = rnd(2, 4);
@@ -371,7 +371,7 @@ export function createPerks({ office, recs, walkTo, emote, parent, isBusy, shut 
   }
 
   function eligible(r) {
-    return r.mode === 'placed' && !r.hidden && !r.temp && !r.path.length && r.staff.mood !== 'away';
+    return r.mode === 'placed' && !r.hidden && !r.temp && !r.path.length && r.staff.mood !== 'away' && !meeting(r);
   }
 
   function weightOf(r, crunch) {
