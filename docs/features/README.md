@@ -19,7 +19,6 @@ Areas, one file each:
 - [Eras and time of day](eras.md)
 - [The millennium watch](y2k.md)
 - [Sound and music](sound.md)
-- [Interface](interface.md)
-- [New interface](new-interface.md) (`?ui=next`, one heading per screen)
+- [Interface](interface.md) (the new screens, one heading each, then what both interfaces share)
 - [Touch and low-end support](touch.md)
 - [Ids left out on purpose](left-out.md)
