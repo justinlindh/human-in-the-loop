@@ -79,6 +79,42 @@ const hq = (id, seconds, camera) => ({
   actions: [...CLEAR_EARLY],
 });
 
+// The big office in the agents era with its automation dials at `dial`, and all but `gone` of the team.
+const agents = (id, seconds, { dial, gone }, camera, actions) => ({
+  id, title: id, query: 'seed=1&speed=0&eras&time=day', warmup: 2, seconds, camera,
+  setup: `(async () => {
+    ${PIN_PACING}
+    const sim = await import('/src/sim/index.js'); const b = await import('/src/sim/bots.js'); const { saveGame } = await import('/src/save/save.js');
+    const run = (s, n) => { for (let i = 0; i < n && !s.gameOver; i++) { s.cash = Math.max(s.cash, 2e7); b.botDecide('balanced', s); b.botTurn('balanced', s); sim.tick(s); } };
+    const s = sim.createGame({ seed: 1, startEra: 'agents' });
+    run(s, 8);
+    for (let i = 0; i < 700 && s.office.stage < 2 && !s.gameOver; i++) run(s, 1);
+    run(s, 120);
+    b.botDecide('balanced', s); s.cash = 1e9; s.asks = []; s.pendingDecision = null; s.outage = null;
+    const others = s.staff.filter((p) => !p.founder);
+    s.staff = [...s.staff.filter((p) => p.founder), ...others.slice(0, Math.max(0, others.length - ${gone}))];
+    if (${gone} >= others.length) s.staff = [s.staff[0]];
+    for (const fn of Object.keys(s.automation)) sim.dispatch(s, { type: 'setAutomation', fn, level: ${dial} });
+    if (!saveGame(s, localStorage)) throw new Error('save');
+    const r = window.__HITL.controls.continueGame(); if (!r.ok) throw new Error('refused ' + r.reason);
+    ${CAST}; ${PLAIN}; ${FOUNDERS_IN}
+  })()`,
+  actions: [...CLEAR_EARLY, { at: 0, js: NO_CHIPS }, ...actions],
+});
+const DIALS_UP = `(() => { for (const fn of Object.keys(window.__HITL.state.automation)) window.__HITL.dispatch({ type: 'setAutomation', fn, level: 1 }); })()`;
+// Where the standing bots are: all of them, or the one nearest their middle.
+const BOTS = (one) => `(() => {
+  const g = window.__hitlRender.scene.getObjectByName('agents'), desks = new Set(window.__HITL.state.office.placed.map((p) => p.id));
+  const bots = window.__hitlRender.agents.units.filter((u) => u.x !== undefined && u.k > 0.9 && !desks.has(u.id));
+  if (!bots.length) return window.__bot ?? null;
+  const mx = bots.reduce((a, u) => a + u.x, 0) / bots.length, mz = bots.reduce((a, u) => a + u.z, 0) / bots.length;
+  const near = bots.reduce((a, u) => (Math.hypot(u.x - mx, u.z - mz) < Math.hypot(a.x - mx, a.z - mz) ? u : a));
+  if (${one}) console.log('bot ' + near.id + ' of ' + bots.length);
+  return window.__bot = g.localToWorld(new g.position.constructor(${one} ? near.x : mx, 0, ${one} ? near.z : mz));
+})()`;
+// The company goes down, which turns every agent's screen red.
+const OUTAGE = `window.__HITL.state.outage = { productId: window.__HITL.state.products[0].id, kind: 'outage', severity: 3, weeks: 0 }`;
+
 // A classic company played, with its cash kept up, until it has been in the big office for a while.
 const BIG = PLAY({ weeks: 900, until: '(s.cash = Math.max(s.cash, 2e7), s.office.stage >= 2 && (window.__big ??= s.week) + 40 <= s.week)' });
 
@@ -87,18 +123,139 @@ const FOUNDERS_IN = `for (const p of window.__HITL.state.staff) if (p.founder) p
 // Whatever has been knocked to the floor: at this angle a pen lying behind someone reads as hanging in the air.
 const NO_LITTER = `(() => { const g = window.__hitlRender.scene.getObjectByName('loose'); if (g) g.visible = false; })()`;
 
+// The printer's lead-in to the smash: three failed tries, each set through the game's own printer
+// props on the save share-printer films. A shiver is a few pixels at this size, so the take exaggerates
+// it.
+const SHAKE = (seconds) => `(() => {
+  const o = window.__hitlRender.props.current().find((e) => e.prop.startsWith('printer'))?.obj;
+  if (!o) throw new Error('capture: no printer to shake');
+  const tick = o.userData.tick, rz = o.rotation.z, x = o.position.x;
+  let t = 0;
+  o.userData.tick = (dt) => {
+    tick?.(dt);
+    t += dt;
+    const k = t < ${seconds} ? Math.sin((t / ${seconds}) * Math.PI) : 0;
+    o.rotation.z = rz + k * Math.sin(t * 55) * 0.09;
+    o.position.x = x + k * Math.sin(t * 80) * 0.025;
+  };
+})()`;
+// The first failure ends with the job half out, crooked, and the light dead.
+const DIE = (after) => `(() => {
+  const o = window.__hitlRender.props.current().find((e) => e.prop === 'printer')?.obj;
+  let sheet, light;
+  o.traverse((m) => {
+    if (Math.abs(m.position.y - 0.305) < 0.001) sheet = m;
+    if (m.material?.emissive && Math.abs(m.position.y - 0.405) < 0.001) light = m;
+  });
+  if (!sheet || !light) throw new Error('capture: the printer has no sheet or light');
+  const tick = o.userData.tick;
+  let t = 0;
+  o.userData.tick = (dt) => {
+    t += dt;
+    if (t < ${after}) return tick?.(dt);
+    sheet.visible = true;
+    sheet.rotation.y = 0.45;
+    light.material.emissiveIntensity = 0;
+  };
+})()`;
+// The renderer's own record of each person, noted as it is made, so a take can stand someone by the
+// printer and set their face.
+const KEEP_PEOPLE = `(() => { window.__recs = new Map(); const set = Map.prototype.set; Map.prototype.set = function (k, v) { if (v?.char?.express && v.staff && this !== window.__recs) set.call(window.__recs, k, v); return set.call(this, k, v); }; })()`;
+const PRINTER = `window.__hitlRender.props.current().find((e) => e.prop.startsWith('printer')).obj`;
+// The nth founder stands beside the printer, turned to the camera.
+const STAND = (nth) => `(() => {
+  const o = window.__spot ? { position: window.__spot, rotation: { y: window.__spotYaw } } : ${PRINTER};
+  const r = window.__recs.get(window.__HITL.state.staff.filter((p) => p.founder)[${nth}].id), y = o.rotation.y;
+  if (r.temp?.moment) return;
+  const front = [Math.sin(y), Math.cos(y)], side = [Math.cos(y), -Math.sin(y)];
+  const x = o.position.x + front[0] * 0.15 - side[0] * 0.62, z = o.position.z + front[1] * 0.15 - side[1] * 0.62;
+  r.pos.set(x, 0, z); r.path = []; r.temp = { anim: 'idle', t: 1e6, keepPos: true };
+  r.yaw = Math.atan2(o.position.x + front[0] * 2.4 - x, o.position.z + front[1] * 2.4 - z);
+  window.__who = r;
+})()`;
+// The game refreshes faces from moods, so its own calls are ignored once the take sets one.
+const FACE = (name) => `(() => { const c = window.__who.char; (window.__express ??= c.express); c.express = () => {}; window.__express('${name}', { hold: 60 }); })()`;
+const ANGRY = `window.__hitlRender.handleEvents([{ type: 'bubble', staffId: window.__who.id, tone: 'bad', text: 'again' }], window.__HITL.state)`;
+// The flight camera, low in front of the printer, easing in over the take.
+const CLOSE = (seconds, near, far) => `(() => {
+  const o = ${PRINTER}, y = o.rotation.y, p = o.position;
+  const front = [Math.sin(y), Math.cos(y)], side = [Math.cos(y), -Math.sin(y)];
+  const at = (d) => [p.x + front[0] * d - side[0] * 0.25, 1.35 + d * 0.12, p.z + front[1] * d - side[1] * 0.25];
+  const look = [p.x - side[0] * 0.28, 0.55, p.z - side[1] * 0.28];
+  window.__hitlRender.fly({ keys: [{ t: 0, pos: at(${far}), look, fov: 34 }, { t: ${seconds}, pos: at(${near}), look, fov: 34 }] });
+})()`;
+// The jam as an office prop: the open decision would freeze the office, poses and faces with it.
+const JAM = `window.__HITL.state.office.props.push({ id: 'trailer_jam', prop: 'printer_jammed', x: 1, y: 1, since: window.__HITL.state.week })`;
+const LIVE = 'window.__HITL.state.pendingDecision = null';
+// The jammed sheet catches the light and blooms into a white patch at this range: the printer is
+// drawn a little darker.
+const DIM = `${PRINTER}.traverse((m) => { const c = m.isMesh && m.geometry.attributes.color; if (!c || m.userData.dimmed) return; const g = m.geometry.clone(), d = g.attributes.color; for (let i = 0; i < d.count; i++) d.setXYZ(i, d.getX(i) * 0.7, d.getY(i) * 0.7, d.getZ(i) * 0.7); m.geometry = g; m.userData.dimmed = true; })`;
+// The smash's save, held on the printer: one of three failed tries, each its own take.
+const printerTry = (id, time, actions) => {
+  const base = noCard(recast(from(CAPTURE, 'share-printer')));
+  return { ...base, id, title: id, query: `${base.query}&time=${time}`, seconds: 8, screenshots: [4, 6], camera: undefined,
+    setup: `(async () => { ${KEEP_PEOPLE}; await ${base.setup}; ${FOUNDERS_IN} })()`,
+    actions: [...CLEAR_EARLY, { at: 0, js: NO_CHIPS }, { at: 2.6, js: LIVE }, ...actions] };
+};
+const printerTries = () => [
+  // It prints, shivers, and the sheet stops half out.
+  printerTry('printer-try1', 'day', [
+    { at: 2.95, js: STAND(0) }, { at: 2.95, js: CLOSE(4, 2.0, 2.3) }, { at: 2.95, js: FACE('questioning') },
+    // The idle printer starts a job 11 s into its life; this skips it there.
+    { at: 3.0, js: `${PRINTER}.userData.tick(11)` }, { at: 3.05, js: SHAKE(1.2) }, { at: 3.05, js: DIE(1.2) },
+  ]),
+  // Another night, someone else: the red light and PC LOAD LETTER.
+  printerTry('printer-try2', 'night', [
+    { at: 2.95, js: STAND(1) }, { at: 2.95, js: CLOSE(4, 1.9, 2.2) },
+    { at: 3.6, js: JAM }, { at: 3.7, js: DIM }, { at: 3.7, js: SHAKE(0.6) },
+    // Held where they stand: a new jam would draw them over to it, across the display.
+    ...[3.65, 3.7, 3.8, 4.0, 4.3, 4.8, 5.4].map((at) => ({ at, js: STAND(1) })),
+    { at: 4.0, js: FACE('worried') }, { at: 5.2, js: FACE('eyeroll') },
+  ]),
+  // The first one again: the big shake, and patience gone.
+  printerTry('printer-try3', 'day', [
+    { at: 2.7, js: JAM }, { at: 2.95, js: DIM }, { at: 2.95, js: STAND(0) }, { at: 2.95, js: CLOSE(4.5, 1.8, 2.3) }, { at: 3.0, js: FACE('questioning') },
+    { at: 3.2, js: SHAKE(1.8) }, { at: 4.4, js: ANGRY }, { at: 4.45, js: FACE('gritted') }, { at: 5.6, js: SHAKE(1.0) },
+  ]),
+];
+
+// The smash with the game's own moment camera, which drops to the floor and looks up at the bat.
+const printerSmash = () => {
+  const base = noCard(recast(from(CAPTURE, 'share-printer')));
+  return { ...base, id: 'printer-smash', title: 'printer-smash', camera: undefined, screenshots: [25, 30],
+    setup: `(async () => { ${KEEP_PEOPLE}; await ${base.setup}; ${FOUNDERS_IN} })()`,
+    // A founder is held beside where the printer stood while the team is picked and carries it off.
+    actions: [...CLEAR_EARLY, { at: 0, js: `${NO_CHIPS}; ${NO_CAPTION}` }, { at: 6.5, js: `window.__spot = ${PRINTER}.position.clone(), window.__spotYaw = ${PRINTER}.rotation.y` }, { at: 7, js: KEY('1', 'Digit1') },
+      ...Array.from({ length: 36 }, (_, i) => ({ at: 7.2 + i * 0.2, js: STAND(0) }))] };
+};
+// The narrator tells the story, so the game's line about the moment stays off the picture.
+const NO_CAPTION = `(() => { const st = document.createElement('style'); st.textContent = '#ui .moment-cap { display: none !important; }'; document.head.append(st); })()`;
+// A shot without the game's alarm and outage sounds, for a narrator's mix that brings its own.
+const noAlarm = (it) => ({ ...it, setup: `(async () => { await ${it.setup}; const { CUES } = await import('/src/audio/manifest.js'); delete CUES['sfx.outage']; delete CUES['sfx.incident']; })()` });
+
 export const ITEMS = [
+  ...printerTries(),
+  printerSmash(),
   hq('hq-desk', 7, [{ at: 0, target: { js: `(${DESK})()` }, zoom: 8 }, { at: 7, target: { js: `(${DESK})()` }, zoom: 8 }]),
   hq('hq-pull', 8, [{ at: 0, target: { js: `(${DESK})()` }, zoom: 8 }, { at: 1.5, target: { js: `(${DESK})()` }, zoom: 8 }, { at: 7, target: { js: `(${DESK})()` }, zoom: 1.3, ease: 'inOut' }]),
   ...['1-3-garage-opening', '5-1-first-launch', '5-5-burnout-resign', 'share-printer', 'trail-hire', 'trail-build'].map((id) => recast(from(CAPTURE, id))),
-  ...['moment-user-test', 'site-loop-incident'].map((id) => ({ ...noCard(recast(from(MEDIA, id))), id: `${id}-clean` })),
+  { ...noCard(recast(from(MEDIA, 'moment-user-test'))), id: 'moment-user-test-clean' },
+  noAlarm({ ...noCard(recast(from(MEDIA, 'site-loop-incident'))), id: 'site-loop-incident-clean' }),
   // Hiring while still in the garage, so the story's office only ever grows.
   { id: 'hire-garage', title: 'hire-garage', query: 'seed=1&speed=1&time=day', warmup: 2, seconds: 14,
     setup: `(async () => { await ${PLAY({ weeks: 200, until: "s.office.stage === 0 && s.week > 6 && s.candidates.length && s.staff.length < (sim.deskCapacity?.(s) ?? s.office.placed.filter((p) => p.itemId === 'desk').length)", after: 's.cash = Math.max(s.cash, 50000);' })}; ${CAST}; ${FILM}; })()`,
     actions: [...CLEAR_EARLY, { at: 1, js: KEY('t', 'KeyT') }, { at: 1.6, js: CLICK_STARTS('Hire') }, { at: 3.6, js: CLICK_HIRE }, { at: 4.6, js: KEY('Escape') }] },
   ...['moment-user-test', 'site-loop-launch', 'site-loop-incident', 'site-cheque', 'site-loop-automation', 'era-arrival', 'moment-desk-build', 'growth-late', 'moment-printer'].map((id) => recast(from(MEDIA, id))),
   noCard(recast(from(MEDIA, 'site-loop-move'))),
-  { ...noCard(recast(from(MEDIA, 'site-loop-era'))), id: 'agents-arrive' },
+  // "Then hire something cheaper": a few have gone, the agents take their desks and then the floor, and
+  // the camera closes on one of them.
+  agents('agents-arrive', 8, { dial: 0, gone: 4 },
+    [{ at: 0, target: { js: BOTS(false) }, zoom: 1.3 }, { at: 3, target: { js: BOTS(false) }, zoom: 1.3 }, { at: 6.5, target: { js: BOTS(true) }, zoom: 10, ease: 'inOut' }],
+    [{ at: 0.4, js: DIALS_UP }]),
+  // "Very efficient": the founder, alone among the agents' desks, and then the outage.
+  noAlarm(agents('agents-alone', 9, { dial: 1, gone: 999 },
+    [{ at: 0, target: { js: `(${DESK})()` }, zoom: 8 }, { at: 3, target: { js: `(${DESK})()` }, zoom: 5, ease: 'inOut' }, { at: 4.5, target: { js: `(${DESK})()` }, zoom: 5 }, { at: 8, target: { js: `(${DESK})()` }, zoom: 2.2, ease: 'inOut' }],
+    [{ at: 3.4, js: OUTAGE }])),
   desk('d1990', 'preinternet', 8, ALONE),
   desk('d1990b', 'preinternet', 8),
   desk('d1999', 'dotcom', 8),
