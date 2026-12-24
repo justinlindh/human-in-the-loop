@@ -130,8 +130,7 @@ export function createMomentCaptions(layer, { getRenderer = () => null, getSpeed
 
   function syncSpotlight() {
     const next = getRenderer()?.spotlight?.() ?? null;
-    // A filmed scene with no staged moment behind it has a kind and no key.
-    if ((next?.key ?? next?.kind) === (spot?.key ?? spot?.kind)) return;
+    if (next?.key === spot?.key) return;
     spot = next;
     if (spot) { say(spot.caption || momentCaption(spot.kind)); }
     else { cur = null; pClear(timer); say(''); }

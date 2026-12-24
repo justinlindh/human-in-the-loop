@@ -47,7 +47,7 @@ it('skips a spotlight at top speed, but lets a filmed office move swoop', () => 
 
 it("keeps the goodbye's line in its shot, with no Skip, and lets it play at top speed", () => {
   const layer = document.createElement('div');
-  let spot = { kind: 'goodbye', holds: true, caption: 'Raj leaves after nine years.' };
+  let spot = { key: 'goodbye-1', kind: 'goodbye', holds: true,caption: 'Raj leaves after nine years.' };
   const endSpotlight = vi.fn();
   const captions = createMomentCaptions(layer, { getRenderer: () => ({ spotlight: () => spot, endSpotlight }), getSpeed: () => 4 });
   captions.update();
