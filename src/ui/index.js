@@ -393,7 +393,8 @@ export function createUI({ root, getState, dispatch, controls }) {
     resolutionFor: (d, s) => resolutions.forDecision(d, s),
     choose: (i) => { if (act({ type: 'resolveDecision', choice: i }).ok) sfx('confirm'); },
     // No card, film or placement has the screen, so a tip can be read.
-    quiet: () => !(holdForMoment() || spotlightActive() || ctx.modal || buildMode.on || announcer.open || popups.open || popups.launchOpen || popups.letterOpen || settings.isOpen),
+    // A result line stands where a phone's tip does.
+    quiet: () => !(captions.resultUp || holdForMoment() || spotlightActive() || ctx.modal ||buildMode.on || announcer.open || popups.open || popups.launchOpen || popups.letterOpen || settings.isOpen),
   }) : null;
   if (next) ctx.closeDrawer = next.closeDrawer;
   if (next) chatNews = (text, opts) => {

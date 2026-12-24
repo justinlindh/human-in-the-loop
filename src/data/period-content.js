@@ -167,10 +167,10 @@ export function periodText(state, text) {
 }
 
 export const PERIOD_VACATIONS = [
-  'Out for two weeks. Please do not break anything I would have to fix.',
+  'Out for a week. Please do not break anything I would have to fix.',
   'My away message is set. The train ticket is in my pocket.',
   'Vacation starts tomorrow. Instructions are in the blue folder.',
-  'Off for two weeks. If the phone rings, I am not here.',
+  'Off for a week. If the phone rings, I am not here.',
   'Taking a holiday. I will send a postcard with no error messages on it.',
 ];
 export const PERIOD_FAREWELLS = [

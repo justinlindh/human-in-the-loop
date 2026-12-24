@@ -8,7 +8,7 @@ export const WEEK_SECONDS = 8.0;
 // Paced events are released across this fraction of the week, leaving a quiet beat before the next tick.
 export const SPREAD = 0.85;
 // Events that land the moment they happen; everything else trickles out across the week.
-export const IMMEDIATE = new Set(['decision', 'incident', 'launch', 'gameOver', 'officeUpgrade', 'standup', 'era', 'unlock', 'goal', 'incidentResolved']);
+export const IMMEDIATE = new Set(['decision', 'incident', 'launch', 'gameOver', 'officeUpgrade', 'standup', 'era', 'unlock', 'goal', 'incidentResolved', 'resign']);
 // What training gives someone, and the growth events that tell the same news.
 const LANDING = new Set(['trainingLanded', 'skillTrained', 'levelUp', 'promoted', 'traitEarned']);
 // Seconds per logic step of the game loop (createFrameClock). Small enough that no step spans a pacer

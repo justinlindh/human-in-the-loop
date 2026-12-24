@@ -81,7 +81,7 @@ export function createLoops({ parent, exposure }) {
       uniforms: { uYellow: { value: beforeToneMapping(P.turn, exposure) }, uDark: { value: beforeToneMapping(P.turn_line, exposure) }, uReach: { value: 1 }, uLine: { value: LINE_PX }, uEdge: { value: EDGE_PX }, uMaxLine: { value: 1 } },
       vertexShader, fragmentShader, transparent: true, depthWrite: false,
     });
-    mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), material, Math.ceil(shown.size / ROOM) * ROOM);
+    mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), material, Math.max(1, Math.ceil(shown.size / ROOM)) * ROOM);
     mesh.name = 'loops';
     mesh.frustumCulled = false;
     mesh.renderOrder = 2;
@@ -95,11 +95,13 @@ export function createLoops({ parent, exposure }) {
     mesh?.dispose();
     mesh = null;
   }
+  // In the scene from the start, empty: its shader is built with the office, not when the first loop shows.
+  build();
 
   return {
     set(ids) {
       shown = nextLoops(shown, ids);
-      if (shown.size <= (mesh?.instanceMatrix.count ?? 0)) return;
+      if (!mesh || shown.size <= mesh.instanceMatrix.count) return;
       dispose();
       build();
     },
@@ -117,7 +119,6 @@ export function createLoops({ parent, exposure }) {
         mesh.setMatrixAt(n++, at);
       }
       mesh.count = n;
-      mesh.visible = n > 0;
       if (!n) return;
       mesh.instanceMatrix.needsUpdate = true;
       u.uLine.value = (viewW < SMALL_BELOW_PX ? SMALL_LINE_PX : LINE_PX) * ratio;
@@ -126,7 +127,7 @@ export function createLoops({ parent, exposure }) {
       u.uReach.value = radius * (1 + BREATH + MAX_LINE);
     },
     get ids() { return [...shown.keys()]; },
-    get drawn() { return mesh?.visible ? mesh.count : 0; },
+    get drawn() { return mesh?.count ?? 0; },
     dispose,
   };
 }
