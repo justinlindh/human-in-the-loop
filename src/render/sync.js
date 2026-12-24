@@ -19,6 +19,7 @@ import { gameSwitch } from './debug.js';
 import { createMoments } from './moments.js';
 import { createTraining } from './training.js';
 import { createTiredDesks } from './tired.js';
+import { createVisits } from './mentoring.js';
 import { createMomentCamera } from './momentcam.js';
 import { createSpotlights } from './spotlight.js';
 import { createGrowthMoments } from './growth-moments.js';
@@ -303,6 +304,11 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     return { x, z, yaw, anim: 'studyup', key: `study-up-${x.toFixed(2)},${z.toFixed(2)}` };
   }
 
+  const visits = createVisits();
+  const bothFree = (mentor, junior) => {
+    const a = recs.get(mentor.id), b = recs.get(junior.id), settled = (r) => r?.mode === 'placed' && !r.hidden && !r.temp && !r.path.length;
+    return settled(a) && settled(b) && b.char.seated;
+  };
   // Where someone should be and what they should be doing, from assignment and mood.
   function goalFor(s, r, roleIndex) {
     const cur = office.current;
@@ -330,6 +336,13 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     if (!training.atDesk(s)) r.readAt = null;
     else if (!desk) return readingSpot(r);
     else return { ...seated(desk), anim: 'study', key: `study-${desk.seat.x.toFixed(2)},${desk.seat.z.toFixed(2)},${desk.seat.rotY.toFixed(2)}` };
+    // Ahead of their own job's place: a mentor's visit to their junior's desk takes them away from it.
+    const junior = visits.with(s, lastState.staff, playTime, !!roleIndex.noc?.alert, bothFree);
+    const seat = junior && recs.get(junior.id)?.seat, md = seat != null ? office.deskById(seat) : null;
+    if (md) {
+      const at = mentorSpot(md);
+      return { x: at.x, z: at.z, yaw: at.yaw, anim: 'idle', key: `mentor-${junior.id}-${md.seat.x.toFixed(2)},${md.seat.z.toFixed(2)}`, mentoring: true };
+    }
     if (type === 'oversight') {
       const wall = [...office.placed.values()].find((it) => it.itemId === 'monitoring_wall');
       if (wall) {
@@ -366,14 +379,6 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       // With every place taken, they think at their desk until one comes free.
       const at = boardPlace(s.id, Z.whiteboard ?? { ...openSpot(), yaw: Math.PI });
       if (at) return { x: at.x, z: at.z, yaw: at.yaw, anim: 'idle', key: `hp-${at.x.toFixed(2)},${at.z.toFixed(2)}`, thinking: true };
-    }
-    if (type === 'mentor' && s.assignment.targetId) {
-      const mentee = recs.get(s.assignment.targetId);
-      const md = mentee?.seat != null ? office.deskById(mentee.seat) : null;
-      if (md && mentee.staff.mood !== 'away') {
-        const at = mentorSpot(md);
-        return { x: at.x, z: at.z, yaw: at.yaw, anim: 'idle', key: `mentor-${mentee.id}-${md.seat.x.toFixed(2)},${md.seat.z.toFixed(2)}`, mentoring: true };
-      }
     }
     if (desk) return { ...seated(desk), key: `desk-${desk.seat.x.toFixed(2)},${desk.seat.z.toFixed(2)},${desk.seat.rotY.toFixed(2)}-${s.mood}-${isTired(s) ? 't' : ''}`, thinking: type === 'hardProblem' };
     const W =Z.wander?.length ? Z.wander : [Z.door];
@@ -751,6 +756,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     dropScenes();
     launchSigns.reset();
     goodbyes.forget();
+    visits.clear();
     interview.reset();
     loose?.clear();
     for (const r of [...recs.values(), ...leavers]) disposeRec(r);
@@ -888,6 +894,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
         const was = r.goal;
         r.goalKey = g.key;
         r.goal = g;
+        r.heartDue = !!g.mentoring;
         if (g.hidden && !r.hidden) {
           // A perk visit ends: on the way there it is dropped; at the item, its ending steps them
           // off the way they came and then heads for the door. Kept, it would slide them back from
@@ -2187,7 +2194,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   // Perk visits (coffee, nap pod, couch, arcade, shelves, tables) replace plain wandering.
   // No new visits start while a standup or a music night holds the floor, nor beside an incident.
   const besideIncident = ({ x, z }) => { if (!incidents.active || !hub) return false; const h = hubAt(); return Math.hypot(x - h.x, z - h.z) < RESPOND.noBreaks; };
-  const perks = createPerks({ office, recs, walkTo, emote, parent: group, isBusy: () => !!standup || !!incentives.dance || incidents.holding, shut: besideIncident, low });
+  const perks = createPerks({ office, recs, walkTo, emote, parent: group, isBusy: () => !!standup || !!incentives.dance || incidents.holding, shut: besideIncident, low, meeting: (r) => visits.meeting(r.id, playTime) });
   const pets = createPets({ office, recs, emote, parent: group, getProps, loose, resumeWalk: walkTo, low, gone: (r) => crowd.forget(r), robotAt: () => robotOut(), alarmed });
   const robot = createRobot({ office, recs, emote, parent: group, walkTo, restingPets: () => pets.resting(), inView: (q) => moments.inView(q, { body: true, walls: true }), camYaw: () => rig?.yaw ?? Math.PI / 4 });
   robotOut = () => robot.blocker();
@@ -2600,6 +2607,13 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     const c = r.char;
     if (r.face) { r.face.t -= dt; if (r.face.t <= 0) r.face = null; }
     if (r.emoteT > 0) { r.emoteT -= dt; if (r.emoteT <= 0) c.setEmote(null); }
+
+    // A mentor who has just come over shows it at once: the visit may end before their next mood emote.
+    if (r.heartDue && !r.path.length && !r.temp && !r.hidden && Math.hypot(r.pos.x - r.goal.x, r.pos.z - r.goal.z) < 0.2) {
+      r.heartDue = false;
+      visits.arrived(r.id, playTime);
+      emote(r, 'heart', 2);
+    }
 
     // Mood emotes now and then, so state reads without UI.
     r.moodEmoteT -= dt;
