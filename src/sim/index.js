@@ -9,6 +9,7 @@ export { dateOf, calendarDate } from './util.js';
 export { advice } from './advisors.js';
 export { policyCost, weeklyCosts } from './economy.js';
 export { productAppeal, totalMrr, officeGateReason, brokenTime, customerPrice } from './products.js';
+export { forSaleIncome } from './acquire.js';
 export { oversightRequired, oversightProvided } from './automation.js';
 export { categoryLeaders } from './market.js';
 export { securityPosture } from './incidents.js';

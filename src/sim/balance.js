@@ -95,7 +95,8 @@ export const B = {
   salesCloseBoostPerPerson: 0.012, autoSalesBoost: 0.008, salesPriceLift: 0.01, teamCounted: 5,
   // A bigger company earns less from each online customer, and unanswered support costs it more of them: `price` off
   // what they pay and `support` on supportShortfallChurn, from nothing at `from` monthly revenue to all of it `span` later.
-  companySize: { from: 50000, span: 450000, price: 0.15, support: 1 },
+  // A company saved before this rule grows into it over easeWeeks, and hears about it when the price cut is noticePrice or more.
+  companySize: { from: 50000, span: 450000, price: 0.15, support: 1, easeWeeks: 13, noticePrice: 0.01 },
   meaningDrain: { junior: 0.6, mid: 1.1, senior: 1.8 }, meaningBaseRecovery: 0.35,
   meaningRecovery: { mentor: 1.2, mentee: 0.6, hardProblem: 1.6, craft: 1.1, sabbatical: 4, oversight: 0.4, craftFridays: 0.5, owner: 0.4 },
   meaningGrind: 0.22, meaningGrindPerHead: 0.02, meaningCeilingBand: 50,
@@ -261,8 +262,8 @@ export const B = {
     dotcom: { cash: 140000, officeStage: 0, desks: 4, scoreMult: 0.61, scoreShare: 0.9, exitMrrMult: 1.35 },
     classic: { cash: 0, officeStage: 0, desks: 2, scoreMult: 1, scoreShare: 1, exitMrrMult: 1 },
     chatgbt: { cash: 90000, officeStage: 0, desks: 3, scoreMult: 0.93, scoreShare: 0.7, exitMrrMult: 0.84 },
-    agents: { cash: 240000, officeStage: 0, desks: 4, scoreMult: 0.55, scoreShare: 0.4, exitMrrMult: 0.82, incidentGraceWeeks: 260, incidentSeverityCap: 2 },
-    consolidation: { cash: 390000, officeStage: 0, desks: 4, scoreMult: 0.54, scoreShare: 0.35, exitMrrMult: 0.74 },
+    agents: { cash: 240000, officeStage: 0, desks: 4, scoreMult: 0.55, scoreShare: 0.4, exitMrrMult: 0.76, incidentGraceWeeks: 260, incidentSeverityCap: 2 },
+    consolidation: { cash: 390000, officeStage: 0, desks: 4, scoreMult: 0.54, scoreShare: 0.35, exitMrrMult: 0.68 },
     plateau: { cash: 540000, officeStage: 0, desks: 4, scoreMult: 0.52, scoreShare: 0.3, exitMrrMult: 0.65 },
   },
   // Takeover scoreShare targets use the same ratio of means, including the inherited career.

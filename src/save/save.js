@@ -135,6 +135,8 @@ function wellFormed(state) {
 // Fills fields added after a save was written, so older saves of the same version keep loading.
 function normalize(state) {
   for (const [k, v] of Object.entries(STATE_DEFAULTS())) if (!(k in state)) state[k] = v;
+  // A save where people still have a speed is from before a company's size cost it anything: it grows into that from now.
+  if ([...state.staff, ...state.candidates].some((p) => 'speed' in p)) state.flags.sizeEaseWeek ??= state.week;
   for (const list of [state.staff, state.candidates]) {
     for (const p of list) for (const [k, v] of Object.entries(STAFF_DEFAULTS())) if (!(k in p)) p[k] = v;
     for (const p of list) p.voice ??= voiceFor(p);

@@ -90,14 +90,19 @@ export const maintenanceNeed = (state) => sum(liveProducts(state), (p) => B.main
 // How much someone closes: the seller's strength this week, by how well they build a case.
 const closing = (state, p) => staffMods(p).salesBoost * outputMult(state, p) * jobSkill(p, 'features');
 
-// How big the company is by its monthly revenue, 0 to 1, for what size costs it (B.companySize).
-const companySize = (state) => clamp((totalMrr(state) - B.companySize.from) / B.companySize.span, 0, 1);
+// How big the company is by its monthly revenue, 0 to 1, for what size costs it (B.companySize). `added` is monthly
+// revenue it doesn't have yet.
+export const fullSize = (state, added = 0) => clamp((totalMrr(state) + added - B.companySize.from) / B.companySize.span, 0, 1);
+
+// The part of that size that counts now. A company saved before size cost anything grows into the rule from the week it
+// was loaded, flags.sizeEaseWeek; one founded with the rule has no such week.
+const companySize = (state) => fullSize(state)
+  * ('sizeEaseWeek' in state.flags ? clamp((state.week - state.flags.sizeEaseWeek) / B.companySize.easeWeeks, 0, 1) : 1);
 
 // Who is selling, and what they, the support team and the company's size do for every product: the boost to the join
 // rate, what an online product's price and the loss to unanswered support are multiplied by, and the career paths'
 // multipliers on joining and leaving.
-export function salesForce(state) {
-  const size = companySize(state);
+export function salesForce(state, size = companySize(state)) {
   const sellers = onAssignment(state, 'sales');
   const peopleBoost = B.salesCloseBoostPerPerson * Math.min(B.teamCounted, sum(sellers, (p) => closing(state, p)));
   const sizeOff = B.companySize.price * size;

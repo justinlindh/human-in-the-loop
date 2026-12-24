@@ -55,6 +55,8 @@ it.each(Object.keys(fixtures))('round trips an existing %s save with open replie
     delete p.speed;
     delete p.knowledge;
   }
+  // It is from before a company's size cost it anything, so it grows into that from the week it is loaded.
+  original.flags.sizeEaseWeek = original.week;
   original.training ??= { sinceBreakthrough: 0, lastBreakthroughWeek: null, lastIdeaWeek: null, landed: {} };
   original.comboIdeas ??= {};
   // Nothing in an old save says when its products last shipped, and these companies have none.
