@@ -1029,6 +1029,7 @@ const CHECKS = {
     const menus = ['build', 'staff', 'office', 'reports', 'models']; // the menu bar's order
     const expected = [...menus, 'marketing', 'ops', 'goals', 'policies', 'automation'];
     const seen = new Set();
+    if (!await page.locator('.hitl.nxt').count()) return { fails: ['this case is for the new interface'] };
     // A new company shows two menus and few tabs, so it is given everything there is to earn.
     await page.evaluate(async () => {
       const { UNLOCK_KEYS } = await import('/src/data/unlocks.js');
@@ -1055,6 +1056,8 @@ const CHECKS = {
       for (const id of tabs) {
         try { await tap(page.locator(`.panel .panel-sections button[data-section="${id}"]`)); } catch { fails.push(`${id}: tab not tappable`); continue; }
         await wait(page, 700);
+        // Otherwise the panel already open would be measured under this one's name.
+        if (!await page.locator(`.panel .panel-sections button[data-section="${id}"][aria-pressed="true"]`).count()) { fails.push(`${id}: tab does not open its panel`); continue; }
         await measure(id);
       }
       const close = page.locator('.panel .btn.x >> visible=true').first();
