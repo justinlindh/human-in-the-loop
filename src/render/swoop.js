@@ -120,7 +120,7 @@ export function createSwoop({ rig, onEnd = () => {}, onSettle = () => {} }) {
   const camera = new THREE.PerspectiveCamera(LONG, 16 / 9, 0.05, 300);
   let shot = null, t = 0, held = false;
   const dir = new THREE.Vector3();
-  const guard = createPressGuard(() => { if (shot && shot.settle != null) settle(true); else cancel(true); });
+  const guard = createPressGuard(() => { if (shot && shot.settle != null) settle(true); else cancel('press'); });
 
   // [look x, y, z, yaw, pitch, log distance, log lens], yaw kept within half a turn of `near`.
   function channels(k, near) {

@@ -90,6 +90,13 @@ function surfaceBelow(p, targets) {
   return h ? h.point.y : null;
 }
 
+// What can hide somebody: the office, and the agents' stations, which scenes choose their floor without.
+function inTheWay(R) {
+  const all = R.office.sightBlockers({ shell: true });
+  if (R.agents?.bodies) all.targets.push(R.agents.bodies);
+  return all;
+}
+
 const isArm = (o) => o.userData.part === 'armL' || o.userData.part === 'armR';
 // The body above the hips: legs are meant to sit in chairs and on cushions.
 const isUpper = (o) => ['head', 'torso', 'armL', 'armR'].includes(o.userData.part);
@@ -557,7 +564,7 @@ function boardChecks(R, S, { step }) {
     at.forEach((p, i) => { for (const h of [0.6, 0.95, 1.15]) { ray.set(new THREE.Vector3(p.x, h, p.z), dir); if (ray.intersectObjects(solid, false).length) hidden.push(`${i}@${h}`); } });
     solid.forEach((m, k) => { m.visible = was[k]; });
     // A shot being planned counts the board as solid in either state.
-    const { targets, drawn } = R.office.sightBlockers({ shell: true }), middle = e.obj.localToWorld(e.panel.box.getCenter(new THREE.Vector3()));
+    const { targets, drawn } = inTheWay(R), middle = e.obj.localToWorld(e.panel.box.getCenter(new THREE.Vector3()));
     ray.set(middle.addScaledVector(front, 0.6), front.clone().negate());
     const blocks = solidHits(ray, targets).some((h) => h.distance < 1.2 && drawn(h.object) && e.panel.meshes.includes(h.object));
     const out = { behind, whole: whole(), at: at.length, hidden, blocks };
@@ -880,7 +887,8 @@ export async function runUseChecks(R, S, itemIds, { dt = 1 / 30 } = {}) {
       group = [group[0], ids[k++ % ids.length]];
       if (!R.perks.send(group, pid, { dur: 30 })) { results.push({ name: `use:${e?.itemId ?? pid}`, pass: false, reason: 'not sent' }); continue; }
     }
-    for (let i = 0; i < 600 && group.some((w) => R.perks.peek(w)?.path); i++) step(1);
+    // Up to 40 s: one of a pair may first wait for the other to pass, then walk the length of the office.
+    for (let i = 0; i < 1200 && group.some((w) => R.perks.peek(w)?.path); i++) step(1);
     step(20);
     // Distance from each person to the model's front face, in the item's frame; the worst one counts.
     e.obj.updateMatrixWorld(true);
@@ -2173,7 +2181,7 @@ export async function runFirstAlarmChecks(R, S, { dt = 1 / 30 } = {}) {
   for (let view = 0; view < 4; view++) {
     const id = setupFirstAlarm(R, S), seat = R.firstAlarm.debug?.desk ?? null;
     const out = { frames: 0, worst: 0, face: 180, seen: 1, looked: 0, through: null, headNear: Infinity, early: 0, reds: null };
-    const { targets, drawn } = R.office.sightBlockers({ shell: true });
+    const { targets, drawn } = inTheWay(R);
     for (let i = 0; id && i < 30 * 6 && R.swoop.active; i++) {
       frame();
       const run = R.firstAlarm.debug, reds = desks().filter((d) => d.screenKind === 'red').length;
@@ -2308,7 +2316,7 @@ export async function runGoodbyeChecks(R, S, { dt = 1 / 30 } = {}) {
   for (const view of [0, 1, 2, 3, 'away']) {
     const id = view === 'away' ? goodbyeFromAway(R, S, frame) : setupGoodbye(R, S), seat = R.goodbyes.debug?.desk ?? null;
     const out = { frames: 0, worst: 0, face: 180, seen: 1, framed: 1, looked: 0, through: null, headNear: Infinity, ownHead: Infinity, dark: false, rests: 0, thing: 0 };
-    const { targets, drawn } = R.office.sightBlockers({ shell: true });
+    const { targets, drawn } = inTheWay(R);
     for (let i = 0; id && i < 30 * 8 && R.goodbyes.active; i++) {
       frame();
       const run = R.goodbyes.debug;
@@ -2376,7 +2384,7 @@ export async function runLaunchChecks(R, S, { dt = 1 / 30 } = {}) {
       const id = setupLaunch(R, S, { first });
       removeEventListener('hitl:launchScene', heard);
       const out = { hand: Infinity, worst: 0, who: null, face: 180, seen: 0, framed: 0, through: null, headNear: Infinity, frames: 0, edge: 0 };
-      const { targets, drawn } = R.office.sightBlockers({ shell: true });
+      const { targets, drawn } = inTheWay(R);
       for (let i = 0; id && i < 30 * 8 && R.spotlight()?.kind.startsWith('launch'); i++) {
         frame();
         const run = R.launches.debug;
@@ -2474,7 +2482,7 @@ export async function runMillionChecks(R, S, { dt = 1 / 30 } = {}) {
   for (let i = 0; i < 240; i++) frame();
   for (let view = 0; view < 4; view++) {
     setupMillion(R, S);
-    const out = { frames: 0, inside: 0, pair: 0, prop: 0, seen: 1, grip: 0, by: null, hides: null }, { targets, drawn } = R.office.sightBlockers({ shell: true });
+    const out = { frames: 0, inside: 0, pair: 0, prop: 0, seen: 1, grip: 0, by: null, hides: null }, { targets, drawn } = inTheWay(R);
     // The scene keeps its distance from the one before it, so the later views wait a minute for theirs.
     for (let i = 0; i < 30 * 110 && !(out.frames && R.million.debug.phase !== 'show'); i++) {
       frame();
@@ -2532,7 +2540,7 @@ export async function runGrowthSceneChecks(R, S, { dt = 1 / 30 } = {}) {
   for (let view = 0; view < 4; view++) {
     for (const [kind, nth] of [['path', 0], ['path', 3], ['legend', 1]]) {
       const id = setupGrowthScene(R, S, { kind, nth: nth + view }), out = { inside: 0, chair: 0, pair: 0, shown: 0, hand: 0, plateIn: 0,plateOut: 0, face: 180, seen: 0, through: null, headNear: Infinity, frames: 0 };
-      const { targets, drawn } = R.office.sightBlockers({ shell: true });
+      const { targets, drawn } = inTheWay(R);
       for (let i = 0; id && i < 30 * 10; i++) {
         frame();
         const run = R.growthScenes.debug;
@@ -2635,7 +2643,7 @@ export async function runEndingChecks(R, S, { dt = 1 / 30 } = {}) {
       const id = how === 'collapse' ? endCollapse(R, S) : setupEnding(R, S, { won }), start = told[0];
       const out = { through: null, headNear: Infinity, face: 180, seen: 0, framed: 0, look: null, ghost: 1, walked: 0 };
       const spots = new Map();
-      const { targets, drawn } = R.office.sightBlockers({ shell: true });
+      const { targets, drawn } = inTheWay(R);
       for (let i = 0; id && start && i / 30 < start.wide + 1; i++) {
         frame();
         const t = R.swoop.debug?.t ?? 0;

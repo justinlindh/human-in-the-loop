@@ -188,7 +188,8 @@ export function createAudio({ quality = 'high' } = {}) {
           // Timed to the staging from its first frame: a cue still decoding is skipped, not late.
           if (loader.ready(c.file)) ducked.play(c, { pausable: true });
           else loader.preload([c.file]);
-        } else if (c.op === 'momentStop') ducked.stop((x) => x.op === 'moment' && x.id === c.id);
+        } else if (c.op === 'momentSync') ducked.seek((x) => x.op === 'moment' && x.id === c.id, c.to, 0.05);
+        else if (c.op === 'momentStop') ducked.stop((x) => x.op === 'moment' && x.id === c.id);
         else if (c.op === 'dancePause') { if (c.paused) ducked.pause(); else ducked.resume(); }
         else if (c.op === 'preload') loader.preload(c.ids);
         else if (c.op === 'musicMix') mix.musicMix(c);

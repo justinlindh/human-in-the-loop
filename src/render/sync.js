@@ -34,7 +34,7 @@ import { holdSeconds } from './reading.js';
 import { nextQuietCaption, quietCaption } from './quiet-captions.js';
 import { REPLY_ALL, ambientCarriers, ambientGlyph, ambientListener, ambientSeconds, createAmbientQueue } from './ambient.js';
 import { handsOn, lookYaw, standYaw, turnedAway } from './turn.js';
-import { pathLength } from './layout.js';
+import { pathLength, seatsOf } from './layout.js';
 import { REACT, faceTriggers, sleepyBubble } from './face-triggers.js';
 import { MISREAD_GREEN } from './screens.js';
 import { matchSpots, pickSpot, spotDebug, spotRing } from './spots.js';
@@ -140,6 +140,7 @@ const PALM_PICK = { nearM: 0.1, farM: 2.5, acrossM: 0.8, clear: 8, standing: 4, 
 const POST_REACT_S = 2.2;
 const PALM_SWIVEL = 1.4;       // radians a seated facepalmer swings round toward the camera
 const SWIVEL = 0.9;            // radians a seated person turns in their chair, either way
+const GLANCE_COS = -0.2;       // how far round something may be for a look over at it: just past the shoulder
 const EYES_Y = 0.8;            // the height of a standing person's eyes, for a glance
 // A standing person's bounds (metres) for screen tests, with room for a lean or a reaching arm:
 // half-width and height.
@@ -171,7 +172,7 @@ function angleLerp(a, b, k) {
   return a + d * k;
 }
 
-export function createStaffSync({ office, parent, labels, fx, loose = null, rig, caricature = () => null, setDim = () => {}, setAccent = () => {}, setPictureLight = () => {}, getProps = () => null, low = () => false }) {
+export function createStaffSync({ office, parent, labels, fx, loose = null, rig, caricature = () => null, setDim = () => {}, setAccent = () => {}, setPictureLight = () => {}, getProps = () => null, agentScreen = () => null, low = () => false }) {
   const speech = createSpeechBudget();
   const momentSpeech = createMomentSpeech();
   function speak(text, r, e = {}, checked = false) {
@@ -283,16 +284,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     r.char.dispose();
   }
 
-  // Seats follow the sim's staff.deskId (null: no desk). Without the field, staff[i] takes the
-  // i-th desk in office.placed.
-  function assignSeats(list, state) {
-    const deskIds = (state.office?.placed ?? []).filter((p) => office.deskById(p.id)).map((p) => p.id);
-    let k = 0;
-    for (const s of list) {
-      const r = recs.get(s.id);
-      if ('deskId' in s) r.seat = s.deskId && office.deskById(s.deskId) ? s.deskId : null;
-      else r.seat = deskIds[k++] ?? null;
-    }
+  function assignSeats(state) {
+    for (const [id, desk] of seatsOf(state, office.deskById)) recs.get(id).seat = desk;
   }
 
   function openSpot() {
@@ -844,7 +837,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       r.char.setWardrobe(wardrobeEra(state));
     }
     if (stageChanged) { for (const r of recs.values()) r.seat = null; dropScenes(true); }
-    assignSeats(list, state);
+    assignSeats(state);
 
     const roleIndex = { oversight: 0, security: 0 };
     const look = nocLook(state);
@@ -953,13 +946,13 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     }
   }
 
-  // What a desk's screen shows from its sitter's state alone: red in an outage, off with nobody
-  // there, gray when they're coasting or burnt out, else their work.
+  // What a desk's screen shows from its sitter's state alone: red in an outage, with nobody there an
+  // agent's work or off, gray when they're coasting or burnt out, else their work.
   let deskSitters = new Map(), deskOutage = false;
   function deskKind(id, outage = deskOutage) {
     const s = deskSitters.get(id);
     const away = s && (s.mood === 'away' || s.assignment?.type === 'sabbatical');
-    return outage ? 'red' : !s || away ? 'off' : s.mood === 'coasting' || s.mood === 'burnout' ? 'gray' : 'work';
+    return outage ? 'red' : !s ? agentScreen(id) ?? 'off' : away ? 'off' : s.mood === 'coasting' || s.mood === 'burnout' ? 'gray' : 'work';
   }
 
   function recByName(name) {
@@ -1491,6 +1484,18 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     if (handsOn(a)) { a.char.lookAt(new THREE.Vector3(b.pos.x, EYES_Y, b.pos.z), { hold: 3.6 }); return; }
     const yaw = lookYaw(a, b, SWIVEL);
     if (yaw !== null) a.face = { yaw, t: 3.6 };
+  }
+
+  // The nearest person who is free and has (x, z) in view looks over at it, about at desk height, and goes on.
+  function glanceAt(x, z, { near = 2.6, hold = 2.2 } = {}) {
+    let who = null, wd = near;
+    for (const r of recs.values()) {
+      if (r.hidden || r.temp || r.face || r.path.length || r.mode !== 'placed' || r.staff.mood === 'burnout' || r.char.leaning || r.char.roused) continue;
+      const dx = x - r.pos.x, dz = z - r.pos.z, d = Math.hypot(dx, dz);
+      if (d < wd && Math.cos(Math.atan2(dx, dz) - r.yaw) > GLANCE_COS) { who = r; wd = d; }
+    }
+    who?.char.lookAt(new THREE.Vector3(x, EYES_Y, z), { hold });
+    return who?.id ?? null;
   }
 
   function approach(r, other, text, moment = null) {
@@ -3462,7 +3467,18 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     positions() { const out = []; for (const r of recs.values()) if (!r.hidden) out.push(r.pos); return out; },
     // The same, of those on their feet and not on their way somewhere.
     standing() { const out = []; for (const r of recs.values()) if (!r.hidden && !r.char.seated && !r.path.length) out.push(r.pos); return out; },
-    // Everyone drawn within r of (x, z) on the floor, but `except`: [{ char, d, x, z }] with d their distance
+    // Everyone and everything on the floor that moves about: { x, z, path (the way ahead), seated, staged }.
+    walkers() {
+      const out = [], add = (x, z, path, seated = false, staged = false) => out.push({ x, z, path, seated, staged });
+      for (const list of [recs.values(), leavers]) for (const r of list) if (!r.hidden) add(r.pos.x, r.pos.z, r.path, r.char.seated, !!r.temp?.stage);
+      for (const b of pets.bodies()) if (!b.up) add(b.x, b.z, b.id.path);
+      const bot = robotOut(), guest = moments.visitorState?.guest;
+      if (bot) add(bot.x, bot.z, bot.way);
+      for (const g of guest ? [guest, ...moments.guests] : moments.guests) add(g.pos.x, g.pos.z, g.path, g.state === 'seated', true);
+      return out;
+    },
+    glanceAt,
+    // Everyone drawn within r of (x, z) on the floor, but `except`:[{ char, d, x, z }] with d their distance
     // and (x, z) where they stand.
     charsNear(x, z, r, except = null) {
       const out = [];

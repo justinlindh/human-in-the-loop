@@ -442,7 +442,7 @@ describe('ending it by a press', () => {
       s.step(at);
       press(type);
       expect(s.active).toBe(false);
-      expect(ended).toHaveBeenCalledWith('office_move', true);
+      expect(ended).toHaveBeenCalledWith('office_move', 'press');
       expect(under).not.toHaveBeenCalled();
       // The next press is the player's again (a scroll has its own test below).
       if (type !== 'wheel') { press('pointerdown'); press(type); expect(under).toHaveBeenCalled(); }
@@ -572,7 +572,7 @@ describe('when one plays', () => {
     const office = { current: { L: { W: 14, D: 10 }, columns: [], desks: [{ seat: { x: 0, z: 0 }, screen }] }, placed: new Map([['d', { desk: { seat: { x: 0, z: 0 } } }]]), dropNow, sightBlockers: () => ({ targets: inTheWay, drawn: () => true }) };
     swoops = createSwoops({
       rig, busy: () => busy, getOffice: () => office,
-      getStaff: () => ({ spotlights, giveViewBack: cam.giveBack, faceCamera, charOf: () => founder, walkOf: () => walk, launches: { finish() {} } }),
+      getStaff: () => ({ spotlights, giveViewBack: cam.giveBack, endSpotlight: () => cam.release('p-1'), faceCamera, charOf: () => founder, walkOf: () => walk, launches: { finish() {} } }),
       getSurroundings: () => ({ exterior: () => FLOOR, holdTraffic() {}, reach }),
     });
     swoops.setGame(1);
