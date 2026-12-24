@@ -368,7 +368,7 @@ export async function installPlayer(o) {
       }
       // Menu time: a management panel open for the minutes of running play it is owed.
       if (o.menuSeconds && !P.task && !busy && P.owed >= o.menuSeconds && !window.__HITL_UI.isBusy()) {
-        const staff = [...document.querySelectorAll('.nx-menu .nx-item')].find((b) => shown(b) && b.textContent.trim().startsWith(o.peopleWord));
+        const staff = [...document.querySelectorAll('.hud-menu .hud-item')].find((b) => shown(b) && b.textContent.trim().startsWith(o.peopleWord));
         if (click(staff)) { P.task = { kind: 'menu', until: t + P.owed }; P.owed = 0; }
       } else if (P.task?.kind === 'menu' && t >= P.task.until) { closePanel(); P.task = null; }
     }

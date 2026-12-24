@@ -1,5 +1,5 @@
 // Which press sound a cue turns into: the deeper one when the button being pressed is a yellow one.
-const MAIN = '.btn:where(.go:not(.small), .primary:not(.small), .main), .nx-btn.nx-turn';
+const MAIN = '.btn:where(.go:not(.small), .primary:not(.small), .main), .hud-btn.hud-turn';
 
 let pressed = null;
 

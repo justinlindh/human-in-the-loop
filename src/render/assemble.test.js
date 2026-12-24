@@ -1,10 +1,13 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { BUILD_S, KITS, stepAt } from './assemble.js';
+import * as THREE from 'three';
+import { BUILD_S, KITS, ready, stepAt } from './assemble.js';
 
 // Desks bought in every office and in the years of the big grey monitors, on the studio engine.
 const ROOT = resolve(__dirname, '../..');
+// Everything but the desk that can go up on an office floor. The boombox has a look per office, not per level.
+const SOLD = Object.keys(KITS).filter((k) => !['desk', 'boombox_l1', 'boombox_l3'].includes(k));
 function play() {
   return `
   const at = (p) => import(${JSON.stringify(`file://${ROOT}/`)} + p);
@@ -13,7 +16,7 @@ function play() {
   const { createMockSim } = await at('src/dev/mockSim.js');
   const S0 = createMockSim({ scenario: 'floor', seed: 7 }).state;
   const { R, clock } = await createRuntime({ state: S0, quality: 'medium' });
-  const { kitOf, madeKits, KITS } = await at('src/render/assemble.js');
+  const { kitOf, madeLate, KITS } = await at('src/render/assemble.js');
   const { buildPlacedModel } = await at('src/render/office.js');
   const run = (S, seconds, each) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.render(1 / 30, { draw: false }); each?.((i + 1) / 30); } };
   const kits = () => { const out = []; R.scene.traverse((o) => { if (o.name === 'assembly') out.push(o); }); return out; };
@@ -35,8 +38,8 @@ function play() {
     return on.isEmpty() ? 0 : +(on.max.y - on.min.y).toFixed(3);
   };
   const buy = (S, id, x) => S.office.placed.push({ id, itemId: 'desk', level: 1, x, y: 1, rot: 0 });
-  // What a purchase still has to make in the very frame it is bought.
-  const late = (S) => { const n = madeKits(); clock.tick(); R.sync(S); return madeKits() - n; };
+  // What a purchase still has to make as its parts come, in the frame after it.
+  const late = (S) => { const n = madeLate(); run(S, 0.1); return madeLate() - n; };
   const out = { offices: {}, late: {} };
   for (const [name, scenario, era] of [['garage', 'garage'], ['floor', 'floor'], ['hq', 'hq'], ['old', 'floor', 'preinternet']]) {
     const S = createMockSim({ scenario, seed: 7 }).state;
@@ -71,7 +74,7 @@ function play() {
     run(S, 2);
   }
   S.office.placed = S.office.placed.filter((p) => !p.id.startsWith('lot'));
-  for (const key of Object.keys(KITS).filter((k) => k !== 'desk')) {
+  for (const key of ${JSON.stringify(SOLD)}) {
     const [, itemId, level] = /^(.+)_l([123])$/.exec(key) ?? [null, key, 1];
     const owned = S.office.placed.find((p) => p.id === 'first_' + itemId);
     if (owned) owned.level = +level; else S.office.placed.push({ id: 'first_' + itemId, itemId, level: +level, x: 1, y: 1, rot: 0 });
@@ -93,7 +96,7 @@ function play() {
   run(S, 1);
   out.others = {};
   // Bought one after the other; those with levels upgraded in place.
-  for (const key of Object.keys(KITS).filter((k) => k !== 'desk')) {
+  for (const key of ${JSON.stringify(SOLD)}) {
     const [, itemId, level] = /^(.+)_l([123])$/.exec(key) ?? [null, key, 1];
     const model = buildPlacedModel({ itemId, level: +level }, S.officeStage, null, 0, S.era.id);
     let last = null;
@@ -119,14 +122,42 @@ function play() {
     for (const p of Object.values(parts)) kit.expandByObject(p);
     out.coolers[era] = { parts: Object.keys(parts).sort(), whole: round(new THREE.Box3().setFromObject(model)), kit: round(kit) };
   }
-  // The operations center upgraded in every view: its wall of screens, on the real one and on the stand-in.
-  const big = S.office.placed.find((p) => p.id === 'my_noc');
+  out.boomboxes = [0, 1, 2].map((stage) => {
+    const model = buildPlacedModel({ itemId: 'boombox', level: 1 }, stage, null, 0, 'agents'), { parts } = kitOf(model), kit = new THREE.Box3();
+    for (const p of Object.values(parts)) kit.expandByObject(p);
+    return { parts: Object.keys(parts).sort(), whole: round(new THREE.Box3().setFromObject(model)), kit: round(kit) };
+  });
+  // Upgraded in every view: the wall of screens of the operations center and of the monitoring wall, on the
+  // real one and on the stand-in.
   out.views = [];
-  for (let turn = 0; turn < 4; turn++) {
-    big.level = 2; run(S, 2); big.level = 3; run(S, 0.5);
-    const down = !!real('my_noc').userData.wallDown;
-    out.views.push({ down, shown: kits()[0].children.filter((p) => p.visible && /wall|screens0/.test(p.name)).length });
+  for (const [id, tall] of [['my_noc', /wall|screens0/], ['my_monitoring_wall', /posts|tv/]]) for (let turn = 0; turn < 4; turn++) {
+    const big = S.office.placed.find((p) => p.id === id);
+    big.level = 2; run(S, 2); big.level = 3; run(S, 0.6);
+    const down = !!real(id).userData.wallDown;
+    out.views.push({ id, down, shown: kits()[0].children.filter((p) => p.visible && tall.test(p.name)).length });
+    const alarm = real(id).userData.alarm;
+    let before = alarm?.material;      // the real one changes after the stand-in has been placed, so it is a frame ahead
+    if (alarm) run(S, 0.5, () => {
+      const on = kits()[0].getObjectByName('kit_beacon').children.some((m) => m.material === before);
+      before = alarm.material;
+      out.alarm = { tries: (out.alarm?.tries ?? 0) + 1, same: (out.alarm?.same ?? 0) + on };
+    });
     run(S, 2); R.rotateView(1); run(S, 1);
+  }
+  // The whiteboard wall out in the room and on the back wall, in every view. Taken down with its wall, it
+  // has nothing going up either.
+  S.office.placed = S.office.placed.filter((p) => !/^my_/.test(p.id));
+  out.boards = [];
+  for (const y of [3, 0]) for (let turn = 0; turn < 4; turn++) {
+    S.office.placed.push({ id: 'board', itemId: 'whiteboard_wall', level: 2, x: 5, y, rot: 0 }); run(S, 2);
+    S.office.placed.find((p) => p.id === 'board').level = 3;
+    let legs = false, standIn = 0, finished = 0;
+    run(S, 2, () => {
+      const k = kits()[0];
+      if (k) { legs ||= k.children.some((p) => p.visible && p.name === 'kit_legs'); standIn = shown(k); } else finished ||= shown(real('board'));
+    });
+    out.boards.push({ onWall: y === 0, legs, standIn, finished, up: real('board').visible });
+    S.office.placed = S.office.placed.filter((p) => p.id !== 'board'); run(S, 1); R.rotateView(1); run(S, 1);
   }
   for (let i = 0; i < 5; i++) buy(S, 'many' + i, 1 + i);
   run(S, 0.2); out.many = kits().length;
@@ -161,7 +192,7 @@ describe('a bought desk', () => {
   });
 
   it('leaves nothing to make when a piece is bought: in any office, for three desks at once, or for any other piece or level', () => {
-    expect(Object.keys(out.late).length).toBe(4 + 4 + Object.keys(KITS).length - 1);
+    expect(Object.keys(out.late).length).toBe(4 + 4 + SOLD.length);
     for (const [name, n] of Object.entries(out.late)) expect(n, name).toBe(0);
   });
 
@@ -185,7 +216,7 @@ describe('a bought desk', () => {
   });
 
   it('is not the only one: everything else with steps goes up from all of its parts, at every level', () => {
-    for (const id of Object.keys(KITS).filter((k) => k !== 'desk')) {
+    for (const id of SOLD) {
       const o = out.others[id];
       expect(o.played, id).toEqual(Object.keys(KITS[id].steps).sort());
       expect(o.after, id).toBe(0);
@@ -215,9 +246,34 @@ describe('a bought desk', () => {
   });
 
   it('leaves out what is as tall as a wall in the views where the real piece does', () => {
-    expect(out.views.some((v) => v.down)).toBe(true);
-    expect(out.views.some((v) => !v.down)).toBe(true);
-    for (const v of out.views) expect(v.shown).toBe(v.down ? 0 : 2);
+    for (const id of ['my_noc', 'my_monitoring_wall']) {
+      const views = out.views.filter((v) => v.id === id);
+      expect(new Set(views.map((v) => v.down)).size, id).toBe(2);
+      for (const v of views) expect(v.shown, id).toBe(v.down ? 0 : 2);
+    }
+  });
+
+  it('blinks the alarm light of the monitoring wall as the real one does', () => {
+    expect(out.alarm.tries).toBe(60);
+    expect(out.alarm.same).toBe(out.alarm.tries);
+  });
+
+  it('puts a board on its legs out in the room and without them on a wall, and leaves it out where the wall is cut away', () => {
+    const room = out.boards.filter((b) => !b.onWall), wall = out.boards.filter((b) => b.onWall && b.up);
+    expect(room.length).toBe(4);
+    for (const b of room) expect(b).toMatchObject({ up: true, legs: true });
+    expect(wall.length).toBe(2);
+    for (const b of wall) expect(b.legs).toBe(false);
+    for (const b of [...room, ...wall]) expect(b.standIn).toBe(b.finished);
+    for (const b of out.boards) if (!b.up) expect(b.standIn).toBeLessThan(b.finished || 1);
+  });
+
+  it('goes up from all of the boombox in each of the three offices', () => {
+    expect(new Set(out.boomboxes.map((b) => b.whole.join())).size).toBe(3);
+    out.boomboxes.forEach((b, stage) => {
+      expect(b.parts).toEqual(Object.keys(KITS[`boombox_l${stage + 1}`].steps).sort());
+      b.whole.forEach((v, i) => expect(b.kit[i], `${stage} ${i}`).toBeCloseTo(v, 2));
+    });
   });
 
   it('drops in whole when several go up at once, stops when it is sold, and never plays on Low', () => {
@@ -230,6 +286,29 @@ describe('a bought desk', () => {
 
 describe.each(Object.keys(KITS))('a bought %s', (kind) => {
   it('has every part in place before the real one takes over', () => {
-    for (const s of Object.values(KITS[kind].steps)) expect(stepAt(s, BUILD_S - 0.05)).toMatchObject({ k: 1 });
+    for (const s of Object.values(KITS[kind].steps)) expect(stepAt(s, BUILD_S - 0.05)).toMatchObject({ k: 1, low: 0 });
+  });
+});
+
+describe('a desk with a motor', () => {
+  it('is set up low and then raises everything on it together', () => {
+    for (const level of [2, 3]) {
+      const { top, screen, plant, feet } = KITS[`standing_desk_l${level}`].steps;
+      for (const t of [0.7, 0.85, 1, 1.2]) {
+        const low = stepAt(top, t).low;
+        expect([stepAt(screen, t).low, stepAt(plant, t).low, stepAt(feet, t).low]).toEqual([low, low, 0]);
+      }
+      expect(stepAt(top, 0.7).low).toBeGreaterThan(0.2);
+    }
+  });
+});
+
+describe('getting ready', () => {
+  it('passes over a piece whose model has not loaded', () => {
+    const crate = new THREE.Group();
+    Object.assign(crate.userData, { kind: 'boombox', model: '' });
+    let done = 0;
+    expect(ready(() => crate, () => done++)()).toEqual([]);
+    expect(done).toBe(0);
   });
 });

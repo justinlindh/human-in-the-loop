@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { createToasts } from './toasts.js';
 import { createAnnouncer } from './announce.js';
 
-it('hands good news to the new screen, and keeps warnings and answers as toasts', () => {
+it('hands good news to the screen, and keeps warnings and answers as toasts', () => {
   const news = vi.fn(() => true);
   const root = document.createElement('div');
   const toasts = createToasts(root, { news });
@@ -19,8 +19,8 @@ it('hands good news to the new screen, and keeps warnings and answers as toasts'
 it('closes a one-button card on Enter wherever the focus is', () => {
   const layer = document.createElement('div');
   document.body.append(layer);
-  const cards = createAnnouncer({ layer, sfx: () => {}, openMenu: () => {} });
-  cards.unlock('marketing', null, null);
+  const cards = createAnnouncer({ layer, sfx: () => {} });
+  cards.era('agents', 0, null);
   expect(cards.open).toBe(true);
   cards.onKey({ key: 'Enter', target: document.body, preventDefault: () => {} });
   expect(cards.open).toBe(false);

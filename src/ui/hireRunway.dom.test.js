@@ -38,28 +38,28 @@ describe('hiring for a cause nobody can help with', () => {
       openModal: ({ body, onClose }) => { document.body.append(body); return () => { body.remove(); onClose(); }; },
     };
     createProductPage(ctx, { showIncident: vi.fn() }).open(p.id);
-    const line = document.querySelector('.nx-helpers .nx-runway');
+    const line = document.querySelector('.hud-helpers .hud-runway');
     const want = runwayAfterHire(s, { job: 'maintenance' });
     expect(line.textContent).toBe(runwayWords(want));
     expect(line.classList.contains('warn')).toBe(want.warn);
     expect(want.warn).toBe(true);
-    [...document.querySelectorAll('.nx-helpers button')].find((b) => b.textContent === 'See who you can hire').click();
+    [...document.querySelectorAll('.hud-helpers button')].find((b) => b.textContent === 'See who you can hire').click();
     expect(open).toHaveBeenCalledWith('staff', { tab: 'hire', job: 'maintenance' });
     // The page is a box over the drawer, so it has to be gone for the list to be seen.
-    expect(document.querySelector('.nx-product')).toBeNull();
+    expect(document.querySelector('.hud-product')).toBeNull();
   });
 
   it('shows each candidate their own, only when the list was opened for that work, and never blocks a hire', () => {
     const { s } = alone(30000);
     const view = hireView({ getState: () => s, act: vi.fn(), open: vi.fn(), sfx: vi.fn() });
     view.update(s, true);
-    expect(view.el.querySelector('.nx-runway')).toBeNull();
+    expect(view.el.querySelector('.hud-runway')).toBeNull();
     view.focus('maintenance');
     view.update(s);
     for (const c of s.candidates) {
       view.focus('maintenance', false, c.id);
       view.update(s);
-      expect(view.el.querySelector('.cand .nx-runway').textContent).toBe(c.role === 'engineer'
+      expect(view.el.querySelector('.cand .hud-runway').textContent).toBe(c.role === 'engineer'
         ? runwayWords(runwayAfterHire(s, { job: 'maintenance', candidateId: c.id })) : "Can't take on maintenance");
       expect(view.el.querySelector('.cand .btn.go').disabled).toBe(false);
     }

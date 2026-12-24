@@ -44,8 +44,6 @@
 .hitl .rivalcard .row { gap: 0.4em; align-items: center; }
 .hitl .policytip { max-width: 34em; margin-top: 0.25em; }
 .hitl .tired { display: inline-flex; margin-left: 0.2em; }
-.hitl .emptywarn { display: flex; align-items: center; gap: 0.7em; flex-wrap: wrap; background: #fff4dc; border-color: var(--warn); margin-bottom: 0.7em; }
-.hitl .emptywarn .btn { min-height: 2.5em; }
 .hitl .purposecard { display: flex; flex-direction: column; gap: 0.35em; margin-bottom: 0.8em; }
 .hitl .purposecard > .row { gap: 0.4em; align-items: center; }
 .hitl .ptests { display: flex; flex-direction: column; gap: 0.2em; }
@@ -59,7 +57,3 @@
 .hitl .settings .levelrow .num { min-width: 2.6em; text-align: right; }
 .hitl .settings input.range { min-height: 2.5em; }
 .hitl .modal.settings .mbody { max-height: calc(100vh - 7em); overflow-y: auto; }
-.hitl .needrow { display: flex; align-items: center; gap: 0.3em; }
-.hitl .needrow .need { flex: 1; min-width: 0; }
-.hitl .needrow .nquick { flex: none; padding: 0.1em 0.5em; font-size: 0.75em; }
-

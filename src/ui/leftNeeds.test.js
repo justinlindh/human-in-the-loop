@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { dispatch } from '../sim/index.js';
 import { game, addProduct } from '../../tests/sim/helpers.js';
 import { createLeftNeeds } from './leftNeeds.js';
-import { needRows, numberOn } from './next/model.js';
+import { needRows, numberOn } from './hud/model.js';
 import { LEFT_WEEKS } from './needs.js';
 
 // A saved company with one thing of the kind wrong, and how that thing gets solved.

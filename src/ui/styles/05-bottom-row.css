@@ -1,41 +1,6 @@
-/* ---------- bottom row: chat + menu ---------- */
+/* ---------- bottom row: chat ---------- */
 .hitl .bottom {
   position: absolute; left: 0.6em; right: 0.6em; bottom: 0.6em;
   display: grid; grid-template-columns: var(--yak-w, 19em) 1fr 19em; align-items: end; gap: 0.6em;
 }
 @media (max-width: 1400px) { .hitl .bottom { grid-template-columns: min(var(--yak-w, 17em), 45vw) 1fr 0; } }
-
-
-/* The bar starts where a full one (--slots buttons) would, centred, and fills rightwards; extra rows
-   stack above the first. So a menu that unlocks never moves the buttons already there. */
-.hitl .menu {
-  --mbtn-w: max(4.6em, 70px);
-  --full: calc(var(--slots, 9) * var(--mbtn-w) + (var(--slots, 9) - 1) * 0.4em + 0.8em);
-  justify-self: start; margin-left: max(0px, calc((100% - var(--full)) / 2));
-  display: flex; flex-wrap: wrap-reverse; justify-content: flex-start; gap: 0.4em; max-width: 100%; min-width: 0; pointer-events: auto; padding: 0.4em; background: var(--gloss), var(--frame); border-radius: var(--radius-frame); box-shadow: var(--rim), 0 5px 0 var(--frame-edge), var(--cast-m);
-}
-/* Without the third column the camera buttons sit over the end of the menu's own, so the bar stops
-   short of them. Where they move to the top (phones), it takes the full width. */
-@media (min-width: 481px) and (max-width: 1400px) {
-  .hitl .menu { max-width: calc(100% - 5.6em); margin-left: max(0px, min((100% - var(--full)) / 2, 100% - var(--full) - 5.6em)); }
-}
-@media (max-height: 500px) and (pointer: coarse) { .hitl .menu { max-width: 100%; margin-left: max(0px, calc((100% - var(--full)) / 2)); } }
-.hitl .mbtn {
-  position: relative; width: var(--mbtn-w); height: 4.4em; border-radius: var(--radius-button); border: 0;
-  background: var(--gloss), var(--paper); box-shadow: var(--rim), 0 0 0 1px var(--paper-edge), 0 5px 0 1px var(--paper-edge);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.1em;
-  transition: transform var(--move-release), box-shadow var(--move-release);
-}
-.hitl .mbtn .ico { font-size: 1.55em; line-height: 1; }
-.hitl .mbtn .lbl { font-size: max(12px, 0.75em); font-weight: 700; }
-.hitl .mbtn .key { position: absolute; top: 0.2em; right: 0.35em; font-size: max(12px, 0.72em); font-weight: 700; font-family: var(--font-figures); color: var(--ink-soft); }
-@media (hover: hover) { .hitl .mbtn:hover { filter: brightness(1.04); } }
-.hitl .mbtn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--paper-edge); transition-duration: 80ms; }
-/* The open menu sits down in its slot. */
-.hitl .mbtn.active { background: var(--held); box-shadow: var(--held-in); transform: translateY(3px); }
-.hitl .mbtn .badge {
-  position: absolute; top: -0.45em; left: -0.35em; min-width: 1.5em; height: 1.5em; border-radius: 1em; padding: 0 0.35em;
-  background: var(--red); color: #fff; font-size: 0.7em; font-weight: 700; display: none; place-items: center; border: 0.14em solid var(--ink);
-}
-.hitl .mbtn .badge.show { display: grid; }
-

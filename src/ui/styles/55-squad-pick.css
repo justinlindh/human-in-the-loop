@@ -1,7 +1,6 @@
 /* Squad chips above a people list in the project pickers. */
 .hitl .sqpicker { display: flex; flex-direction: column; gap: 0.4em; margin-bottom: 0.5em; min-width: 0; max-width: 100%; width: 100%; box-sizing: border-box; align-self: stretch; }
 .hitl .sqpicker:empty { display: none; }
-.hitl .buildside, .hitl .buildside .section { min-width: 0; }
 /* Each chip is as wide as its status line and grows to share the row; chips wrap onto the next row only when
    the row is full, and a line wider than the whole row wraps inside its chip rather than being cut off. */
 .hitl .sqstrip { display: flex; flex-wrap: wrap; gap: 0.45em; width: 100%; box-sizing: border-box; padding: 0.1em 0.1em 0.3em; }

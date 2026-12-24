@@ -6,7 +6,7 @@ import { wideView } from './wide-view.js';
 // when one plays.
 //
 // createSwoop({ rig, onEnd, onSettle }) ->
-//   { play(kind, keys, { beats, floor, settle }), step(dt), cancel(), home(seconds), camera, active, kind, t, settled }
+//   { play(kind, keys, { beats, floor, settle }), step(dt), cancel(), home(seconds), hold(on), camera, active, kind, t, settled, held }
 //   keys: [{ t, pos: [x, y, z], look: [x, y, z], fov }], seconds from the start; `overhead: true` in
 //     place of a position is the player's own view. The first and last keys are overhead.
 //   beats: [{ t, amp }], when the camera is knocked (a blow, a landing).
@@ -15,6 +15,9 @@ import { wideView } from './wide-view.js';
 //   settle: a shot that stays. From this many seconds in, presses are the player's again and the last
 //     view holds until home() takes the camera back, in so many seconds, or cancel(). A press before
 //     then goes straight there. onSettle(kind, skipped) says it has.
+//   hold(on): the game is paused in the middle of it. The camera waits where it is, presses are the
+//     player's (to go on with the game) and it is announced over, so the interface is there to press;
+//     hold(false) announces it again and it carries on.
 // While one plays, any press ends it and does nothing else. Every start and end is announced: window
 // event hitl:swoop { active, kind }; a shot that stays is announced over as it settles.
 //
@@ -115,7 +118,7 @@ function createPressGuard(onPress) {
 
 export function createSwoop({ rig, onEnd = () => {}, onSettle = () => {} }) {
   const camera = new THREE.PerspectiveCamera(LONG, 16 / 9, 0.05, 300);
-  let shot = null, t = 0;
+  let shot = null, t = 0, held = false;
   const dir = new THREE.Vector3();
   const guard = createPressGuard(() => { if (shot && shot.settle != null) settle(true); else cancel(true); });
 
@@ -178,7 +181,7 @@ export function createSwoop({ rig, onEnd = () => {}, onSettle = () => {} }) {
     const { kind, settled } = shot;
     shot = null;
     guard.listen(false);
-    if (!settled) announce(false, kind);
+    if (!settled && !held) announce(false, kind);
     onEnd(kind, skipped);
     return true;
   }
@@ -192,10 +195,16 @@ export function createSwoop({ rig, onEnd = () => {}, onSettle = () => {} }) {
   }
   function play(kind, keys, { beats = [], floor = -Infinity, settle: at = null } = {}) {
     if (shot || !keys) return false;
-    shot = { kind, keys, beats, floor, settle: at, settled: false }; t = 0;
+    shot = { kind, keys, beats, floor, settle: at, settled: false }; t = 0; held = false;
     guard.listen(true);
     announce(true, kind);
     return true;
+  }
+  function hold(on) {
+    if (!shot || held === on) return;
+    held = on;
+    guard.listen(!on);
+    announce(!on, shot.kind);
   }
   // From a shot that stays, back to the player's view: true once it is on its way. A press ends it there.
   function home(seconds) {
@@ -220,7 +229,8 @@ export function createSwoop({ rig, onEnd = () => {}, onSettle = () => {} }) {
     return true;
   }
   return {
-    camera, play, step, cancel, home, along,
+    camera, play, step, cancel, home, hold, along,
+    get held() { return !!shot && held; },
     get active() { return !!shot; }, get kind() { return shot?.kind ?? null; }, get t() { return t; }, get settled() { return !!shot?.settled; },
     // On its way in from the player's view, or on its way back to it.
     get travelling() { return !!shot && (t < shot.keys[1].t || t > shot.keys.at(-2).t); },
@@ -437,6 +447,76 @@ export function alarmShot({ stars, yaw, ok = () => true }) {
         { t: ALARM.seconds, overhead: true },
       ] };
     }
+  }
+  return null;
+}
+// The last seconds of 1999: down between the wall and the people watching the clock on it, along their
+// faces, then round the end of the row to stand well behind them, all of them and the clock in the
+// picture as it turns and they drop. While they are down it goes back round to the front, and stays
+// there until they have come up again. faces: when it has passed along them; round: when it is at the
+// end of the row; clock: when it stands behind them; duck: they drop; midnight: the clock turns; turn:
+// it sets off for the front; front: it is there; peek: the first of them comes up; up: the others start
+// to; leave: the camera starts back.
+export const Y2K = { over: 0.35, in: 1.1, faces: 2.9, round: 3.45, clock: 4.1, duck: 4.7, midnight: 4.8, turn: 6.1, front: 7, peek: 8.2, up: 9.1, leave: 11.2, seconds: 12.2 };
+// Metres in front of the row, and past its end by the time the faces are done; how far along the row the
+// way starts, 0 its middle and 1 its end. Closer in, and nearer the end, where furniture takes the room.
+const Y2K_FACES = [[1.25, 0.35, 0], [1.25, 0.35, 0.8], [1.05, 0.5, 0.4], [0.9, 0.6, 0.9], [0.8, 0.8, 1.2]];
+// Behind the row: metres past its end, or in from it, and back from it, the lens's height and its angle.
+// Higher, and nearer the middle, where something tall is in the way or the room ends.
+const Y2K_BEHIND = [[0.7, 2.7, 1.8, 48], [0.2, 2.8, 1.9, 48], [0.7, 2.3, 1.8, 51], [0.2, 2.5, 1.85, 51], [-0.6, 2.6, 1.95, 51], [0.7, 1.9, 2, 52], [0, 2, 2.1, 54], [-0.8, 2, 2.2, 56], [0.3, 1.6, 2.3, 62], [-0.8, 1.5, 2.4, 66]];
+// In front of it while they are down, the same way: metres past its end and in front of it. Along a row
+// of more than three the camera stands nearer its middle, or whoever is at the end hides the others.
+const Y2K_FRONT = [[0.75, 1.35, 1.2, 44], [0.4, 1.4, 1.25, 48], [0, 1.45, 1.3, 54], [0.9, 0.9, 1.35, 48], [0.2, 1.2, 1.5, 60], [-0.5, 1.2, 1.6, 66]];
+const Y2K_FRONT_LONG = [[-0.55, 1.6, 1.3, 60], [-0.9, 1.5, 1.35, 64], [-0.4, 1.3, 1.45, 64], [-0.9, 1.2, 1.6, 68]], LONG_ROW = 0.75;
+const CROUCH_Y = 0.4;   // metres: the middle of somebody ducking
+// clock is where its middle hangs, rotY the way it faces; row { a, half, out }: the middle of the front
+// row along the wall from the clock, half its length, and how far out it stands; head the height of
+// their eyes; yaw the overhead view's; ok(pos, target) as in againShot. -> { side, keys } or null.
+export function y2kShot({ clock, rotY, row, head, yaw, ok = () => true }) {
+  // a: metres along the wall to the clock's right, o: metres out from it.
+  const at = (a, o, y) => [clock.x + cos(rotY) * a + sin(rotY) * o, y, clock.z - sin(rotY) * a + cos(rotY) * o];
+  const dial = [clock.x, clock.y, clock.z], near = Math.sign(sin(yaw - rotY)) || 1;
+  const mid = at(row.a, row.out, head);
+  // With no room in front from either end it stays behind them until it leaves.
+  for (const fronts of [[...(row.half > LONG_ROW ? Y2K_FRONT_LONG : []), ...Y2K_FRONT], null]) for (const side of [near, -near]) {
+    const along = (k, past = 0) => row.a + side * (row.half * k + past);
+    const faces = Y2K_FACES.map(([o, past, start]) => ({ from: at(along(start), row.out - o, head + 0.1), held: at(along(1, past), row.out - o, head + 0.12) }))
+      .find(({ from, held }) => ok(from, at(along(0.5), row.out, head)) && ok(held, mid) && ok(held, at(along(-1), row.out, head)));
+    const low = [-1, 0, 1].map((k) => at(along(k), row.out, CROUCH_Y)), all = (p) => low.every((q) => ok(p, q));
+    const behind = Y2K_BEHIND.map(([past, o, y, fov]) => ({ pos: at(along(1, past), row.out + o, y), last: at(along(1, past - 0.12), row.out + o - 0.12, y - 0.03), fov }))
+      .find(({ pos, last }) => ok(pos, dial) && ok(last, dial) && all(pos) && all(last));
+    // Nothing tall beside the lens either: at the edge of the picture it would cover a good part of it.
+    const roomy = (p, fov) => [-1, 1].every((s) => {
+      const a = Math.atan2(mid[0] - p[0], mid[2] - p[2]) + s * Math.min(1, fov / 57 * 0.8);
+      return ok(p, [p[0] + sin(a) * 0.9, p[1], p[2] + cos(a) * 0.9]);
+    });
+    const front = fronts?.map(([past, o, y, fov]) => ({ pos: at(along(1, past), row.out - Math.min(o, row.out - 0.3), y), last: at(along(1, past - 0.25), row.out - Math.min(o, row.out - 0.3), y - 0.08), fov }))
+      .find(({ pos, last, fov }) => all(pos) && all(last) && roomy(pos, fov) && roomy(last, fov));
+    const round = at(along(1, 0.8), row.out + 0.35, head + 0.4), back = at(along(1, 0.9), row.out + 0.3, 1.5);
+    if (!faces || !behind || !ok(round, mid) || (fronts && (!front || !ok(back, mid)))) continue;
+    // Between the clock and the row, so that both are in the picture.
+    const both = at(row.a * 0.6, row.out * 0.55, clock.y * 0.5 - 0.12), them = at(along(0.12), row.out + 0.1, CROUCH_Y + 0.08);
+    return { side, keys: [
+      { t: 0, overhead: true },
+      { t: Y2K.in - Y2K.over, pos: at(along(0.4), row.out - 0.9, 2.7), look: mid, fov: 42 },
+      { t: Y2K.in, pos: faces.from, look: at(along(-0.1), row.out, head - 0.04), fov: 42 },
+      { t: Y2K.faces, pos: faces.held, look: at(along(0.2), row.out, head - 0.04), fov: 40 },
+      { t: Y2K.round, pos: round, look: at(along(0.1), row.out - 0.7, head + 0.1), fov: 42 },
+      { t: Y2K.clock, pos: behind.pos, look: both, fov: behind.fov },
+      ...(front ? [
+        { t: Y2K.turn, pos: behind.last, look: both, fov: behind.fov - 1 },
+        { t: (Y2K.turn + Y2K.front) / 2, pos: back, look: at(along(0.4), row.out, CROUCH_Y + 0.1), fov: 48 },
+        { t: Y2K.front, pos: front.pos, look: them, fov: front.fov },
+        { t: Y2K.up, pos: front.last, look: them, fov: front.fov },
+        { t: Y2K.leave, pos: front.last, look: at(along(0.12), row.out + 0.1, head - 0.3), fov: front.fov },
+        { t: Y2K.leave + Y2K.over, pos: at(along(0.4), row.out - 0.9, 2.7), look: mid, fov: 42 },
+      ] : [
+        { t: Y2K.leave, pos: behind.last, look: both, fov: behind.fov - 1 },
+        // Up from where it is: over their heads it would have to turn right round on the way.
+        { t: Y2K.leave + Y2K.over, pos: at(along(0.6), row.out + 1.8, 2.9), look: mid, fov: 44 },
+      ]),
+      { t: Y2K.seconds, overhead: true },
+    ] };
   }
   return null;
 }

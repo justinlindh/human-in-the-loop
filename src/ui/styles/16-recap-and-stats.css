@@ -8,8 +8,6 @@
    Export or the delete button. */
 .hitl .tl-slot .sinfo > b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hitl .tl-slot .sinfo > span { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-.hitl .fwarn { display: flex; align-items: center; gap: 0.2em; background: #fff4dc; border: 0.14em solid var(--warn); border-radius: 0.7em; padding: 0.35em 0.6em; font-weight: 600; font-size: 0.9em; }
-.hitl .fcard .fcardwarn { color: var(--warn); font-weight: 600; line-height: 1.2; }
 
 /* ---------- stat names (Building, Craft, Rigor, Ideas; Features, Polish, Reliability, Freshness) ---------- */
 .hitl .pill.strength { background: var(--cream); border-color: var(--sc, var(--ink)); gap: 0.2em; }
@@ -17,8 +15,6 @@
 .hitl .skrow .skname { display: inline-flex; align-items: center; gap: 0.2em; font-weight: 600; white-space: nowrap; }
 .hitl .skrow .num { text-align: right; }
 .hitl .skrow .bar { height: 0.55em; }
-.hitl .skills2 { display: flex; flex-direction: column; gap: 0.3em; }
-.hitl .skmore { align-self: flex-start; min-height: 2.5em; }
 .hitl .bestskill { display: inline-flex; align-items: center; gap: 0.2em; font-weight: 600; font-size: 0.85em; white-space: nowrap; }
 .hitl .dstat .dsub { display: block; font-size: 0.72em; font-weight: 500; color: var(--ink-soft); }
 .hitl .dstat .skname { display: inline-flex; align-items: center; gap: 0.2em; }
@@ -26,7 +22,7 @@
 .hitl .pstat .skname { display: inline-flex; align-items: center; gap: 0.2em; white-space: nowrap; }
 .hitl .pbars .pstat { grid-template-columns: 6.5em 1fr 2.4em; }
 /* A wire has its own width, so the number sits beside it rather than at the far edge. */
-.hitl .pbars .pstat:has(.nx-wire) { grid-template-columns: 6.5em max-content minmax(2.4em, max-content); white-space: nowrap; }
+.hitl .pbars .pstat:has(.hud-wire) { grid-template-columns: 6.5em max-content minmax(2.4em, max-content); white-space: nowrap; }
 .hitl .pick .bestskill.pb { font-size: 0.72em; color: var(--ink-soft); }
 .hitl .pick .pn { display: flex; flex-direction: column; line-height: 1.15; }
 .hitl .pick .pnl { overflow: hidden; text-overflow: ellipsis; }
@@ -35,7 +31,6 @@
 .hitl .go-foot { gap: 0.6em; align-items: center; }
 .hitl .annivcard { display: flex; align-items: center; gap: 0.6em; flex-wrap: wrap; margin-bottom: 0.8em; background: #fff4dc; }
 .hitl .annivcard .big { font-size: 1.4em; }
-.hitl .announce.milestone { background: linear-gradient(180deg, #fff4dc, var(--cream) 40%); } .hitl .announce.milestone .kicker { color: var(--warn); }
 .hitl .tl-slots { max-height: 18em; overflow-y: auto; }
 .hitl .tl-slotrow { display: flex; gap: 0.4em; align-items: stretch; }
 .hitl .tl-slotrow .tl-slot { flex: 1; min-width: 0; }
@@ -44,7 +39,7 @@
 
 .hitl .tl-exp { flex: none; min-height: 2.8em; justify-content: center; }
 .hitl .tl-replaceinfo { display: flex; align-items: center; padding: 0.35em 0.6em; border: var(--bw) solid var(--ink); border-radius: 0.8em; background: #fff; }
-@media (max-width: 480px) { .hitl .tl-exp { min-width: 2.8em; padding: 0; } .hitl .tl-explbl { display: none; } }
+@media (max-width: 480px) { .hitl .tl-exp { min-width: 2.8em; padding: 0; } }
 .hitl .tl-replacelist { max-height: min(22em, 42vh); overflow-y: auto; padding-right: 0.2em; scrollbar-width: thin; }
 .hitl .tl-replacelist.more { -webkit-mask-image: linear-gradient(to bottom, #000 78%, transparent); mask-image: linear-gradient(to bottom, #000 78%, transparent); }
 .hitl .tl-del.armed:hover:not(:disabled) { background: var(--red); }

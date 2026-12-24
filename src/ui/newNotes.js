@@ -3,9 +3,9 @@
 import { h } from './dom.js';
 
 export function newNotes(notes, { phone = false } = {}) {
-  const full = () => notes.map((text) => h('div.nx-newnote', { text }));
+  const full = () => notes.map((text) => h('div.hud-newnote', { text }));
   if (!phone || !notes.length) return full();
-  const line = h('button.nx-newnote.fold', {
+  const line = h('button.hud-newnote.fold', {
     type: 'button',
     text: `${notes.length} new ${notes.length === 1 ? 'thing' : 'things'} in here`,
     onclick: () => line.replaceWith(...full()),

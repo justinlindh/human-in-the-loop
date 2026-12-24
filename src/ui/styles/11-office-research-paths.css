@@ -4,6 +4,7 @@
 .hitl .stagecard:has(.movecard) > .spacer { display: none; }
 .hitl .movefoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.4em 1em; }
 .hitl .movefoot .movegets { flex: 1 1 14em; }
+.hitl .movegets .moveleft { color: var(--warn); font-weight: 700; margin-top: 0.3em; }
 .hitl .shop { display: grid; grid-template-columns: repeat(auto-fill, minmax(18em, 1fr)); gap: 0.7em; }
 .hitl .item { display: flex; flex-direction: column; gap: 0.45em; }
 .hitl .item.locked { opacity: 0.65; }
@@ -25,9 +26,6 @@
 .hitl .proj.focus { box-shadow: 0 0.16em 0 var(--ink), 0 0 0 0.25em var(--yellow); }
 
 /* ---------- career paths and training ---------- */
-.hitl .pill.pathpend { background: var(--yellow); animation: hitl-pulse-y 1.4s ease-in-out infinite; }
-@keyframes hitl-pulse-y { 50% { box-shadow: 0 0 0 0.25em rgba(255,176,32,0.35); } }
-.hitl .pill.pathb { background: #efe6ff; }
 .hitl .pathinfo { background: #efe6ff; border: 0.13em solid var(--ink); border-radius: 0.7em; padding: 0.4em 0.6em; }
 .hitl .pathcards { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6em; }
 .hitl .pathcard { pointer-events: auto; display: flex; flex-direction: column; gap: 0.35em; text-align: left; padding: 0.7em; background: #fffaf1; border: 0.16em solid var(--ink); border-radius: 0.9em; box-shadow: 0 0.2em 0 var(--ink); transition: transform 80ms, background 120ms; }

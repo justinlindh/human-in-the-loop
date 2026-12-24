@@ -27,7 +27,7 @@ A model with a part as tall as a wall at its back keeps that part as an object o
 
 `moment:letter-claim` checks that a letter's named reader reaches the reading pose when the decision freeze catches them walking, in a standup, or celebrating.
 
-`--only=y2k` runs the millennium watch on its own fresh scene through its countdown, quiet rollover and invoice beats, checking that its watchers stay clear of furniture. `prop:y2k-printer-isolation` verifies that the kitchen printer retains its identity, position and visibility throughout the watch, and that a jam, replay, Skip and removal of the rollover prop keep the two printers independent.
+`--only=y2k` runs the millennium watch on its own fresh scene through its countdown, quiet rollover and invoice beats, checking that its watchers stay clear of furniture. `prop:y2k-printer-isolation` verifies that the kitchen printer retains its identity, position and visibility throughout the watch, and that a jam, replay, Skip and removal of the rollover prop keep the two printers independent. `y2k_clock` films the line at the wall clock from all four views: the camera goes through nothing, no head fills the picture, at least three faces are seen, the clock is in the clear as it turns, and it is day again after the scene.
 
 `moment:letter-lifecycle` checks claim release on cancellation, Low-quality completion, and away transitions, plus the full tight-row fallback read, slump, and return under the decision freeze. Both letter fixtures arrange a reader per case and run with and without the rig.
 

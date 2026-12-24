@@ -4,6 +4,8 @@ import { buildPanel } from './build.js';
 import { productMoney, totals, productProblems } from './yourProducts.js';
 import { cashLines } from '../cashBreakdown.js';
 import { newInventory } from '../../sim/boxed.js';
+import { dispatch } from '../../sim/index.js';
+import { MODEL } from '../content.js';
 import { game, addProduct } from '../../../tests/sim/helpers.js';
 
 beforeEach(() => document.body.replaceChildren());
@@ -65,13 +67,17 @@ describe('what your products bring in', () => {
   });
 
   it('reaches the New Product form in one press, and comes back', () => {
-    open(company());
+    const { panel } = open(company());
+    const firstTab = () => panel.tabs.querySelector('button').textContent;
+    expect(firstTab()).toContain('Your products');
     document.querySelector('.yp-new').click();
     expect(document.querySelector('.yp-row')).toBeNull();
+    expect(firstTab()).toContain('New Product');
     const back = document.querySelector('.yp-back');
     expect(back.hidden).toBe(false);
     back.click();
     expect(document.querySelectorAll('.yp-row')).toHaveLength(2);
+    expect(firstTab()).toContain('Your products');
   });
 
   it('opens on the form with no product, and when asked for', () => {
@@ -80,6 +86,14 @@ describe('what your products bring in', () => {
     document.body.replaceChildren();
     open(company(), { view: 'new' });
     expect(document.querySelector('.yp')).toBeNull();
+  });
+
+  it('lists a new product being built, with the AI model it uses', () => {
+    const s = game(1);
+    expect(dispatch(s, { type: 'startProject', kind: 'new', name: 'Jotly', category: 'notes', angle: 'copilot', model: 'chatgbt', size: 'small' }).ok).toBe(true);
+    const { panel } = open(s, { projectId: s.projects[0].id });
+    panel.update(s);
+    expect(document.querySelector('.card.proj').textContent).toContain(MODEL.chatgbt.name);
   });
 
   it('says in words that a product is down', () => {

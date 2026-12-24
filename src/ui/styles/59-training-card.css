@@ -25,9 +25,9 @@
 .hitl .trc-row.trc-lit .trc-was, .hitl .trc-row.trc-lit .trc-arrow { opacity: 1; }
 .hitl .trc-row.trc-done .trc-up { opacity: 1; transform: none; }
 .hitl .trc .trc-flat .trc-was, .hitl .trc .trc-flat .trc-arrow, .hitl .trc-up:empty { visibility: hidden; }
-.hitl .trc .nx-meter { padding: 0; min-width: 0; margin-top: 0.3em; --size-bead: 20px; }
-.hitl .trc-medium .nx-meter { --size-bead: 12px; }
-.hitl .trc .nx-mlabel { display: none; }
+.hitl .trc .hud-meter { padding: 0; min-width: 0; margin-top: 0.3em; --size-bead: 20px; }
+.hitl .trc-medium .hud-meter { --size-bead: 12px; }
+.hitl .trc .hud-mlabel { display: none; }
 .hitl .trc-extra, .hitl .trc-others, .hitl .trc-means { padding: 0.5em 1em; opacity: 0; transform: translateY(8px); transition: opacity 0.22s, transform 0.22s cubic-bezier(.2,.9,.3,1); }
 .hitl .trc-extra { display: flex; align-items: center; gap: 0.5em; font-weight: 700; font-size: 1.1em; background: var(--turn-tint); border-bottom: 2px solid var(--line); }
 .hitl .trc-others { font-size: 0.95em; color: var(--ink-soft); border-bottom: 2px solid var(--line); }
@@ -37,7 +37,7 @@
 /* A phone has no room beside the person: the card sits along the bottom. */
 @media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
   .hitl .trc-card, .hitl .trc-medium .trc-card { left: 6px; right: 6px; top: auto; bottom: 6px; width: auto; max-height: 68%; transform: none; font-size: max(12.7px, 0.82em); border-width: 5px; }
-  .hitl .trc .nx-meter { --size-bead: 12px; }
+  .hitl .trc .hud-meter { --size-bead: 12px; }
 }
 /* A short upright screen gives the card nearly all its height, so the last lines are not cut off. */
 @media (max-width: 700px) and (min-height: 501px) and (max-height: 700px) {
@@ -49,7 +49,7 @@
   .hitl .trc-head { padding-block: 0.3em 0.4em; }
   .hitl .trc-row { padding-block: 0.2em 0.25em; }
   .hitl .trc-extra, .hitl .trc-others, .hitl .trc-means { padding-block: 0.3em; }
-  .hitl .trc .nx-wire { display: none; }
+  .hitl .trc .hud-wire { display: none; }
 }
 @media (max-width: 700px), (max-height: 500px) and (pointer: coarse) { .hitl .trc-card.trc-out { animation-name: trc-up-out; } }
 /* The small card beside its person: placed by trainingCard.js, with a tail pointing at them. */

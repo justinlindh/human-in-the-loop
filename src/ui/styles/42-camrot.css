@@ -6,8 +6,6 @@
 .hitl.title-mode .camrot { display: none !important; }
 @media (max-width: 480px), (max-height: 500px) and (pointer: coarse) {
   .hitl .camrot { bottom: auto; top: calc(var(--topbar-h, 4.6em) + 0.5em); }
-  /* The tray summary shares this row on the left; keep it clear of the two 44px buttons. */
-  .hitl .tray-toggle { max-width: calc(100% - 1.8em - 100px); overflow: hidden; }
   .hitl .camhint { bottom: auto; top: calc(100% + 0.7em); }
   .hitl .camhint::after { bottom: auto; top: -0.55em; transform: rotate(-135deg); }
 }

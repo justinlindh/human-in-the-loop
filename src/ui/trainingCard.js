@@ -6,7 +6,7 @@
 import { placeBeside } from './cardSpot.js';
 import { h, fmtMoney, toggleClass } from './dom.js';
 import { icon } from './icons.js';
-import { createMeter } from './next/beads.js';
+import { createMeter } from './hud/beads.js';
 import { skillName, seniorityName } from './growth.js';
 import { STAT } from './stats.js';
 import { traitInfo, ANGLE, CATEGORY } from './content.js';
@@ -113,8 +113,8 @@ export function createTrainingCard(layer, { getState, getRenderer = () => null, 
     const card = h('div.trc-card', { role: 'status', 'aria-live': 'polite', dataset: { occludes: '' } },
       h('div.trc-head', null, h('b', { text: name }), h('span', { text: headNote(e) })),
       h('div.trc-body', null, ...rows.map((r) => r.el), breakthrough, idea, others, means));
-    // nx-bare carries the kit's tokens and bead styles to a card outside the new screen.
-    const el = h(`div.nx-bare.trc.trc-${d.size === 'full' ? 'full' : 'medium'}`, null, card);
+    // hud-bare carries the kit's tokens and bead styles to a card outside the screen.
+    const el = h(`div.hud-bare.trc.trc-${d.size === 'full' ? 'full' : 'medium'}`, null, card);
     layer.append(el);
     cur = { el, card, rows, breakthrough, idea, others, means, raf: 0, timer: win.setTimeout(close, MAX_MS), closing: 0, follow: 0, side: null, spot: '' };
     if (d.size !== 'full') {

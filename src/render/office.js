@@ -476,6 +476,7 @@ export function buildPlacedModel(p, stageIdx, screens = null, seed = 0, era = 'c
   g.userData.mouse = inner.userData.mouse ?? null;
   g.userData.rug = inner.userData.rug ?? null;
   if (p.itemId === 'noc') dressNoc(g, inner, f);
+  g.userData.alarm = inner.getObjectByName('wall_beacon_led') ?? null;
   if (kind === 'fridge') dressFridge(g);
   // The office robot's charging pad, in item space (the robot parks on it).
   if (p.itemId === 'office_robot') g.userData.dock = new THREE.Vector3(0, 0, 0.1).applyMatrix4(g.userData.fit);
@@ -1692,6 +1693,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       const key = e.tall ? wallFacing(e) : wallAt(e);
       if (e.legs && !key !== (e.legsUp ?? true)) {
         e.legsUp = !key;
+        e.obj.userData.offLegs = !!key;
         dropBatch();
         for (const m of e.legs) m.visible = e.legsUp;
       }
@@ -1719,8 +1721,9 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
   let buildMode = false;
 
   const camDir = new THREE.Vector2();
-  // inside: a first-person view, which sees every wall (no cutaway). building: build mode is on.
-  function update(dt, { yaw = Math.PI / 4, env, inside = false, building = false } = {}) {
+  // inside: a first-person view, which sees every wall (no cutaway). facing: a wall the close camera
+  // looks at, which shows as well. building: build mode is on.
+  function update(dt, { yaw = Math.PI / 4, env, inside = false, facing = null, building = false } = {}) {
     if (!cur) return;
     buildMode = building;
     if (eraQueue.length) rebuildForEra();
@@ -1728,7 +1731,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     camDir.set(Math.sin(yaw), Math.cos(yaw));
     for (const key of WALL_KEYS) {
       const [ox, oz] = OUTWARD[key];
-      cur.walls[key].visible = inside || ox * camDir.x + oz * camDir.y < 0.2;
+      cur.walls[key].visible = inside || key === facing || ox * camDir.x + oz * camDir.y < 0.2;
     }
     hangWithWalls(building);
     if (unseen) { unseen = false; if (!batch && placed.size) buildBatch(); }
@@ -1855,6 +1858,11 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       if (!cur) return [];
       const ops = cur.L.openings.filter((o) => o.wall === 'x' || o.wall === 'z').map((o) => ({ wall: o.wall, a: o.at - o.width / 2, b: o.at + o.width / 2 }));
       return ops.concat((dressing?.userData.spans ?? []).map((b) => ({ ...b, decor: true })), wallBlockers());
+    },
+    // The countdown clock on the wall, { wall, x, y, z, rotY, up }, or null. up: its wall is showing.
+    get clock() {
+      const c = dressing?.userData.clock;
+      return c ? { ...c, up: cur.walls[c.wall].visible } : null;
     },
     // Bumps whenever the walkable grid is rebuilt (furniture placed, moved or removed).
     get navVersion() { return navVersion; },
@@ -2121,7 +2129,9 @@ function eraDressing(L, era, blockers = [], artEra = era) {
     const gap = (sl.len - total) / (sl.got.length + 1);
     let at = sl.at - sl.len / 2 + gap;
     for (const pc of sl.got) {
-      hung[sl.wall].add(pc.make(L, { wall: sl.wall, at: at + pc.w / 2 }));
+      const made = pc.make(L, { wall: sl.wall, at: at + pc.w / 2 });
+      hung[sl.wall].add(made);
+      if (pc.clock) g.userData.clock = { wall: sl.wall, x: made.position.x, y: made.position.y, z: made.position.z, rotY: made.rotation.y };
       g.userData.spans.push({ wall: sl.wall, a: at, b: at + pc.w });
       at += pc.w + gap;
     }
@@ -2132,6 +2142,7 @@ function eraDressing(L, era, blockers = [], artEra = era) {
   const merged = mergeStatic(g);
   merged.name = 'era';
   merged.userData.spans = g.userData.spans;
+  merged.userData.clock = g.userData.clock ?? null;
   merged.userData.pieces = Object.entries(hung).filter(([, h]) => h.children.length).map(([wall, h]) => {
     const m = mergeStatic(h);
     m.userData.hangs = wall;
@@ -2163,7 +2174,7 @@ function eraArtPieces(era) {
   });
   const cork = model('era_corkboard', 1.0, 1.2);
   if (era === 'dotcom' || era === 'dotcom-bust') return [model('era_dotcom_board', 1.24, 1.40), shelf,
-    model('era_y2k_clock', 0.78, 1.55, (o) => o.add(place(getModel('era_y2k_sticker'), 0, 0.40, -0.103))), cork];
+    { ...model('era_y2k_clock', 0.78, 1.55, (o) => o.add(place(getModel('era_y2k_sticker'), 0, 0.40, -0.103))), clock: true }, cork];
   if (era === 'web2') return [model('era_web2_badge', 1.25, 1.50), shelf];
   if (era === 'preinternet') return [shelf, cork];
   return [];

@@ -1,5 +1,5 @@
 import { h, setText, setWidth, setClass, fmtMoney, fmtNum, toggleClass } from '../dom.js';
-import { CATEGORIES, ANGLES, MODELS, B, CATEGORY, ROLES } from '../content.js';
+import { CATEGORIES, ANGLES, MODELS, B, CATEGORY, ROLES, MODEL } from '../content.js';
 import { portrait, liveView, tabs, confirmButton, moodFace } from '../widgets.js';
 import { faceOf } from './peopleList.js';
 import { icon } from '../icons.js';
@@ -71,7 +71,8 @@ export function buildPanel(ctx, arg) {
     (s, bind) => productList(ctx, s, bind, () => { asked = true; render(); }));
   const viewFor = () => (tab === 'new' ? (listing() ? listView : newView) : tab === 'research' ? resView : projView);
   const back = h('button.btn.small.yp-back', { type: 'button', onclick: () => { asked = false; render(); } }, '‹ Your products');
-  const firstTab = () => t.setLabel('new', hasProducts() ? 'Your products' : 'New Product');
+  // The tab is named for what it shows: the list, or the form once that is open over it.
+  const firstTab = () => t.setLabel('new', !hasProducts() || (tab === 'new' && asked) ? 'New Product' : 'Your products');
 
   // The form keeps its room for the pictures, so the inventory key waits on the Projects tab.
   function inventoryHidden(s) { return !hasInventory(s) || (tab === 'new' && !listing()); }
@@ -327,7 +328,7 @@ export function buildPanel(ctx, arg) {
         h('b', null, icon('craft'), ' Craft project'),
         h('span.small.muted', { text: 'A lovingly hand-made side project. Big meaning boost for whoever builds it.' }),
         h('button.btn.small.blue', { onclick: () => startKind({ kind: 'craft' }) }, 'Start craft project')));
-    // On the new screen Marketing is a tab of this menu, and each live product opens it picked.
+    // On the screen Marketing is a tab of this menu, and each live product opens it picked.
     // A failing product the player left is off "things need you", so it keeps a mark here.
     const isLeft = ctx.leftNeeds?.for(s);
     const failing = (p) => p.health < B.needsYou.health && !!isLeft?.(`weak:${p.id}`);

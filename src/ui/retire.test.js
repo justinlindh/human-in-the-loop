@@ -14,5 +14,5 @@ it.each(['classic', 'dotcom', 'web2', 'chatgbt', 'agents'])('the %s start shows 
 
 it('a dot-com start needs more MRR than Classic', () => {
   expect(reasonFor('dotcom')).toContain('$3,847,500');
-  expect(reasonFor('classic')).toContain('$2,850,000');
+  expect(reasonFor('classic')).toContain('$2,964,000');
 });

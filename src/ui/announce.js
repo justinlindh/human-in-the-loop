@@ -1,33 +1,25 @@
-// Big one-at-a-time cards: era arrivals and first-time unlock explainers.
-// Era cards jump the queue. Esc, the backdrop, or the button dismisses; the game waits while one is up.
+// The era arrival card. Esc, the backdrop, or the button dismisses; the game waits while one is up.
 import { h, dateOf } from './dom.js';
 import { icon } from './icons.js';
 import { moreBelow } from './moreBelow.js';
-import { ERA, unlockInfo, unlockShort } from './v2content.js';
+import { ERA, unlockShort } from './v2content.js';
 
-const MAX_QUEUE = 8;
-
-export function createAnnouncer({ layer, sfx, openMenu, canShow = () => true, held = () => false }) {
+export function createAnnouncer({ layer, sfx, held = () => false }) {
   const queue = [];
-  let cur = null; // { back, item }
+  let cur = null; // { back }
 
-  // Era cards go at once; the others wait until canShow() says the last popup was long enough ago.
   function show() {
     if (held()) return;
     if (cur || !queue.length) return;
-    if (queue[0].kind !== 'era' && !canShow()) return;
     const item = queue.shift();
-    // A card can wait in the queue, so figures and buttons that move with the game are read as it opens.
-    if (item.fresh) Object.assign(item, item.fresh());
-    const back = h(`div.announce-back${item.kind === 'era' ? '.docked' : ''}`);
+    const back = h('div.announce-back.docked');
     const done = () => { if (cur?.back !== back) return; back.remove(); cur = null; layer.classList.remove('announcing'); sfx('close'); show(); };
     back.addEventListener('pointerdown', (e) => { if (e.target === back) done(); });
-    back.append(item.kind === 'era' ? eraCard(item, done) : item.kind === 'unlocks' ? unlocksCard(item, done)
-      : item.kind === 'milestone' ? milestoneCard(item, done) : unlockCard(item, done));
+    back.append(eraCard(item, done));
     layer.append(back);
     layer.classList.add('announcing');
-    cur = { back, item, done };
-    sfx(item.kind === 'era' ? 'confirm' : 'open');
+    cur = { back, done };
+    sfx('confirm');
   }
 
   function eraCard({ eraId, week, decision, keys = [], date }, done) {
@@ -54,70 +46,12 @@ export function createAnnouncer({ layer, sfx, openMenu, canShow = () => true, he
     return card;
   }
 
-  // A big birthday: headline, a line of copy, and what it opens (e.g. retiring at ten years).
-  function milestoneCard({ title, text, lines = [], body = null, action, kicker = 'Milestone' }, done) {
-    const ok = h('button.btn', { onclick: done }, 'Onward');
-    const act = action ? h('button.btn.go', { onclick: () => { done(); action.run(); } }, action.label) : null;
-    // Focus before the first paint: it scrolls a small screen's card to the button, which must not move later.
-    queueMicrotask(() => (act ?? ok).focus());
-    return h('div.announce.milestone', null,
-      h('div.kicker', null, icon('award', { size: 14 }), ` ${kicker}`),
-      h('h2', { text: title }),
-      text ? h('div.ablurb', { text }) : null,
-      lines.length ? h('ul.changes', null, ...lines.map((l) => h('li', { text: l }))) : null,
-      body,
-      h('div.row.acts', null, ok, act));
-  }
-
-  function unlocksCard({ items }, done) {
-    const ok = h('button.btn.go', { onclick: done }, 'Got it');
-    queueMicrotask(() => ok.focus());
-    return h('div.announce.unlock.multi', null,
-      h('div', null, h('div.kicker', null, icon('new', { size: 14 }), ' New!'), h('h2', { text: `${items.length} new things to try` })),
-      h('div.ulist', null, ...items.map((it) => {
-        const u = unlockInfo(it.key);
-        return h('div.uitem', null, h('span.uico', null, icon(it.menuId ? `menu.${it.menuId}` : 'new', { size: 20 })),
-          h('div', null, h('b', { text: u.title }), u.why ? h('div.small.muted', { text: u.why }) : null));
-      })),
-      h('div.row.acts', null, ok));
-  }
-
-  function unlockCard({ key, menuId, menuLabel }, done) {
-    const u = unlockInfo(key);
-    const open = menuId ? h('button.btn.go', { onclick: () => { done(); openMenu(menuId); } }, `Open ${menuLabel}`) : null;
-    const ok = h('button.btn', { onclick: done }, 'Got it');
-    queueMicrotask(() => (open ?? ok).focus());
-    return h('div.announce.unlock', null,
-      h('div.row', { style: { gap: '0.8em', alignItems: 'center' } },
-        h('div.uico', null, icon(menuId ? `menu.${menuId}` : 'new', { size: 30 })),
-        h('div', null, h('div.kicker', null, icon('new', { size: 14 }), ' New!'), h('h2', { text: u.title }))),
-      u.why ? h('div.ablurb', { text: u.why }) : null,
-      h('div.row.acts', null, ok, open));
-  }
-
   return {
     get open() { return !!cur; },
     get waiting() { return queue.length; },
     pump: () => show(),
     era(eraId, week, decision, keys = [], date) {
-      // Era cards go ahead of unlock explainers.
-      const at = queue.findIndex((q) => q.kind !== 'era');
-      queue.splice(at < 0 ? queue.length : at, 0, { kind: 'era', eraId, week, decision, keys, date });
-      show();
-    },
-    unlock(key, menuId, menuLabel) {
-      if (queue.length >= MAX_QUEUE || queue.some((q) => q.key === key)) return;
-      queue.push({ kind: 'unlock', key, menuId, menuLabel });
-      show();
-    },
-    milestone(m) {
-      if (queue.length >= MAX_QUEUE) return;
-      queue.push({ kind: 'milestone', ...m });
-      show();
-    },
-    unlocks(items) {
-      if (queue.length >= MAX_QUEUE) return;
-      queue.push({ kind: 'unlocks', items });
+      queue.push({ eraId, week, decision, keys, date });
       show();
     },
     onKey(e) {

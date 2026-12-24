@@ -199,13 +199,13 @@ describe('browser pacing presentations', () => {
     assert.deepEqual(r.expired.map((m) => m.key), ['yak-prompt:cp2']);
   });
 
-  it('reads the new interface\'s question, news, chat line and small question', async () => {
+  it('reads the HUD\'s question, news, chat line and small question', async () => {
     await fixture(`
-      <div class="nx-card"><div class="nx-title"><h2>The incubator house</h2></div><button class="nx-choice">Move in</button></div>
-      <div class="nx-line nx-news">Desks are in</div>
-      <div class="nx-line">Morning</div>
-      <div class="nx-small"><div class="nx-reply"><button class="nx-btn">Sure</button></div></div>
-      <div class="nx-tip">Time is running.<button>Got it</button></div>
+      <div class="hud-card"><div class="hud-title"><h2>The incubator house</h2></div><button class="hud-choice">Move in</button></div>
+      <div class="hud-line hud-news">Desks are in</div>
+      <div class="hud-line">Morning</div>
+      <div class="hud-small"><div class="hud-reply"><button class="hud-btn">Sure</button></div></div>
+      <div class="hud-tip">Time is running.<button>Got it</button></div>
     `);
     await page.evaluate(() => { window.__HITL.state.chatPrompts = [{ id: 'p3', chatId: 'm3', size: 'small' }]; });
     const { fresh } = await page.evaluate(collectPresentations);

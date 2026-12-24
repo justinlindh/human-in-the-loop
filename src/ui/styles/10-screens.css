@@ -1,17 +1,14 @@
 /* ---------- title ---------- */
-.hitl.title-mode .topbar, .hitl.title-mode .tray, .hitl.title-mode .tray-toggle, .hitl.title-mode .bottom, .hitl.title-mode .panel-wrap { display: none !important; }
+.hitl.title-mode .bottom, .hitl.title-mode .panel-wrap { display: none !important; }
 .hitl .title { position: absolute; inset: 0; pointer-events: auto; display: flex; align-items: center; justify-content: flex-start; padding: 0 6vw; z-index: 30;
   background: linear-gradient(90deg, rgba(42,38,48,0.55) 0%, rgba(42,38,48,0.25) 45%, rgba(42,38,48,0) 70%); }
 .hitl .tl-card { width: min(30em, 92vw); display: flex; flex-direction: column; gap: 1.2em; animation: hitl-modal-in 400ms cubic-bezier(.2,1.4,.4,1) both; }
 .hitl .lockup { color: var(--cream); text-shadow: 0 0.12em 0 var(--ink), 0 0.3em 1em rgba(0,0,0,0.3); }
-.hitl .tl-kicker { font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; font-size: 0.9em; opacity: 0.9; }
 .hitl .tl-name { margin: 0.1em 0 0; line-height: 0.92; font-weight: 700; font-size: 4.4em; display: flex; flex-direction: column; }
 .hitl .tl-name .w2 { font-size: 0.45em; color: var(--yellow); margin: 0.1em 0 0.05em 0.1em; }
 .hitl .tl-name .w3 { color: var(--yellow); -webkit-text-stroke: 0.04em var(--ink); }
-.hitl .tl-sub { margin-top: 0.5em; font-size: 1.15em; font-weight: 600; }
-.hitl .tl-menu, .hitl .tl-form { background: var(--cream); border: 6px solid var(--frame); border-radius: var(--radius-frame); box-shadow: 0 var(--edge-frame) 0 var(--frame-edge), var(--cast-l); padding: 1em; display: flex; flex-direction: column; gap: 0.6em; }
+.hitl .tl-form { background: var(--cream); border: 6px solid var(--frame); border-radius: var(--radius-frame); box-shadow: 0 var(--edge-frame) 0 var(--frame-edge), var(--cast-l); padding: 1em; display: flex; flex-direction: column; gap: 0.6em; }
 .hitl .tl-btn { justify-content: flex-start; font-size: 1.2em; }
-.hitl .tl-why { color: var(--ink-soft); margin: -0.3em 0 0 0.3em; }
 .hitl .tl-form label { display: flex; flex-direction: column; gap: 0.3em; }
 .hitl .tl-form input.text { max-width: none; }
 .hitl .tl-form input.seed { max-width: 10em; font-family: var(--font-figures); }
@@ -27,7 +24,7 @@
 .hitl .gear { min-width: 2.2em; margin-left: 0.2em; }
 
 /* ---------- game over ---------- */
-.hitl.ended .tray, .hitl.ended .panel-wrap { display: none; }
+.hitl.ended .panel-wrap { display: none; }
 .hitl .gameover { position: absolute; inset: 0; pointer-events: auto; z-index: 25; display: flex; align-items: center; justify-content: center; padding: 1em; background: rgba(42,38,48,0.55); animation: hitl-fade 400ms ease both; }
 .hitl .go-card { width: min(56em, 100%); max-height: 100%; overflow-y: auto; background: var(--cream); border: 6px solid var(--frame); border-radius: var(--radius-frame); box-shadow: 0 var(--edge-frame) 0 var(--frame-edge), var(--cast-l); animation: hitl-modal-in 500ms cubic-bezier(.2,1.4,.4,1) both; }
 .hitl .go-head { display: flex; align-items: center; gap: 0.8em; padding: 0.9em 1.1em; border-bottom: 2px solid var(--line); }

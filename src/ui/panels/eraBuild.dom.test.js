@@ -25,8 +25,8 @@ describe('the New Product kinds of app in an early chapter', () => {
     const kinds = mount(s).querySelector('[data-options="category"]');
     const locked = outlook.filter((o) => !o.unlocked);
     expect(locked.length).toBeGreaterThan(0);
-    expect(kinds.querySelectorAll('.nx-tile')).toHaveLength(outlook.length - locked.length);
-    const later = kinds.querySelector('.nx-later').textContent;
+    expect(kinds.querySelectorAll('.hud-tile')).toHaveLength(outlook.length - locked.length);
+    const later = kinds.querySelector('.hud-later').textContent;
     for (const o of locked) expect(later, o.id).toContain(`(${o.arrives.toLowerCase()})`);
     expect(later).not.toMatch(/\b(19|20)\d\d\b/);
   });

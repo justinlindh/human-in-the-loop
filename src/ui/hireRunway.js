@@ -12,7 +12,7 @@ export function runwayWords({ weeks }) {
 // ask is { job, candidateId? }. Working it out replays the company's payments, so it is only done again
 // when something it counts has moved.
 export function runwayLine(ask) {
-  const el = h('div.nx-runway');
+  const el = h('div.hud-runway');
   let seen = null;
   function update(s) {
     const key = [s.week, s.cash, s.staff.length, s.fame, JSON.stringify(s.policies ?? {}), s.candidates.map((c) => c.id).join()].join('|');

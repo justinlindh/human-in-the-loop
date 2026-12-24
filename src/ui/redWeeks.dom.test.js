@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest';
-import { mountScreen } from './next/screen.testkit.js';
+import { mountScreen } from './hud/screen.testkit.js';
 import { game } from '../../tests/sim/helpers.js';
 import { B } from '../sim/balance.js';
 

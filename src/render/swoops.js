@@ -25,7 +25,7 @@
 // busy(closing, cardWaits): with cardWaits an open question doesn't count, since its card waits for the shot.
 
 import * as THREE from 'three';
-import { createSwoop, setSwoopAsk, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, offLine, endShot, MOVE, GOODBYE, ALARM, ENDING } from './swoop.js';
+import { createSwoop, setSwoopAsk, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, y2kShot, offLine, endShot, MOVE, GOODBYE, ALARM, ENDING, Y2K } from './swoop.js';
 import { createSwoopRules } from './swoop-rules.js';
 import { showMarks } from './emotes.js';
 import { solidTester } from './solid-hits.js';
@@ -63,6 +63,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   const rules = createSwoopRules();
   let moving = false;  // an office move is being filmed
   let key = null;      // its spotlight
+  let watched = null;  // the wall the team watches for the last seconds of 1999, and the way it faces
   let beats = [];      // what the end of the run has still to announce: [{ t, phase }]
   let ground = null;   // how much of the ground past the board shows `t` seconds in: it fades while nobody can see it, or slowly
   const swoop = createSwoop({ rig, onEnd, onSettle: (kind, skipped) => { if (kind === 'ending') wide(skipped); } });
@@ -74,7 +75,8 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     tell({ phase: 'wide', skipped });
   }
 
-  const free = (closing = false, cardWaits = false) => swoopsOn() && !swoop.active && !busy(closing, cardWaits) && !rig.dragging && performance.now() - rig.lastInput >= HANDS_OFF_MS;
+  // steered: whether the player has just moved the view themselves counts against it.
+  const free = (closing = false, cardWaits = false, steered = true) => swoopsOn() && !swoop.active && !busy(closing, cardWaits) && !rig.dragging && (!steered || performance.now() - rig.lastInput >= HANDS_OFF_MS);
 
   function onEnd(kind, skipped) {
     const staff = getStaff();
@@ -225,15 +227,18 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // printer it is { lens }, where the camera stands.
   // A training scene, a career path and a legend bring their own shot (`keys`); the last two ask as a
   // menu closes, which doesn't hold them off; with `plan` they, and a goodbye, only ask whether the
-  // camera is free, and with `ended` they say it is over. 'sight' is for finding a spot the camera will see,
-  // and 'filming' is whether some other moment has the camera.
+  // camera is free, the last seconds of 1999 whether it may come seconds later, and with `ended` they say
+  // it is over. The last seconds of 1999 have everybody lined up for the camera, which comes however lately
+  // the player turned the view. 'sight' is for finding a spot the camera will see, and 'filming' is
+  // whether some other moment has the camera.
   // For the first of the worst incidents it is { who }: which of `stars` it films.
-  setSwoopAsk((kind, { c, bat, hits = [], seat, screen, head, facing, heads = [], marks = [], stars = [], plan = false, keys: given, ended = false } = {}) => {
+  setSwoopAsk((kind, { c, bat, hits = [], seat, screen, head, facing, heads = [], marks = [], stars = [], clock, rotY, row, plan = false, keys: given, ended = false } = {}) => {
     if (kind === 'sight') return sight();
     if (kind === 'filming') return swoop.active && swoop.kind !== 'training';
     const own = kind === 'training' || kind === 'growth_scene';
     if (own && ended) return swoop.kind === kind ? swoop.cancel() : false;
-    if (!free(kind === 'growth_scene', kind === 'first_alarm')) return null;
+    if (kind === 'y2k' && plan) return swoopsOn() && rules.want(kind);
+    if (!free(kind === 'growth_scene', kind === 'first_alarm', kind !== 'y2k')) return null;
     if (own) return rules.want(kind) ? plan || swoop.play(kind, given) || null : null;
     if (kind === 'launch' || kind === 'launch_again') {
       if (!rules.want(kind)) return null;
@@ -248,6 +253,14 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
       if (!rules.want(kind)) return null;
       const clear = sight(), s = alarmShot({ stars, yaw: rig.yaw, ok: (p, q, i) => !crowded(stars[i].heads, p, q) && clear(p, q, -0.15) });
       return s && swoop.play(kind, s.keys, { beats: [{ t: ALARM.red, amp: JOLT }] }) ? { who: s.who } : null;
+    }
+    if (kind === 'y2k') {
+      if (!rules.want(kind)) return null;
+      const clear = sight(), { L } = getOffice().current;
+      const inside = (p) => Math.abs(p[0]) < L.W / 2 - 0.2 && Math.abs(p[2]) < L.D / 2 - 0.2;
+      const s = y2kShot({ clock, rotY, row, head, yaw: rig.yaw, ok: (p, q) => inside(p) && !crowded(heads, p, p) && clear(p, q, -0.2) });
+      watched = { wall: clock.wall, in: new THREE.Vector3(Math.sin(rotY), 0, Math.cos(rotY)) };
+      return s && swoop.play(kind, s.keys) ? { side: s.side } : null;
     }
     if (kind === 'goodbye') {
       if (!rules.want(kind)) return null;
@@ -271,6 +284,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     return swoop.play(kind, keys, { beats: hits.map((t) => ({ t, amp: BLOW })), floor: (c.y ?? 0) + 0.12 }) ? { lens: keys[2].pos } : null;
   });
 
+  // playDt: 0 while the game is paused. Midnight waits for the player to come back, and its camera with it.
   function step(dt, playDt = dt) {
     rules.tick(playDt);
     if (getStaff()?.spotlights.current?.()) rules.scene();
@@ -281,7 +295,8 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     // The clock holds for the office move as it does for any staged moment, from its first frame.
     if (swoop.kind === 'office_move') key ??= getStaff()?.spotlights.begin('office_move', () => swoop.cancel(true), MOVE.seconds) ?? null;
     const film = swoop.kind;
-    if (!swoop.step(dt)) return false;
+    if (film === 'y2k' && dt > 0) swoop.hold(playDt === 0);
+    if (!swoop.step(swoop.held ? 0 : dt)) return false;
     if (film === 'ending') {
       while (beats.length && swoop.t >= beats[0].t) tell({ phase: beats.shift().phase });
       getSurroundings().reach(Math.min(1, Math.max(0, ground(swoop.t))));
@@ -300,6 +315,15 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     dispose() { setSwoopAsk(null); swoop.cancel(true); },
     camera: swoop.camera,
     get active() { return swoop.active; },
+    // Waiting in the middle of a shot for the game to go on.
+    get held() { return swoop.held; },
+    // The wall with the clock on it while the camera is down at it, though the player's view cuts it
+    // away: from when the camera is in front of it, until it turns to look from behind it again.
+    get facing() {
+      if (swoop.kind !== 'y2k' || swoop.t < Y2K.in) return null;
+      const look = swoop.camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
+      return swoop.t < Y2K.leave || look.dot(watched.in) < 0.2 ? watched.wall : null;
+    },
     // On its way to or from a career path or a legend, which it may reach over the top of a column.
     get overColumns() { return swoop.kind === 'growth_scene' && swoop.travelling; },
     // Checks: what is playing, how far in, and where the camera is.

@@ -7,7 +7,7 @@ import { besideHinge } from './fridge.js';
 import { solidHits } from './solid-hits.js';
 import { ROUND_S, cupFooting } from './tired.js';
 import { CARD_GAP_S } from './training-beats.js';
-import { ALARM, GOODBYE } from './swoop.js';
+import { ALARM, GOODBYE, Y2K } from './swoop.js';
 
 // Clipping checks run against the live renderer (dev builds and snaps): people are put in each
 // seated or lying pose on real furniture, stepped through the animation, and measured.
@@ -1129,6 +1129,95 @@ export async function runY2kChecks(R, S, { dt = 1 / 30 } = {}) {
     kitchenUntouched, ended, independent, replayed, skipped, restored, removedOnlyY2k, kitchenReturned });
   S.flags.y2k = prior;
   R.moments.full = false;
+  return results;
+}
+
+// The rollover in an office with the countdown clock on its wall, and floor in front of it: the mock's
+// espresso machine would leave no room for a row.
+export function setupY2kClock(R, S) {
+  S.office.placed = S.office.placed.filter((p) => p.itemId !== 'espresso');
+  R.perks.hold = true;
+  S.pendingDecision = null;
+  S.outage = null;
+  S.era = { ...S.era, id: 'dotcom' };
+  S.founding = { ...S.founding, startEra: 'dotcom' };
+  S.flags.dotcom ??= { phase: 'boom' };
+  dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: true } }));
+  S.office.props = [...(S.office.props ?? []).filter((p) => p.id !== 'y2k-printer'), { id: 'y2k-printer', prop: 'printer', x: 1, y: 1, since: S.week }];
+  S.flags.y2k = { stage: 'rollover', rolloverWeek: S.week, printerId: 'y2k-printer' };
+}
+
+// The countdown at the wall clock from all four views. The close camera goes through nothing on its way,
+// nobody's head fills the picture, it sees the faces of the row, the clock is in the clear as it turns,
+// three or more are seen from head to toe while they are down, from behind and from the front, and nobody
+// stands in furniture, also from the views that cut the clock's wall away. Night falls for it, and it is
+// day again after it.
+export async function runY2kClockChecks(R, S, { dt = 1 / 30 } = {}) {
+  const results = [];
+  const frame = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
+  for (let i = 0; i < 240; i++) frame();
+  const pos = new THREE.Vector3(), was = new THREE.Vector3(), way = new THREE.Vector3(), ahead = new THREE.Vector3(), dial = new THREE.Vector3(), cast = new THREE.Raycaster();
+  R.setQuality('medium');   // nobody films it on Low, where these checks run
+  for (let view = 0; view < 4; view++) {
+    R.swoop.setGame('y2k' + view);   // a game has one of these
+    setupY2kClock(R, S);
+    frame();
+    const c = R.office.clock, faces = {};
+    if (c) dial.set(c.x + Math.sin(c.rotY) * 0.2, c.y + 0.2, c.z + Math.cos(c.rotY) * 0.2);
+    const out = { frames: 0, worst: 0, row: null, filmed: null, through: null, headNear: Infinity, covered: null, night: 0, whole: Infinity };
+    for (let i = 0, down = false; i < 30 * 26; i++) {
+      frame();
+      const run = R.moments.y2k, team = R.moments.active.filter(([, kind]) => kind === 'y2k').map(([id]) => id);
+      if (run) {
+        out.row = run.row ?? out.row;
+        out.filmed = run.filmed ?? out.filmed;
+        out.night = Math.max(out.night, R.moments.hour(0.5));
+      }
+      // Once they are up from their chairs.
+      if (i % 3 === 0 && run?.t > 2) for (const id of team) if (!R.isSeated(id)) out.worst = Math.max(out.worst, bodyInside(charOf(R.scene, id), furnitureOf(R, new Set()), false));
+      if (R.swoop.debug?.kind !== 'y2k') { down = false; continue; }
+      const t = ++out.frames * dt, { targets, drawn } = R.office.sightBlockers({ shell: true });
+      const between = (from, to) => {
+        way.subVectors(to, from);
+        cast.far = way.length();
+        cast.set(from, way.normalize());
+        const hit = cast.far > 1e-4 && solidHits(cast, targets).find((h) => drawn(h.object));
+        return hit ? hit.object.material?.name || hit.object.name || 'mesh' : null;
+      };
+      R.swoop.camera.getWorldPosition(pos);
+      if (down && pos.y < 4) { const hit = between(was, pos); if (hit) out.through ??= `${hit} at ${t.toFixed(2)} s`; }
+      down = true;
+      was.copy(pos);
+      // Heads it is looking toward: it flies in past a neighbour's.
+      R.swoop.camera.getWorldDirection(ahead);
+      for (const p of S.staff) if (!R.walkOf(p.id)?.hidden) {
+        way.set(...R.eyesOf(p.id)).sub(pos);
+        if (way.angleTo(ahead) < Math.PI / 4) out.headNear = Math.min(out.headNear, way.length());
+      }
+      if (t > Y2K.in && t < Y2K.faces) for (const id of team) {
+        const { film } = R.probe(id);
+        if (film?.visible >= 0.5) faces[id] = Math.min(faces[id] ?? 180, film.faceCam);
+      }
+      if (t > Y2K.clock && t < Y2K.turn) out.covered ??= R.office.clock?.up ? between(pos, dial) : 'no wall';
+      if ((t > Y2K.duck + 0.4 && t < Y2K.turn) || (t > Y2K.front && t < Y2K.peek)) {
+        const cam = R.swoop.camera, p = new THREE.Vector3();
+        const shown = (x, y, z) => { p.set(x, y, z).project(cam); return Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z < 1; };
+        out.whole = Math.min(out.whole, team.filter((id) => {
+          const { at: { x, z }, temp } = R.walkOf(id);
+          return temp?.anim === 'cower' && shown(x, 0, z) && shown(x, 0.85, z) && !between(pos, p.set(x, 0.45, z));
+        }).length);
+      }
+    }
+    const seen = Object.values(faces).filter((a) => a <= 60).length, day = Math.abs(R.moments.hour(0.5) - 0.5) < 0.01;
+    const shot = !!out.row && !!out.filmed && Math.abs(out.frames * dt - Y2K.seconds) < 0.2 && seen >= 3 && !out.through && out.headNear > 0.45 && !out.covered && out.whole >= 3;
+    results.push({ name: `moment:y2k_clock:${view}`, pass: shot && out.worst < 0.01 && out.night > 0.99 && day,
+      wallShows: !!c?.up, row: out.row, filmed: out.filmed, seconds: +(out.frames * dt).toFixed(2), facesSeen: seen, insidePct: +(100 * out.worst).toFixed(2), cameraThrough: out.through, nearestHeadM: +out.headNear.toFixed(2), clockCovered: out.covered, wholeWhileDown: out.whole, night: +out.night.toFixed(2), dayAfter: day });
+    // The view turns, which keeps swoops away for four seconds.
+    R.rotateView(1);
+    for (let i = 0; i < 150; i++) frame();
+  }
+  R.setQuality('low');
+  S.flags.y2k = null;
   return results;
 }
 

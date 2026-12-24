@@ -1,5 +1,5 @@
 /* ---------- build mode ---------- */
-.hitl.building .bottom .menu, .hitl.building .tray, .hitl.building .chat { visibility: hidden; }
+.hitl.building .chat { visibility: hidden; }
 .hitl .buildbar {
   position: absolute; left: 0; right: 0; margin: 0 auto; bottom: 0.8em; width: min(52em, calc(100% - 1.2em)); box-sizing: border-box;
   pointer-events: auto; display: flex; align-items: center; gap: 0.6em; padding: 0.55em 0.7em;

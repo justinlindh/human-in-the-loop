@@ -1,6 +1,6 @@
-/* Game over in two parts, on the new interface: the story, then the score. The run is over, so nothing
+/* Game over in two parts, on the HUD: the story, then the score. The run is over, so nothing
    live shows behind it: not the camera keys, nor what the office is still saying. */
-.hitl.nxt.ended .camrot, .hitl.nxt.ended .fp-walk { display: none !important; }
+.hitl.has-hud.ended .camrot, .hitl.has-hud.ended .fp-walk { display: none !important; }
 body.hitl-ended-next :is(.hitl-lbl, .hitl-leads) { visibility: hidden !important; }
 .hitl .go-card[data-part="story"] .go-left, .hitl .go-card[data-part="story"] .go-share,
 .hitl .go-card[data-part="score"] .go-epi { display: none; }

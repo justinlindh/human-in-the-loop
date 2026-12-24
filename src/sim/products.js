@@ -280,10 +280,18 @@ export function sunsetProduct(ctx, p, { quiet = false } = {}) {
   return cancelled;
 }
 
+// An office stage with this company's own price and gate, or undefined past the last one.
+export function officeStage(state, index) {
+  const { early, ...stage } = OFFICE_STAGES[index] ?? {};
+  if (!stage.id) return undefined;
+  return state.founding?.earlyOffices ? { ...stage, ...early } : stage;
+}
+
 // Why the company cannot move into a stage yet, or null. Stage gates spread the office across the run.
-// stage is an office stage index or one of OFFICE_STAGES.
+// stage is an office stage index, a stage, or an HQ expansion step.
 export function officeGateReason(state, stage) {
-  const g = (typeof stage === 'number' ? OFFICE_STAGES[stage] : stage)?.gate ?? {};
+  const index = typeof stage === 'number' ? stage : OFFICE_STAGES.indexOf(stage);
+  const g = (index < 0 ? stage : officeStage(state, index))?.gate ?? {};
   // The date in the HUD's own form, "2021 · Q3 · Wk 32".
   const dateLabel = (week) => { const d = calendarDate(state, week); return `${d.year} · Q${d.quarter} · Wk ${d.week}`; };
   if (g.week && state.week < g.week) return state.founding?.startEra ? `Available after ${g.week} company weeks` : `Available from ${dateLabel(g.week)}`;
@@ -320,7 +328,7 @@ export function expandOffice(ctx) {
 
 registerAction('upgradeOffice', (ctx) => {
   const { state } = ctx;
-  const next = OFFICE_STAGES[state.officeStage + 1];
+  const next = officeStage(state, state.officeStage + 1);
   if (!next) return expandOffice(ctx);
   const blocked = officeGateReason(state, next);
   if (blocked) return { ok: false, reason: blocked };

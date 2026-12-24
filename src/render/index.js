@@ -288,6 +288,13 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
 
   let timeOfDay = 0.45;
   let lastT = -1;
+  // The day's own hour, unless a moment has one of its own.
+  function lightHour() {
+    const t = staff?.moments.hour(timeOfDay) ?? timeOfDay;
+    if (Math.abs(t - lastT) < 0.0005) return;
+    lastT = t;
+    lighting.setTimeOfDay(t);
+  }
   let pendingUpgrade = false;
   let stageJustBuilt = false;
   let kitsCut = false;    // the furniture sold in this office and era is ready to go up in parts
@@ -323,6 +330,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     if (BOOMBOX_MODELS.every(hasModel)) { boombox = 'ready'; return true; }
     boombox ??= loadModels(BOOMBOX_MODELS).then(() => {
       boombox = 'ready';
+      if (kitsCut) assembly.add(office.samples([BOOMBOX_MODELS[0]]));   // it looks the same at any level
       const s = boomboxHeld;
       boomboxHeld = null;
       if (s) sync(s);
@@ -381,7 +389,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     const whole = plain();
     if (stageJustBuilt) kitsCut = false;
     if (!whole && !kitsCut) { assembly.prepare(office.samples(Object.keys(KITS))); kitsCut = true; }
-    else if (!whole && changed.some((c) => c.isNew && kindOf(c.obj.userData.itemId) === 'desk')) assembly.add(office.samples(['desk']));
+    else if (!whole && changed.some((c) => c.isNew && kindOf(c.obj.userData.itemId) === 'desk')) assembly.add(office.samples(['desk']), true);
     if (!stageJustBuilt) for (const c of changed) if (whole || !assembly.start(c.obj, kindOf(c.obj.userData.itemId), () => office.unmerged(c.id))) fx.pop(c.obj);
     if (swoopIn && swoops.move()) moveWave.begin(rig.yaw, new Set(state.staff.map((s) => s.deskId)));
     // What a question puts on stage goes up with its card (ransomware takes over every screen).
@@ -423,9 +431,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     handleEvents,
     setTimeOfDay(t) {
       timeOfDay = t;
-      if (Math.abs(t - lastT) < 0.0005) return;
-      lastT = t;
-      lighting.setTimeOfDay(t);
+      lightHour();
     },
     setQuality(nq) {
       if (!['low', 'medium', 'high'].includes(nq)) return;
@@ -539,7 +545,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       return { left: x0, top: y0, width: x1 - x0, height: y1 - y0 };
     },
     pick(x, y) {
-      if (fp.mode !== 'off') return { kind: null, id: null };
+      // Neither from inside the office, nor from where a shot waits for the game to go on.
+      if (fp.mode !== 'off' || swoops.held) return { kind: null, id: null };
       const r = staff ? staff.pick(x, y, rig.camera, canvas) : { kind: null, id: null };
       if (r.kind) return r;
       const id = build?.pickPlaced(x, y);
@@ -627,7 +634,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       const simDt = paused ? 0 : dt;
       held.tick(dt, paused);
       moveWave.update(dt);
-      office?.update(dt, { yaw: rig.yaw, env: lighting.env, inside, building: !!build?.mode });
+      office?.update(dt, { yaw: rig.yaw, env: lighting.env, inside, facing: swoops.facing, building: !!build?.mode });
       nocT += dt;
       paintNoc(office?.current?.dyn.noc?.look, !!noc?.alert && !screens.nocAllClear, nocT, q === 'low');
       surroundings?.setViewYaw(rig.yaw, inside);
@@ -649,6 +656,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       assembly.update(dt);
       // A decision holds the office still, except the moment it stages (unless the game is paused).
       staff?.update(dt, { paused, moments: paused && !speedZero });
+      lightHour();
       // After people's step: a launch is filmed only at someone already sat down.
       held.release(company, { decisionOpen, menuOpen, frozen: menuPaused, speedZero });
       floating.update(simDt, decisionOpen && !speedZero ? dt : simDt);

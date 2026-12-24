@@ -1,9 +1,9 @@
-// The People drawer's team list on the new screen (?ui=next): whoever has nothing to do, with jobs they
+// The People drawer's team list on the screen: whoever has nothing to do, with jobs they
 // could take, then everyone by what they are doing, one bar each. Reads state; acts through ctx.act.
 import { h, setText, fmtMoney } from '../dom.js';
 import { capacityOf, MOOD_INFO, roleName } from '../content.js';
 import { portrait, liveView, withMood } from '../widgets.js';
-import { createTube } from '../next/tube.js';
+import { createTube } from '../hud/tube.js';
 import { strainOf, energyOf, STRAIN_WARN } from '../v2content.js';
 import { idleStaff, cantAnswerTickets, TICKETS_NOTE } from '../needs.js';
 import { staffingNote } from '../staffing.js';
@@ -88,30 +88,30 @@ export function peopleList(ctx, { openCard, compare }) {
       openFor = null;
       redraw();
     };
-    return h(`div.nx-p-idle${open ? '.nx-p-open' : ''}`, null,
-      h('div.nx-p-idlehead', null,
+    return h(`div.hud-p-idle${open ? '.hud-p-open' : ''}`, null,
+      h('div.hud-p-idlehead', null,
         portrait(p, 48),
-        h('div.nx-p-who', null, h('b', { text: `${p.name} is idle` }),
+        h('div.hud-p-who', null, h('b', { text: `${p.name} is idle` }),
           h('span', { text: jobs.length ? `${who}. ${jobs.length === 1 ? 'One job' : `${jobs.length} jobs`} would suit` : `${who}, ${doingText(s, p).toLowerCase()}` }),
           cantAnswerTickets(s, p) ? h('span', { text: TICKETS_NOTE }) : null),
-        h('button.btn.small.go.nx-p-give', {
+        h('button.btn.small.go.hud-p-give', {
           type: 'button', 'aria-expanded': String(open),
           onclick: () => {
             openFor = open ? null : p.id;
             redraw();
             // On a short screen the jobs open below the edge.
-            if (openFor) view.el.querySelector('.nx-p-jobs')?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+            if (openFor) view.el.querySelector('.hud-p-jobs')?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
           },
         }, 'Give work'),
-        h('button.btn.small.nx-p-leave', { type: 'button', onclick: () => { ctx.leftNeeds?.leave([`idle:${p.id}`]); redraw(); } }, 'Leave it')),
-      h('div.nx-p-jobs', null,
-        ...jobs.map((job) => h('button.btn.nx-p-job', { type: 'button', onclick: () => give(job) },
+        h('button.btn.small.hud-p-leave', { type: 'button', onclick: () => { ctx.leftNeeds?.leave([`idle:${p.id}`]); redraw(); } }, 'Leave it')),
+      h('div.hud-p-jobs', null,
+        ...jobs.map((job) => h('button.btn.hud-p-job', { type: 'button', onclick: () => give(job) },
           h('b', { text: job.label }),
-          countingSkill(p, job.assignment.type) ? h('span.nx-countsline', { text: countingSkill(p, job.assignment.type) }) : null,
+          countingSkill(p, job.assignment.type) ? h('span.hud-countsline', { text: countingSkill(p, job.assignment.type) }) : null,
           staffingNote(s, job.assignment.type) ? h('span', { text: `Now ${staffingNote(s, job.assignment.type)}` }) : null,
           ...job.change.map((c) => h('span', { text: changeText(c) })),
-          ...job.worse.map((c) => h('span.nx-p-worse', { text: changeText(c) })))),
-        h('button.btn.nx-p-job.nx-p-else', { type: 'button', onclick: () => openCard(p.id, { work: true }) }, h('b', { text: 'Something else' }), h('span', { text: 'Every job they can do' }))));
+          ...job.worse.map((c) => h('span.hud-p-worse', { text: changeText(c) })))),
+        h('button.btn.hud-p-job.hud-p-else', { type: 'button', onclick: () => openCard(p.id, { work: true }) }, h('b', { text: 'Something else' }), h('span', { text: 'Every job they can do' }))));
   }
 
   function row(s, p, worn, bind) {
@@ -131,31 +131,31 @@ export function peopleList(ctx, { openCard, compare }) {
       ctx.growth?.hasUnseen(p.id) ? ['Grew', 'do'] : null,
       p.menteeId ? [mentoringText(s, p), ''] : null,
     ].filter(Boolean);
-    return h('button.nx-p-row', { type: 'button', dataset: { staff: p.id }, onclick: () => openCard(p.id) },
+    return h('button.hud-p-row', { type: 'button', dataset: { staff: p.id }, onclick: () => openCard(p.id) },
       withMood(portrait(p, 32), faceOf(p)),
-      h('span.nx-p-who', null,
-        h('span.nx-p-line', null, h('b', { text: p.name }), value),
-        h('span.nx-p-line', null, h('span.nx-p-title', { text: jobTitle(p) })),
+      h('span.hud-p-who', null,
+        h('span.hud-p-line', null, h('b', { text: p.name }), value),
+        h('span.hud-p-line', null, h('span.hud-p-title', { text: jobTitle(p) })),
         // Out of their job's group, a worn-out person still says what they are on, and one who is away why.
-        worn || p.mood === 'away' || p.assignment?.type === 'sabbatical' ? h('span.nx-p-doing', { text: doingText(s, p) }) : null,
-        flags.length ? h('span.nx-p-flags', null, ...flags.map(([text, tone]) => h(`span.nx-p-flag${tone ? `.nx-p-${tone}` : ''}`, { text }))) : null),
-      h('span.nx-p-energy', { title: 'Energy' }, tube.el));
+        worn || p.mood === 'away' || p.assignment?.type === 'sabbatical' ? h('span.hud-p-doing', { text: doingText(s, p) }) : null,
+        flags.length ? h('span.hud-p-flags', null, ...flags.map(([text, tone]) => h(`span.hud-p-flag${tone ? `.hud-p-${tone}` : ''}`, { text }))) : null),
+      h('span.hud-p-energy', { title: 'Energy' }, tube.el));
   }
 
   function render(s, bind) {
     const unmentored = s.staff.filter((p) => p.seniority === 'junior' && !mentorOf(s, p)).length;
     return [
       banner(s),
-      h('div.nx-p-tools', null,
+      h('div.hud-p-tools', null,
         h('span', { text: `${s.staff.length} of ${capacityOf(s)} seats, ${fmtMoney(s.staff.reduce((n, p) => n + (p.salary ?? 0), 0))}/wk pay` }),
-        unmentored ? h('span.nx-p-bad', { text: `${unmentored} ${unmentored === 1 ? 'junior has' : 'juniors have'} no mentor` }) : null,
-        h('button.btn.small.nx-p-compare', { type: 'button', onclick: compare }, 'Compare')),
-      h('div.nx-p-list', null, ...groupsOf(s).map((g) => h('section.nx-p-group', null,
-        h('h3', null, h('span', { text: g.title }), g.note ? h('span.nx-p-note', { text: g.note }) : null),
+        unmentored ? h('span.hud-p-bad', { text: `${unmentored} ${unmentored === 1 ? 'junior has' : 'juniors have'} no mentor` }) : null,
+        h('button.btn.small.hud-p-compare', { type: 'button', onclick: compare }, 'Compare')),
+      h('div.hud-p-list', null, ...groupsOf(s).map((g) => h('section.hud-p-group', null,
+        h('h3', null, h('span', { text: g.title }), g.note ? h('span.hud-p-note', { text: g.note }) : null),
         ...g.people.map((p) => row(s, p, g.key === 'worn', bind))))),
     ];
   }
 
-  view.el.classList.add('nx-p');
+  view.el.classList.add('hud-p');
   return view;
 }

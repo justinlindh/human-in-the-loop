@@ -108,6 +108,9 @@ function buildGarage({ seed, companyName, logoColor, tagline, founders, funding,
   // A side stream keeps era timing independent of the people and events drawn by the main stream.
   state.eraSchedule = rollEraSchedule(createRng(seed * 7919 + 13), B.eraJitterWeeks);
   applyEraStart(state, startEra);
+  // Classic's own office dates and prices, and its exit bar (see officeStage and exitMrr). A save without this keeps
+  // the shared ones it was played with.
+  if (!state.founding.startEra) state.founding.earlyOffices = true;
   for (const id of pair) {
     const arch = ARCHETYPES[id];
     let p = generateStaff(state, { role: arch.role, seniority: arch.seniority });
