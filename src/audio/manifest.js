@@ -96,7 +96,9 @@ export const CUES = {
   'stinger.launch': { bus: 'sfx', files: ['stingers/launch'], cooldown: 2, priority: 9, duck: 'stinger', delivered: true },
   'stinger.launch_short': { bus: 'sfx', files: ['stingers/launch_short'], cooldown: 2, priority: 9, duck: 'stinger', delivered: true },
   'stinger.era': { bus: 'sfx', files: ['stingers/era'], cooldown: 5, priority: 10, duck: 'stinger' },
-  'stinger.waffle': { bus: 'sfx', files: ['stingers/waffle'], cooldown: 5, priority: 9, duck: 'stinger' },
+  // Played twice to cover the party, the second pass `again` seconds in: sixteen beats at the tune's 111
+  // a minute, which the party's dancing keeps to.
+  'stinger.waffle': { bus: 'sfx', files: ['stingers/waffle'], cooldown: 5, priority: 9, duck: 'stinger', again: 8.65 },
   'stinger.office': { bus: 'sfx', files: ['stingers/office'], cooldown: 5, priority: 9, duck: 'stinger' },
   'stinger.win': { bus: 'sfx', files: ['stingers/win'], cooldown: 5, priority: 10, duck: 'stinger' },
   'stinger.gameover': { bus: 'sfx', files: ['stingers/gameover'], cooldown: 5, priority: 10, duck: 'stinger' },

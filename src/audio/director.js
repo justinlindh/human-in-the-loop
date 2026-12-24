@@ -112,6 +112,8 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
   // held until a screen turns red in the shot. `held` is the state its incident event arrived with.
   let alarm = null;
   let danceEnd = 0; // when the last music night track is over
+  let repeat = null; // a sting's second pass still to come: { at, seen: its scene has been up }
+  const REPEAT_TAG = 'stingerAgain';
   // Losing weeks left in the red -> ticks on the playing bed's beat grid, scheduled a little ahead.
   function redPulse(state, ta, quiet) {
     const left = quiet ? null : Math.max(1, B.runwayLoseWeeks - (state.lowCashWeeks ?? 0));
@@ -238,8 +240,20 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
     // A ducking cue carries its duck key; the host holds it for the buffer's actual length.
     const cmd = { op: 'play', cue: id, file: pick(c.files), bus: c.bus, gain: gain * j * (c.gain ?? 1), at: t, priority: c.priority ?? 5 };
     if (c.duck) cmd.duck = c.duck;
-    if (id.startsWith('stinger.')) stingerEnd = Math.max(stingerEnd, t + (entryFor(cmd.file)?.duration ?? 0));
-    return [cmd];
+    if (id.startsWith('stinger.')) stingerEnd = Math.max(stingerEnd, t + (c.again ?? 0) + (entryFor(cmd.file)?.duration ?? 0));
+    if (!c.again) return [cmd];
+    repeat = { at: t + c.again, seen: false };
+    return [cmd, { ...cmd, at: repeat.at, tag: REPEAT_TAG }];
+  }
+  // A second pass still to come goes with its scene: skipping the shot, or leaving the company, drops it.
+  // Once it has started it plays out, past the shot's end.
+  const dropRepeat = () => { repeat = null; return [{ op: 'stop', tag: REPEAT_TAG }]; };
+  function repeatDue(t) {
+    if (!repeat) return [];
+    if (t >= repeat.at) repeat = null;
+    else if (spotlight?.kind === 'waffle_party') repeat.seen = true;
+    else if (repeat.seen) return dropRepeat();
+    return [];
   }
 
   function bark(person, emotion, t, { gain = 1, priority = 7, key = 'voice', take = null, inScene = false } = {}) {
@@ -534,7 +548,8 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
 
       // A new or loaded game brings a new state object: no moment from the old one can still be playing.
       if (state?.era?.id) dealEra = state.era.id;
-      if (state && state !== lastStateRef) { if (lastStateRef) { momentsOn.clear(); launch = null; alarm = null; lastDeal = null; out.push(...stopTrainLoop()); trainingPreloaded = false; } lastStateRef = state; }
+      if (state && state !== lastStateRef) { if (lastStateRef) { momentsOn.clear(); launch = null; alarm = null; lastDeal = null; out.push(...stopTrainLoop()); trainingPreloaded = false; if (repeat) out.push(...dropRepeat()); } lastStateRef = state; }
+      out.push(...repeatDue(t));
       if (ctx.title) out.push(...stopTrainLoop());
       // Someone is away on training: decode the scene's sounds before they are wanted.
       if (!trainingPreloaded && state?.staff?.some((p) => p.training)) { trainingPreloaded = true; out.push({ op: 'preload', ids: trainingFiles() }); }

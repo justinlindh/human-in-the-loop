@@ -892,6 +892,30 @@ describe('audio director', () => {
     } finally { ASSETS.sfx = saved; }
   });
 
+  it('plays the waffle tune twice, and drops a second pass whose party is skipped', () => {
+    const party = [{ type: 'incentive', reward: 'waffle_party', staffId: 's1' }];
+    const up = { speed: 1, running: true, spotlight: { kind: 'waffle_party' } };
+    const down = { speed: 1, running: true };
+    const passes = (d, s) => d.events(party, s, 10).filter((c) => c.cue === 'stinger.waffle').map((c) => c.at);
+    const stops = (cmds) => cmds.filter((c) => c.op === 'stop' && c.tag === 'stingerAgain').length;
+    const watched = createDirector();
+    const s = state();
+    watched.update(s, 0, down);
+    expect(passes(watched, s)).toEqual([10, 18.65]);
+    expect(stops(watched.update(s, 12, up))).toBe(0);
+    expect(stops(watched.update(s, 20, up))).toBe(0);
+    expect(stops(watched.update(s, 27, down))).toBe(0);
+    const skipped = createDirector();
+    skipped.update(s, 0, down);
+    passes(skipped, s);
+    skipped.update(s, 11, up);
+    expect(stops(skipped.update(s, 13, down))).toBe(1);
+    const left = createDirector();
+    left.update(s, 0, down);
+    passes(left, s);
+    expect(stops(left.update(state(), 12, down))).toBe(1);
+  });
+
   it('lets a spotlight keep its own sounds: a waffle party still cheers and plays its stinger', () => {
     const d = createDirector();
     d.setQuality('high');
