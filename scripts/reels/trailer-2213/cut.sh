@@ -27,8 +27,8 @@ beat() {
 end_card() { kit_end "$P/end.mp4" humanintheloopgame.com "$1"; parts+=("$P/end.mp4"); }
 
 if [ "$which" = a ]; then
-  # Human Resources: beats start at 0 6 11.5 18.5 26.5 33 41 51 57 63 69 75. The office only grows:
-  # garage to the incident's floor to the headquarters.
+  # Human Resources: beats start at 0 6 11.5 18.5 26.5 33 41 44.5 48.5 52.5 64 70 77 83 91. The office
+  # only grows: garage to the incident's floor to the headquarters.
   beat 1-3-garage-opening 2 6
   beat hire-garage 2.5 5.5
   beat moment-user-test-clean 4 7
@@ -84,6 +84,9 @@ fi
 
 kit_cut "$P/picture.mp4" "${parts[@]}"
 
+need() { [ -f "$1" ] || { echo "cut.sh: missing audio file: $1" >&2; exit 2; }; }
+need "$bed"
+
 # The bed ramps down under each of the narrator's lines and drops out while the printer track runs.
 # The game's own sounds sit under the voice, and lower still in the dips a cut names.
 # ramp <from> <to> <in> <out>: an envelope rising over <in> s before <from> and falling over <out> s after <to>.
@@ -97,6 +100,7 @@ for at in "${lines[@]}"; do
   # A line is its start, then its file after a colon; without one it is the next line_NN.
   wav="$voice/line_$(printf %02d $((i - 1))).wav"
   [[ $at == *:* ]] && wav=${at#*:} at=${at%%:*}
+  need "$wav"
   inputs+=(-i "$wav")
   ms=$(awk -v a="$at" 'BEGIN{printf "%d", a*1000}')
   duck="max($duck,$(ramp "$at" "$at+$(_kit_dur "$wav")" 0.25 0.8))"
@@ -125,6 +129,7 @@ fxc=""
 mix="[0:a]"
 j=$i
 for f in ${fx[@]+"${fx[@]}"}; do
+  need "${f#*:}"
   inputs+=(-i "${f#*:}")
   ms=$(awk -v a="${f%%:*}" 'BEGIN{printf "%d", a*1000}')
   fxc+="[$j:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${ms}|${ms}[f$j];"
