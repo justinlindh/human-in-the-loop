@@ -125,6 +125,9 @@
   .hitl.nxt > .panel-wrap > .panel > .panel-tabs { flex-wrap: nowrap; flex: none; overflow-x: auto; scrollbar-width: none; gap: 0.25em; padding: 0.3em 0.5em 0.4em; }
   .hitl.nxt > .panel-wrap > .panel > .panel-tabs > * { flex: none; white-space: nowrap; }
   .hitl.nxt > .panel-wrap > .panel > .panel-tabs .tab { padding-inline: 0.6em; }
+  .hitl.nxt > .panel-wrap > .panel > .panel-tabs.more-right { mask-image: linear-gradient(to right, #000 calc(100% - 3em), transparent); }
+  .hitl.nxt > .panel-wrap > .panel > .panel-tabs.more-left { mask-image: linear-gradient(to left, #000 calc(100% - 3em), transparent); }
+  .hitl.nxt > .panel-wrap > .panel > .panel-tabs.more-left.more-right { mask-image: linear-gradient(to right, transparent, #000 3em, #000 calc(100% - 3em), transparent); }
 }
 /* On a very short one the title and the tabs take less still. */
 @media (max-width: 480px) and (max-height: 600px) {
