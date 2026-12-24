@@ -90,6 +90,9 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     if (kind.startsWith('launch')) staff?.launches.finish();
     if (kind === 'goodbye') staff?.goodbyes.finish();
     if (kind === 'first_alarm') staff?.firstAlarm.finish();
+    // The countdown goes on after its shot, unless a press ended the shot: Skip is out of sight during
+    // it, so the press does what Skip does.
+    if (kind === 'y2k' && skipped) staff?.endSpotlight();
     // The printer's own zoom is under the swoop; whoever pressed wants the view they had before it.
     if (skipped) staff?.giveViewBack();
     if (kind === 'training') staff?.training.filmed(skipped);
