@@ -1,3 +1,5 @@
+import { B } from '../sim/balance.js';
+
 // Career paths chosen at promotion to senior. mods use the trait vocabulary plus path keys.
 // Additive keys (default 0): catch, brandPerWeek, postureFlat. Everything else multiplies (default 1).
 const rows = [
@@ -17,6 +19,14 @@ const rows = [
   ['partnerships', 'Partnerships', 'sales', 'Opens doors. Customers arrive a bit faster everywhere.', { acquisition: 1.15 }],
 ];
 
-export const PATHS = Object.fromEntries(rows.map(([id, name, role, desc, mods]) => [id, { id, name, role, desc, mods }]));
+// What the marketing paths say while campaigns come with a release (B.audience).
+const RELEASE_DESC = {
+  growth_lead: 'Launch campaigns and posts bring more hype.',
+  brand_lead: 'Launch campaigns build more brand.',
+};
+
+export const PATHS = Object.fromEntries(rows.map(([id, name, role, desc, mods]) => [id, {
+  id, name, role, mods, get desc() { return (B.audience.enabled && RELEASE_DESC[id]) || desc; },
+}]));
 
 export const ADDITIVE_PATH_KEYS = ['catch', 'brandPerWeek', 'postureFlat'];

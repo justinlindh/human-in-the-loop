@@ -12,6 +12,7 @@ import { itemBonus } from './bonus.js';
 import { lockedReason } from './unlocks.js';
 import { eraAtLeast } from './eras.js';
 import { totalMrr } from './products.js';
+import { campaignWeek } from './audience.js';
 
 // What a campaign costs now: its price, or for a fame campaign that many weeks of revenue if that is more.
 export function campaignCost(state, channel) {
@@ -27,6 +28,10 @@ registerAction('runCampaign', (ctx, { channel, productId, projectId }) => {
   const { state } = ctx;
   const ch = CHANNELS[channel];
   if (!ch) return { ok: false, reason: 'Unknown channel' };
+  if (B.audience.enabled) {
+    if (!ch.fame) return { ok: false, reason: 'That runs by itself at launch now' };
+    if (productId === null || productId === undefined || (projectId !== null && projectId !== undefined)) return { ok: false, reason: 'Pick a product' };
+  }
   if (!periodChannel(state.era.id, ch)) return { ok: false, reason: 'This channel is not available in this era' };
   const locked = lockedReason(state, 'marketing');
   if (locked) return { ok: false, reason: locked };
@@ -45,7 +50,10 @@ registerAction('runCampaign', (ctx, { channel, productId, projectId }) => {
   if (state.cash < cost) return { ok: false, reason: 'Not enough cash' };
   state.cash -= cost;
   if (ch.fame) state.fame = clamp((state.fame ?? 0) + ch.fame, 0, 100);
-  state.campaigns.push({ id: newId(state, 'c'), channel, productId: hasProduct ? productId : null, projectId: hasProject ? projectId : null, weeksLeft: ch.weeks });
+  state.campaigns.push({
+    id: newId(state, 'c'), channel, audience: null, name: null, strength: null,
+    productId: hasProduct ? productId : null, projectId: hasProject ? projectId : null, weeksLeft: ch.weeks,
+  });
   ctx.emit({ type: 'toast', text: `${periodChannel(state.era.id, ch).name} is live.`, tone: 'info' });
   return { ok: true };
 });
@@ -62,10 +70,13 @@ function campaignMults(state) {
   };
 }
 
-// The product the marketers work on each week, the newest without a campaign, and the hype they add; null when
-// every product has one.
+// What a running campaign brings this week, before the marketers.
+const weekOf = (c) => (c.audience ? campaignWeek(c) : CHANNELS[c.channel]);
+
+// The product the marketers work on each week, the newest without a campaign of its own, and the hype they add; null
+// when every product has one. The campaign that comes with a release doesn't count as one.
 function marketersPush(state) {
-  const covered = new Set(state.campaigns.map((c) => c.productId));
+  const covered = new Set(state.campaigns.filter((c) => !c.audience).map((c) => c.productId));
   const product = [...liveProducts(state)].reverse().find((p) => !covered.has(p.id));
   return product ? { product, hype: sum(marketers(state), (p) => B.marketerHypePerWeek * promoting(state, p)) } : null;
 }
@@ -74,7 +85,7 @@ function marketersPush(state) {
 export function weeklyHype(state) {
   const { marketerMult, autoMult } = campaignMults(state);
   const out = Object.fromEntries(liveProducts(state).map((p) => [p.id, 0]));
-  for (const c of state.campaigns) if (c.productId in out) out[c.productId] += CHANNELS[c.channel].hype * marketerMult * autoMult;
+  for (const c of state.campaigns) if (c.productId in out) out[c.productId] += weekOf(c).hype * marketerMult * autoMult;
   const push = marketersPush(state);
   if (push) out[push.product.id] += push.hype;
   return out;
@@ -91,18 +102,19 @@ export function marketingSystem(ctx) {
   const brandGain = Math.max(1, ...team.map((p) => staffMods(p).brandGain));
 
   for (const c of state.campaigns) {
-    const ch = CHANNELS[c.channel];
+    const week = weekOf(c);
     const product = c.productId ? findProduct(state, c.productId) : null;
     const project = c.projectId ? state.projects.find((j) => j.id === c.projectId) : null;
     if ((product && product.killed) || (!product && !project)) {
       c.weeksLeft = 0;
-      ctx.emit({ type: 'toast', text: `${ch.name} stopped: ${product ? `${product.name} was sunset` : 'its project is gone'}.`, tone: 'info' });
+      // Nobody started an audience campaign by hand, so it ends without a word.
+      if (!c.audience) ctx.emit({ type: 'toast', text: `${CHANNELS[c.channel].name} stopped: ${product ? `${product.name} was sunset` : 'its project is gone'}.`, tone: 'info' });
       continue;
     }
-    const gain = ch.hype * marketerMult * autoMult;
+    const gain = week.hype * marketerMult * autoMult;
     if (product) product.hype += gain;
     else project.bankedHype = Math.min(100, project.bankedHype + gain);
-    state.brand += ch.brand * marketerMult * (1 - B.autoMarketingBrandPenalty * autoLevel) * brandGain;
+    state.brand += week.brand * marketerMult * (1 - B.autoMarketingBrandPenalty * autoLevel) * brandGain;
     c.weeksLeft--;
   }
   state.campaigns = state.campaigns.filter((c) => c.weeksLeft > 0);

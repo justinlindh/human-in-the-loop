@@ -93,7 +93,7 @@ export function acquireCompany(ctx, targetId) {
     stats: { features: 120, polish: 100, reliability: 110, novelty: 40 }, score: Math.round(range(rng, B.acquiredScore[0], B.acquiredScore[1]) * 10) / 10,
     reviews: [], customers, mrr, hype: 10, novelty: 4, health: 85, baseHealth: 85, uptime: 1, launchedWeek: state.week,
     copyAtWeek: state.week + B.copyDelayWeeks[1], copied: false, wrapperHit: false, ownerId: null, migrationDueWeek: null, killed: false, causeOrder: [], userTest: null,
-    scoreReason: null, scoreParts: null, launchNote: false,
+    scoreReason: null, scoreParts: null, launchNote: false, audience: null, audienceFit: null,
   };
   product.reviewBase = product.score;
   product.releaseFreshness = product.novelty;

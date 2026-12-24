@@ -9,8 +9,10 @@ import { perk } from './bonus.js';
 import { planWork, projectRates, weeksToShip } from './work.js';
 import { offered } from './advisors.js';
 import { responding } from './responders.js';
+import { audienceFit } from './audience.js';
 import { CATEGORIES } from '../data/categories.js';
 import { MODELS } from '../data/models.js';
+import { AUDIENCE_DATA } from '../data/audiences.js';
 
 const weeks = (n) => `${n} ${n === 1 ? 'week' : 'weeks'}`;
 const count = (n) => Math.round(n).toLocaleString('en-US');
@@ -141,8 +143,19 @@ function measured(state, product, revenue = steadyRevenue, minShare = B.causes.m
     const lost = twoDigits(takenByRival(state, p, rivals));
     add('rival', `${state.rival.name} is taking customers`, `About ${count(lost)} ${lost === 1 ? 'person' : 'people'} chose it instead`, update, against({ incumbent: rivals.incumbent - rivals.rival }));
   }
+  // Fewer than two asks met is a weak fit. An update can add the strength they ask for, or count a product as the
+  // first of its kind once the other one is gone. With neither to gain there is no fix, and the cost is measured
+  // against a fair fit.
+  const fair = { audienceFit: p.audienceFit?.met < 2 ? { met: 2 } : p.audienceFit };
+  if (B.audience.enabled && p.audienceFit?.met < 2) {
+    const { met, asks } = p.audienceFit;
+    const kindNow = audienceFit(state, p, p.audience).asks[0].met;
+    const canGain = asks.some((a) => a.met === false && (a.key === 'strength' || (a.key === 'kind' && kindNow)));
+    add('audience', `Not what ${AUDIENCE_DATA[p.audience].who} ${p.audience === 'everybody' ? 'wants' : 'want'}`, `Meets ${met} of their ${asks.length} asks`,
+      canGain ? update : null, better(canGain ? { audienceFit: { met: met + 1 } } : fair));
+  }
   // The big company counts as bigger only beside this product at its best, so its own faults are never blamed on it.
-  const best = productAppeal(state, { ...p, uptime: uptimeAt(state, Math.max(p.health, p.baseHealth)), novelty: released, model: trusted });
+  const best = productAppeal(state, { ...p, ...fair, uptime: uptimeAt(state, Math.max(p.health, p.baseHealth)), novelty: released, model: trusted });
   // Customers who came with a takeover or an event can outnumber the market.
   const holds = Math.min(100, 100 * installedCustomers(p) / marketSize(state, p.category));
   add('rivals', 'Bigger rivals', `Holds ${holds < 10 ? holds.toFixed(1) : Math.round(holds)}% of its market`, update, against({ incumbent: Math.min(rivals.incumbent - rivals.rival, best) + rivals.rival }));
@@ -180,7 +193,7 @@ function settled(found, order) {
 }
 
 // The causes an update puts right, whether or not one is under way.
-const UPDATE_CAUSES = new Set(['age', 'copies', 'rival', 'rivals', 'hype']);
+const UPDATE_CAUSES = new Set(['age', 'copies', 'rival', 'rivals', 'hype', 'audience']);
 
 // The causes to show. When an update is the answer to all of them, the last place goes to the biggest other cause
 // that can be fixed now. state is the company as today() has it.
