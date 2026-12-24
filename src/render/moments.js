@@ -2220,7 +2220,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     return id;
   }
 
-  const y2k = createY2kMoment({ recs, office, parent, getProps, ringSpots, walkTo, low: lite, spotlights, dispatch });
+  const y2k = createY2kMoment({ recs, office, parent, getProps, ringSpots, clear: (q) => !office.nav().isBlocked(q.x, q.z, BODY_R), walkTo, low: lite, spotlights, dispatch });
 
   function update(dt, state) {
     y2k.update(dt, state);
@@ -2325,5 +2325,5 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     const needs = ['clear', 'chairClear', 'bagClear', 'apart'];
     return find([...needs, 'bendClear', 'shortWalk']) ?? find([...needs, 'shortWalk']) ?? find(needs);
   }
-  return { growthSpot, wavingSpot, inView, cardHold, get testDeskId() { return visitor?.test?.stuckT > 0 ? visitor.desk?.id ?? null : null; }, get guests() { return guests; }, update, releaseLetters, reset, decided, staging, extras, kinds: KINDS, get visitorState() { return visitor; }, get printerState() { return printer; }, get printer() { return printer && { phase: printer.phase, cue: +printer.cue.toFixed(2), s: +printer.s.toFixed(2), len: +printer.len.toFixed(2), hit: printer.hit, ids: printer.people.map((r) => r.id), at: printer.people.map((r) => [+r.pos.x.toFixed(2), +r.pos.y.toFixed(2), +r.pos.z.toFixed(2)]) }; }, get hammer() { return hammer && { id: hammer.r.id, phase: hammer.phase, watchers: hammer.watchers.map((r) => r.id), path: hammer.r.path.length, temp: hammer.r.temp && { anim: hammer.r.temp.anim, t: +hammer.r.temp.t.toFixed(2), moment: hammer.r.temp.moment } }; }, set full(on) { full = !!on; }, get active() { return [...recs.values()].filter((r) => stagedAs(r.temp)).map((r) => [r.id, stagedAs(r.temp)]); } };
+  return { growthSpot, wavingSpot, inView, cardHold, hour: y2k.hour, get y2k() { return y2k.debug; }, get testDeskId() { return visitor?.test?.stuckT > 0 ? visitor.desk?.id ?? null : null; }, get guests() { return guests; }, update, releaseLetters, reset, decided, staging, extras, kinds: KINDS, get visitorState() { return visitor; }, get printerState() { return printer; }, get printer() { return printer && { phase: printer.phase, cue: +printer.cue.toFixed(2), s: +printer.s.toFixed(2), len: +printer.len.toFixed(2), hit: printer.hit, ids: printer.people.map((r) => r.id), at: printer.people.map((r) => [+r.pos.x.toFixed(2), +r.pos.y.toFixed(2), +r.pos.z.toFixed(2)]) }; }, get hammer() { return hammer && { id: hammer.r.id, phase: hammer.phase, watchers: hammer.watchers.map((r) => r.id), path: hammer.r.path.length, temp: hammer.r.temp && { anim: hammer.r.temp.anim, t: +hammer.r.temp.t.toFixed(2), moment: hammer.r.temp.moment } }; }, set full(on) { full = !!on; }, get active() { return [...recs.values()].filter((r) => stagedAs(r.temp)).map((r) => [r.id, stagedAs(r.temp)]); } };
 }

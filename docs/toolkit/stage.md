@@ -17,7 +17,7 @@ When a readability spec fails, the check prints spot-search summaries from `R.de
 
 The `fumes` specs measure its fanning beat from both views. `growth` checks the honoree and coworkers during a career celebration; `company_party` checks the company cheer. Both also play in each founded era's office (`growth_preinternet`, `growth_dotcom`, `growth_web2`, `growth_agents`, and `company_party_<era>`): the same rules, with that era's art on (desks, clothes, street), so era art is checked as Classic is. `million` checks the two who hold the giant check, on the floor and at HQ: facing the camera, the check clear of their heads and bodies, and no see-through column over them.
 
-`--only=y2k` checks the millennium watch in the Garage: watchers face the equipment and stay visible through the countdown, quiet rollover and invoice beats, in both views.
+`--only=y2k` checks the millennium watch in the Garage: watchers face the equipment and stay visible through the countdown, quiet rollover and invoice beats, in both views. The `y2k.clock_*` specs check the line at the wall clock on a dot-com floor: they face the clock, look tense to the close camera, and duck as the clock turns.
 
 `--only=pet,petcat` measures upright turning, the pet approach, and head-scratch contact and visibility from both views. The fixture uses incoming yaw 2.104 and enough separation to exercise each phase. Scenario `setup` expressions can await fixture imports before sampling. `--only=robot` holds the office robot's fixer to facing it in the wind-up, the right hand landing within 0.06 m of its head, and both of them in view, from both views.
 

@@ -13,6 +13,7 @@ export const GROUPS = {
   walk: ['walk:dropOnWalk', 'walk:dropOnStand', 'walk:walkers', 'walk:chat-from-chair', 'walk:chat-stroll', 'walk:board-room', 'walk:board-bulb', 'walk:board-keep', 'walk:board-plant', 'walk:party-room', 'walk:doze-'],
   props: ['prop:dropOnWalk', 'prop:dropOnStand', 'moment:pizza', 'prop:groupOnMovedTable', 'moment:hammer', 'moment:letter', 'moment:printer', 'moment:visitor:flinch', 'moment:visitor:explain', 'moment:usertest:', 'moment:behind-card', 'moment:prompt-stage', 'prop:stageStaff', 'prop:pivotBoard', 'moment:letter-claim', 'moment:letter-lifecycle', 'moment:letter-wall', 'moment:cooler'],
   y2k: ['moment:y2k', 'prop:y2k-printer-isolation'],
+  y2k_clock: ['dotcom:moment:y2k_clock:'],
   pairs: ['pairs:floor'],
   use: ['use:espresso', 'use:water_cooler', 'use:plant_wall', 'use:bookshelf'],
   party: ['waffle:crowd'],

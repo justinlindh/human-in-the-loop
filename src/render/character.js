@@ -38,7 +38,7 @@ export const SLAP_AT = 0.5;
 
 const ANIMS = ['idle', 'typing', 'walk', 'run', 'slumped', 'burnout', 'celebrate', 'sip', 'cupsip', 'eat', 'recoil', 'peer', 'shoulder', 'swing', 'sigh', 'fan', 'despair', 'readpaper', 'readpapersit', 'slump', 'fanfrantic', 'carryhold', 'shoulderwalk', 'batswing', 'hide', 'flinch', 'pointscreen', 'wave', 'carry',
   'lie', 'sit', 'sprawl', 'play', 'paddle', 'browse', 'water', 'groan', 'playsit', 'read', 'study', 'nap', 'tired', 'desknap', 'point', 'press', 'whisper', 'shake', 'facepalm', 'facepalmsit', 'pet', 'fidget', 'dilemma',
-  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare', 'reachbag', 'studyup', 'showplate', 'putplate', 'holdcheck', 'holdcheckwalk', 'bouncecheck', 'headshake', 'gotit', 'shrug', 'nodsit', 'fridgepull', 'fridgepush', 'fridgestare', 'fridgetake', 'suspect'];
+  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare', 'reachbag', 'studyup', 'showplate', 'putplate', 'holdcheck', 'holdcheckwalk', 'bouncecheck', 'headshake', 'gotit', 'shrug', 'nodsit', 'fridgepull', 'fridgepush', 'fridgestare', 'fridgetake', 'suspect', 'cower'];
 // Dances always play their authored clips (rig on or off); the procedural pose is a stand-in bounce
 // for the moment before the rig model has loaded.
 const ALWAYS_CLIP = /^dance_/;
@@ -64,7 +64,7 @@ const HAND_PROP_IN_S = BLEND_S;
 // the walker's speed so feet do not slide.
 const WALK_CLIP_SPEED = 0.875;
 export const LYING = new Set(['lie', 'nap', 'sprawl']);
-const CROUCHED = new Set(['hide', 'flinch']);
+const CROUCHED = new Set(['hide', 'flinch', 'cower']);
 // The face (face.js): the shapes a person's face blends between are worked out once from their look and
 // kept while recently used. Each character draws its own copy, whose points are rewritten only while
 // the face moves, so faces need no morph textures. Darker skins get a warm red mouth, which an ink
@@ -134,7 +134,7 @@ const ROLL_SWING_S = 1.2;          // seconds the eye-roll's side swing takes
 // which a target counts as right behind, and how fast it follows and eases in and out, per second.
 const HEAD_LOOK = { yaw: 0.7, up: 0.25, behind: 2.6, follow: 7, ease: 9 };
 // Poses that need the head where they put it: asleep, or something held to the face or a hand under it.
-const HEAD_BUSY = new Set(['lie', 'nap', 'desknap', 'tired', 'sprawl', 'hide', 'flinch', 'facepalm', 'facepalmsit', 'despair', 'sip', 'cupsip', 'eat', 'browse', 'whisper', 'dilemma']);
+const HEAD_BUSY = new Set(['lie', 'nap', 'desknap', 'tired', 'sprawl', 'hide', 'flinch', 'cower', 'facepalm', 'facepalmsit', 'despair', 'sip', 'cupsip', 'eat', 'browse', 'whisper', 'dilemma']);
 // Squeezing past someone (setPass), at its tightest: radians the shoulders turn, the body leans
 // sideways and forward or back, and the head turns on top of the shoulders; the share of the sideways
 // lean the head keeps out of; where the near arm goes; and how fast it all follows, per second, and
@@ -1032,6 +1032,18 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         tgt.armLX = tgt.armRX = -2.3;
         tgt.armLZ = 0.4; tgt.armRZ = -0.4;
         break;
+      case 'cower': {
+        // Dropped to the knees, bent over, the hands up at the head, trembling.
+        const shake = s(t * 34 + phase) * 0.014;
+        tgt.bodyY = -0.23;
+        tgt.legL = tgt.legR = 1.76;
+        tgt.lean = 0.3;
+        tgt.headX = 0.02 + shake;
+        tgt.headZ = shake;
+        tgt.armLX = tgt.armRX = -2.75 + shake;
+        tgt.armLZ = -0.12; tgt.armRZ = 0.12;
+        break;
+      }
       case 'pointscreen': {
         // Leaning over someone's shoulder, jabbing a finger at their screen; the other hand on the hip.
         const jab = Math.max(0, s(t * 5.5 + phase));

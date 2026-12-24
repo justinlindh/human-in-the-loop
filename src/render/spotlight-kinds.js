@@ -4,7 +4,8 @@ import { B } from '../sim/balance.js';
 import { SCENE } from './incident-scene.js';
 
 export const MOMENT_KINDS = {
-  y2k_rollover: { spotlight: true, seconds: B.y2k.gatherSeconds + B.y2k.countdownSeconds + B.y2k.anticlimaxSeconds + B.y2k.invoiceSeconds, zoom: 1.8 },
+  // Lined up at the clock, 7.4 s from midnight to the invoice (Y2K in swoop.js).
+  y2k_rollover: { spotlight: true, seconds: B.y2k.gatherSeconds + B.y2k.countdownSeconds + 7.4 + B.y2k.invoiceSeconds, zoom: 1.8 },
   printer_jam: { spotlight: true, seconds: 22, zoom: 1.8 },
   first_user_test: { spotlight: true, seconds: 12, zoom: 2 },
   efficiency_consultants: { spotlight: true, seconds: 12, zoom: 2 },
