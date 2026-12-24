@@ -997,7 +997,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     if (!cur.nav) {
       const rects = [];
       for (const e of placed.values()) rects.push(...obstaclesOf(e));
-      rects.push(...(cur.propRects ?? []), ...(cur.floorRects ?? []));
+      rects.push(...(cur.propRects ?? []), ...(cur.floorRects ?? []), ...(cur.agentRects ?? []));
       for (const [bx, by] of cur.L.blocked) rects.push({ x0: bx - cur.L.W / 2, x1: bx + 1 - cur.L.W / 2, z0: by - cur.L.D / 2, z1: by + 1 - cur.L.D / 2 });
       cur.nav = createNav(cur.L, rects);
       cur.zones.wander = wanderSpots(cur.nav, cur.L);
@@ -1864,6 +1864,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       for (const e of placed.values()) for (const r of obstaclesOf(e)) out.push({ by: e.id, itemId: e.itemId, ...r });
       for (const r of cur.propRects ?? []) out.push({ by: 'prop', ...r });
       for (const r of cur.floorRects ?? []) out.push({ by: 'floor', ...r });
+      for (const r of cur.agentRects ?? []) out.push({ by: 'agent', ...r });
       for (const [bx, by] of cur.L.blocked) out.push({ by: 'pillar', x0: bx - cur.L.W / 2, x1: bx + 1 - cur.L.W / 2, z0: by - cur.L.D / 2, z1: by + 1 - cur.L.D / 2 });
       return out;
     },
@@ -1902,6 +1903,19 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       cur.nav = null;
       navVersion++;
     },
+    // Floor rectangles of the agents' stations (agents.js), with the same rebuild.
+    setAgentObstacles(rects) {
+      if (!cur) return;
+      const key = rects.map((r) => [r.x0, r.x1, r.z0, r.z1].map((v) => v.toFixed(2)).join(',')).join('|');
+      if (key === (cur.agentKey ?? '')) return;
+      cur.agentKey = key;
+      cur.agentRects = rects;
+      cur.nav = null;
+      navVersion++;
+    },
+    // A walk grid of the furniture alone: no staged props, dancers or stations.
+    furnitureNav() { return createNav(cur.L, this.obstacles().filter((o) => !['prop', 'floor', 'agent'].includes(o.by))); },
+    setAgentsOnline,
     // Boards with somebody standing behind them give way to a see-through sheet. `people`: floor
     // positions of whoever stands still, so nobody just walking past makes one come and go.
     fadeBoards(camera, people, dt) {
@@ -2254,6 +2268,20 @@ const agentBoard = () => once('agents', () => canvasPiece(512, 300, (ctx) => {
     ctx.beginPath(); ctx.arc(40 + c * 29, 84 + r * 34, 9, 0, Math.PI * 2); ctx.fill();
   }
 }));
+// The same board with the company's own agents: `levels` is how many run (0 to 4) in each [color, count]
+// column, one light per agent.
+function setAgentsOnline(levels) {
+  const tex = agentBoard(), ctx = tex.image.getContext('2d');
+  ctx.fillStyle = P.screen_bg; ctx.fillRect(0, 0, 512, 300);
+  textC(ctx, 'AGENTS ONLINE: ' + levels.reduce((n, [, k]) => n + k, 0), 256, 38, 40, P.screen_cyan);
+  levels.forEach(([col, on], c) => {
+    for (let r = 0; r < 4; r++) {
+      ctx.fillStyle = r < on ? col : '#2e3552';
+      ctx.beginPath(); ctx.roundRect(28 + c * 78, 240 - r * 54, 64, 42, 10); ctx.fill();
+    }
+  });
+  tex.needsUpdate = true;
+}
 const cookPoster = () => once('cook', () => canvasPiece(256, 340, (ctx) => {
   ctx.fillStyle = P.role_sales; ctx.fillRect(0, 0, 256, 340);
   ctx.fillStyle = P.metal_soft; ctx.beginPath(); ctx.roundRect(78, 110, 100, 84, 18); ctx.fill();

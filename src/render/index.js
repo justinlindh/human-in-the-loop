@@ -41,6 +41,7 @@ import { createPortraits } from './portraits.js';
 import { createInterviewFeeds } from './interview-feed.js';
 import { advisorPerson } from './advisors.js';
 import { createRival } from './rival.js';
+import { createAgents } from './agents.js';
 import { nocLook, paintNoc } from './noc.js';
 
 const STAGE_ZOOM = [1, 1.05, 1.25];
@@ -148,6 +149,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   let staff = null;
   let build = null;
   let rival = null;
+  let agents = null;
   const labelLayer = new THREE.Group();
   labelLayer.name = 'labels';
   scene.add(labelLayer);
@@ -178,7 +180,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     office = createOffice({ parent: scene, screens, lighting, low: () => q === 'low', onLanded: announceLanded });
     props = createProps(office, screens);
     surroundings = createSurroundings({ parent: scene, low: () => q === 'low', lighting });
-    staff = createStaffSync({ office, parent: scene, labels: floating, fx, loose, rig, caricature: (p) => portraits.caricature(p), setDim: (k) => { partyDim = k; }, setAccent: (p, i, c) => lighting.setAccent(p, i, c), setPictureLight: (a, b, i) => lighting.setPictureLight(a, b, i), getProps: () => props, low: () => q === 'low' });
+    agents = createAgents({ office, parent: scene, screens, low: () => q === 'low', on: params.get('agents') === '1', puff: (x, z) => fx.puff(x, z, 0.45) });
+    staff = createStaffSync({ office, parent: scene, labels: floating, fx, loose, rig, agentScreen: (id) => agents.deskScreen(id), caricature: (p) => portraits.caricature(p), setDim: (k) => { partyDim = k; }, setAccent: (p, i, c) => lighting.setAccent(p, i, c), setPictureLight: (a, b, i) => lighting.setPictureLight(a, b, i), getProps: () => props, low: () => q === 'low' });
     build = createBuild({ office, getCamera: () => rig.camera, canvas, hint: (q) => staff?.perks.playHint(q) ?? null, markers: () => staff?.perks.markers ?? [] });
     rival = createRival({ office, wallProps: () => office.hungSpans() });
     Promise.all([loadModels(), loadSurfaces(), loadEmotes(), rigLoaded]).then(() => { ready = true; });
@@ -381,6 +384,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     if (sig !== buildSig) { buildSig = sig; build?.invalidate(); }
     stageJustBuilt = false;
     screens.setAutomation(state.automation);
+    agents.sync(state);
     // Lockdown: the office empties, plants wilt over time and recover after, the lights dim.
     const lk = lockdownLevel(state);
     lighting.setSkeleton(Math.max(lk.dim, partyDim));
@@ -628,6 +632,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       }
       // A screen takeover is a staged moment: it plays on behind a decision card.
       screens.update(screens.overlay && !speedZero ? dt : simDt, lighting.env);
+      agents?.update(dt, simDt);
       // A decision holds the office still, except the moment it stages (unless the game is paused).
       staff?.update(dt, { paused, moments: paused && !speedZero });
       // After people's step: a launch is filmed only at someone already sat down.
@@ -741,6 +746,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     get pets() { return staff?.pets ?? null; },
     get moveWave() { return moveWave.debug; },
     get robot() { return staff?.robot ?? null; },
+    get agents() { return agents; },
     get incentivesFrame() { return staff?.incentives.frameAt ?? null; },
     get stats() { return { growth: staff?.officeGrowth.stats ?? null, perkVisits: staff?.perks.visiting ?? 0, standup: staff?.standup ?? null, labels: floating.count, confetti: fx.liveConfetti, staff: staff?.count ?? 0, leavers: staff?.leaverCount ?? 0 }; },
   };

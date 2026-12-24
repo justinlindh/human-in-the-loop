@@ -50,7 +50,28 @@ function codeLines(seed, n) {
   });
 }
 
+// The strip of work an agent's screen shows under its eyes, by function (FNS order): code, ticket rows, a
+// climbing chart, a campaign's pictures, ticks, and running machines.
+const AGENT_INK = [P.role_engineer, P.role_support, P.role_sales, P.role_marketer, P.role_designer, P.screen_cyan];
+const AGENT_WORK = [
+  (ctx, t) => { for (let i = 0; i < 4; i++) { const k = i + Math.floor(t * 2); ctx.fillStyle = CODE_COLORS[k % CODE_COLORS.length]; ctx.fillRect(16 + (k * 23) % 40, 98 + i * 15, 70 + (k * 37) % 110, 8); } },
+  (ctx, t, ink) => { for (let i = 0; i < 3; i++) { const done = i < Math.floor(t) % 4; ctx.fillStyle = done ? ink : '#4a5270'; ctx.fillRect(16, 98 + i * 20, 14, 14); ctx.fillStyle = '#8b93b5'; ctx.fillRect(40, 101 + i * 20, 130 + ((i * 53) % 60), 8); } },
+  (ctx, t, ink) => { for (let i = 0; i < 8; i++) { const h = 12 + i * 4 + Math.sin(t * 1.5 + i) * 6; ctx.fillStyle = ink; ctx.fillRect(18 + i * 28, 154 - h, 20, h); } },
+  (ctx, t, ink) => { for (let i = 0; i < 3; i++) { ctx.fillStyle = (i + Math.floor(t)) % 3 ? '#4a5270' : ink; ctx.fillRect(16 + i * 78, 98, 68, 34); ctx.fillStyle = '#8b93b5'; ctx.fillRect(16 + i * 78, 138, 50, 8); } },
+  (ctx, t, ink) => { for (let i = 0; i < 12; i++) { ctx.fillStyle = i < (t * 3) % 14 ? ink : '#4a5270'; ctx.fillRect(16 + (i % 6) * 39, 100 + Math.floor(i / 6) * 26, 30, 18); } },
+  (ctx, t, ink) => { ctx.strokeStyle = ink; ctx.lineWidth = 6; ctx.beginPath(); for (let i = 0; i < 16; i++) { const y = 126 + ((i + Math.floor(t * 4)) % 8 === 0 ? -22 : (i + Math.floor(t * 4)) % 8 === 1 ? 18 : 0); if (i) ctx.lineTo(12 + i * 16, y); else ctx.moveTo(12, y); } ctx.stroke(); },
+];
+
 const DRAW = {
+  // An agent's face: two eyes that look about and blink, over the work it does.
+  agent(v, t) {
+    const { ctx, seed } = v, ink = AGENT_INK[seed];
+    ctx.fillStyle = P.screen_bg; ctx.fillRect(0, 0, W, H);
+    const s = t + seed * 1.7, shut = s % 5 < 0.25, look = [0, 14, 0, -14, 0][Math.floor(s / 1.8) % 5];
+    ctx.fillStyle = P.screen_cyan;
+    for (const x of [82, 174]) { ctx.beginPath(); ctx.roundRect(x - 24 + look, shut ? 46 : 14, 48, shut ? 10 : 72, shut ? 5 : 22); ctx.fill(); }
+    AGENT_WORK[seed](ctx, s, ink);
+  },
   code(v, t) {
     const { ctx } = v;
     ctx.fillStyle = P.screen_bg;
@@ -356,6 +377,9 @@ export function createScreens({ low = () => false } = {}) {
     return v.mat;
   }
 
+  // The face of an agent that does function `fn`'s work.
+  const agentMaterial = (fn) => variant(`agent:${FNS.indexOf(fn)}`).mat;
+
   // Desk screens cycle through a fixed variant list by desk index.
   function deskMaterial(i) {
     return material(SCREEN_VARIANTS[i % SCREEN_VARIANTS.length], i);
@@ -527,7 +551,7 @@ export function createScreens({ low = () => false } = {}) {
     acc = 0;
     for (const v of pool.values()) {
       if (overlay) takeover(v, t);
-      else if (v.static) continue;
+      else if (v.static || (v.kind === 'agent' && low())) continue;
       else if (v.kind === 'factory' && (v.low = low()) && v.key === factoryKey(v.seed, t - (v.t0 ?? 0), { stall: !!v.stall, loop: v.t0 == null, low: true })) continue;
       else DRAW[v.kind](v, t);
       v.tex.needsUpdate = true;
@@ -541,5 +565,5 @@ export function createScreens({ low = () => false } = {}) {
     for (const m of mats) if (m.userData.bright) m.color.setScalar(b * (m.userData.eraGlow ?? 1));
   }
 
-  return { material, startFactory, deskMaterial, wallMaterial: () => wallMat, windowMaterial: () => winMat, setWindowView,setAutomation, alarm, update, setBrightness, setEra, setOverlay, nocMaterial, setNoc, nocMisread, get nocAllClear() { return noc.misread > 0 && MISREAD_S - noc.misread < MISREAD_GREEN; }, get overlay() { return overlay; } };
+  return { material, agentMaterial, startFactory, deskMaterial, wallMaterial: () => wallMat, windowMaterial: () => winMat, setWindowView,setAutomation, alarm, update, setBrightness, setEra, setOverlay, nocMaterial, setNoc, nocMisread, get nocAllClear() { return noc.misread > 0 && MISREAD_S - noc.misread < MISREAD_GREEN; }, get overlay() { return overlay; } };
 }

@@ -168,7 +168,7 @@ function angleLerp(a, b, k) {
   return a + d * k;
 }
 
-export function createStaffSync({ office, parent, labels, fx, loose = null, rig, caricature = () => null, setDim = () => {}, setAccent = () => {}, setPictureLight = () => {}, getProps = () => null, low = () => false }) {
+export function createStaffSync({ office, parent, labels, fx, loose = null, rig, caricature = () => null, setDim = () => {}, setAccent = () => {}, setPictureLight = () => {}, getProps = () => null, agentScreen = () => null, low = () => false }) {
   const speech = createSpeechBudget();
   const momentSpeech = createMomentSpeech();
   function speak(text, r, e = {}, checked = false) {
@@ -940,13 +940,13 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     }
   }
 
-  // What a desk's screen shows from its sitter's state alone: red in an outage, off with nobody
-  // there, gray when they're coasting or burnt out, else their work.
+  // What a desk's screen shows from its sitter's state alone: red in an outage, with nobody there an
+  // agent's work or off, gray when they're coasting or burnt out, else their work.
   let deskSitters = new Map(), deskOutage = false;
   function deskKind(id) {
     const s = deskSitters.get(id);
     const away = s && (s.mood === 'away' || s.assignment?.type === 'sabbatical');
-    return deskOutage ? 'red' : !s || away ? 'off' : s.mood === 'coasting' || s.mood === 'burnout' ? 'gray' : 'work';
+    return deskOutage ? 'red' : !s ? agentScreen(id) ?? 'off' : away ? 'off' : s.mood === 'coasting' || s.mood === 'burnout' ? 'gray' : 'work';
   }
 
   function recByName(name) {
