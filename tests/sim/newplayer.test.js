@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createGame } from '../../src/sim/index.js';
-import { weeklyCosts, weeklyRevenue, modelCostPerCustomer, automationWeeklyCost } from '../../src/sim/economy.js';
+import { weeklyCosts, weeklyRevenue, modelCostPerCustomer, automationWeeklyCost, checkingCost } from '../../src/sim/economy.js';
 import { eventsSystem } from '../../src/sim/events.js';
 import { raiseDecision } from '../../src/sim/events.js';
 import { emitChat } from '../../src/sim/chat.js';
@@ -119,7 +119,7 @@ describe('small fixes', () => {
     s.models.claudius.costMult = 1.3;
     expect(modelCostPerCustomer(s, 'claudius')).toBeCloseTo(MODELS.claudius.productCost * B.modelCostMult * 1.3);
     s.automation.support = { level: 0.5, model: 'chatgbt' };
-    expect(automationWeeklyCost(s, 'support')).toBeCloseTo(MODELS.chatgbt.autoCost * B.autoCostMult * 0.5);
+    expect(automationWeeklyCost(s, 'support') - checkingCost(s)).toBeCloseTo(MODELS.chatgbt.autoCost * B.autoCostMult * 0.5);
     expect(automationWeeklyCost(s, 'qa')).toBe(0);
     expect(weeklyCosts(s).automation).toBeCloseTo(automationWeeklyCost(s, 'support'));
   });
