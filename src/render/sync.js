@@ -2238,11 +2238,14 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     stateOf: () => lastState, dropCheer: (id) => growth.drop(id),
   });
   const checkAt = new THREE.Object3D();
+  // Whether nothing but an everyday standup has the floor.
+  const floorFree = () => !(spotlights.current() || incentives.party || incentives.dance || incidents.active || launches.active || training.debug || growthScenes.active || askSwoop('filming')
+    || lastState?.pendingDecision || lastState?.gameOver || lastState?.chatPrompts?.some((c) => !c.resolved && c.stage));
   const million = createMillion({
     office, recs, walkTo, parent: group, spotlights, busy: (r) => !!r.temp, sinceStaged: () => playTime - stagedAt,
     getYaw: () => rig?.yaw ?? Math.PI / 4,
-    clear: () => !(spotlights.current() || standup || incentives.party || incentives.dance || incidents.active || launches.active || training.debug || growthScenes.active || askSwoop('filming')
-      || lastState?.pendingDecision || lastState?.gameOver || lastState?.chatPrompts?.some((c) => !c.resolved && c.stage)),
+    clear: () => !standup && floorFree(),
+    makeWay: () => { if (floorFree()) cutStandup(); },
     party: companyParty,
     banner: (text, at, seconds, y, off) => { checkAt.position.set(at.x, 0, at.z); group.add(checkAt); labels.banner?.(text, checkAt, seconds, y, { off }); },
     burst: (p) => { if (!low()) fx.confetti(p.x, 1.2, p.z, { spread: 0.6, power: 0.8 }); },
@@ -2977,8 +2980,9 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     standupCount++;
     if (week < lastStagedWeek) { lastStagedWeek = -Infinity; lastStagedAt = -Infinity; }   // a new or loaded game
     // In person only now and then (by real play time, so speed doesn't change how often); a
-    // standup still talking is never cut off, and the weeks between stay at the desks.
-    const stage = !standup && speed < 4 && playTime - lastStagedAt >= STAGE_GAP_S;
+    // standup still talking is never cut off by the next, and the weeks between stay at the desks. So does one
+    // that would take the floor from the $1M check: the week after it is the standup's.
+    const stage = !standup && speed < 4 && playTime - lastStagedAt >= STAGE_GAP_S && !million.wanted;
     // Not someone at a workshop, nor anyone whose training card is still to come: a standup would keep them from
     // it. Nor anyone working on an outage.
     const fixing = responderIds(state);
@@ -3108,6 +3112,12 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     if (!standup) return;
     if (standup.spoken) labels.clearSpeech(standup.spoken.root, standup.spoken.text);
     endStandup();
+  }
+  // A scene the game has only once is waiting for the floor: one still gathering goes back, and one that has
+  // begun ends after the line being said.
+  function cutStandup() {
+    if (standup?.phase === 'gather') endStandup();
+    else if (standup?.phase === 'talk') standup.speech.cut();
   }
 
   function updateStandup(dt) {
