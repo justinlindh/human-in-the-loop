@@ -47,10 +47,11 @@ function mergeOfBranches(sha) {
   } catch { return false; }
 }
 
-// The balance and era exit tests, the long ones a review may want run: one shard for balance, the rest
-// one start each.
-const EXIT_STARTS = 7;
-const TESTS = ['sh', '-c', `if [ {shard} = 0 ]; then npm run test:balance; else ERA_EXITS_SHARD={shard}/${EXIT_STARTS} npx vitest run tests/sim/era-exits.full.test.js; fi`];
+// The balance and era exit tests, the long ones a review may want run: one shard for balance, the rest a
+// part each of the exit games, which the join judges together.
+const EXIT_PARTS = 7;
+const TESTS = ['sh', '-c', `if [ {shard} = 0 ]; then npm run test:balance; else ERA_EXITS_PART={shard}/${EXIT_PARTS} npx vitest run tests/sim/era-exits.full.test.js; fi`];
+const EXIT_JUDGE = 'tests/sim/era-exits-judge.mjs';
 
 // The spec that plays them on a pull request as merged into main. A runner installs and runs that code, so
 // a fork or an author outside main's scripts/ci-trusted is refused before anything is started.
@@ -69,7 +70,7 @@ async function testsOfPr(got) {
   // GitHub remakes the merge some time after a push.
   if (git(['rev-parse', `${merge}^2`]) !== view.headRefOid) fail(`GitHub has not merged #${pr}'s head ${view.headRefOid.slice(0, 8)} yet; try again shortly`);
   console.log(`remote-balance: #${pr} at ${view.headRefOid.slice(0, 8)}, merged with main ${git(['rev-parse', `${merge}^1`]).slice(0, 8)} as ${merge.slice(0, 8)}`);
-  return { kind: 'exec', command: TESTS, b: merge, pr, shards: EXIT_STARTS + 1, options: {} };
+  return { kind: 'exec', command: TESTS, judge: EXIT_JUDGE, b: merge, pr, shards: EXIT_PARTS + 1, options: {} };
 }
 
 function node(args, cwd, env = {}) {
@@ -139,7 +140,17 @@ function ci(step, index) {
   if (spec.kind === 'exec') {
     const shards = Array.from({ length: spec.shards }, (_, i) => i);
     table = shards.map((i) => readFileSync(join(parts, `b-${i}.out`), 'utf8')).join('');
-    writeFileSync(join(out, 'exit.txt'), String(Math.max(...shards.map((i) => Number(readFileSync(join(parts, `b-${i}.code`), 'utf8'))))));
+    let code = Math.max(...shards.map((i) => Number(readFileSync(join(parts, `b-${i}.code`), 'utf8'))));
+    // A judge is a plain node file of the ref's, run on every shard's output together.
+    if (spec.judge) {
+      const all = join(out, 'shards.txt');
+      writeFileSync(all, table);
+      const r = spawnSync(process.execPath, [spec.judge, all], { cwd: tree(spec, 'b'), stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8', maxBuffer: 1 << 27 });
+      process.stdout.write(r.stdout ?? '');
+      table += `\n${r.stdout ?? ''}`;
+      code = Math.max(code, r.status ?? 1);
+    }
+    writeFileSync(join(out, 'exit.txt'), String(code));
   } else if (spec.kind === 'pair') {
     table = node([join(HARNESS, 'scripts/events/pair.js'), ...pairArgs(o), '--a', tree(spec, 'a'), '--b', tree(spec, 'b'), '--parts', parts, '--json', json], HARNESS);
   } else {

@@ -26,6 +26,15 @@ else {
     const red = String(i) === process.env.FAKE_RED;
     console.log('release-remote: shard ' + i + ' at ' + at('--ref'));
     if (red) console.log(' FAIL  tests/sim/a.full.test.js > exits\\nAssertionError: expected 0.4 to be less than 0.3');
+    // An exit shard (0 to 6) also prints its counts, which are judged together.
+    if (i < 7 && !process.env.FAKE_NO_COUNTS) {
+      for (const s of ['classic', 'preinternet', 'dotcom', 'web2', 'chatgbt', 'agents', 'consolidation', 'plateau']) {
+        for (const b of ['balanced', 'sensible']) {
+          const exits = process.env.FAKE_BAND && s + b === 'preinternetbalanced' ? 0 : 28;
+          console.log('era-exits: part ' + (i + 1) + '/7 ' + s + ':' + b + ' ' + exits + ' exits in ' + (i ? 57 : 58) + ' games');
+        }
+      }
+    }
     console.log('release-remote: shard ' + i + ' exit ' + (red ? 1 : 0));
   }
 }
@@ -69,6 +78,17 @@ describe('scripts/tools/idle-tests.mjs', () => {
     expect(idle().status).toBe(0);
     expect(calls()).toHaveLength(3);
     expect(inbox()).toEqual([]);
+  }, 120000);
+
+  it('judges the exit games together: a rate outside its band is red, and games not all there are not a pass', () => {
+    expect(idle({ FAKE_BAND: '1' }).status).toBe(0);
+    expect(inbox()).toHaveLength(1);
+    expect(inbox()[0].text).toContain('preinternet balanced');
+    expect(readdirSync(join(env.HITL_IDLE_DIR, 'passed')).join()).not.toContain('exits');
+    rmSync(env.HITL_IDLE_DIR, { recursive: true, force: true });
+    const r = idle({ FAKE_NO_COUNTS: '1' });
+    expect(r.status, r.stdout).toBe(1);
+    expect(r.stdout).toContain('NOT JUDGED');
   }, 120000);
 
   it('tells team-lead of a red part once for the same failing tests, with the test and its numbers', () => {

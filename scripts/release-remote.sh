@@ -19,7 +19,8 @@
 set -uo pipefail
 usage="usage: scripts/release-remote.sh start <dir> <sha> | collect <dir> <sha> <exits|balance|full>"
 verb="${1:-}" dir="${2:-}" sha="${3:-}" part="${4:-}"
-# `exits` is the era exit test, most of test:full's time, split by ERA_EXITS_SHARD. The shard after its
+# `exits` is the era exit test, most of test:full's time: each shard plays a share of every start's seeds
+# (ERA_EXITS_PART), and collect judges the counts together. The shard after its
 # own plays the balance suite. `full` is every other whole-game file outside tests/tools, which needs this
 # machine's browser and GPU: the pre-internet runway file in three parts by test name (the last takes
 # every name the first two do not, so none is missed), the interruption check in two by start, and the rest
@@ -55,7 +56,7 @@ shard_of() {
     $((EXITS + 4))) npx vitest run .full.test.js --exclude 'tests/tools/**' --exclude tests/sim/era-exits.full.test.js --exclude $runway --exclude $interruptions ;;
     $((EXITS + 5))) INTERRUPTIONS_START=classic npx vitest run $interruptions ;;
     $((EXITS + 6))) INTERRUPTIONS_START=preinternet npx vitest run $interruptions ;;
-    *) ERA_EXITS_SHARD=\$((shard+1))/$EXITS npx vitest run tests/sim/era-exits.full.test.js ;;
+    *) ERA_EXITS_PART=\$((shard+1))/$EXITS npx vitest run tests/sim/era-exits.full.test.js ;;
   esac
   rc=\$?; echo \"release-remote: shard \$shard exit \$rc\"; exit \$rc"
 }
@@ -147,4 +148,12 @@ for ((i = first; i < end; i++)); do
 done
 [ $red = 0 ] || exit 1
 [ -z "$lost" ] || here_instead "lost shard(s)$lost on GitHub"
+if [ "$part" = exits ]; then
+  # The limits of the commit that played, or this checkout's when it has no such file to give.
+  judge="$dir/era-exits-judge.mjs"
+  git -C "$here/.." show "$sha:tests/sim/era-exits-judge.mjs" >"$judge" 2>/dev/null || cp "$here/../tests/sim/era-exits-judge.mjs" "$judge"
+  node "$judge" "$dir/$part.out"; rc=$?
+  [ $rc -ne 1 ] || { echo "release-remote: $part did not pass"; exit 1; }
+  [ $rc -eq 0 ] || here_instead "could not be judged from GitHub's counts"
+fi
 echo "release-remote: $part passed on GitHub in $((end - first)) shard(s)"
