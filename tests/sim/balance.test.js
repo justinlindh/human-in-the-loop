@@ -127,10 +127,11 @@ describe('balance thresholds (40 seeds per bot unless a case says otherwise, 20 
     expect(median(atChat.map((e) => e.staff))).toBeLessThanOrEqual(14);
     const floor = median(b.map((r) => r.stageWeeks[1]).filter((w) => w !== undefined));
     const hq = median(b.map((r) => r.stageWeeks[2]).filter((w) => w !== undefined));
-    expect(floor).toBeGreaterThanOrEqual(104);
-    expect(floor).toBeLessThanOrEqual(156);
-    expect(hq).toBeGreaterThanOrEqual(260);
-    expect(hq).toBeLessThanOrEqual(364);
+    // A Classic company moves as soon as it can afford to: the floor in its second year, HQ in the middle of its run.
+    expect(floor).toBeGreaterThanOrEqual(52);
+    expect(floor).toBeLessThanOrEqual(78);
+    expect(hq).toBeGreaterThanOrEqual(182);
+    expect(hq).toBeLessThanOrEqual(286);
     // Nobody retires before year 10.
     for (const name of ['balanced', 'sensible']) for (const r of get(name)) if (r.exited) expect(r.weeks).toBeGreaterThanOrEqual(B.retireFromWeek);
   }, 600000);
