@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { createGame, dispatch, tick, isDated, awaitsFirstTest, choiceEffects, weeklyCosts } from '../../src/sim/index.js';
 import { needsAnswer, opensEarly } from '../../src/sim/asks.js';
+import { cashWarning } from '../../src/sim/needs.js';
+import { suggestPlacement } from '../../src/sim/office.js';
 import { createAttention, createPacer } from '../../src/pacing.js';
 import { loadGame, saveGame } from '../../src/save/save.js';
 import { B } from '../../src/sim/balance.js';
@@ -9,6 +11,7 @@ import { pinPacing } from './helpers.js';
 const STEP = 1 / 30;
 const isTest = (a) => a.ref?.eventId === 'first_user_test';
 const seeds = Array.from({ length: 20 }, (_, i) => i + 1);
+const costs = (s) => Object.values(weeklyCosts(s)).reduce((a, b) => a + b, 0);
 
 function firstBuild(seed) {
   const s = createGame({ seed });
@@ -39,7 +42,7 @@ function play({ seed, speed, screen }) {
   const pacer = createPacer();
   clock.tick(STEP, { running: false, modal: true, speed });
   const shows = SCREENS[screen]();
-  let opened = null, since = null;
+  let opened = null, since = null, low = false;
   while (!s.products.length && s.week < 60) {
     if (since === null && s.asks.some(isTest)) since = 0;
     const { card = false, menu = false } = shows({ s, since });
@@ -48,9 +51,9 @@ function play({ seed, speed, screen }) {
     if (s.pendingDecision?.eventId === 'first_user_test') opened ??= s.week;
     while (s.pendingDecision) dispatch(s, { type: 'resolveDecision', choice: 1 });
     if (since !== null && !card) since += STEP;
-    if (pacer.step(STEP, { speed, running: !card })) tick(s);
+    if (pacer.step(STEP, { speed, running: !card })) { low = cashWarning(s); tick(s); }
   }
-  return { opened, launched: s.products[0]?.launchedWeek ?? null, left: s.asks.filter(isTest).length };
+  return { opened, low, launched: s.products[0]?.launchedWeek ?? null, left: s.asks.filter(isTest).length };
 }
 
 describe('the first user test opens before the first launch', () => {
@@ -58,13 +61,15 @@ describe('the first user test opens before the first launch', () => {
 
   describe.each([1, 2, 4])('at %sx', (speed) => {
     it.each(Object.keys(SCREENS))('after %s', (screen) => {
+      let short = 0;
       for (const seed of seeds) {
-        const { opened, launched, left } = play({ seed, speed, screen });
+        const { opened, launched, left, low } = play({ seed, speed, screen });
         expect(launched, `seed ${seed} launches`).not.toBeNull();
-        expect(opened, `seed ${seed} asks`).not.toBeNull();
+        if (opened === null) { expect(low, `seed ${seed} asks unless it is short of money`).toBe(true); short++; continue; }
         expect(opened, `seed ${seed}`).toBeLessThanOrEqual(launched);
         expect(left).toBe(0);
       }
+      expect(short).toBeLessThanOrEqual(seeds.length / 4);
     });
   });
 
@@ -72,8 +77,9 @@ describe('the first user test opens before the first launch', () => {
   function finished(seed) {
     const s = firstBuild(seed);
     const j = s.projects[0];
-    while (j.progress < j.pointsNeeded) { expect(awaitsFirstTest(s, j)).toBe(false); tick(s); }
-    return { s, j };
+    let low = false;
+    while (j.progress < j.pointsNeeded) { expect(awaitsFirstTest(s, j)).toBe(false); low = cashWarning(s); tick(s); }
+    return { s, j, low };
   }
   const present = (s) => dispatch(s, { type: 'presentAsk', askId: s.asks.find(isTest).id });
 
@@ -91,16 +97,41 @@ describe('the first user test opens before the first launch', () => {
     expect(s.products).toHaveLength(1);
   });
 
-  it('waits three weeks at most, and then has money left', () => {
+  it('waits three weeks at most, and less when money runs low', () => {
+    let full = 0;
     for (const seed of seeds) {
-      const { s } = finished(seed);
+      let { s, low } = finished(seed);
       const done = s.week;
-      while (!s.products.length && s.week < 60) tick(s);
-      expect(s.week - done, `seed ${seed}`).toBe(B.firstTest.holdWeeks);
+      while (!s.products.length && s.week < 60) { low = cashWarning(s); tick(s); }
+      const weeks = s.week - done;
+      if (weeks === B.firstTest.holdWeeks) full++;
+      else expect([weeks < B.firstTest.holdWeeks, low], `seed ${seed}`).toEqual([true, true]);
       expect(s.products[0].userTest.fixed).toBeNull();
       expect(s.asks.some(isTest)).toBe(false);
-      expect(s.cash, `seed ${seed}`).toBeGreaterThan(4 * Object.values(weeklyCosts(s)).reduce((a, b) => a + b, 0));
+      expect(s.cash, `seed ${seed}`).toBeGreaterThan(4 * costs(s));
     }
+    expect(full).toBeGreaterThan(seeds.length / 2);
+  });
+
+  it('never keeps a finished product from a company that hired early and is short of money', () => {
+    let short = 0;
+    for (const size of ['small', 'medium']) for (const hires of [2, 4]) for (const seed of seeds) {
+      const s = createGame({ seed });
+      for (let i = 0; i < hires; i++) {
+        dispatch(s, { type: 'placeItem', itemId: 'desk', ...suggestPlacement(s, 'desk') });
+        expect(dispatch(s, { type: 'hire', candidateId: s.candidates[0].id }).ok).toBe(true);
+      }
+      const { projectId } = dispatch(s, { type: 'startProject', kind: 'new', name: 'Jotter', category: 'notes', angle: 'freemium', size });
+      for (const p of s.staff) dispatch(s, { type: 'assign', staffId: p.id, assignment: { type: 'project', targetId: projectId } });
+      while (!s.gameOver && !s.products.length && s.week < 60) {
+        const low = cashWarning(s);
+        tick(s);
+        if (!low) continue;
+        expect(s.projects.some((j) => awaitsFirstTest(s, j)), `${size}, ${hires} hires, seed ${seed}`).toBe(false);
+        short += s.products.length;
+      }
+    }
+    expect(short).toBeGreaterThan(10);
   });
 
   it('skipping promises a week only while there is work left', () => {

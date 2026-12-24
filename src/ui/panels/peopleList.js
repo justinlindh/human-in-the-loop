@@ -2,10 +2,10 @@
 // could take, then everyone by what they are doing, one bar each. Reads state; acts through ctx.act.
 import { h, setText, fmtMoney } from '../dom.js';
 import { capacityOf, MOOD_INFO, roleName } from '../content.js';
-import { portrait, liveView } from '../widgets.js';
+import { portrait, liveView, withMood } from '../widgets.js';
 import { createTube } from '../next/tube.js';
 import { strainOf, energyOf, STRAIN_WARN } from '../v2content.js';
-import { idleStaff, upkeepShort, upkeepBeyond } from '../needs.js';
+import { idleStaff, upkeepShort, upkeepBeyond, cantAnswerTickets, TICKETS_NOTE } from '../needs.js';
 import { jobSuggestions } from '../../sim/jobs.js';
 import { supportLoad } from '../../sim/products.js';
 import { needsSignals } from '../../sim/needs.js';
@@ -13,6 +13,8 @@ import { oversightRequired, oversightProvided } from '../../sim/automation.js';
 import { mentorOf, stalledProject, projectLabel, doingText, jobLabel } from './common.js';
 
 export const wornOut = (p) => p.mood !== 'away' && (p.mood === 'burnout' || strainOf(p) >= STRAIN_WARN);
+// Which face someone wears: a worn-out person's own mood can still be the happy one.
+export const faceOf = (p) => (p.mood !== 'burnout' && wornOut(p) ? 'worn' : p.mood);
 
 const first = (p) => p.name.split(' ')[0];
 const cap = (t) => t.replace(/^./, (c) => c.toUpperCase());
@@ -98,7 +100,8 @@ export function peopleList(ctx, { openCard, compare }) {
       h('div.nx-p-idlehead', null,
         portrait(p, 48),
         h('div.nx-p-who', null, h('b', { text: `${p.name} is idle` }),
-          h('span', { text: jobs.length ? `${who}. ${jobs.length === 1 ? 'One job' : `${jobs.length} jobs`} would suit` : `${who}, ${doingText(s, p).toLowerCase()}` })),
+          h('span', { text: jobs.length ? `${who}. ${jobs.length === 1 ? 'One job' : `${jobs.length} jobs`} would suit` : `${who}, ${doingText(s, p).toLowerCase()}` }),
+          cantAnswerTickets(s, p) ? h('span', { text: TICKETS_NOTE }) : null),
         h('button.btn.small.go.nx-p-give', {
           type: 'button', 'aria-expanded': String(open),
           onclick: () => {
@@ -114,7 +117,7 @@ export function peopleList(ctx, { openCard, compare }) {
           h('b', { text: job.label }),
           ...job.change.map((c) => h('span', { text: changeText(c) })),
           ...job.worse.map((c) => h('span.nx-p-worse', { text: changeText(c) })))),
-        h('button.btn.nx-p-job.nx-p-else', { type: 'button', onclick: () => openCard(p.id) }, h('b', { text: 'Something else' }), h('span', { text: 'Every job they can do' }))));
+        h('button.btn.nx-p-job.nx-p-else', { type: 'button', onclick: () => openCard(p.id, { work: true }) }, h('b', { text: 'Something else' }), h('span', { text: 'Every job they can do' }))));
   }
 
   function row(s, p, worn, bind) {
@@ -134,7 +137,7 @@ export function peopleList(ctx, { openCard, compare }) {
       ctx.growth?.hasUnseen(p.id) ? ['Grew', 'do'] : null,
     ].filter(Boolean);
     return h('button.nx-p-row', { type: 'button', dataset: { staff: p.id }, onclick: () => openCard(p.id) },
-      portrait(p, 32),
+      withMood(portrait(p, 32), faceOf(p)),
       h('span.nx-p-who', null,
         h('span.nx-p-line', null, h('b', { text: p.name }), value),
         h('span.nx-p-line', null, h('span.nx-p-title', { text: jobTitle(p) })),

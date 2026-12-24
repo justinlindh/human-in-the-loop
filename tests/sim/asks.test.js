@@ -34,7 +34,7 @@ describe('issue #1646: the ask queue', () => {
     expect(B.attention).toEqual({ gap: 90, gapFast: 150, launchGap: 90, launchGapFast: 150, quiet: 45, expiry: 180, momentWindow: 300, momentCap: 25,
       watchWindow: 600, watchStretch: 180, yakGap: 20, botGapWeeks: 11, botExpiryWeeks: 22, staleWeeks: 52, queueCap: 3, openExpiry: 120,
       drought: 240, botDroughtWeeks: 30, emergencyGapShare: 0.5, followUpGap: 5,
-      panelBreath: 5, panelBreathEmergency: 3, bigWaitCap: 150 });
+      panelBreath: 5, panelBreathEmergency: 3, launchBreath: 1, bigWaitCap: 150 });
   });
 
   it('above 1x, asks and launch cards wait longer than at 1x', () => {

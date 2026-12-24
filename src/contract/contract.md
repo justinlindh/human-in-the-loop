@@ -95,6 +95,7 @@ Product = {
   userTest,      // null, or { problem, fixed }, copied from its project at launch (see "The first user test")
   scoreReason,   // saved; why the last version shipped scored what it did (see "Why a launch scored what it did"); null for an acquired product, and in a save without it until the next release
   scoreParts,    // saved; what that score was made of, kept so the next update can be compared with it. sim's own: UI and render never read it
+  launchNote,    // boolean, saved; true from a launch without a card until the player dismisses its note (see "Which launches get a card"); false in a save without it
 }
 ```
 
@@ -111,7 +112,7 @@ Product = {
                                           // at Yak's "Important only" level every message is still logged, and only important ones (incidents, wins, or flagged) raise unread counts; a bot post counts only when flagged
                                           // image: optional { id, alt } on posts that carry a picture (a meme); id is a meme image id from src/data/memes.js, and ui maps it to its files;
                                           // alt is the picture's short caption and equals text, so readers of text alone still get a sensible line; ui shows text when the image is missing
-{ type: 'launch', productId, boxed, orderPending, prevScore, scoreReason }   // boxed and orderPending: see "Boxed economy (#2066)"
+{ type: 'launch', productId, boxed, orderPending, prevScore, scoreReason, card }   // boxed and orderPending: see "Boxed economy (#2066)"; card: see "Which launches get a card"
                                           // emitted for a first launch and for each shipped update. prevScore: the product's score before an update, null on a first launch;
                                           // scoreReason: why it scored what it did, never null (see "Why a launch scored what it did").
                                           // sim's update toast reads "<name> v<n> shipped. Reviews average <score>, down from <prevScore>. <scoreReason.text>." on a drop (tone 'warn' for a drop of 0.5 or more, 'info' for a smaller one),
@@ -154,6 +155,7 @@ Product = {
 { type: 'setPolicy', id, on }
 { type: 'runCampaign', channel, productId, projectId }   // exactly one of productId / projectId
 { type: 'setOwner', productId, staffId }
+{ type: 'dismissLaunchNote', productId }   // see "Which launches get a card"
 { type: 'killProduct', productId }
 { type: 'upgradeOffice' }
 { type: 'buyAudit' }
@@ -1169,6 +1171,22 @@ scoreReason: { cause, effect, text }   // on the launch event, and on the produc
 - Every launch shows its score and this text in the office on the day: a new product on the banner over the crowd, an update in the bubble over the team. When a launch is filmed, the banner comes after the film.
 - Reading it draws no game randomness, and it changes no score.
 
+### Which launches get a card (#2777)
+
+```js
+launch.card: boolean                              // on the launch event: true when this launch deserves the card that stops the clock
+product.launchNote: boolean                       // saved; true from a new product's launch with card false until the player dismisses the note
+{ type: 'dismissLaunchNote', productId }          // -> { ok: true }; clears it. Refused with 'No note for that product' when there is none
+```
+
+- `card` is true for the company's first product, the first one it launches in a category, a score of 9 or more or under 5, and a boxed product that waits for its first order (`orderPending`). An update never gets a card: its `card` is false, and it leaves no note.
+- Only launches the player made count as "first": products that came with a company the player took over or bought don't, and they start without a note.
+- The sim decides, so UI, the attention clock and the pacing tools all follow the same rule. It draws no game randomness.
+- **The note stays until the player dismisses it,** at any speed and through a save and a load. It doesn't stop the clock and holds no question back. It goes when the product is shut down or sold.
+- UI shows one note at a time, the newest by `launchedWeek`, with the number of others waiting. Pressing it opens the full card.
+- **The quiet after it:** a new product's launch with `card` false starts the attention clock's quiet run, as the closing of a card does.
+- The classic interface shows a card for every new product and no notes.
+
 ### The first $1M month (#2817)
 
 The goal `mrr_1m` is the whole signal: there is no event or flag besides it.
@@ -1176,6 +1194,16 @@ The goal `mrr_1m` is the whole signal: there is no event or flag besides it.
 - The `goal` event with `goalId: 'mrr_1m'` starts the staged moment. Render waits for a free place for it, holds the clock while it plays, and lets a press skip it. If no place comes within the time the designer set on #2817, the ordinary party plays instead.
 - While `goals.mrr_1m.done` is true, the framed check hangs on the office wall, for the rest of the game. It isn't in `office.props`, so it takes none of their places.
 - A save already past $1M a month gets the goal marked done when it's loaded, with its week and without an event: the check hangs, and no scene plays.
+
+### The goodbye, once a game (#2241)
+
+```js
+state.flags.longestServedLeft   // weeks, saved: the longest anybody but a founder had been there when they left on their own; absent or 0 when nobody has
+```
+
+- It counts resigning after a burnout, moving on and being hired away. Somebody fired and an exposed AI don't count. The tick that emits `resign` raises it, so it already holds the person the event is about.
+- A company the player takes over starts at 0: who left before the player came doesn't count.
+- Render films the first person to leave after eight years. It reads the flag when a game begins or is loaded: one that already says eight years or more has had its goodbye and films nobody else.
 
 ### How a product's customers change
 

@@ -6,6 +6,7 @@ import { emoteMaterial } from './emotes.js';
 import { solidHits } from './solid-hits.js';
 import { ROUND_S, cupFooting } from './tired.js';
 import { CARD_GAP_S } from './training-beats.js';
+import { GOODBYE } from './swoop.js';
 
 // Clipping checks run against the live renderer (dev builds and snaps): people are put in each
 // seated or lying pose on real furniture, stepped through the animation, and measured.
@@ -495,7 +496,50 @@ export async function runCutawayChecks(R, S) {
     }
     R.rotateView(1); step(60);
   }
-  if (grid.w >= 12) results.push(...tallChecks(R, S, { step, shown }));
+  if (grid.w >= 12) results.push(...tallChecks(R, S, { step, shown }), ...boardChecks(R, S, { step }));
+  return results;
+}
+
+// People at work at a wall-sized board out in the room. In every view nothing solid of the board stands
+// between the camera and their hands or faces; it gives way in the views from behind only, never in build
+// mode, and is whole again once they have gone. A camera shot being planned counts it as solid throughout.
+function boardChecks(R, S, { step }) {
+  const results = [], ray = new THREE.Raycaster(), dir = new THREE.Vector3(), keep = { staff: S.staff, placed: S.office.placed };
+  S.office.props = [];
+  S.staff = S.staff.slice(0, 4).map((p) => ({ ...p, mood: 'ok', strain: 0, remote: false, deskId: null, assignment: { type: 'hardProblem', targetId: null } }));
+  S.office.placed = [{ id: 'seen_board', itemId: 'whiteboard_wall', level: 3, x: 6, y: 5, rot: 0 }];
+  step(1100);
+  const e = R.office.placed.get('seen_board'), there = (m) => m.visible || m.userData.drawnByBatch;
+  const whole = () => e.panel.meshes.every(there);
+  for (let turn = 0; turn < 4; turn++) {
+    const hidden = [], front = new THREE.Vector3(0, 0, 1).applyQuaternion(e.obj.quaternion);
+    R.office.current.root.updateMatrixWorld(true);
+    R.camera.updateMatrixWorld(true);
+    R.camera.getWorldDirection(dir).negate();
+    const behind = front.dot(dir) < 0, solid = e.obj.children.filter((m) => m.isMesh && there(m)), was = solid.map((m) => m.visible);
+    const at = S.staff.map((p) => charOf(R.scene, p.id)?.position).filter((p) => p && p.distanceTo(e.obj.position) < 2.6);
+    for (const m of solid) m.visible = true;
+    at.forEach((p, i) => { for (const h of [0.6, 0.95, 1.15]) { ray.set(new THREE.Vector3(p.x, h, p.z), dir); if (ray.intersectObjects(solid, false).length) hidden.push(`${i}@${h}`); } });
+    solid.forEach((m, k) => { m.visible = was[k]; });
+    // A shot being planned counts the board as solid in either state.
+    const { targets, drawn } = R.office.sightBlockers({ shell: true }), middle = e.obj.localToWorld(e.panel.box.getCenter(new THREE.Vector3()));
+    ray.set(middle.addScaledVector(front, 0.6), front.clone().negate());
+    const blocks = solidHits(ray, targets).some((h) => h.distance < 1.2 && drawn(h.object) && e.panel.meshes.includes(h.object));
+    const out = { behind, whole: whole(), at: at.length, hidden, blocks };
+    results.push({ name: `cutaway:board-${turn}`, pass: at.length >= 3 && !hidden.length && blocks && out.whole === !behind, ...out });
+    if (behind && !results.some((r) => r.name === 'cutaway:board-build')) {
+      R.setBuildMode({ select: true }); step(3);
+      const inBuild = whole();
+      R.setBuildMode(null); step(60);
+      results.push({ name: 'cutaway:board-build', pass: inBuild && !whole(), inBuild, after: !whole() });
+      S.staff = S.staff.map((p) => ({ ...p, remote: true })); step(600);
+      const left = whole();
+      S.staff = S.staff.map((p) => ({ ...p, remote: false })); step(1100);
+      results.push({ name: 'cutaway:board-left', pass: left && !whole(), left });
+    }
+    R.rotateView(1); step(60);
+  }
+  S.staff = keep.staff; S.office.placed = keep.placed; step(60);
   return results;
 }
 
@@ -1790,10 +1834,13 @@ export async function runCelebrationChecks(R, S, { dt = 1 / 30 } = {}) {
   const results = [];
   R.perks.hold = true;
   const step = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
+  const promoted = S.staff.find((p) => p.id === 's6');
+  promoted.path = null;
   for (let i = 0; i < 180; i++) step();
   // 'farewell' and 'fired' go last: each takes the person leaving out of the state.
   for (const kind of ['growth', 'company_party', 'deal', 'click', 'ai_interview', 'game', 'farewell', 'fired']) {
-    if (kind === 'growth') S.staff.find((p) => p.id === 's6').legend = true;
+    // A career path that isn't due a scene of its own (growth-scene.js).
+    if (kind === 'growth') promoted.path = 'tech_lead';
     else if (kind === 'game') setupGame(R, S, { seconds: 8, walker: false });
     else if (kind === 'deal') setupDeal(R, S);
     else if (kind === 'click') setupClick(R, S);
@@ -1844,6 +1891,81 @@ export function setupLaunch(R, S, { first = false, rest = 301 } = {}) {
   R.swoop.step(0, rest);
   R.handleEvents([{ type: 'launch', productId: p.id }], S);
   return R.moments.active.find(([, m]) => m === 'launch')?.[0] ?? null;
+}
+
+// Staff member `who` leaves after nine years (goodbye.js); without `who`, the first one the scene can
+// film. -> their id, or null when nobody could be.
+export function setupGoodbye(R, S, { who = null, reason = 'moved_on', rest = 601 } = {}) {
+  R.perks.hold = true;
+  S.pendingDecision = null;
+  dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: true } }));
+  // Everyone keeps the desk they are at: without one of their own, all those after a leaver move up.
+  for (const p of S.staff) p.deskId ??= R.perks.peek(p.id)?.seat ?? null;
+  for (const p of S.staff.filter((q) => (who ? q.id === who : !q.founder))) {
+    // A game has one of these.
+    R.swoop.setGame(p.id + Math.random());
+    R.swoop.step(0, rest);
+    p.hiredWeek = S.week - 9 * 52;
+    R.handleEvents([{ type: 'resign', staffId: p.id, name: p.name, fired: false, reason }], S);
+    if (!R.goodbyes.active) continue;
+    S.staff = S.staff.filter((q) => q !== p);
+    R.sync(S);
+    return p.id;
+  }
+  return null;
+}
+
+// The goodbye from all four views. They stop and look back at their desk, seen from it with nobody in
+// between; nobody walks into furniture; the camera goes through nothing on its way in or out, and
+// nobody's head fills the picture; their screen goes dark, and they leave by the door.
+export async function runGoodbyeChecks(R, S, { dt = 1 / 30 } = {}) {
+  const results = [];
+  const frame = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
+  for (let i = 0; i < 240; i++) frame();
+  const pos = new THREE.Vector3(), was = new THREE.Vector3(), way = new THREE.Vector3(), cast = new THREE.Raycaster();
+  for (let view = 0; view < 4; view++) {
+    const id = setupGoodbye(R, S), seat = R.goodbyes.debug?.desk ?? null;
+    const out = { frames: 0, worst: 0, face: 180, seen: 1, framed: 1, looked: 0, through: null, headNear: Infinity, ownHead: Infinity, dark: false };
+    const { targets, drawn } = R.office.sightBlockers({ shell: true });
+    for (let i = 0; id && i < 30 * 8 && R.goodbyes.active; i++) {
+      frame();
+      const run = R.goodbyes.debug;
+      if (!run) break;
+      out.frames++;
+      out.dark ||= run.dark;
+      const { goer } = R.goodbyes;
+      // The middle of the look back, once they have turned round.
+      if (goer.stage.beat === 'look' && run.t > GOODBYE.go - 0.8) {
+        const { film } = R.probe(goer.id);
+        out.looked++;
+        out.face = Math.min(out.face, film?.faceCam ?? 180);
+        out.seen = Math.min(out.seen, film?.visible ?? 0);
+        out.framed = Math.min(out.framed, film?.framed ?? 0);
+      }
+      R.swoop.camera.getWorldPosition(pos);
+      if (R.swoop.active) {
+        if (i && pos.y < 4) {
+          way.subVectors(pos, was);
+          cast.set(was, way.clone().normalize());
+          cast.far = way.length() + 0.05;
+          const hit = way.length() > 1e-4 && solidHits(cast, targets).find((h) => drawn(h.object));
+          if (hit) out.through ??= `${hit.object.material?.name || hit.object.name || 'mesh'} at ${run.t.toFixed(2)} s`;
+        }
+        if (run.t >= GOODBYE.in && run.t < GOODBYE.go) out.ownHead = Math.min(out.ownHead, Math.hypot(...R.eyesOf(goer.id).map((v, k) => v - pos.getComponent(k))));
+        for (const p of S.staff) if (!R.walkOf(p.id)?.hidden) out.headNear = Math.min(out.headNear, Math.hypot(...R.eyesOf(p.id).map((v, k) => v - pos.getComponent(k))));
+        was.copy(pos);
+      }
+      if (i % 3 === 0) out.worst = Math.max(out.worst, bodyInside(goer.char.root, furnitureOf(R, new Set([seat])), false));
+    }
+    let gone = false;
+    for (let i = 0; i < 30 * 40 && !gone; i++) { frame(); gone = R.stats.leavers === 0; }
+    const pass = !!id && out.frames / 30 > 4.8 && out.looked > 10 && out.face <= 50 && out.seen >= 0.5 && out.framed >= 0.6 && out.worst < 0.01 && !out.through && out.headNear > 0.45 && out.ownHead > 1 && out.dark && gone;
+    results.push({ name: `moment:goodbye:${view}`, pass, who: id, seconds: +(out.frames / 30).toFixed(2), insidePct: +(100 * out.worst).toFixed(2), cameraThrough: out.through, nearestHeadM: +out.headNear.toFixed(2), ownHeadM: +out.ownHead.toFixed(2), faceDeg: out.face, seen: out.seen, framed: out.framed, dark: out.dark, gone });
+    // Turning the view counts as steering the camera, which keeps swoops away for four seconds.
+    R.rotateView(1);
+    for (let i = 0; i < 150; i++) frame();
+  }
+  return results;
 }
 
 // The launch scenes from all four views, a first launch and a later one in each. The hand lands on
@@ -1910,6 +2032,103 @@ export async function runLaunchChecks(R, S, { dt = 1 / 30 } = {}) {
   }
   return results;
 }
+
+// Someone at their own desk picks a career path, or is a legend (growth-scene.js): `nth` counts the
+// people sitting at one, and the next is asked when the camera has no place to film them from; small: the
+// small card instead, for a promotion. -> who it is about, or null.
+export function setupGrowthScene(R, S, { kind = 'path', nth = 0, small = false, rest = 301 } = {}) {
+  R.perks.hold = true;
+  S.pendingDecision = null;
+  dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: true } }));
+  R.swoop.step(0, rest);
+  const at = S.staff.filter((p) => R.walkOf(p.id)?.anim === 'typing' && !R.walkOf(p.id).path.length);
+  for (let i = 0; i < at.length; i++) {
+    const p = at[(nth + i) % at.length];
+    // The first person on their path and nobody a legend yet, whatever played before.
+    R.growthScenes.reset();
+    for (const q of S.staff) q.path = null;
+    Object.assign(p, { seniority: 'senior', legend: false });
+    R.sync(S);
+    if (small) {
+      R.handleEvents([{ type: 'promoted', staffId: p.id, seniority: 'senior', salary: { from: 2000, to: 2600 } }], S);
+      return p.id;
+    }
+    p.path = Object.entries({ engineer: 'incident_commander' }).find(([role]) => role === p.role)?.[1] ?? 'brand_designer';
+    if (kind === 'legend') p.legend = true;
+    R.sync(S);
+    dispatchEvent(new CustomEvent(kind === 'legend' ? 'hitl:stopOver' : 'hitl:pathPicked', { detail: kind === 'legend' ? {} : { staffId: p.id, pathId: p.path } }));
+    if (R.growthScenes.debug?.id === p.id) return p.id;
+    p.legend = false;
+  }
+  return null;
+}
+
+// Both full scenes, for two people in each of the four views. Nobody in them stands in furniture, in their
+// rolled-out chair or in each other; both hands are on the plate while it is held up, and it is in the
+// picture and in nobody's body; the camera goes through nothing, sees the face on the last cheer, and nobody's head fills the picture.
+export async function runGrowthSceneChecks(R, S, { dt = 1 / 30 } = {}) {
+  const results = [], pos = new THREE.Vector3(), was = new THREE.Vector3(), way = new THREE.Vector3(), cast = new THREE.Raycaster();
+  const frame = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
+  for (let i = 0; i < 240; i++) frame();
+  for (let view = 0; view < 4; view++) {
+    for (const [kind, nth] of [['path', 0], ['path', 3], ['legend', 1]]) {
+      const id = setupGrowthScene(R, S, { kind, nth: nth + view }), out = { inside: 0, chair: 0, pair: 0, shown: 0, hand: 0, plateIn: 0,plateOut: 0, face: 180, seen: 0, through: null, headNear: Infinity, frames: 0 };
+      const { targets, drawn } = R.office.sightBlockers({ shell: true });
+      for (let i = 0; id && i < 30 * 10; i++) {
+        frame();
+        const run = R.growthScenes.debug;
+        if (!run) break;
+        out.frames++;
+        const { film, hands } = R.probe(id), root = charOf(R.scene, id);
+        if (film && run.t > run.beats.stats?.at(-1) || run.t > run.beats.halo + 0.5) if (film && run.t < run.beats.close && film.faceCam < out.face) { out.face = film.faceCam; out.seen = film.visible; }
+        R.swoop.camera.getWorldPosition(pos);
+        if (R.swoop.active) {
+          if (i && pos.y < 4) {
+            way.subVectors(pos, was);
+            cast.set(was, way.clone().normalize());
+            cast.far = way.length() + 0.05;
+            const hit = way.length() > 1e-4 && solidHits(cast, targets).find((h) => drawn(h.object));
+            if (hit) out.through ??= `${hit.object.material?.name || hit.object.name || 'mesh'} at ${run.t.toFixed(2)} s`;
+          }
+          for (const p of S.staff) if (p.id !== id && !R.walkOf(p.id)?.hidden) out.headNear = Math.min(out.headNear, Math.hypot(...R.eyesOf(p.id).map((v, k) => v - pos.getComponent(k))));
+          was.copy(pos);
+        }
+        if (i % 3) continue;
+        const plate = R.scene.getObjectByName('nameplate');
+        if (plate?.parent === root && plate.scale.x > 0.99) {
+          const pts = vertices(plate, 1), box = new THREE.Box3().setFromObject(plate);
+          out.shown++;
+          out.plateIn = Math.max(out.plateIn, insideCount(pts, meshes(root).filter((m) => !plateOf(m))) / pts.length);
+          for (const h of hands) out.hand = Math.max(out.hand, box.distanceToPoint(way.set(...h)));
+          if (R.swoop.active && run.t > 0.9) for (const v of pts) { way.copy(v).project(R.swoop.camera); out.plateOut = Math.max(out.plateOut, Math.abs(way.x), Math.abs(way.y)); }
+        }
+        // Whoever is still on the way over is the walkers' check's.
+        const people = run.cast.filter((who) => R.moments.active.some(([w, m]) => w === who && m === 'growth_scene') && !R.walkOf(who).path.length && !['walk', 'run'].includes(R.walkOf(who).anim));
+        for (const who of people) {
+          const body = charOf(R.scene, who), own = R.perks.peek(who)?.seat;
+          // Piece by piece: a foot on the mat under a desk counts as inside when everything is taken together.
+          const inside = (list) => Math.max(0, ...list.map((m) => bodyInside(body, [m], false)));
+          const at = body.position, near = [...R.office.placed.values()].filter((e) => e.id !== own && Math.hypot(e.obj.position.x - at.x, e.obj.position.z - at.z) < 1.6);
+          const v = inside(near.flatMap((e) => meshes(e.obj)));
+          if (v > out.inside) { out.inside = v; out.who = who; }
+          // Once the chair has rolled out from behind them.
+          if (who === id && run.t > 0.6 && run.t < run.beats.close) out.chair = Math.max(out.chair, inside(meshes(R.office.placed.get(own).obj)));
+          if (kind === 'path') for (const o of people) if (o > who) out.pair = Math.max(out.pair, bodyInside(body, meshes(charOf(R.scene, o)), false));
+        }
+      }
+      for (let i = 0; i < 90; i++) frame();
+      const left = !!R.scene.getObjectByName('nameplate') || R.moments.active.some(([, m]) => m === 'growth_scene');
+      const held = kind !== 'path' || (out.shown > 5 && out.hand < 0.03 && out.plateIn < 0.01 && out.plateOut > 0 && out.plateOut < 0.97);
+      const pass = !!id && out.frames > 150 && held && out.inside < 0.01 && out.chair < 0.02 && out.pair < 0.01 && !out.through && out.headNear > 0.45 && out.face <= 40 && out.seen >= 0.5 && !left;
+      results.push({ name: `moment:growth_scene:${kind}-${view}-${nth}`, pass, who: id, seconds: +(out.frames / 30).toFixed(2), insidePct: +(100 * out.inside).toFixed(1), insideBy: out.who, chairPct: +(100 * out.chair).toFixed(1), pairPct: +(100 * out.pair).toFixed(1),
+        handToPlateM: +out.hand.toFixed(3), plateInBodyPct: +(100 * out.plateIn).toFixed(1), plateEdge: +out.plateOut.toFixed(2), cameraThrough: out.through, nearestHeadM: +out.headNear.toFixed(2), faceDeg: out.face, seen: out.seen, left });
+    }
+    R.rotateView(1);
+    for (let i = 0; i < 150; i++) frame();
+  }
+  return results;
+}
+const plateOf = (o) => { for (let p = o; p; p = p.parent) if (p.name === 'nameplate') return true; return false; };
 
 // The run ends, won or lost, with the camera at a founder's desk (swoops.js ending). -> who it films.
 export function setupEnding(R, S, { won = true, reason = won ? 'anniversary' : 'bankrupt', week = [] } = {}) {

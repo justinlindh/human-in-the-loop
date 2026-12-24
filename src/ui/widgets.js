@@ -89,6 +89,22 @@ function upgradePending() {
   }
 }
 
+// The small face for how someone is, named for a screen reader and a long press.
+// `worn` is someone low on energy whose mood has not turned yet: the flat face, never the smile.
+export function moodFace(mood, size = 22, says = null) {
+  const id = mood === 'worn' ? 'coasting' : MOOD_INFO[mood] ? mood : 'ok';
+  const name = says ?? (mood === 'worn' ? 'Worn out' : MOOD_INFO[id].name);
+  const el = icon(`mood.${id}`, { size, title: name });
+  el.setAttribute('role', 'img');
+  el.setAttribute('aria-label', name);
+  return el;
+}
+
+// A portrait with that face on its corner, so it takes no room in the row.
+export function withMood(face, mood, size = 18) {
+  return h('span.nx-p-face', null, face, moodFace(mood, size));
+}
+
 // Head-and-shoulders portrait element for a person (staff, candidate, or founder archetype).
 export function portrait(person, size = 48) {
   const url = rendered(person, size);

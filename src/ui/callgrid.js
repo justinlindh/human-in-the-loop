@@ -32,7 +32,8 @@ export function createCallGrid({ layer, openStaff }) {
   card.style.display = 'none';
   layer.append(card);
   let sig = '';
-  let folded = false;
+  // A short upright phone has no room for faces under the list of what needs the player.
+  let folded = !!globalThis.matchMedia?.('(max-width: 480px) and (max-height: 700px)').matches;
   // Spoken lines from people on the call ('say' events), shown on their tile for a few seconds.
   const said = new Map(); // staffId -> { text, until }
   const SAY_MS = 4500;

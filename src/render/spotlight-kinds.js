@@ -19,10 +19,15 @@ export const MOMENT_KINDS = {
   // Someone back from a course or a conference (training.js). It keeps other staged moments away for
   // only a minute of play (window), so it never costs the player a rarer one.
   training: { spotlight: true, seconds: 8.6, window: 60 },
+  // A career path just picked, or a new legend (growth-scene.js), right after something else stopped the
+  // clock. It keeps other staged moments away no longer than a return from training does.
+  growth_scene: { spotlight: true, seconds: 8.6, window: 60 },
   // The company's first launch, while a swoop films it (launch.js).
   launch: { spotlight: true, seconds: 5.5 },
   // A later one's short scene: it keeps no other staged moment away.
   launch_again: { spotlight: true, seconds: 3, window: 0 },
+  // The first person to leave after years at the company, while a swoop films it (goodbye.js).
+  goodbye: { spotlight: true, seconds: 5 },
   // A product goes down and people work on it (incident-scene.js, which says how often). The clock waits
   // for all of it (holds), whatever else was staged lately.
   outage: { spotlight: true, holds: true, seconds: SCENE.run + SCENE.work.full + SCENE.stuck, zoom: 2.6 },

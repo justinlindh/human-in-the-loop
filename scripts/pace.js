@@ -23,7 +23,7 @@ import * as bots from '../src/sim/bots.js';
 import { needsAnswer, opensEarly } from '../src/sim/asks.js';
 const { createGame, tick, dispatch } = simApi;
 import { EVENTS } from '../src/data/events.js';
-import { createPacer, createAttention, outsideClock,WEEK_SECONDS, readSeconds } from '../src/pacing.js';
+import { createPacer, createAttention, outsideClock, markPressing,WEEK_SECONDS, readSeconds } from '../src/pacing.js';
 import { B } from '../src/sim/balance.js';
 import { speechMax } from '../src/render/speech-budget.js';
 import { createYakPacer, importantChat } from '../src/yak-pacing.js';
@@ -185,12 +185,12 @@ const pct = (arr, p) => (arr.length ? arr[Math.min(arr.length - 1, Math.floor(p 
 const r1 = (x) => (x === null || x === undefined ? null : Math.round(x * 10) / 10);
 const r2 = (x) => (x === null || x === undefined ? null : Math.round(x * 100) / 100);
 
-export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player = 'batch', minutes = null, weeks = null, frame = 1 / 30, weekSeconds = WEEK_SECONDS, spotlights = true } = {}) {
+export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player = 'batch', minutes = null, weeks = null, frame = 1 / 30, weekSeconds = WEEK_SECONDS, spotlights = true, startEra } = {}) {
   if (!['batch', 'eager'].includes(player)) throw new Error(`Unknown player "${player}". Players: batch, eager`);
   if (!bots.BOTS[bot]) throw new Error(`Unknown bot "${bot}". Bots: ${Object.keys(bots.BOTS).join(', ')}`);
   const limitSeconds = minutes !== null ? minutes * 60 : weeks === null ? 30 * 60 : Infinity;
   const limitWeeks = weeks ?? Infinity;
-  const state = createGame({ seed, companyName: `Pace ${bot}` });
+  const state = createGame({ seed, companyName: `Pace ${bot}`, startEra });
   const chooser = bots.CHOOSERS[bot];
   // With the sim's event sink (botTurn, botDecide) the player's own events are presented too.
   const sinkApi = typeof bots.botTurn === 'function' && typeof bots.botDecide === 'function';
@@ -292,6 +292,12 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
   const decisions = [];
   // Asks with little running play between them interrupt the player once.
   let presented = 0, interruptions = 0, lastAskPlayT = -Infinity;
+  const interruptedBy = {}; // interruptions by the event, prompt or letter that started each
+  const askName = (e) => {
+    if (e.promptId) return state.chatPrompts?.find((p) => p.id === e.promptId)?.kind ?? e.kind;
+    if (e.mailId) return state.mail?.find((m) => m.id === e.mailId)?.kind ?? e.kind;
+    return state.pendingDecision?.eventId ?? e.kind;
+  };
   const bigAsks = [];
   let lastStaged = -Infinity; // play time of the last staged standup
   let stagedUntil = -Infinity; // real time a staged standup finishes talking
@@ -327,7 +333,11 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
       clock.asked();
       // Cards, letters and prompts the clock puts forward, counted singly and as interruptions.
       presented++;
-      if (playT - lastAskPlayT >= BACK_TO_BACK) interruptions++;
+      if (playT - lastAskPlayT >= BACK_TO_BACK) {
+        interruptions++;
+        const name = askName(e);
+        interruptedBy[name] = (interruptedBy[name] ?? 0) + 1;
+      }
       lastAskPlayT = playT;
     }
     const urgentIds = new Set((state.chatPrompts ?? []).filter((p) => !p.resolved).map((p) => p.chatId));
@@ -519,7 +529,7 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
       const decision = !!state.pendingDecision && !aside;
       const out = clock.tick(frame, {
         aside,
-        running, held, speed, asks, expiry: queued && !!B.pacing?.askExpiry,
+        running, held, speed, asks: markPressing(state, asks), expiry: queued && !!B.pacing?.askExpiry,
         openExpiry: !!B.pacing?.shownExpiry,
         drought: B.pacing?.droughtRule ? { pending: !!state.droughtPending, queued } : null,
         shown: [
@@ -601,7 +611,7 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
     asks: {
       count: presented, interruptions, runningMinutes: r1(playT / 60),
       perMinute: r2(presented / Math.max(1e-9, playT / 60)), interruptionsPerMinute: r2(interruptions / Math.max(1e-9, playT / 60)),
-      over300sWithNothingOpen: longUnasked,
+      over300sWithNothingOpen: longUnasked, byKind: interruptedBy,
     },
     decisions: {
       count: decisions.length, perMinute: perMin(decisions.length),

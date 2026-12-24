@@ -176,15 +176,12 @@ function play() {
   run(24, (i) => { for (const e of heard) if (e.n === 'trainingCard' && e.phase === 'open') opened[e.landed] ??= i / 30 + 1; });
   out.off = { opened, phases: heard.filter((e) => e.n === 'trainingCard').map((e) => [e.phase, e.size]), swoops: heard.filter((e) => e.n === 'swoop').length };
   // Two legends made in one week: one by a workshop, whose card is small, and one with a scene.
-  const cheered = () => { const on = []; for (const id of [who, other]) if (rec(id).temp?.moment === 'growth' && rec(id).temp.stage.role === 'honoree') on.push(id); return on; };
-  const honoured = new Set();
-  // This garage has no open floor to celebrate on near their desks: they stay where they are.
-  R.moments.growthSpot = (r) => ({ x: r.pos.x, z: r.pos.z });
   S.week++;
   for (const id of [who, other]) S.staff.find((x) => x.id === id).legend = true;
   R.handleEvents([{ ...landed, staffId: who, program: 'workshop', legend: true }, { ...landed, staffId: other, legend: true }], S);
-  run(30, () => cheered().forEach((id) => honoured.add(id)));
-  out.honoured = [...honoured];
+  out.honoured = [];
+  window.addEventListener('hitl:growthCard', ({ detail: d }) => { if (d.phase === 'open' && d.kind === 'legend') out.honoured.push(d.lead.staffId); });
+  run(30);
   out.other = other;
   // The office gathers for a standup on the very tick a workshop lands.
   heard.length = 0;
@@ -357,7 +354,7 @@ describe('someone sent on a course', () => {
     expect(out.off.swoops).toBe(0);
   });
 
-  it('still celebrates a legend made by a workshop, whose card is small, and not one with a scene of their own', () => {
+  it('leaves a legend made by a workshop a card of their own, and not one whose return from a course told it', () => {
     expect(out.honoured).toEqual([out.who]);
   });
 

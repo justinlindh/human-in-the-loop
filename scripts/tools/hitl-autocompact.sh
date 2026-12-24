@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Compacts a teammate that just reported "handoff ready", but only at a safe boundary: its inbox is
 # empty (nobody is mid-conversation with it) and none of its PRs waits on its fix (the latest verdict
-# asks for changes, only merges of main have been pushed since, and its handoff doesn't name that PR as
-# the next work). The gates run again right before /compact is typed, with a look at the lane's
+# asks for changes, only merges of main have been pushed since, and its handoff doesn't name that PR
+# outside its open threads). The gates run again right before /compact is typed, with a look at the lane's
 # transcript for a message that arrived since and was already read. After the compact it types a prompt
 # asking the lane to restate its paths, open work and open threads, so the lead can check nothing dropped.
 # Usage: hitl-autocompact.sh [--memory <dir>] [--teams <dir>] <name> [--check]
@@ -64,19 +64,22 @@ unanswered() {
   case $? in 0) return 0 ;; 1) return 1 ;; *) return 2 ;; esac
 }
 
-# True when the handoff's first "Next" block (a heading or line starting "Next", down to the blank line or
-# heading after its text) names PR <n>: the fix is what the lane does after the compact.
-named_next() {
+# True when the handoff names PR <n> outside its open threads: the lane has it written down as work, so the
+# fix survives the compact. An "Open threads" block says who is waiting on whom: under a heading it runs to
+# the next heading of that level or higher; as a plain line, to the blank line or heading after its text.
+named_open() {
   local file; file="$(lane_memory_dir)/handoffs/$name.md"
   [ -f "$file" ] || return 1
-  awk 'found && (/^#/ || (body && /^[[:space:]]*$/)) { exit }
-       !found && /^[#* ]*Next([^a-z]|$)/ { found = 1; print; if (!/^#/) body = 1; next }
-       found { print; if (NF) body = 1 }' "$file" | grep -E "(#|PR |pr view |pr checks |pull/)$1([^0-9]|\$)" >/dev/null
+  awk '/^#/ { match($0, /^#+/); if (level && RLENGTH <= level) level = 0; para = 0 }
+       level { next }
+       para { if (body && /^[[:space:]]*$/) para = 0; else if (NF) body = 1; if (para) next }
+       /^[-#*_ ]*[Oo]pen [Tt]hreads/ { if (/^#/) level = RLENGTH; else { para = 1; rest = $0; sub(/^[-*_ ]*[Oo]pen [Tt]hreads[*_: ]*/, "", rest); body = rest != "" }; next }
+       { print }' "$file" | grep -E "(#|PR |pr view |pr checks |pull/)$1([^0-9]|\$)" >/dev/null
 }
 
 # The gates: an empty inbox (nobody is mid-conversation with the lane) and no PR waiting on the lane's fix:
-# its latest verdict is changes requested, nothing has answered it, and the handoff doesn't name it as the
-# next work. A PR whose writer can't be told among the lanes sharing its prefix holds none of them. Verdicts are reviews whose body starts
+# its latest verdict is changes requested, nothing has answered it, and the handoff doesn't name it as open
+# work. A PR whose writer can't be told among the lanes sharing its prefix holds none of them. Verdicts are reviews whose body starts
 # `**Verdict: pass**` or `**Verdict: changes requested**` (the reviews are COMMENTED, so reviewDecision stays
 # empty); the latest one decides. Exits 3 with the reason when one holds, and when gh can't answer.
 gates() {
@@ -97,8 +100,8 @@ gates() {
     [ "$rc" -eq 0 ] || continue
     if [ -n "$who" ]; then
       echo "note: #$n waits on a fix and no worktree says which of ${who//,/, } wrote it: not held for it"
-    elif named_next "$n"; then
-      echo "note: #$n waits on a fix that $name's handoff names as its next work: not held for it"
+    elif named_open "$n"; then
+      echo "note: #$n waits on a fix that $name's handoff names as open work: not held for it"
     else
       echo "held: $name has PR #$n with changes requested"; exit 3
     fi

@@ -8,7 +8,7 @@ import './people.css';
 import { createBuilds, crewOf } from './builds.js';
 import { pickedIn } from '../panels/newSentence.js';
 import { h, setText, setHidden, fmtMoney, calendarDate, toggleClass } from '../dom.js';
-import { portraitImg } from '../widgets.js';
+import { portraitImg, moodFace } from '../widgets.js';
 import { phoneLayout } from '../media.js';
 import { weeklyNet, totalMrr, liveProducts, groupEffects } from '../hud.js';
 import { boxRevenue } from '../../sim/boxed.js';
@@ -19,6 +19,7 @@ import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatC
 import { createTips } from './tips.js';
 import { createFigureTips } from './figureTips.js';
 import { goNeed } from '../needs.js';
+import { wornOut } from '../panels/peopleList.js';
 import { createNumbers } from './numbers.js';
 import { createQuestion } from './question.js';
 import { createSmallQuestion } from './smallQuestion.js';
@@ -81,7 +82,10 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const incomeStat = fig('Income', h('div.nx-figrow', null, income, boxes));
   const incomeName = incomeStat.firstChild;
   // Income and team give up their place where the bar is short of room.
-  const teamStat = fig('Team', team);
+  const teamMood = h('span.nx-teammood');
+  // What the face says now; unset until it is first drawn, since a happy team's word is null.
+  let moodShown;
+  const teamStat = fig('Team', h('div.nx-teamrow', null, teamMood, team));
   for (const el of [incomeStat, teamStat]) el.classList.add('nx-s-extra');
   // What has been shown stays for as long as this company is on screen.
   const seenYet = new WeakMap();
@@ -289,7 +293,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     // One person speaks for all who are idle (the list counts the rest), and not over a party.
     const isLeft = left.for(s);
     const idle = performance.now() < partyUntil ? [] : idlePeople(s).filter((p) => !p.remote && !isLeft(`idle:${p.id}`)).slice(0, 1);
-    const marks = idle.map((p) => ({ id: p.id, ring: true, text: `Give ${firstName(p)} work`, onClick: () => open('staff', { staffId: p.id }) }));
+    const marks = idle.map((p) => ({ id: p.id, ring: true, text: `Give ${firstName(p)} work`, onClick: () => open('staff', { tab: 'team' }) }));
     const desk = deskOffer(s);
     if (desk) marks.push({ seat: desk, plus: !peopleOpen(), text: 'Hire for this desk', onClick: () => open('staff', { tab: 'hire', desk: true }) });
     office.set(marks);
@@ -327,8 +331,11 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       toggleClass(b, 'nx-held', SPEEDS[i][0] === (s.pendingDecision || heldByDrawer ? 0 : speed));
       toggleClass(b, 'nx-other', SPEEDS[i][0] > 0 && SPEEDS[i][0] !== lastSpeed);
     });
-    setHidden(stopped, !s.pendingDecision && !heldByDrawer);
-    setText(stopped, heldByDrawer ? 'Stopped while this is open' : 'Stopped for your answer');
+    // An open panel has the room the line would take.
+    const away = speed === 0 && !!controls.awayPaused && !drawerClose();
+    toggleClass(root, 'nx-told', away && !s.pendingDecision);
+    setHidden(stopped, !s.pendingDecision && !heldByDrawer && !away);
+    setText(stopped, s.pendingDecision ? 'Stopped for your answer' : heldByDrawer ? 'Stopped while this is open' : 'Paused while you were away');
     toggleClass(root, 'nx-unstarted', waiting);
     lastS = s;
     builds.update(s, size);
@@ -420,6 +427,12 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       setText(boxes, boxed && !boxesOnly ? `+${sales} boxes` : '');
       setHidden(boxes, !boxed || boxesOnly);
       setText(team, `${s.staff.length} of ${capacityOf(s)}`);
+      // One face for the team: flat as soon as anyone here is burnt out, coasting or worn out.
+      const unhappy = s.staff.filter((p) => p.mood === 'burnout' || p.mood === 'coasting').length;
+      const worn = s.staff.filter(wornOut).length;
+      const says = unhappy ? `${unhappy} unhappy` : worn ? `${worn} worn out` : null;
+      if (says !== moodShown) teamMood.replaceChildren(moodFace(says ? 'coasting' : 'ok', 20, says));
+      moodShown = says;
       const flow = s.debtFlow?.net;
       setText(debt.rate, Number.isFinite(flow) && Math.abs(flow) >= 0.05 ? `${flow > 0 ? '+' : ''}${flow.toFixed(1)}/wk` : '');
 
@@ -515,13 +528,15 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     yak.classList.add('nx-fresh');
   }
 
-  // On a small window or a phone the chat rises into the needs list's room, so the list ends above it.
+  // On a small window or a phone the chat and the video call rise into the needs list's room, so the list ends above them.
   let needsCap = '';
+  const underNeeds = (el) => el?.offsetHeight && el.offsetLeft < needs.offsetLeft + needs.offsetWidth && needs.offsetLeft < el.offsetLeft + el.offsetWidth;
   function clearNews() {
     let cap = '';
-    if (root.dataset.size !== 'desktop' && yak.offsetHeight && !yak.classList.contains('nx-small-open')
-      && yak.offsetLeft < needs.offsetLeft + needs.offsetWidth && needs.offsetLeft < yak.offsetLeft + yak.offsetWidth) {
-      cap = `${Math.max(0, yak.offsetTop - needs.offsetTop - 8)}px`;
+    if (root.dataset.size !== 'desktop') {
+      const news = yak.classList.contains('nx-small-open') ? null : yak;
+      const tops = [news, layer.querySelector(':scope > .callgrid')].filter(underNeeds).map((el) => el.offsetTop);
+      if (tops.length) cap = `${Math.max(0, Math.min(...tops) - needs.offsetTop - 8)}px`;
     }
     if (cap === needsCap) return;
     needsCap = cap;

@@ -35,6 +35,27 @@ describe('the people list', () => {
     expect(groupsOf(s).find((g) => g.key === 'maintenance')).toMatchObject({ note: 'nobody on it', people: [] });
   });
 
+  it('shows each person the face for their mood, by name too', () => {
+    const s = game();
+    s.staff[1].mood = 'coasting';
+    const list = peopleList({ getState: () => s }, { openCard: () => {}, compare: () => {} });
+    list.update(s, true);
+    const face = (p) => list.el.querySelector(`[data-staff="${p.id}"] [data-icon^="mood."]`);
+    expect(face(s.staff[1]).dataset.icon).toBe('mood.coasting');
+    expect(face(s.staff[1]).getAttribute('aria-label')).toBeTruthy();
+    expect(face(s.staff[2] ?? s.staff[0]).dataset.icon).toBe('mood.ok');
+  });
+
+  it('never gives a worn-out person the smile', () => {
+    const s = game();
+    Object.assign(s.staff[0], { mood: 'ok', strain: 95 });
+    const list = peopleList({ getState: () => s }, { openCard: () => {}, compare: () => {} });
+    list.update(s, true);
+    const face = list.el.querySelector(`[data-staff="${s.staff[0].id}"] [data-icon^="mood."]`);
+    expect(face.dataset.icon).toBe('mood.coasting');
+    expect(face.getAttribute('aria-label')).toBe('Worn out');
+  });
+
   it('says why someone is away', () => {
     const s = game();
     const p = s.staff[1];
@@ -61,7 +82,7 @@ describe('the people list', () => {
     list.update(s, true);
     expect(list.el.querySelector('.nx-p-idle b').textContent).toContain(`${s.staff[0].name} is idle`);
     list.el.querySelector('.nx-p-else').click();
-    expect(openCard).toHaveBeenCalledWith(s.staff[0].id);
+    expect(openCard).toHaveBeenCalledWith(s.staff[0].id, { work: true });
     list.el.querySelector('.nx-p-leave').click();
     expect(left.has(`idle:${s.staff[0].id}`)).toBe(true);
     expect(list.el.querySelector('.nx-p-idle b')?.textContent ?? '').not.toContain(s.staff[0].name);

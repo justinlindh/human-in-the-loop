@@ -26,6 +26,7 @@ import { y2kProjectOpen } from './y2k.js';
 import { Y2K_PROJECT } from '../data/y2k.js';
 import { isPeriod, periodCopy } from '../data/period-content.js';
 import { newInventory, applyMaster, launchEvent } from './boxed.js';
+import { announceLaunch } from './launch-note.js';
 import { scoreParts, newReason, updateReason } from './score-reason.js';
 
 const STAT_LABEL = { features: 'Features', polish: 'Polish', reliability: 'Reliability', novelty: 'New ideas' };
@@ -249,7 +250,7 @@ function launchNew(ctx, j, team) {
   delete state.comboIdeas[combo];
   for (const c of state.campaigns) if (c.projectId === j.id) { c.projectId = null; c.productId = product.id; }
   state.stats.launches++;
-  ctx.emit(launchEvent(product));
+  announceLaunch(ctx, product);
   ctx.state.flags.lastPauseWeek = ctx.state.week;
   ctx.emit({ type: 'celebrate', staffId: null, cause: `${product.name} launched` });
   ctx.emit({ type: 'toast', text: `${product.name} launched! Reviews average ${product.score}.`, tone: product.score >= 6 ? 'good' : 'warn' });
