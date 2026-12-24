@@ -625,7 +625,8 @@ const CHECKS = {
         if (!document.querySelector('.hitl.nx-calm')) return [];
         const box = (sel) => document.querySelector(sel).getBoundingClientRect();
         const keys = box('.nx-keys'), money = box('.nx-money'), out = [];
-        if (Math.abs((keys.top + keys.bottom) - (money.top + money.bottom)) > 32) out.push('the keys left the money\'s line');
+        // A question card puts the keys away, which is no move.
+        if (keys.width && Math.abs((keys.top + keys.bottom) - (money.top + money.bottom)) > 32) out.push('the keys left the money\'s line');
         for (const el of document.querySelectorAll('.nx-top .nx-fig, .nx-top .nx-runway')) {
           const r = el.getBoundingClientRect();
           if (r.width && Math.min(r.right, keys.right) - Math.max(r.left, keys.left) > 1 && Math.min(r.bottom, keys.bottom) - Math.max(r.top, keys.top) > 1) out.push(`the keys cover "${el.textContent}"`);

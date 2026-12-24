@@ -26,6 +26,9 @@
   /* The figures are a size down here, so the money, the week's and three keys share one line. */
   .hitl.nx-calm .nx .nx-top .nx-counter { font-size: var(--text-number-m); letter-spacing: 0; padding-inline: var(--space-2); }
   .hitl.nx-calm .nx .nx-top .nx-stat .nx-fig { font-size: var(--text-number-s); }
+  /* A long sum is a size down again, keeping every digit, so the week's figure keeps its room. */
+  .hitl.nx-calm .nx .nx-top .nx-counter.nx-long { font-size: var(--text-body); padding-inline: var(--space-1); }
+  .hitl.nx-calm .nx[data-size="phone"] .nx-top .nx-money { min-width: 0; }
   /* A runway takes the label's line, and may take two; "/wk" then says what the figure is. */
   .hitl.nx-calm .nx .nx-top .nx-stat.nx-counted > span { display: none; }
   .hitl.nx-calm .nx .nx-top .nx-stat.nx-counted .nx-figrow { flex-direction: column-reverse; align-items: flex-start; gap: 0; }
