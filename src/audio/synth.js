@@ -1,4 +1,4 @@
-// Placeholder audio, synthesized into AudioBuffers when a real asset is missing: short tonal UI and
+// Placeholder audio, synthesized into AudioBuffers for an id with no delivered asset: short tonal UI and
 // SFX sounds, stingers, one looping bed per era in its key and tempo, gibberish voice barks per
 // bank and emotion, and a crowd murmur. Every generator is deterministic.
 
@@ -52,9 +52,6 @@ const SFX = {
   'ui/unlock': [[0, 784, 0.08, 'tri', 0.4], [0.08, 1047, 0.08, 'tri', 0.4], [0.16, 1319, 0.22, 'sine', 0.45]],
   'ui/goal': [[0, 659, 0.1, 'tri', 0.4], [0.1, 880, 0.1, 'tri', 0.4], [0.2, 1175, 0.3, 'tri', 0.45]],
   'sfx/hire': [[0, 587, 0.09, 'tri', 0.45], [0.09, 740, 0.09, 'tri', 0.45], [0.18, 880, 0.2, 'tri', 0.45]],
-  // Silent: a loop starts on its placeholder while the recording decodes, and this one must not beep.
-  'sfx/fridge_hum': [[0, 100, 0.05, 'sine', 0]],
-  'sfx/agent_typing': [[0, 100, 0.05, 'sine', 0]],
   'sfx/farewell': [[0, 523, 0.12, 'tri', 0.4], [0.12, 659, 0.12, 'tri', 0.4], [0.24, 880, 0.35, 'sine', 0.4]],
   'sfx/resign': [[0, 440, 0.16, 'sine', 0.45, 392], [0.16, 349, 0.3, 'sine', 0.45, 330]],
   'sfx/alarm': [[0, 880, 0.18, 'saw', 0.25, 660], [0.2, 880, 0.18, 'saw', 0.25, 660], [0.4, 880, 0.18, 'saw', 0.25, 660]],

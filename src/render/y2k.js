@@ -253,8 +253,8 @@ export function createY2kMoment({ recs, office, parent, getProps, ringSpots, cle
         : beat === 'nothing' ? '01 JAN 2000 · 00:00:00. Nothing happens. The servers keep humming.'
           : 'One printer wakes up. INVOICE · 01/01/1900. Happy new century, Accounts.';
     if (m.row) atClock(m, countdown);
-    // The player's view cuts the clock's wall away and no close camera came for it, or the player ended it
-    // before midnight: nobody stands looking at a wall that isn't there.
+    // The player's view cuts the clock's wall away and no close camera came for it, or it went before
+    // midnight: nobody stands looking at a wall that isn't there.
     if (m.row && m.asked && !office.clock?.up && !askSwoop('filming') && (m.t < countdown || !m.film) && lasts(m) - m.t > WORTH_IT) {
       if (!past) read('23:59');
       leaveClock(m);

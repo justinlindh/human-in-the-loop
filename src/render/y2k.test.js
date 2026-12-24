@@ -23,11 +23,14 @@ function play() {
   const says = () => R.scene.getObjectByName('y2k_dial')?.userData.says ?? null;
   const told = [];
   addEventListener('hitl:swoop', (e) => told.push(e.detail.active));
+  const ended = [];
+  addEventListener('hitl:moment', (e) => { if (e.detail.phase === 'end') ended.push(e.detail.key); });
   let n = 0;
   // One rollover in a game of its own. turned: the view is turned beforehand so that it cuts away the clock's
   // wall. turnAt: the seconds after which it is turned so. skip: the seconds after which the player ends it.
-  // away: the player leaves the window two seconds into the shot.
-  const scene = ({ turned = false, swoops = true, quality = 'medium', skip = null, turnAt = null, away = false } = {}) => {
+  // away: the player leaves the window two seconds into the shot. press: the seconds into the shot at which
+  // the player presses once, anywhere.
+  const scene = ({ turned = false, swoops = true, quality = 'medium', skip = null, turnAt = null, away = false, press = null } = {}) => {
     R.setQuality(quality);
     if (turned) { R.rotateView(-1); run(2); }
     R.swoop.setGame('y2k' + n++);
@@ -40,6 +43,12 @@ function play() {
       frame();
       if (skip && i === skip * 30) R.endSpotlight();
       if (i === (turnAt ?? 0) * 30) R.rotateView(-1);
+      if (press && !g.press && g.frames === Math.round(press * 30)) {
+        const heard = ended.length;
+        dispatchEvent(Object.assign(new Event('pointerdown', { cancelable: true }), { pointerId: 1 }));
+        frame();
+        g.press = { scene: !!R.moments.y2k, spot: R.spotlight()?.kind ?? null, filming: R.swoop.active, staged: R.moments.active.length, ended: ended.slice(heard) };
+      }
       if (away && !g.away && g.frames === 60) {
         const before = R.swoop.debug, heard = told.length;
         R.setSpeed(0); run(10);
@@ -82,7 +91,8 @@ function play() {
   };
   run(6);
   const out = { full: scene(), turned: scene({ turned: true }), off: scene({ swoops: false }), offTurned: scene({ swoops: false, turned: true }), low: scene({ quality: 'low' }), cut: scene({ skip: 7 }),
-    late: scene({ turnAt: 3 }), offLate: scene({ swoops: false, turnAt: 3 }), away: scene({ away: true }), early: scene({ skip: 1 }) };
+    late: scene({ turnAt: 3 }), offLate: scene({ swoops: false, turnAt: 3 }), away: scene({ away: true }), early: scene({ skip: 1 }),
+    pressed: [1, ${Y2K.midnight - 1}, ${Y2K.midnight + 3}].map((press) => scene({ press })) };
   // The same company loaded again a week later, and another that hasn't got there yet.
   const later = structuredClone(S), before = structuredClone(S);
   later.flags.y2k.stage = 'after'; delete before.flags.y2k; before.seed = 99;
@@ -199,5 +209,12 @@ describe('the last seconds of 1999', () => {
     expect(r.cut.on).not.toBe(null);
     expect(r.cut.frames).toBeLessThan(2.5 * 30);
     expect(r.cut.wallAfter).toBe(true);
+  });
+  it('are over at one press in the shot, scene and all, whenever it comes', () => {
+    for (const g of r.pressed) {
+      expect(g.press).toEqual({ scene: false, spot: null, filming: false, staged: 0, ended: ['y2k_rollover'] });
+      expect(g.says).toBe('00:00');
+      expect(g.day).toBeCloseTo(0.5, 5);
+    }
   });
 });
