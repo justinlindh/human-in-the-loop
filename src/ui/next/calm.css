@@ -105,6 +105,8 @@
   @media (max-width: 360px) and (max-height: 640px) {
     .hitl.nxt.nx-calm.incident-open .nx[data-size="phone"] .nx-builds { display: none; }
     .hitl.nxt.nx-calm:is(.incident-open, .s-drawer) .nx .nx-top .nx-company { display: none; }
+    /* With no name before it, a fallen number stands inside the bar's edge. */
+    .hitl.nxt.nx-calm:is(.incident-open, .s-drawer) .nx[data-size="phone"] .nx-top .nx-numbers:not(.nx-plain) { margin-left: 0; }
     /* What is left of that row keeps the whole of its width. */
     .hitl.nxt.nx-calm:is(.incident-open, .s-drawer) .nx[data-size="phone"] .nx-top .nx-meter.nx-m-debt:not([hidden]) { flex: 1 0 auto; justify-content: flex-end; min-height: 26px; }
   }
