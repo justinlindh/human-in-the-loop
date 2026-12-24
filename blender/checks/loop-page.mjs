@@ -18,7 +18,9 @@ export const SHIM = `(() => {
   window.setInterval = (fn, ms = 0, ...a) => { const id = seq++; timers.set(id, { at: now + Math.max(1, Number(ms) || 0), fn, a, every: Math.max(1, Number(ms) || 0) }); return id; };
   window.clearTimeout = window.clearInterval = (id) => { timers.delete(id); };
   window.requestAnimationFrame = (cb) => { const id = seq++; rafs.push({ id, cb }); return id; };
-  window.cancelAnimationFrame = (id) => { rafs = rafs.filter((r) => r.id !== id); };
+  // The frame being run, which a callback in it can still cancel from, as in a browser.
+  let due = [];
+  window.cancelAnimationFrame = (id) => { rafs = rafs.filter((r) => r.id !== id); due = due.filter((r) => r.id !== id); };
   // A throw is reported as uncaught, as in a browser, so the page's error listeners (pageerror) get it
   // while the other due callbacks still run.
   const run = (fn, a) => { try { if (typeof fn === 'function') fn(...a); } catch (e) { reportError(e); } };
@@ -26,15 +28,29 @@ export const SHIM = `(() => {
     for (let i = 0; i < n; i++) {
       now += 1000 / 30;
       for (const [id, t] of [...timers].sort((x, y) => x[1].at - y[1].at)) {
-        if (t.at > now) continue;
+        if (t.at > now || !timers.has(id)) continue;
         if (t.every) t.at += t.every; else timers.delete(id);
         run(t.fn, t.a);
       }
-      const due = rafs; rafs = [];
-      for (const r of due) run(r.cb, [now]);
+      due = rafs; rafs = [];
+      while (due.length) run(due.shift().cb, [now]);
     }
   };
 })();`;
+
+// Waits for the game and renderer (with `playing`, for a game under way). Loading (models, fonts) runs
+// on real promises; frames keep the page's own timers moving. Throws, naming any boot error, if they
+// are not up within `timeout` real milliseconds.
+export async function waitForBoot(page, { playing = false, timeout = 120000 } = {}) {
+  const until = Date.now() + timeout;
+  while (!(await page.evaluate((p) => !!((p ? window.__HITL?.playing : window.__HITL) && window.__hitlRender?.ready), playing))) {
+    const bootError = await page.evaluate(() => window.__HITL_BOOT_ERROR ?? null);
+    if (bootError) throw new Error(`the game failed to boot: ${bootError}`);
+    if (Date.now() > until) throw new Error(`the game had not booted ${timeout / 1000} s after the page loaded`);
+    await page.evaluate(() => window.__frame(1));
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
 
 // A page on `base` with the shim installed and `snapshotFile` waiting in localStorage, loaded once the
 // game and renderer are ready. Returns { page, errors }; nothing has been continued yet.
@@ -46,13 +62,8 @@ export async function openLoopPage(browser, base, snapshotFile, { width = 1280, 
   await page.addInitScript((list) => { for (const [k, v] of list) localStorage.setItem(k, v); }, await snapshotEntries(snapshotFile));
   const params = new URLSearchParams(query);
   if (!params.has('quality')) params.set('quality', quality);
-  await page.goto(`${base}?${params}`, { waitUntil: 'load' });
-  // Loading (models, fonts) runs on real promises; frames keep the page's own timers moving.
-  for (let i = 0; i < 1200; i++) {
-    if (await page.evaluate(() => !!(window.__HITL && window.__hitlRender?.ready))) break;
-    await page.evaluate(() => window.__frame(1));
-    await new Promise((r) => setTimeout(r, 50));
-  }
+  await page.goto(`${base}?${params}`, { waitUntil: 'load', timeout: 90000 });
+  await waitForBoot(page);
   // The caller continues the snapshot; it plays on with the switches the index was built with.
   await pinIndexPacing(page);
   return { page, errors };

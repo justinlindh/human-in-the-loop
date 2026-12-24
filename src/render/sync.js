@@ -2,7 +2,7 @@ import { B } from '../sim/balance.js';
 import { GROWTH, DEAL } from './growth-tune.js';
 import { createMomentSpeech } from './moment-speech.js';
 import { createSpeechBudget } from './speech-budget.js';
-import { createStandupSpeech, standupContext, standupRevision, standupText } from './standup-speech.js';
+import { createStandupSpeech, standupContext, standupRevision, standupText, silentMark } from './standup-speech.js';
 import * as THREE from 'three';
 import { createCharacter, LYING, RETAIL_BOX_TINTS } from './character.js';
 import { wardrobeEra } from './wardrobe.js';
@@ -2909,7 +2909,10 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   let standupCount = 0;
 
   function deskStandup(lines) {
-    for (const l of lines) emote(recs.get(l.staffId), l.text ? 'lightbulb' : 'zzz', 1.4);
+    for (const l of lines) {
+      const r = recs.get(l.staffId), mark = l.text ? 'lightbulb' : r && silentMark(r.staff, isTired(r.staff));
+      if (mark) emote(r, mark, 1.4);
+    }
     // While a staged standup is still talking, the desk week stays silent so bubbles never overlap.
     if (speed >= 4 || standup) return;
     const said = lines.filter((l) => l.text).sort((a, b) => a.text.length - b.text.length)[0];
@@ -3078,6 +3081,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       st.speech.step(dt, l => {
         const r = recs.get(l.staffId);
         if (!r || r.hidden || !r.temp?.standup) return 'drop';
+        // Nothing to say and nothing to show: the turn passes to the next person.
+        if (!l.text && !silentMark(r.staff, isTired(r.staff))) return 'drop';
         return r.path.length || training.hushes(r) ? 'wait' : 'play';
       }, l => {
         const r = recs.get(l.staffId);
@@ -3091,7 +3096,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
           }
           return seconds;
         }
-        emote(r, r.staff.mood === 'burnout' ? 'zzz' : 'sweat', B.standupSilenceSeconds);
+        emote(r, silentMark(r.staff, isTired(r.staff)), B.standupSilenceSeconds);
         return B.standupSilenceSeconds;
       });
       if (st.speech.done) { st.phase = 'close'; st.t = 0; }
