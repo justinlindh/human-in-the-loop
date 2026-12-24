@@ -25,6 +25,7 @@ const FILM = `${CLEAN}; document.getElementById('clean-shot').textContent += ' #
 const recast = (item) => ({ ...item, setup: `(async () => { ${item.setup ? `await ${item.setup};` : ''} ${PIN_PACING} ${CAST}; ${FILM}; })()` });
 // The hire button names the candidate; the tab "Hire (5)" starts the same way.
 const CLICK_HIRE = `[...document.querySelectorAll('button')].find((b) => b.getClientRects().length && /^Hire [^(]/.test(b.textContent.trim()))?.click()`;
+const NO_CHIPS = `(() => { const st = document.createElement('style'); st.textContent = '.hitl-stat:not(.hitl-banner) { display: none !important; }'; document.head.append(st); })()`;
 // A shot with no decision or incident card over it.
 const noCard = (it) => ({ ...it, setup: `(async () => { await ${it.setup}; document.getElementById('clean-shot').textContent += ' #ui .modal.decision, #ui .nx-card, #ui .inccard { display: none !important; }'; })()` });
 const from = (list, id) => { const it = list.find((i) => i.id === id); if (!it) throw new Error(`no item ${id}`); return it; };
@@ -100,10 +101,11 @@ export const ITEMS = [
   { id: 'million', title: 'million', query: 'seed=1&speed=1&time=day', warmup: 2, seconds: 12,
     setup: `(async () => { await ${PLAY({ weeks: 20 })}; ${CAST}; ${FILM}; const C = await import('/src/render/checks.js'); window.__stage = () => C.setupMillion(window.__hitlRender, window.__HITL.state); })()`,
     actions: [...CLEAR_EARLY, { at: 2, js: 'window.__stage()' }] },
+  // The office's floating stat chips are dropped from the check shot; its banner stays.
   // The same two moments after the move, in the big office. A standup runs long there and one starting
   // cancels the walk to the check's spot, so that shot drops the standup event. The check goes to two
   // people who are in the office, so the founders come in for it: they're the faces the trailer follows.
-  ...[['million-hq', 'setupMillion', 16, FILM, NO_STANDUP, FOUNDERS_IN], ['goodbye-hq', 'setupGoodbye', 10, PLAIN]].map(([id, stage, seconds, hide, quiet, cast = '']) => ({
+  ...[['million-hq', 'setupMillion', 16, `${FILM}; ${NO_CHIPS}`, NO_STANDUP, FOUNDERS_IN],['goodbye-hq', 'setupGoodbye', 10, PLAIN]].map(([id, stage, seconds, hide, quiet, cast = '']) => ({
     id, title: id, query: 'seed=1&speed=1&time=day', warmup: 2, seconds,
     setup: `(async () => { await ${BIG}; ${CAST}; ${cast} ${hide}; const C = await import('/src/render/checks.js'); window.__stage = () => C.${stage}(window.__hitlRender, window.__HITL.state); })()`,
     actions: [...CLEAR_EARLY, ...(quiet ? [{ at: 0, js: quiet }] : []), { at: 2, js: 'window.__stage()' }] })),

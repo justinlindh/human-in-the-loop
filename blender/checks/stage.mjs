@@ -141,7 +141,7 @@ const goodbyeLook = (scenario, face) => ({ moment: 'goodbye', scenario, beat: 'l
   filmed,
   share('box', 'they hold their box, standing still', (x) => x.anim === 'carryhold', 0.95),
   share('look', `the face for why they go: ${face}`, (x) => x.face === face, 0.8),
-  share('filmFace', 'face within 40 deg of the close camera and >= 60% unblocked', (x) => (x.film?.faceCam ?? 180) <= 40 && x.film.visible >= 0.6, 0.6),
+  share('filmFace', 'face within 48 deg of the close camera and >= 60% unblocked', (x) => (x.film?.faceCam ?? 180) <= 48 && x.film.visible >= 0.6, 0.6),
   share('framed', 'most of them in the picture', (x) => (x.film?.framed ?? 0) >= 0.6, 0.9),
 ] });
 

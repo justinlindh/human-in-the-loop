@@ -8,7 +8,6 @@
 // button to the caption, which ends the moment and lets the clock run. At the top speed a
 // spotlight is skipped as it starts, and its caption becomes a toast instead.
 import { pAfter, pClear, pnow } from './pclock.js';
-import { phoneLayout } from './media.js';
 import { h, setText, toggleClass } from './dom.js';
 import { icon } from './icons.js';
 import { MOMENT_CAPTIONS } from '../data/moments.js';
@@ -48,7 +47,7 @@ export function createMomentCaptions(layer, { getRenderer = () => null, getSpeed
     toggleClass(el, 'bare', !!spot && !inShot && !cur && !text.textContent);
     el.classList.toggle('show', showing);
     // Placed last: the line and Skip decide how wide it is.
-    if (el.classList.contains('show')) { place(); measure(); }
+    if (el.classList.contains('show')) measure();
   }
   // How far up from the bottom the caption reaches, so a phone's toasts stack above the whole of it.
   let reach = '';
@@ -81,25 +80,6 @@ export function createMomentCaptions(layer, { getRenderer = () => null, getSpeed
     if (!spot) return;
     sfx('click');
     getRenderer()?.endSpotlight?.();
-  }
-
-  // Just above the bottom menu bar, not the taller Yak column, so it stays off the office floor.
-  // On phones the bottom row stacks and the stylesheet's position is kept.
-  function place() {
-    el.style.bottom = el.style.left = el.style.width = el.style.maxWidth = '';
-    const menu = layer.querySelector('.bottom .menu');
-    // The new screen has its own menu and places the caption from its stylesheet.
-    if (!menu || phoneLayout() || layer.classList.contains('nxt')) return;
-    const box = layer.getBoundingClientRect(), r = menu.getBoundingClientRect();
-    el.style.bottom = `${Math.round(box.bottom - r.top + 14)}px`;
-    // Where the centred line would run under Yak, as on an upright tablet, it centres in the room beside it.
-    const yak = layer.querySelector('.bottom > .chat')?.getBoundingClientRect();
-    if (!yak || yak.top >= r.top - 14) return;
-    const edge = yak.right - box.left + 8, room = box.width - edge - 8;
-    if (edge <= (box.width - el.offsetWidth) / 2 || room < 260) return;
-    el.style.left = `${Math.round(edge + room / 2)}px`;
-    el.style.width = 'max-content';
-    el.style.maxWidth = `${Math.round(room)}px`;
   }
 
   function hide(id) {

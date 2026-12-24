@@ -220,7 +220,8 @@ const ARM_IN_HAIR = 0.15, WAKING_S = 0.5, BRUSH = 0.06;
 export async function runTiredChecks(R, S, { dt = 1 / 30 } = {}) {
   const results = [];
   R.perks.hold = true;
-  for (const p of S.staff) { p.mood = 'ok'; p.strain = 100; p.assignment = { type: 'project', targetId: null }; }
+  // Nobody mentors: a mentor's visit would keep them from their own desk for the whole round.
+  for (const p of S.staff) { p.mood = 'ok'; p.strain = 100; p.assignment = { type: 'project', targetId: null }; p.menteeId = null; }
   const frame = () => { window.__tick(dt * 1000); R.sync(S); R.advance(dt); };
   for (let i = 0; i < 420; i++) frame();   // until everybody has sat down
   const people = R.office.current.desks.flatMap((d) => {
@@ -258,6 +259,10 @@ export async function runTiredChecks(R, S, { dt = 1 / 30 } = {}) {
   };
   for (let i = 0; i < ROUND_S / dt; i++) { frame(); if (i % STEP === 0) measure(); }
   const num = (v) => +(100 * v).toFixed(1);
+  results.push(await tiredTurns(R, S, people, frame, (p, name) => {
+    const pts = vertices(p.root, 3, part([name]));
+    return Math.max(share(pts, p.furniture), exact ? exact(p.root, p.furniture, part([name])) : 0);
+  }));
   for (const p of people) {
     const over = Math.min(1, ...p.footing.map((f) => f.over)), gap = Math.max(0, ...p.footing.map((f) => f.gap));
     const stands = over > 0.9 && gap < 0.004;
@@ -265,6 +270,35 @@ export async function runTiredChecks(R, S, { dt = 1 / 30 } = {}) {
     results.push({ name: `tired:${p.desk.id}`, pass, cups: p.cups, footOnCupPct: num(over), who: p.id, inDeskPct: num(p.worst.desk), deskBy: p.deskBy, inCupsPct: num(p.worst.cups), cupsBy: p.cupsBy, armInHeadPct: num(p.worst.head), cupsInDeskPct: num(p.cupsIn), cupGapM: +p.cupGap.toFixed(3), samples: p.seated });
   }
   return results;
+}
+
+// Tired people told something by a colleague on their left and then by one on their right: turning in the
+// chair and back, they keep their head, body and arms out of their own desk.
+async function tiredTurns(R, S, people, frame, inDesk) {
+  const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  const home = (p) => R.perks.peek(p.id)?.temp == null && Math.hypot(p.root.position.x - p.desk.seat.x, p.root.position.z - p.desk.seat.z) < 0.2;
+  let worst = 0, worstWho = null, turns = 0, turned = 0, lines = 0;
+  for (const side of [1, -1]) for (const p of people) {
+    const off = (o) => wrap(Math.atan2(o.desk.seat.x - p.desk.seat.x, o.desk.seat.z - p.desk.seat.z) - p.desk.seat.rotY);
+    const by = people.find((o) => o !== p && off(o) * side > 0.6);
+    if (!by) continue;
+    for (let i = 0; i < 300 && !home(p); i++) frame();
+    R.handleEvents([{ type: 'say', id: `tired-turn-${lines++}`, week: S.week, staffId: by.id, toId: p.id, text: 'Did you sleep here?' }], S);
+    let most = 0;
+    for (let i = 0; i < 135; i++) {
+      frame();
+      if (!home(p)) break;   // nodded off: measured with the naps
+      most = Math.max(most, Math.abs(wrap(p.root.rotation.y - p.desk.seat.rotY)));
+      if (i % 2 || (most < 0.05)) continue;
+      for (const name of ['head', 'torso', 'armL', 'armR']) {
+        const v = inDesk(p, name);
+        if (v > worst) { worst = v; worstWho = `${p.id} (${name}) at ${p.desk.id}, ${(i / 30).toFixed(1)} s after the line`; }
+      }
+    }
+    turns++;
+    if (most > 0.3) turned++;
+  }
+  return { name: 'tired:turned', pass: turned > people.length && worst < BRUSH, lines: turns, turned, inDeskPct: +(100 * worst).toFixed(1), worstWho };
 }
 
 // A sleeper on each bed at every turn. Beds go up one at a time on the same tiles.
@@ -1895,8 +1929,8 @@ export function setupLaunch(R, S, { first = false, rest = 301 } = {}) {
 }
 
 // Staff member `who` leaves after nine years (goodbye.js); without `who`, the first one the scene can
-// film. -> their id, or null when nobody could be.
-export function setupGoodbye(R, S, { who = null, reason = 'moved_on', rest = 601 } = {}) {
+// film at once. With `wait`, one it films a little later will do. -> their id, or null when nobody could be.
+export function setupGoodbye(R, S, { who = null, reason = 'moved_on', rest = 601, wait = false } = {}) {
   R.perks.hold = true;
   S.pendingDecision = null;
   dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: true } }));
@@ -1908,10 +1942,30 @@ export function setupGoodbye(R, S, { who = null, reason = 'moved_on', rest = 601
     R.swoop.step(0, rest);
     p.hiredWeek = S.week - 9 * 52;
     R.handleEvents([{ type: 'resign', staffId: p.id, name: p.name, fired: false, reason }], S);
-    if (!R.goodbyes.active) continue;
+    if (!R.goodbyes.active && !(wait && R.goodbyes.waiting)) { R.goodbyes.forget(); continue; }
     S.staff = S.staff.filter((q) => q !== p);
     R.sync(S);
     return p.id;
+  }
+  return null;
+}
+
+// Somebody up from their desk leaves: they go back to it for their things, and the scene films them from
+// there. `frame` plays one frame. -> their id, or null when nobody was filmed.
+function goodbyeFromAway(R, S, frame) {
+  for (let i = 0; i < 30 * 90; i++) {
+    R.perks.hold = false;
+    frame();
+    if (i % 15) continue;
+    const p = S.staff.find((q) => {
+      const w = R.walkOf(q.id), desk = R.office.current.desks.find((d) => d.id === R.perks.peek(q.id)?.seat);
+      if (q.founder || !w || w.hidden || !desk) return false;
+      const far = Math.hypot(w.at.x - desk.seat.x, w.at.z - desk.seat.z);
+      return far > 2 && far < 9;
+    });
+    if (!p || !setupGoodbye(R, S, { who: p.id, wait: true })) continue;
+    for (let j = 0; j < 30 * 15 && R.goodbyes.waiting; j++) frame();
+    if (R.goodbyes.active) return p.id;
   }
   return null;
 }
@@ -2066,16 +2120,16 @@ export async function runFirstAlarmChecks(R, S, { dt = 1 / 30 } = {}) {
   return results;
 }
 
-// The goodbye from all four views. They stop and look back at their desk, seen from it with nobody in
-// between; nobody walks into furniture; the camera goes through nothing on its way in or out, and
+// The goodbye from all four views, and once of somebody who was up from their desk. They stop and look
+// back at their desk, seen from it with nobody in between; nobody walks into furniture; the camera goes through nothing on its way in or out, and
 // nobody's head fills the picture; their screen goes dark, and they leave by the door.
 export async function runGoodbyeChecks(R, S, { dt = 1 / 30 } = {}) {
   const results = [];
   const frame = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
   for (let i = 0; i < 240; i++) frame();
   const pos = new THREE.Vector3(), was = new THREE.Vector3(), way = new THREE.Vector3(), cast = new THREE.Raycaster();
-  for (let view = 0; view < 4; view++) {
-    const id = setupGoodbye(R, S), seat = R.goodbyes.debug?.desk ?? null;
+  for (const view of [0, 1, 2, 3, 'away']) {
+    const id = view === 'away' ? goodbyeFromAway(R, S, frame) : setupGoodbye(R, S), seat = R.goodbyes.debug?.desk ?? null;
     const out = { frames: 0, worst: 0, face: 180, seen: 1, framed: 1, looked: 0, through: null, headNear: Infinity, ownHead: Infinity, dark: false };
     const { targets, drawn } = R.office.sightBlockers({ shell: true });
     for (let i = 0; id && i < 30 * 8 && R.goodbyes.active; i++) {
