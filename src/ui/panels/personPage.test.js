@@ -7,8 +7,9 @@ describe('the person page', () => {
   });
 
   it('says about how long, and that rest alone will not mend lost meaning', () => {
-    expect(forecastText({ mood: 'ok' }, { weeks: 3, why: 'tired' })).toBe('Burns out in about 3 weeks at this rate.');
-    expect(forecastText({ mood: 'ok' }, { weeks: 1, why: 'meaning' })).toMatch(/about 1 week at this rate\..*rest alone won't fix that/);
+    expect(forecastText({ mood: 'ok' }, { weeks: 3, why: 'tired' })).toBe('Burns out in about 3 weeks at this rate, and after that they may quit.');
+    expect(forecastText({ mood: 'ok', strain: 95 }, null)).toMatch(/may quit/);
+    expect(forecastText({ mood: 'ok' }, { weeks: 1, why: 'meaning' })).toMatch(/about 1 week at this rate, and after that they may quit\..*rest alone won't fix that/);
   });
 
   it('says a burnt-out person is still working', () => {

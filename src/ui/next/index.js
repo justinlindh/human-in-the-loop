@@ -327,8 +327,11 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       toggleClass(b, 'nx-held', SPEEDS[i][0] === (s.pendingDecision || heldByDrawer ? 0 : speed));
       toggleClass(b, 'nx-other', SPEEDS[i][0] > 0 && SPEEDS[i][0] !== lastSpeed);
     });
-    setHidden(stopped, !s.pendingDecision && !heldByDrawer);
-    setText(stopped, heldByDrawer ? 'Stopped while this is open' : 'Stopped for your answer');
+    // An open panel has the room the line would take.
+    const away = speed === 0 && !!controls.awayPaused && !drawerClose();
+    toggleClass(root, 'nx-told', away && !s.pendingDecision);
+    setHidden(stopped, !s.pendingDecision && !heldByDrawer && !away);
+    setText(stopped, s.pendingDecision ? 'Stopped for your answer' : heldByDrawer ? 'Stopped while this is open' : 'Paused while you were away');
     toggleClass(root, 'nx-unstarted', waiting);
     lastS = s;
     builds.update(s, size);
