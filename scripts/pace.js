@@ -14,7 +14,7 @@
 // 'eager' acts every week exactly like the balance harness, so the game matches runBot.
 // --browser observes the real browser loop instead, with a player reading at human speed
 // ([--wpm 200] [--choose 4] [--menu-seconds 10], or --flat for the old bot timing) from a seeded,
-// [--era <id>] or [--load <save>] start. See docs/toolkit/pace.md for its player policy, record
+// [--era <id>] or [--load <save>] start; --query 'ui=next' adds URL parameters. See docs/toolkit/pace.md for its player policy, record
 // schema, sampling limits and screenshot evidence.
 import { MOMENT_KINDS } from '../src/render/spotlight-kinds.js';
 import { createGrowthMoments } from '../src/render/growth-moments.js';

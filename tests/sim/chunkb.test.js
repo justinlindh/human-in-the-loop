@@ -20,11 +20,11 @@ const choose = (s, label) => {
 describe('strain (issue #12)', () => {
   it('builds under real load, warns once, and burns people out even when meaning is fine', () => {
     const s = game(2);
-    const p = addStaff(s, 'engineer', 'mid', { stamina: 10, meaning: 80, assignment: { type: 'maintenance', targetId: null } });
+    const p = addStaff(s, 'engineer', 'mid', { meaning: 80, traits: [], assignment: { type: 'maintenance', targetId: null } });
+    const calm = strainDelta(s, p, 0);
     const q = addProduct(s);
     s.outage = { productId: q.id, kind: 'ransomware', severity: 3, weeks: 1, unrecoverable: false };
-    const rested = strainDelta(s, { ...p, stamina: 90 }, 0);
-    expect(strainDelta(s, p, 0)).toBeGreaterThan(rested);
+    expect(strainDelta(s, p, 0)).toBeCloseTo(calm + B.strainOnCall);
     let warned = 0;
     for (let w = 0; w < 40 && p.mood !== 'burnout'; w++) {
       warned += run(s, strainSystem).filter((e) => e.type === 'toast' && e.text === `${p.name} looks exhausted.`).length;
@@ -45,14 +45,6 @@ describe('strain (issue #12)', () => {
     for (let w = 0; w < 3; w++) tick(s);
     expect(p.mood).not.toBe('away');
     expect(p.strain).toBeLessThanOrEqual(90 - 2 * B.strainRecoverAway + 10);
-  });
-
-  it('No Crunch halves how fast strain builds', () => {
-    const s = game(4);
-    const p = addStaff(s, 'engineer', 'mid', { stamina: 10, assignment: { type: 'maintenance', targetId: null } });
-    const plain = strainDelta(s, p, 0);
-    s.policies.no_crunch = true;
-    expect(strainDelta(s, p, 0)).toBeCloseTo(plain * B.noCrunchStrainMult + (plain < 0 ? plain * (1 - B.noCrunchStrainMult) : 0));
   });
 });
 

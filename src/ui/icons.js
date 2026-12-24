@@ -76,7 +76,7 @@ export const ICONS = {
   'brand.desknet': { ...I('', 'DeskNet terminal emblem', 18), svg: '<path d="M2 3h20v15H2zm5 18h10" fill="#14271c" stroke="#80df92" stroke-width="2"/><path d="m5 7 3 3-3 3m6 0h6" fill="none" stroke="#80df92" stroke-width="2"/>' },
   'bot.news': I('📰', 'Yak avatar for @newsbot', 13),
   'bot.build': I('🔧', 'Yak avatar for @buildbot', 13),
-  'battery.low': I('🪫', 'Tired marker (stamina under 25), running-on-empty warnings', 14),
+  'battery.low': I('🪫', 'Tired marker (energy at 40 or less), running-on-empty warnings', 14),
   'mic.off': I('🔇', 'Muted marker in the lockdown call grid', 14),
   home: I('🏠', 'Remote staff marker, video call grid', 14),
   'item.couch': I('🛋️', 'Office build palette', 30),

@@ -100,7 +100,7 @@ export const OFFICE_NODS = [
     title: 'About Saturday',
     text: '{name} leans on your desk holding a coffee mug. "Yeahhh. So if you could go ahead and have everyone come in on Saturday, that would be great."',
     choices: [
-      { label: 'Saturday it is', hint: 'Output up for 2 weeks; everyone more strained; the team hates it', effects: {
+      { label: 'Saturday it is', hint: 'Output up for 2 weeks; everyone\'s energy down; the team hates it', effects: {
         modifier: { key: 'output', value: N.saturdayOutput, weeks: N.saturdayWeeks, label: 'Saturdays' }, teamStrain: N.saturdayStrain, teamMeaning: N.saturdayMeaning },
       outcome: 'Saturday happens. Someone brings bagels. Nobody forgives anyone.' },
       { label: 'No. Mmkay?', hint: '{name} is put out; the team likes it', effects: { teamMeaning: N.saturdayNoTeam, meaning: N.saturdayNoSubject },

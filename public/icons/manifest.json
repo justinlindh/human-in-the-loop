@@ -1,4 +1,9 @@
 {
  "include": ["glyphs/manifest.json", "items/manifest.json", "topics/manifest.json"],
- "icons": {}
+ "icons": {
+  "mood.ok": { "file": "topics/mood.ok.webp", "size": 24 },
+  "mood.coasting": { "file": "topics/mood.coasting.webp", "size": 24 },
+  "mood.burnout": { "file": "topics/mood.burnout.webp", "size": 24 },
+  "mood.away": { "file": "topics/mood.away.webp", "size": 24 }
+ }
 }

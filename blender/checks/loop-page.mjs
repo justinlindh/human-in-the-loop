@@ -38,13 +38,15 @@ export const SHIM = `(() => {
 
 // A page on `base` with the shim installed and `snapshotFile` waiting in localStorage, loaded once the
 // game and renderer are ready. Returns { page, errors }; nothing has been continued yet.
-export async function openLoopPage(browser, base, snapshotFile, { width = 1280, height = 800, quality = 'medium' } = {}) {
+export async function openLoopPage(browser, base, snapshotFile, { width = 1280, height = 800, quality = 'medium', query } = {}) {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript(SHIM);
   await page.addInitScript((list) => { for (const [k, v] of list) localStorage.setItem(k, v); }, await snapshotEntries(snapshotFile));
-  await page.goto(`${base}?quality=${quality}`, { waitUntil: 'load' });
+  const params = new URLSearchParams(query);
+  if (!params.has('quality')) params.set('quality', quality);
+  await page.goto(`${base}?${params}`, { waitUntil: 'load' });
   // Loading (models, fonts) runs on real promises; frames keep the page's own timers moving.
   for (let i = 0; i < 1200; i++) {
     if (await page.evaluate(() => !!(window.__HITL && window.__hitlRender?.ready))) break;

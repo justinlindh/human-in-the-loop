@@ -151,5 +151,5 @@ export function createMomentCaptions(layer, { getRenderer = () => null, getSpeed
   }
 
 
-  return { hide: () => { clearResult(); hide(); }, update, skip, result: showResult, get spotlight() { return spot; }, get shown() { return el.classList.contains('show') ? text.textContent : null; } };
+  return { hide: () => { clearResult(); hide(); }, update, skip, result: showResult, get resultUp() { return !!result; }, get spotlight() { return spot; },get shown() { return el.classList.contains('show') ? text.textContent : null; } };
 }

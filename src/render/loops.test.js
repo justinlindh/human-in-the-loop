@@ -6,13 +6,16 @@ import { PALETTE } from './palette.js';
 const view = { floorOf: (id) => (id === 'away' ? null : { x: Number(id.slice(1)), z: 2 }), wpp: 0.015, ratio: 1, viewW: 1600 };
 
 describe('the yellow loop', () => {
-  it('draws nothing, and builds nothing, until somebody is asked for', () => {
-    const parent = new THREE.Group(), loops = createLoops({ parent, exposure: 1 });
+  it('is in the scene from the start, so its shader is ready, and draws nothing until somebody is asked for', () => {
+    const parent = new THREE.Group(), loops = createLoops({ parent, exposure: 1 }), [mesh] = parent.children;
+    const empty = () => { expect(mesh.visible).toBe(true); expect(mesh.count).toBe(0); expect(loops.drawn).toBe(0); };
+    empty();
     loops.update(0.1, view);
     loops.set([]);
     loops.update(0.1, view);
-    expect(parent.children).toHaveLength(0);
-    expect(loops.drawn).toBe(0);
+    empty();
+    loops.set(['s1']);
+    expect(parent.children).toEqual([mesh]);
   });
 
   it('goes round everyone asked for who is there, and off again', () => {
@@ -24,7 +27,6 @@ describe('the yellow loop', () => {
     loops.set(null);
     loops.update(0.1, view);
     expect(loops.drawn).toBe(0);
-    expect(parent.children[0].visible).toBe(false);
   });
 
   it('keeps a loop that stays from breathing again', () => {

@@ -152,7 +152,7 @@ export function createMockSim({ scenario = 'floor', seed = 7 } = {}) {
     return {
       id: id('s'), name: `${firstName()} ${pick(LAST)}`, role, seniority, level, xp: int(0, 50),
       skills: { features: int(20, 90), polish: int(20, 90), reliability: int(20, 90), novelty: int(20, 90) },
-      speed: 0.8 + Math.round(r() * 40) / 100, meaning, stamina: int(40, 100), knowledge: int(10, 90),
+      speed: 0.8 + Math.round(r() * 40) / 100, meaning, strain: 100 - int(40, 100), knowledge: int(10, 90),
       traits: r() < 0.6 ? [pick(TRAITS)] : [],
       assignment: { type: DEFAULT_ASSIGNMENT[role], targetId: null },
       mood, burnoutWeeks: mood === 'burnout' ? int(1, 3) : 0, sabbaticalWeeksLeft: 0,

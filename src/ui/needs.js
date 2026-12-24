@@ -5,8 +5,12 @@ import { fmtMoney } from './dom.js';
 import { projectLabel, stalledProject } from './panels/common.js';
 import { strainOf, STRAIN_WARN } from './v2content.js';
 import { clearedByRetailer } from './panels/boxedOrder.js';
+import { capacityOf } from './content.js';
+import { deskCost, deskFits, desksNeeded, hireFee } from './panels/hire.js';
+import { runwayAfterHire } from '../sim/hire-runway.js';
 import { needsSignals } from '../sim/needs.js';
-import { brokenTime } from '../sim/products.js';
+import { brokenTime, maintenanceNeed, shortOf } from '../sim/products.js';
+import { planWork } from '../sim/work.js';
 import { outageHeadline, rogueRisk } from '../sim/incidents.js';
 import { overseers } from '../sim/automation.js';
 import { jobAfterLeave } from '../sim/staff.js';
@@ -33,14 +37,22 @@ export const exhaustedStaff = (s) => s.staff
   .filter((p) => p.mood !== 'away' && p.mood !== 'burnout' && !s.flags?.leaveBooked?.[p.id] && strainOf(p) >= STRAIN_WARN)
   .sort((a, b) => strainOf(b) - strainOf(a));
 
-// How many more people maintenance needs: the shortfall in units of what one person on it covers now. With
-// nobody on it, its own row says so.
+const onUpkeep = (s) => s.staff.filter((p) => p.assignment?.type === 'maintenance' && p.mood !== 'away').length;
+
+// How many more people maintenance needs: what is missing, in units of what one person on it covers now.
+// Infinity where the people on it cover nothing, so no head count would tell. With nobody on it, its own row
+// says so. The week's recorded shortfall can predate who is on it, so the sum is worked again from the team.
 export function upkeepShort(s) {
-  const short = s.ops?.maintenanceShortfall ?? 0;
-  const on = s.staff.filter((p) => p.assignment?.type === 'maintenance' && p.mood !== 'away').length;
-  if (!(short > 0.05) || !on) return 0;
-  return Math.max(1, Math.ceil((on * short) / Math.max(0.05, 1 - short)));
+  const on = onUpkeep(s);
+  if (!on || !((s.ops?.maintenanceShortfall ?? 0) > 0.05)) return 0;
+  const need = maintenanceNeed(s);
+  const cover = planWork(s).maintenance;
+  if (!(shortOf(cover, need) > 0.05)) return 0;
+  return cover > 0 ? Math.max(1, Math.ceil((on * (need - cover)) / cover)) : Infinity;
 }
+
+// Whether that many more is more than the office has room for, so a head count is not the advice to give.
+export const upkeepBeyond = (s, short) => short > Math.max(1, capacityOf(s) - onUpkeep(s));
 
 // Why a failing product keeps failing: 'box' (copies already sold only mend with a patch), 'move' (its move to
 // a new model is overdue), 'maint' (maintenance is short), or null while it is mending by itself.
@@ -140,7 +152,9 @@ export function needList(s, { extra = [], left = () => false, full = false } = {
         note: `${one ? 'It breaks' : 'They break'} more every week until someone is on maintenance.` });
     } else {
       out.push({ ...row, key: `upkeep:${short}`, text: one ? `${one} is slowly wearing out` : 'Your products are slowly wearing out',
-        note: `${short === 1 ? 'One more person' : `${short} more people`} on maintenance should stop it.` });
+        note: short === Infinity ? 'Nobody on maintenance can keep it up. It takes an engineer.'
+          : upkeepBeyond(s, short) ? 'More hands than you have room for. An update, or a stronger engineer on it, would help.'
+            : `${short === 1 ? 'One more person' : `${short} more people`} on maintenance should stop it.` });
     }
   }
   if (weak.length) out.push(failingRow(s, weak));
@@ -205,8 +219,32 @@ export function needList(s, { extra = [], left = () => false, full = false } = {
       go: many ? ['pick', 'idle'] : ['staff', { staffId: idle[0].id }],
     });
   }
+  if (full && !left(FIRST_HIRE)) out.push(...firstHireRow(s));
   for (const r of extra) if (!left(r.key)) out.push({ ...r, leave: [r.key] });
   return out;
+}
+
+const FIRST_HIRE = 'firstHire';
+
+// Says once that the company can carry another person: nobody has been hired yet, the first product has been
+// out a while, and the cash lasts long enough with the cheapest candidate on the payroll. Left once, it stays
+// left; it goes and comes back by itself as the cash does.
+function firstHireRow(s) {
+  if (s.stats?.hires || !s.candidates?.length || !s.products.length) return [];
+  if (s.week - Math.min(...s.products.map((p) => p.launchedWeek)) < B.firstHire.afterLaunchWeeks) return [];
+  const desks = desksNeeded(s);
+  const c = s.candidates.reduce((a, b) => (a.salary <= b.salary ? a : b));
+  const fee = hireFee(c, s);
+  const desk = desks * deskCost();
+  if (s.cash < fee + desk) return [];
+  const { weeks: lasts } = runwayAfterHire({ ...s, cash: s.cash - desk }, { candidateId: c.id });
+  if (lasts !== null && lasts < B.firstHire.runwayWeeks) return [];
+  if (desks && !deskFits(s)) return [];
+  const extras = `${fmtMoney(fee)} to hire${desk ? ` and ${fmtMoney(desk)} for ${desks === 1 ? 'a desk' : `${desks} desks`}` : ''}`;
+  return [{
+    key: FIRST_HIRE, icon: 'team', verb: 'See who', go: ['staff', { tab: 'hire', candidateId: c.id }], leave: [FIRST_HIRE],
+    text: 'You can afford to hire', note: `${first(c)} asks ${fmtMoney(c.salary)}/wk, plus ${extras}.`,
+  }];
 }
 
 const here = (s) => s.staff.filter((p) => p.mood !== 'away');

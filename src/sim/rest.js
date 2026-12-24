@@ -1,7 +1,7 @@
 // Someone who is worn out (#2262): how long until they burn out, and what the player could do about it now.
 import { B } from './balance.js';
 import { clamp, round } from './util.js';
-import { goAway, staminaAfter, validateAssignment, weekAway } from './staff.js';
+import { goAway, validateAssignment, weekAway } from './staff.js';
 import { strainDelta, takeVacation } from './strain.js';
 import { moodOf, weeklyMeaning } from './meaning.js';
 import { trainReason, workshopDue } from './training.js';
@@ -38,7 +38,6 @@ function playWeek(s, p) {
   p.meaning = clamp(p.meaning + (p.mood === 'away' ? B.meaningRecovery.sabbatical : weeklyMeaning(s, p)), 0, 100);
   if (p.mood !== 'away') p.mood = moodOf(p);
   if (workshopDue(s, p)) p.training = null;
-  p.stamina = staminaAfter(s, p);
   for (const x of s.staff) weekAway(s, x);
   if (s.outage) s.outage.weeks++;
   s.week++;

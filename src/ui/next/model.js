@@ -29,8 +29,8 @@ export function sectionsFor(id, s) {
 // The menu a panel is reached through: its own name when it is a menu itself.
 export const menuFor = (id) => SECTIONS.find((g) => g.tabs.some((t) => t.id === id))?.menu ?? id;
 
-// Team stamina, 0 to 100: what is left of each person's strain, over everyone who is in.
-export function teamStamina(s) {
+// Team energy, 0 to 100: what is left of each person's strain, over everyone who is in.
+export function teamEnergy(s) {
   const here = (s.staff ?? []).filter((p) => p.mood !== 'away');
   if (!here.length) return 0;
   return Math.round(here.reduce((a, p) => a + (100 - strainOf(p)), 0) / here.length);
@@ -176,7 +176,7 @@ export function choiceView(parts = [], here = null, named = true) {
   const each = new Map();
   let pooled = 0;
   let vague = false;
-  // Stamina that lands now is counted person by person, so each can be shown their own share.
+  // Energy that lands now is counted person by person, so each can be shown their own share.
   const stamina = (p) => (p.key === 'strain' || p.key === 'teamStrain') && p.amount != null && !p.inWeeks && !p.weeks;
   for (const p of [...parts.filter(stamina), ...together(parts.filter((q) => !stamina(q)), here?.size)]) {
     const ids = p.who === 'product' ? [] : (p.whoIds ?? []).filter((id) => !here || here.has(id));
@@ -206,7 +206,7 @@ export function choiceView(parts = [], here = null, named = true) {
 
 // "You have now" and, with a choice previewed, what it would leave. A figure the choice does not move stays.
 export function totals(s, view) {
-  const now = { cash: s.cash, strain: teamStamina(s), brand: Math.round(s.brand ?? 0) };
+  const now = { cash: s.cash, strain: teamEnergy(s), brand: Math.round(s.brand ?? 0) };
   if (!view) return { now, next: null };
   const next = { ...now };
   const { cells } = view;

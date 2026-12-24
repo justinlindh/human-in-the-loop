@@ -102,6 +102,19 @@ describe('moods and resignations', () => {
     expect(p.burnoutWeeks).toBe(1);
   });
 
+  it('someone burnt out from low Energy is said to need time off; an empty one is not', () => {
+    const said = (over) => {
+      const s = game();
+      const p = plain(s, 'engineer', 'mid', over);
+      return runMeaning(s, 1).find((e) => e.type === 'toast' && e.subjectId === p.id);
+    };
+    const tired = said({ meaning: 80, strain: B.strainBurnout });
+    expect(tired.text).toContain('needs time off');
+    expect(tired.short).toContain('needs time off');
+    expect(tired.short.length).toBeLessThanOrEqual(32);
+    expect(said({ meaning: 5, strain: 0 }).short).toBe('Running on empty');
+  });
+
   it('every resignation is preceded by a warn toast naming that person', () => {
     let resignations = 0;
     for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {

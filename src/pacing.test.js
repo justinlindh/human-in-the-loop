@@ -342,6 +342,13 @@ describe('pacer scheduling', () => {
     expect(now.map((e) => e.type)).toEqual(['incidentResolved', 'decision']);
   });
 
+  // The renderer has to hear of a departure while the person is still in the office.
+  it('presents a resignation at once', () => {
+    const p = createPacer();
+    const now = p.schedule([{ type: 'toast', text: 'a' }, { type: 'resign', staffId: 's1', fired: false }]);
+    expect(now.map((e) => e.type)).toEqual(['resign']);
+  });
+
   it('presents what training gave someone at once, in order, and spreads other people\'s growth', () => {
     const p = createPacer();
     const mine = [{ type: 'trainingLanded', staffId: 'a' }, { type: 'skillTrained', staffId: 'a' }, { type: 'traitEarned', staffId: 'a' }, { type: 'levelUp', staffId: 'a' }, { type: 'promoted', staffId: 'a' }];
