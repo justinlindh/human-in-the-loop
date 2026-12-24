@@ -171,8 +171,10 @@ export function staffPanel(ctx, arg) {
   let comparing = false;
   // Which of the person page's two extra sections is open.
   let more = null;
+  // Set where the way in asked for the person's jobs.
+  let wantsWork = false;
   const list = ctx.next ? peopleList(ctx, {
-    openCard: (id) => { detailId = id; render(); },
+    openCard: (id, { work = false } = {}) => { detailId = id; wantsWork = work; if (work) sinceFor = null; render(); },
     compare: () => { comparing = true; render(); },
   }) : null;
   const compare = ctx.next ? compareView(ctx, {
@@ -319,7 +321,8 @@ export function staffPanel(ctx, arg) {
       sinceList = sinceOf(ctx.growth?.unseen(p.id));
       ctx.growth?.markSeen(p.id);
       // An advisor who points at a job or a control gets it in view.
-      more = landing?.assign || landing?.focus ? 'work' : null;
+      more = wantsWork || landing?.assign || landing?.focus ? 'work' : null;
+      wantsWork = false;
     }
     const since = sinceList;
     const tl = timelineFrom(p, ctx.growth?.timeline(p.id) ?? []);
