@@ -1,7 +1,7 @@
 /* The launch and new-era cards on the new interface's bottom band, over the office. */
-.hitl.nxt .modal-back:has(> .modal.launch), .hitl.nxt .announce-back:has(> .announce.era) { display: flex; align-items: flex-end; justify-content: center; padding: 16px; background: linear-gradient(rgba(42, 38, 48, 0) 35%, rgba(42, 38, 48, 0.3)); }
+.hitl.nxt .modal-back.s-launch.s-launch, .hitl.nxt .announce-back.docked.docked { display: flex; align-items: flex-end; justify-content: center; padding: 16px; background: linear-gradient(rgba(42, 38, 48, 0) 35%, rgba(42, 38, 48, 0.3)); }
 /* The display of a card that is closed is set inline, which this must not undo. */
-.hitl.nxt .modal-back:has(> .modal.launch)[style*="none"] { display: none !important; }
+.hitl.nxt .modal-back.s-launch.s-launch[style*="none"] { display: none !important; }
 
 .hitl.nxt .modal.launch { width: min(1480px, 100%); max-height: calc(100% - 96px); }
 .hitl.nxt .modal.launch .revs { grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); }
@@ -14,7 +14,7 @@
 
 /* A phone stacks them again, and a sideways one gives the card all the height there is. */
 @media (max-width: 599px) {
-  .hitl.nxt .modal-back:has(> .modal.launch), .hitl.nxt .announce-back:has(> .announce.era) { padding: 4px; }
+  .hitl.nxt .modal-back.s-launch.s-launch, .hitl.nxt .announce-back.docked.docked { padding: 4px; }
   .hitl.nxt .announce-back .announce.era { display: flex; }
   .hitl.nxt .announce.era > * { flex: none; }
 }
@@ -24,6 +24,6 @@
   .hitl.nxt .announce.era .erabody { padding: 0.6em 0.9em 0.8em; gap: 0.45em; }
 }
 @media (max-height: 500px) {
-  .hitl.nxt .modal-back:has(> .modal.launch), .hitl.nxt .announce-back:has(> .announce.era) { padding: 4px; }
+  .hitl.nxt .modal-back.s-launch.s-launch, .hitl.nxt .announce-back.docked.docked { padding: 4px; }
   .hitl.nxt .modal.launch, .hitl.nxt .announce-back .announce.era { max-height: 100%; }
 }
