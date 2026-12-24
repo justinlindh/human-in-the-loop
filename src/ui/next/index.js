@@ -8,7 +8,8 @@ import './people.css';
 import { createBuilds, crewOf } from './builds.js';
 import { createLaunchNote } from './launchNote.js';
 import { pickedIn } from '../panels/newPictures.js';
-import { h, setText, setHidden, fmtMoney, calendarDate, toggleClass } from '../dom.js';
+import { h, setText, setHidden, fmtMoney, toggleClass } from '../dom.js';
+import { createY2kDate } from './y2kDate.js';
 import { portraitImg, moodFace } from '../widgets.js';
 import { phoneLayout } from '../media.js';
 import { weeklyNet, totalMrr, liveProducts } from '../money.js';
@@ -90,6 +91,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   for (const el of [incomeStat, teamStat]) el.classList.add('nx-s-extra');
   // What has been shown stays for as long as this company is on screen.
   const seenYet = new WeakMap();
+  const barDate = createY2kDate(getState);
   // A tried choice's cash takes the place of the week's label, where it covers nothing.
   const weekStat = fig('Each week', h('div.nx-figrow', null, week, runway));
   weekStat.prepend(delta);
@@ -312,7 +314,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   let calSig = '';
   function update(s) {
     const now = performance.now();
-    const d = calendarDate(s);
+    const d = barDate(s);
     const small = !phoneLayout() && (innerWidth < 1400 || innerHeight < 700);
     const size = phoneLayout() ? 'phone' : small ? 'small' : 'desktop';
     if (root.dataset.size !== size) { root.dataset.size = size; needsSig = ''; }
