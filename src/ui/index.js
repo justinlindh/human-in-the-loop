@@ -414,7 +414,9 @@ export function createUI({ root, getState, dispatch, controls }) {
   const growthCard = createGrowthCard(layer, { getState, getRenderer: () => controls.renderer ?? controls.getRenderer?.() ?? null });
   const stopWatch = createStopWatch({ getState, getSpeed: () => controls.getSpeed?.() ?? 1 });
   ctx.pathPicked = stopWatch.pathPicked;
-  const swoopFade = createSwoopFade(layer, () => !!(popups.open || announcer.open || getState()?.pendingDecision || getState()?.gameOver) && !gameover.veiled, () => gameover.veiled);
+  // True while the camera is close on an incident: its question waits for the shot to end.
+  const alarmHold = () => (controls.renderer ?? controls.getRenderer?.())?.alarmHold?.() === true;
+  const swoopFade = createSwoopFade(layer, () => !!(popups.open || announcer.open || (getState()?.pendingDecision && !alarmHold()) || getState()?.gameOver) && !gameover.veiled, () => gameover.veiled);
   const whatsNew = createWhatsNew({ layer, sfx, version: BUILD_VERSION,
     note: next ? { id: 'new-interface', text: 'The game has a new interface. To get the old screens back, turn on Classic interface in Settings.' } : null });
   const settings = createSettings({ layer, controls, sfx, getState, toast: (text, tone) => toasts.push(text, tone), whatsNew, classicShown: () => !next });
@@ -582,7 +584,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     gameover.update(state);
     // A question from the week the run ended comes up once the score has.
     // The first user test's card waits while the player watches the stranger.
-    const asked = testHold.holds(state) ? { ...state, pendingDecision: null } : state;
+    const asked = testHold.holds(state) || alarmHold() ?{ ...state, pendingDecision: null } : state;
     if (!gameover.holding) popups.update(asked, { holdLaunch: holdForMoment() || settings.isOpen });
     // A phone's card gets the room between the top bar and the bottom row, so Yak folds while one is up.
     chat.hold(PHONE.matches && !!(popups.open || announcer.open));
