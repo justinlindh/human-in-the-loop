@@ -10,7 +10,7 @@ import { hireFeeMult } from '../../sim/ai-interviews.js';
 import { canTake } from '../../sim/hire-runway.js';
 import { occupiedDesks, assignSeats } from '../../sim/office.js';
 import { runwayLine } from '../hireRunway.js';
-import { createWire } from '../next/beads.js';
+import { createWire } from '../hud/beads.js';
 import { countsMostIn } from './common.js';
 import { ROLES } from '../../data/roles.js';
 
@@ -127,10 +127,10 @@ export function hireView(ctx) {
         : s.staff.length >= cap && (s.office?.placed || s.officeStage < OFFICE_STAGES.length - 1)
           ? h('button.btn.small.primary', { onclick: () => ctx.open('office') }, icon('office'), ' Need more seats? Office') : null;
       const none = () => h('div.empty', { text: 'No candidates right now. Check back soon.' });
-      const header = h('div.nx-h-head', null,
+      const header = h('div.hud-h-head', null,
         fromDesk && emptyDesk(s) ? h('b', { text: 'For the empty desk' }) : seats,
         seatButton,
-        h('span.nx-h-when', { text: nextIn > 0 ? `new people in ${nextIn} wk` : 'new people soon' }));
+        h('span.hud-h-when', { text: nextIn > 0 ? `new people in ${nextIn} wk` : 'new people soon' }));
       if (!s.candidates.length) return [header, none()];
       // Opened for a job, the people who can take it come first.
       const listed = job ? [...s.candidates].sort((a, b) => canTake(b, job) - canTake(a, job)) : s.candidates;
@@ -139,7 +139,7 @@ export function hireView(ctx) {
       const shown = all || others.length <= 2 ? others : others.slice(0, 1);
       const rest = others.length - shown.length;
       return [header, openCard(open, s, bind, room), ...shown.map((c) => row(c, s)),
-        rest ? h('button.btn.nx-h-more', { type: 'button', text: `${rest} more people`, onclick: () => { settle(); all = true; view.invalidate(); } }) : null];
+        rest ? h('button.btn.hud-h-more', { type: 'button', text: `${rest} more people`, onclick: () => { settle(); all = true; view.invalidate(); } }) : null];
     });
 
   // Hire, why it can't, the interview tape and what the hire means for the job asked for.
@@ -184,7 +184,7 @@ export function hireView(ctx) {
       const line = runwayLine({ job, candidateId: c.id });
       bind(line.update);
       runway = line.el;
-    } else if (job) runway = h('div.nx-runway', { text: `Can't take on ${job}` });
+    } else if (job) runway = h('div.hud-runway', { text: `Can't take on ${job}` });
     return { btn, why, watch, runway };
   }
 
@@ -194,38 +194,38 @@ export function hireView(ctx) {
     bind((st) => setText(fee, fmtMoney(hireFee(c, st))));
     // The role's own skills first.
     const ids = [...new Set([...roleSkills(c.role), ...STATS.map((x) => x.id)])];
-    return h('div.cand.nx-h-card', null,
-      h('div.nx-h-who', null, portrait(c, 56), h('div', null,
+    return h('div.cand.hud-h-card', null,
+      h('div.hud-h-who', null, portrait(c, 56), h('div', null,
         h('b.cname', { text: c.name }),
         h('div', { text: titleOf(c) }),
         ...c.traits.map((id) => {
           const t = traitInfo(id, s);
-          return h('div.nx-h-trait', null, h('b', { text: t.name }), t.desc ? `: ${t.desc}` : '');
+          return h('div.hud-h-trait', null, h('b', { text: t.name }), t.desc ? `: ${t.desc}` : '');
         }),
         watch ? h('div.iv-tag', { text: 'Interviewed by our bot' }) : null)),
-      h('div.nx-h-skills', null, ...ids.map((id) => {
+      h('div.hud-h-skills', null, ...ids.map((id) => {
         const value = Math.round(c.skills[id] ?? 0);
         const wire = createWire('know');
         wire.tint(STAT[id].color);
         wire.set(value, { jump: true });
         // The job their role starts in.
         const counts = countsMostIn(s, ROLES[c.role]?.defaultAssignment, id);
-        return h(`div.nx-h-skill${counts ? '.nx-counts' : ''}`, null, h('span', { text: STAT[id].skill }), h('b.num', { text: String(value) }), wire.el,
-          counts ? h('span.nx-countsline', { text: counts }) : null);
+        return h(`div.hud-h-skill${counts ? '.hud-counts' : ''}`, null, h('span', { text: STAT[id].skill }), h('b.num', { text: String(value) }), wire.el,
+          counts ? h('span.hud-countsline', { text: counts }) : null);
       })),
       watch, runway,
-      h('div.nx-h-money', null,
+      h('div.hud-h-money', null,
         h('div', null, h('span', { text: 'Each week' }), h('b.num', { text: fmtMoney(c.salary) })),
         h('div', null, h('span', { text: 'To hire' }), fee),
-        h('div.nx-h-act', null, btn, why)));
+        h('div.hud-h-act', null, btn, why)));
   }
 
   function row(c, s) {
-    return h('button.nx-h-row', { type: 'button', onclick: () => { settle(); ctx.sfx('click'); openId = c.id; view.invalidate(); } },
+    return h('button.hud-h-row', { type: 'button', onclick: () => { settle(); ctx.sfx('click'); openId = c.id; view.invalidate(); } },
       portrait(c, 36),
-      h('span.nx-h-name', null, h('b', { text: c.name }),
+      h('span.hud-h-name', null, h('b', { text: c.name }),
         h('span', { text: `${titleOf(c)}. Best at ${bestSkill(c).skill.toLowerCase()}` }),
-        job && !canTake(c, job) ? h('span.nx-h-cant', { text: `Can't take on ${job}` }) : null,
+        job && !canTake(c, job) ? h('span.hud-h-cant', { text: `Can't take on ${job}` }) : null,
         s.policies?.ai_interviews ? h('span', { text: 'Interviewed by our bot' }) : null),
       h('b.num', { text: `${fmtMoney(c.salary)}/wk` }));
   }

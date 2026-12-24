@@ -102,7 +102,7 @@ export function moodFace(mood, size = 22, says = null) {
 
 // A portrait with that face on its corner, so it takes no room in the row.
 export function withMood(face, mood, size = 18) {
-  return h('span.nx-p-face', null, face, moodFace(mood, size));
+  return h('span.hud-p-face', null, face, moodFace(mood, size));
 }
 
 // Head-and-shoulders portrait element for a person (staff, candidate, or founder archetype).

@@ -2,15 +2,15 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { checkSteps } from '../../scripts/tools/drive.mjs';
 import { MENUS, MENU_KEYS, SECTION_OF, SURFACES } from '../../scripts/tools/ui-surfaces.mjs';
-import { menuFor } from '../../src/ui/next/model.js';
+import { menuFor } from '../../src/ui/hud/model.js';
 
 const source = (f) => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8');
 
 describe('the surfaces the interface offers a driving tool', () => {
   // A renamed class or menu word in the game would otherwise leave a tool waiting on nothing.
   it('names classes and menu words the game still has', () => {
-    const ui = ['question.js', 'smallQuestion.js', 'index.js', 'tips.js', 'chatChrome.js'].map((f) => source(`src/ui/next/${f}`)).join('\n');
-    const classes = new Set(Object.values(SURFACES).join(' ').match(/\.nx-[a-z-]+/gi).map((c) => c.slice(1)));
+    const ui = ['question.js', 'smallQuestion.js', 'index.js', 'tips.js', 'chatChrome.js'].map((f) => source(`src/ui/hud/${f}`)).join('\n');
+    const classes = new Set(Object.values(SURFACES).join(' ').match(/\.hud-[a-z-]+/gi).map((c) => c.slice(1)));
     for (const c of classes) expect(ui, c).toContain(c);
     for (const word of Object.values(MENU_KEYS)) expect(ui).toContain(`name: '${word}'`);
   });

@@ -26,13 +26,13 @@ it('opens one candidate with their cost, and lists the rest as rows until asked 
   const t = view();
   const n = t.state.candidates.length;
   expect(n).toBeGreaterThan(3);
-  expect(document.querySelectorAll('.nx-h-card')).toHaveLength(1);
-  expect(document.querySelectorAll('.nx-h-row')).toHaveLength(1);
-  expect(document.querySelector('.nx-h-money').textContent).toContain('To hire');
-  expect(document.querySelector('.nx-h-more').textContent).toBe(`${n - 2} more people`);
-  document.querySelector('.nx-h-more').click();
+  expect(document.querySelectorAll('.hud-h-card')).toHaveLength(1);
+  expect(document.querySelectorAll('.hud-h-row')).toHaveLength(1);
+  expect(document.querySelector('.hud-h-money').textContent).toContain('To hire');
+  expect(document.querySelector('.hud-h-more').textContent).toBe(`${n - 2} more people`);
+  document.querySelector('.hud-h-more').click();
   t.v.update(t.state, false);
-  expect(document.querySelectorAll('.nx-h-row')).toHaveLength(n - 1);
+  expect(document.querySelectorAll('.hud-h-row')).toHaveLength(n - 1);
 });
 
 it('a row opens that person, and their button hires them once it has settled', () => {
@@ -40,10 +40,10 @@ it('a row opens that person, and their button hires them once it has settled', (
   vi.spyOn(performance, 'now').mockImplementation(() => now);
   const t = view();
   const second = t.state.candidates[1];
-  document.querySelector('.nx-h-row').click();
+  document.querySelector('.hud-h-row').click();
   t.v.update(t.state, false);
-  expect(document.querySelector('.nx-h-card .cname').textContent).toBe(second.name);
-  const hire = () => document.querySelector('.nx-h-card .btn.go');
+  expect(document.querySelector('.hud-h-card .cname').textContent).toBe(second.name);
+  const hire = () => document.querySelector('.hud-h-card .btn.go');
   hire().click();
   expect(t.ctx.act).not.toHaveBeenCalled();
   now += HIRE_SETTLE_MS;
@@ -58,8 +58,8 @@ it('opened for a job, shows somebody who can take it and lists the others who ca
   expect(able.length).toBeGreaterThan(1);
   t.v.focus('maintenance');
   t.v.update(t.state, false);
-  expect(document.querySelector('.nx-h-card .cname').textContent).toBe(able[0].name);
-  expect(document.querySelector('.nx-h-row b').textContent).toBe(able[1].name);
+  expect(document.querySelector('.hud-h-card .cname').textContent).toBe(able[0].name);
+  expect(document.querySelector('.hud-h-row b').textContent).toBe(able[1].name);
 });
 
 it('names the desk the next hire will really take', () => {
@@ -77,5 +77,5 @@ it('says it is for the empty desk when opened from one', () => {
   expect(emptyDesk(t.state)).not.toBeNull();
   t.v.focus(undefined, true);
   t.v.update(t.state, false);
-  expect(document.querySelector('.nx-h-head b').textContent).toBe('For the empty desk');
+  expect(document.querySelector('.hud-h-head b').textContent).toBe('For the empty desk');
 });

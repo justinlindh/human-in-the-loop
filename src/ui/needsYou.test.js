@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { needList as needsYou, standing, comesBack } from './needs.js';
-import { needRows } from './next/model.js';
+import { needRows } from './hud/model.js';
 import { game, addProduct } from '../../tests/sim/helpers.js';
 import { B } from '../sim/balance.js';
 import { weeklyRevenue, weeklyCosts } from '../sim/economy.js';

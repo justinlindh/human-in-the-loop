@@ -1,0 +1,119 @@
+/* An upright phone: one bar at the top, one row above the menu (what needs you, chat, camera), and the
+   office between. */
+@media (max-width: 480px) {
+  /* ---------- the bar ---------- */
+  .hitl.has-hud.hud-calm .hud[data-size="phone"] .hud-top { left: 4px; right: 4px; top: 4px; max-width: none; display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); row-gap: 0; border-width: 4px; padding: 0 var(--space-1) var(--space-1) 0; cursor: pointer; }
+  .hitl.hud-calm .hud .hud-top .hud-company { order: 1; flex: 1 1 0; min-width: 0; flex-direction: row; align-items: baseline; justify-content: flex-start; gap: var(--space-2); min-height: 26px; padding: var(--space-1) var(--space-2); }
+  .hitl.hud-calm .hud .hud-top .hud-name { font-size: var(--text-note); max-width: none; min-width: 0; -webkit-line-clamp: 1; word-break: break-all; }
+  .hitl.hud-calm .hud .hud-top .hud-date { flex: none; font-size: var(--text-label); white-space: nowrap; }
+  .hitl.hud-calm .hud .hud-top .hud-company::after { content: '\25B8'; flex: none; }
+  /* What is low, and messy code, end the name's row in its colours: the name gives up room to them. */
+  .hitl.hud-calm .hud[data-size="phone"] .hud-top .hud-numbers:not(.hud-plain) { order: 2; flex: none; flex-direction: row; align-items: center; gap: var(--space-1); align-self: stretch; position: relative; height: auto; min-width: 0; min-height: 0; margin: 0 0 0 calc(-1 * var(--space-2)); padding: 0 var(--space-1); border: 0; border-radius: 0; box-shadow: none; background: var(--frame); color: var(--on-dark); font-size: var(--text-label); }
+  .hitl.hud-calm .hud[data-size="phone"] .hud-top .hud-numbers.hud-low b { padding: 0 var(--space-1); border-radius: var(--radius-chip); background: var(--danger); color: var(--on-dark); white-space: nowrap; }
+  .hitl.hud-calm .hud[data-size="phone"] .hud-top .hud-numbers:not(.hud-low) b { display: none; }
+  .hitl.hud-calm .hud[data-size="phone"] .hud-top .hud-numbers.hud-plain { display: none; }
+  /* As tall as the name's row and no taller, so the keys below never move; its press area is taller. */
+  .hitl.hud-calm .hud .hud-top .hud-numbers::before { content: ''; position: absolute; inset: -8px 0; }
+  .hitl.hud-calm .hud[data-size="phone"] .hud-top .hud-meter.hud-m-debt:not([hidden]) { order: 3; flex: none; display: flex; align-items: center; align-self: stretch; margin-left: calc(-1 * var(--space-2)); padding: 0 var(--space-2); background: var(--frame); color: var(--on-dark); }
+  .hitl.hud-calm .hud .hud-top .hud-m-debt .hud-mlabel { display: flex; align-items: baseline; gap: var(--space-1); white-space: nowrap; color: var(--frame-soft); }
+  .hitl.hud-calm .hud .hud-top .hud-m-debt .hud-mlabel > * { color: inherit; }
+  .hitl.hud-calm .hud .hud-top .hud-m-debt .hud-mlabel .hud-fig { color: var(--on-dark); }
+  /* Its change a week is on the numbers sheet; the row has no width for it. */
+  .hitl.hud-calm .hud .hud-top .hud-m-debt .hud-rate { display: none; }
+  /* The break between the name's row and the money's. */
+  .hitl.hud-calm .hud .hud-top::after { content: ''; order: 4; flex-basis: 100%; height: 0; }
+  .hitl.hud-calm .hud[data-size="phone"] .hud-top .hud-money { order: 5; margin-left: var(--space-1); }
+  /* The figure takes what is between the money and the keys, so it never pushes them to another line. */
+  .hitl.hud-calm .hud[data-size="phone"] .hud-top .hud-stat:not(.hud-s-extra) { order: 6; flex: 1 1 0; min-width: 0; padding: 0; }
+  /* The figures are a size down here, so the money, the week's and three keys share one line. */
+  .hitl.hud-calm .hud .hud-top .hud-counter { font-size: var(--text-number-m); letter-spacing: 0; padding-inline: var(--space-2); }
+  .hitl.hud-calm .hud .hud-top .hud-stat .hud-fig { font-size: var(--text-number-s); }
+  /* A long sum is a size down again, keeping every digit, so the week's figure keeps its room. */
+  .hitl.hud-calm .hud .hud-top .hud-counter.hud-long { font-size: var(--text-body); padding-inline: var(--space-1); }
+  .hitl.hud-calm .hud[data-size="phone"] .hud-top .hud-money { min-width: 0; }
+  /* A runway takes the label's line, and may take two; "/wk" then says what the figure is. */
+  .hitl.hud-calm .hud .hud-top .hud-stat.hud-counted > span { display: none; }
+  .hitl.hud-calm .hud .hud-top .hud-stat.hud-counted .hud-figrow { flex-direction: column-reverse; align-items: flex-start; gap: 0; }
+  .hitl.hud-calm .hud .hud-top .hud-stat.hud-counted .hud-runway { white-space: normal; font-size: var(--text-label); line-height: 1.1; }
+  .hitl.hud-calm .hud .hud-top .hud-stat.hud-counted .hud-fig::after { content: '/wk'; font-size: var(--text-label); color: var(--ink-soft); }
+  .hitl.hud-calm .hud .hud-top .hud-calendar { order: 9; flex-basis: 100%; }
+  .hitl.hud-calm .hud .hud-top .hud-keys { order: 8; margin: var(--space-1) 0 0 auto; padding: 0 0 var(--edge-button); border: 0; background: none; box-shadow: none; gap: var(--space-1); cursor: default; }
+  .hitl.hud-calm .hud .hud-top .hud-keys .hud-btn { width: 44px; height: 44px; }
+  /* One running speed: its key shows the current one and steps through the rest. */
+  .hitl.hud-calm .hud .hud-keys .hud-speed.hud-other { display: none; }
+  /* Too narrow for the figure between them: the keys stand beside the money and the figure has its own line. */
+  @media (max-width: 359px) {
+    .hitl.hud-calm .hud .hud-top .hud-keys { order: 6; }
+    .hitl.hud-calm .hud[data-size="phone"] .hud-top .hud-stat:not(.hud-s-extra) { order: 8; flex: 1 0 100%; flex-direction: row; align-items: baseline; gap: var(--space-2); padding: 0 var(--space-2); }
+    .hitl.hud-calm .hud .hud-top .hud-stat.hud-counted .hud-figrow { flex-direction: row-reverse; justify-content: flex-end; align-items: baseline; gap: var(--space-3); }
+    .hitl.hud-calm .hud .hud-top .hud-stat.hud-counted .hud-runway { font-size: var(--text-note); }
+  }
+  /* "More below" has a row of its own over Start, never lying on the choices. */
+  .hitl.has-hud.hud-calm .hud-bar > .more-below { order: -1; position: static; flex: none; flex-basis: auto; width: 100%; height: auto; }
+  .hitl.has-hud.hud-calm .hud-bar > .more-below span { position: static; display: table; margin: 0 auto; padding-block: 0; line-height: 1.25; transform: none; }
+  .hitl.hud-calm .hud .hud-time { left: 6px; right: 6px; top: var(--hud-bar-foot, 6em); align-items: center; }
+  .hitl.hud-calm .hud .hud-time > .hud-launchnote { align-self: stretch; }
+
+  .hitl .hud .hud-menukey { position: relative; }
+  .hitl .hud .hud-menukey.hud-dot::after { content: ''; position: absolute; right: 2px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--turn); border: 2px solid var(--ink); }
+  .hitl.hud-calm .hud .hud-morepop { pointer-events: auto; position: absolute; z-index: 8; right: 6px; top: var(--hud-bar-foot, 6em); display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2); background: var(--paper); border: 4px solid var(--frame); }
+  .hitl.hud-calm .hud .hud-morepop[hidden] { display: none; }
+  .hitl.hud-calm .hud .hud-morepop .hud-btn { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-2); min-width: 10em; min-height: 44px; padding: 0 var(--space-3); }
+  .hitl.hud-calm .hud .hud-morepop .advbtn::after { content: 'Advisors'; }
+  .hitl.hud-calm .hud .hud-morepop .hud-mail::after { content: 'Mail'; }
+  /* Its count stands after the word, clear of the advisors' own dot above. */
+  .hitl.hud-calm .hud .hud-morepop .hud-mail .hud-badge { position: static; order: 1; }
+  .hitl.hud-calm .hud .hud-morepop .hud-mail[hidden] { display: none; }
+  .hitl.hud-calm .hud .hud-morepop .advbtn.glow { background: var(--turn); }
+
+  /* ---------- what is being built: a thin line, its press area taller than it looks ---------- */
+  .hitl.hud-calm .hud[data-size="phone"] .hud-build { position: relative; min-height: 30px; padding: 0 var(--space-2); border-width: 3px; }
+  .hitl.hud-calm .hud .hud-build::before { content: ''; position: absolute; inset: -7px 0; }
+  .hitl.hud-calm .hud[data-size="phone"] .hud-morebuilds { min-height: 30px; }
+
+  /* ---------- the row above the menu ---------- */
+  .hitl.has-hud.hud-calm .hud[data-size="phone"] .hud-needs.hud-folded { left: 6px; right: 110px; width: auto; top: auto; bottom: calc(var(--hud-menu-up, 88px) + 6px); max-height: none; border-width: 3px; }
+  .hitl.hud-calm .hud .hud-needs.hud-folded .hud-needhead { min-height: 44px; padding: 2px var(--space-2); font-size: var(--text-note); line-height: 1.15; }
+  .hitl.hud-calm .hud .hud-needs.hud-folded .hud-count { width: 1.8em; height: 1.8em; }
+  .hitl.hud-calm .hud .hud-needs.hud-alarm { border-color: var(--danger); }
+  .hitl.hud-calm .hud .hud-needs.hud-alarm.hud-folded .hud-needhead { background: var(--danger); color: var(--on-dark); }
+  .hitl.hud-calm .hud .hud-needs.hud-alarm.hud-folded .hud-count { color: var(--ink); }
+  .hitl.has-hud.hud-calm .hud[data-size="phone"] .hud-needs:not(.hud-folded) { left: 6px; right: 6px; width: auto; top: var(--hud-list-top, 10em); max-height: calc(100% - var(--hud-list-top, 10em) - var(--hud-menu-up, 88px) - 8px); z-index: 2; }
+  /* A scene's Skip stands at the foot: the open list ends above it and scrolls. */
+  .hitl.has-hud.hud-calm.s-capshow .hud[data-size="phone"] .hud-needs:not(.hud-folded) { max-height: calc(100% - var(--hud-list-top, 10em) - var(--hud-cap-up, var(--hud-menu-up, 88px)) - 68px); }
+  .hitl.has-hud.hud-calm:not(.hud-chat, .hud-asking, .hud-banded) .hud[data-size="phone"] .hud-yakkey:not([hidden]) { left: auto; right: 58px; bottom: calc(var(--hud-menu-up, 88px) + 8px); width: 44px; height: 44px; }
+  .hitl.has-hud.hud-calm .hud .hud-cam { pointer-events: auto; position: absolute; right: 6px; bottom: calc(var(--hud-menu-up, 88px) + 8px); width: 44px; height: 44px; padding: 0; font-size: 1.5em; }
+  .hitl.has-hud.hud-calm .hud .hud-cam[hidden] { display: none; }
+  .hitl.has-hud.hud-calm > .camrot, .hitl.has-hud.hud-calm > .fp-walk { display: none; }
+  .hitl.has-hud.hud-calm.hud-camopen > :is(.camrot, .fp-walk) { z-index: 6; }
+  .hitl.has-hud.hud-calm.hud-camopen:not(.s-drawer) > .camrot { display: flex; top: auto; right: 6px; bottom: calc(var(--hud-menu-up, 88px) + 68px); }
+  .hitl.has-hud.hud-calm.hud-camopen:not(.s-drawer) > .fp-walk:not([hidden]) { display: block; top: auto; right: 6px; bottom: calc(var(--hud-menu-up, 88px) + 120px); }
+  /* The camera's keys open where the news line and a tip stand, which wait until the keys are put away. So
+     do the notices, which are held so their time does not run out unseen. */
+  .hitl.has-hud.hud-calm.hud-camopen:not(.hud-chat) .hud[data-size="phone"] .hud-yak:not(.hud-small-open) { display: none; }
+  .hitl.has-hud.hud-calm.hud-camopen:not(.s-drawer) .hud[data-size="phone"] .hud-tip { display: none; }
+  /* ---------- news folds into the chat key once it has had its say ---------- */
+  .hitl.has-hud.hud-calm:not(.hud-chat) .hud[data-size="phone"] .hud-yak:not(.hud-fresh, .hud-small-open) { display: none; }
+  /* A small question stands above the row too, so what needs you and the chat key stay in reach. */
+  .hitl.has-hud.hud-calm .hud[data-size="phone"] .hud-yak { left: 6px; bottom: calc(var(--hud-menu-up, 88px) + 60px); }
+  .hitl.has-hud.hud-calm.s-redline.s-redline .hud[data-size="phone"] .hud-yak.hud-small-open { max-height: calc(100% - var(--hud-keys, 11em) - var(--hud-menu-up, 88px) - 114px); }
+  /* The narrowest phones have no height for both: an open question takes the row's place. */
+  @media (max-width: 359px) {
+    .hitl.has-hud.hud-calm .hud[data-size="phone"] .hud-yak.hud-small-open { bottom: calc(var(--hud-menu-up, 88px) + 6px); }
+    .hitl.has-hud.hud-calm.s-redline.s-redline .hud[data-size="phone"] .hud-yak.hud-small-open { max-height: calc(100% - var(--hud-keys, 11em) - var(--hud-menu-up, 88px) - 60px); }
+    .hitl.has-hud.hud-calm.s-smallopen .hud[data-size="phone"] :is(.hud-needs, .hud-cam) { display: none; }
+  }
+  @media (min-width: 360px) {
+    .hitl.has-hud.hud-calm.s-smallopen.s-smallopen .hud[data-size="phone"] .hud-yakkey.hud-btn:not([hidden]) { display: grid; }
+  }
+
+  /* On the smallest phones the build line steps aside for an incident card, so its costs and choices fit.
+     A build nobody is on is still in the needs list. The name's row stays: the keys stand under it. */
+  @media (max-width: 360px) and (max-height: 640px) {
+    .hitl.has-hud.hud-calm.incident-open .hud[data-size="phone"] .hud-builds { display: none; }
+  }
+
+  /* ---------- under a sheet ---------- */
+  .hitl.has-hud.hud-calm.s-drawer.s-drawer .hud[data-size="phone"] :is(.hud-needs, .hud-cam, .hud-morepop) { display: none; }
+  .hitl.has-hud.hud-calm.hud-asking .hud .hud-cam { display: none; }
+}

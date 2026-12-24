@@ -30,7 +30,7 @@ const recast = (item) => ({ ...item, setup: `(async () => { ${item.setup ? `awai
 const CLICK_HIRE = `[...document.querySelectorAll('button')].find((b) => b.getClientRects().length && /^Hire [^(]/.test(b.textContent.trim()))?.click()`;
 const NO_CHIPS = `(() => { const st = document.createElement('style'); st.textContent = '.hitl-stat:not(.hitl-banner) { display: none !important; }'; document.head.append(st); })()`;
 // A shot with no decision or incident card over it.
-const noCard = (it) => ({ ...it, setup: `(async () => { await ${it.setup}; document.getElementById('clean-shot').textContent += ' #ui .modal.decision, #ui .nx-card, #ui .inccard { display: none !important; }'; })()` });
+const noCard = (it) => ({ ...it, setup: `(async () => { await ${it.setup}; document.getElementById('clean-shot').textContent += ' #ui .modal.decision, #ui .hud-card, #ui .inccard { display: none !important; }'; })()` });
 const from = (list, id) => { const it = list.find((i) => i.id === id); if (!it) throw new Error(`no item ${id}`); return it; };
 
 const DESK = `() => { const who = window.__HITL.state.staff.find((p) => p.founder); let at = null; window.__hitlRender.scene.traverse((o) => { if (!at && o.userData.staffId === who.id) at = o.parent.getWorldPosition(new o.position.constructor()); }); if (at) window.__desk ??= at; return window.__desk ?? null; }`;

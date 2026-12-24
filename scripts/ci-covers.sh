@@ -43,7 +43,7 @@ while read -r pattern tests; do
   grep -qE "$pattern" <<<"$changed" && have $tests
 done <<'READS'
 ^src/ui/styles/|^docs/design/ui/kit/tokens\.css$ src/ui/style.test.js src/ui/layerOrder.test.js src/ui/yakPostsCss.test.js src/ui/panels/buildInventory.dom.test.js
-^src/ui/.*\.js$ src/ui/notitle.test.js src/ui/next/next.test.js src/ui/ambientRoute.test.js
+^src/ui/.*\.js$ src/ui/notitle.test.js src/ui/hud/hud.test.js src/ui/ambientRoute.test.js
 ^public/icons/ tests/icons.test.js src/render/item-pictures.test.js src/render/ambient.test.js src/ui/tools/glyphsInSync.test.js
 ^public/audio/ src/audio/sfx-screen.test.js
 ^public/models/ src/render/hair-cover.test.js src/render/outdoors-bake.test.js src/render/outdoors-stages.test.js src/render/portraits.test.js tests/pose-landmarks.test.js tests/pose-projection.test.js tests/pose-visibility.test.js

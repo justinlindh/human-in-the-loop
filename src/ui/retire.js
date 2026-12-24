@@ -3,7 +3,7 @@
 import { h, fmtNum } from './dom.js';
 import { icon } from './icons.js';
 import { B, OFFICE_STAGES } from './content.js';
-import { createChecklist } from './next/checklist.js';
+import { createChecklist } from './hud/checklist.js';
 import { fmtHave, fmtNeed } from './officeGate.js';
 import { scoreRun, exitMrr, retireOptions as simOptions } from '../sim/endgame.js';
 import { totalMrr } from '../sim/products.js';

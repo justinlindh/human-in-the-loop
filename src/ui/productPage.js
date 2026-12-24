@@ -72,31 +72,31 @@ function outage(ctx, s, p, o) {
   const who = o.unrecoverable ? 'nobody here can fix it' : people.length ? `${people.length} ${people.length === 1 ? 'person is' : 'people are'} on it` : 'nobody is on it';
   const since = o.weeks > 0 ? `${weeks(o.weeks)} so far.` : 'Since this week.';
   const back = o.unrecoverable || o.etaWeeks === null ? '' : ` Back in about ${weeks(Math.max(1, o.etaWeeks))}.`;
-  const figure = (label, value) => h('div.nx-figure', null, h('span', { text: label }), h('b', { text: value }));
+  const figure = (label, value) => h('div.hud-figure', null, h('span', { text: label }), h('b', { text: value }));
   const cost = o.cost ?? {};
   const down = brokenTime(s, p).words;
   // Consultants end any outage, so the offer is always there; it leads only when nobody here can.
   const call = (cls) => h(`button.${cls}`, { type: 'button', text: `Call consultants, $${num(B.consultantCost)}`, onclick: () => { if (ctx.act({ type: 'callConsultants' }).ok) ctx.sfx?.('coin'); } });
   return [
-    h('div.nx-alarm', null,
-      h('b.nx-alarmhead', { text: `${what}, and ${who}` }),
+    h('div.hud-alarm', null,
+      h('b.hud-alarmhead', { text: `${what}, and ${who}` }),
       h('span', { text: `${o.cause ? `${sentence(o.cause)} ` : ''}${since}${back}` }),
-      h('div.nx-figures', null,
+      h('div.hud-figures', null,
         figure('Cost so far', cost.cash ? `-${fmtMoney(Math.abs(cost.cash))}` : '$0'),
         figure('Customers lost', num(cost.customers ?? 0)),
         cost.brand ? figure('Brand', `-${Math.round(Math.abs(cost.brand) * 10) / 10}`) : null,
         figure('Once back up', down[0].toUpperCase() + down.slice(1)))),
     o.unrecoverable
-      ? h('section.nx-helpers', null,
-        h('div.nx-sechead', null, h('b', { text: 'Who could fix it' })),
+      ? h('section.hud-helpers', null,
+        h('div.hud-sechead', null, h('b', { text: 'Who could fix it' })),
         h('p', { text: 'Only consultants can. They fix it right away.' }),
         call('btn.go'))
-      : h('section.nx-helpers', null,
-        h('div.nx-sechead', null, h('b', { text: 'Who is on it' }), people.length ? h('span', { text: 'picked for who knows it best' }) : null),
-        ...(people.length ? people.map((x) => h('div.nx-helper', { dataset: { staff: x.id } },
-          portrait(x, 40), h('div.nx-who', null, h('b', { text: x.name }), h('span', { text: `${roleName(x.role)}, ${held(s, x)}` }))))
+      : h('section.hud-helpers', null,
+        h('div.hud-sechead', null, h('b', { text: 'Who is on it' }), people.length ? h('span', { text: 'picked for who knows it best' }) : null),
+        ...(people.length ? people.map((x) => h('div.hud-helper', { dataset: { staff: x.id } },
+          portrait(x, 40), h('div.hud-who', null, h('b', { text: x.name }), h('span', { text: `${roleName(x.role)}, ${held(s, x)}` }))))
           : [h('p', { text: 'Nobody is free to respond.' })]),
-        h('div.nx-consult', null, h('span', { text: 'Or have consultants fix it right away.' }), call('btn'))),
+        h('div.hud-consult', null, h('span', { text: 'Or have consultants fix it right away.' }), call('btn'))),
   ];
 }
 
@@ -104,8 +104,8 @@ function outage(ctx, s, p, o) {
 function week(s, p) {
   const m = productMoney(s, p);
   const row = (label, amount, cls = '') => h(`div${cls}`, null, h('span', { text: label }), h('b.num', { text: weekMoney(amount) }));
-  return h('section.nx-causes', null,
-    h('div.nx-sechead', null, h('b', { text: 'What it brings in a week' }), h('span', { text: productTrend(s, p).word })),
+  return h('section.hud-causes', null,
+    h('div.hud-sechead', null, h('b', { text: 'What it brings in a week' }), h('span', { text: productTrend(s, p).word })),
     h('div.yp-week', null,
       m.monthly || !p.boxed ? row(p.boxed ? 'Service income' : 'Subscriptions', m.monthly) : null,
       p.boxed ? row('Box sales', m.boxes) : null,
@@ -153,11 +153,11 @@ export function createProductPage(ctx) {
     const job = CAUSE_JOBS[cause.key];
     const people = cause.helpers.map((x) => ({ x, p: s.staff.find((q) => q.id === x.staffId) })).filter((r) => r.p)
       .sort((a, b) => a.p.name.localeCompare(b.p.name));
-    return h('section.nx-helpers', null,
-      h('div.nx-sechead', null, h('b', { text: `Who could help with ${job}` }), people.length ? h('span', { text: 'in name order' }) : null),
-      ...(people.length ? people.map(({ x, p }) => h('div.nx-helper', { dataset: { staff: p.id } },
+    return h('section.hud-helpers', null,
+      h('div.hud-sechead', null, h('b', { text: `Who could help with ${job}` }), people.length ? h('span', { text: 'in name order' }) : null),
+      ...(people.length ? people.map(({ x, p }) => h('div.hud-helper', { dataset: { staff: p.id } },
         portrait(p, 40),
-        h('div.nx-who', null, h('b', { text: p.name }), h('span', { text: `${roleName(p.role)}, ${helperCost(s, x)}` })),
+        h('div.hud-who', null, h('b', { text: p.name }), h('span', { text: `${roleName(p.role)}, ${helperCost(s, x)}` })),
         h('button.btn.go', { type: 'button', text: 'Send',onclick: () => { if (ctx.act({ type: 'assign', staffId: p.id, assignment: { type: job, targetId: null } }).ok) redraw(); } })))
         : nobody(s, job)));
   }
@@ -173,27 +173,27 @@ export function createProductPage(ctx) {
     // During an outage the helpers for another cause stay shut until asked for, so the outage is what reads.
     const choose = (c) => h('button.btn', { type: 'button', text: 'Choose who', 'aria-expanded': String(chosen.has(c.key)),
       onclick: () => { if (!chosen.delete(c.key)) chosen.add(c.key); redraw(); } });
-    const list = !o || rest.length ? h('section.nx-causes', null,
-      h('div.nx-sechead', null, h('b', { text: o ? 'What else is costing it' : 'What is costing it' }), rest.length ? h('span', { text: 'biggest first' }) : null),
-      ...(rest.length ? rest.flatMap((c) => [h(`div.nx-cause${c.urgent ? '.nx-urgent' : ''}`, { dataset: { cause: c.key } },
-        h('div.nx-who', null, h('b', { text: c.label }), h('span', { text: c.detail }),
-          causeCost(p, c) ? h('span.nx-cost', { text: causeCost(p, c) }) : null,
-          !o && c.fix === 'staff' && c.helpers.length ? h('span.nx-above', { text: 'The people above can help' }) : null),
+    const list = !o || rest.length ? h('section.hud-causes', null,
+      h('div.hud-sechead', null, h('b', { text: o ? 'What else is costing it' : 'What is costing it' }), rest.length ? h('span', { text: 'biggest first' }) : null),
+      ...(rest.length ? rest.flatMap((c) => [h(`div.hud-cause${c.urgent ? '.hud-urgent' : ''}`, { dataset: { cause: c.key } },
+        h('div.hud-who', null, h('b', { text: c.label }), h('span', { text: c.detail }),
+          causeCost(p, c) ? h('span.hud-cost', { text: causeCost(p, c) }) : null,
+          !o && c.fix === 'staff' && c.helpers.length ? h('span.hud-above', { text: 'The people above can help' }) : null),
         o && staffed.includes(c) ? choose(c) : fixButton({ act: ctx.act, open: leave }, p, c)),
       o && staffed.includes(c) && chosen.has(c.key) ? helpers(s, c, redraw) : null])
         : [h('p', { text: 'Nothing is costing it customers right now.' })]),
-      rest.filter((c) => c.cost).length > 1 ? h('p.nx-overlap', { text: 'These overlap, so don\'t add them up.' }) : null) : null;
+      rest.filter((c) => c.cost).length > 1 ? h('p.hud-overlap', { text: 'These overlap, so don\'t add them up.' }) : null) : null;
     return [
       ...(o ? [...outage(ctx, s, p, o), week(s, p), list] : [
-        h('div.nx-pstate', null,
+        h('div.hud-pstate', null,
           h('span', null, `${p.boxed ? 'Copies out' : 'Customers'}: ${num(p.boxed?.installed ?? p.customers)}, `,
-            h(`span.nx-trend${net < 0 ? '.nx-losing' : ''}`, { text: trend(net) })),
+            h(`span.hud-trend${net < 0 ? '.hud-losing' : ''}`, { text: trend(net) })),
           h('span', { text: down[0].toUpperCase() + down.slice(1) })),
         week(s, p), ...staffed.map((c) => helpers(s, c, redraw)), list]).filter(Boolean),
       p.scoreReason ? h('p.scorereason', { text: `v${p.version} scored ${p.score.toFixed(1)}. ${p.scoreReason.text}.` }) : null,
       ownerLine(s, p),
       actions(ctx, s, p, leave),
-      h('button.btn.nx-pmore',{ type: 'button', text: 'More about this product', onclick: () => leave('reports', { productId: p.id }) }),
+      h('button.btn.hud-pmore',{ type: 'button', text: 'More about this product', onclick: () => leave('reports', { productId: p.id }) }),
     ].filter(Boolean);
   }
 
@@ -218,7 +218,7 @@ export function createProductPage(ctx) {
       const s = ctx.getState();
       const p = s.products.find((x) => x.id === productId);
       if (!p || p.killed) return;
-      const el = h('div.nx-product');
+      const el = h('div.hud-product');
       const mine = { id: p.id, el, sig: '', chosen: new Set(), close: () => {} };
       mine.close = ctx.openModal({ title: p.name, iconName: 'product', body: el, cls: 'product-page',
         onClose: () => { if (page === mine) page = null; }, back: () => ctx.open('build') });

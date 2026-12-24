@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { createToasts } from './toasts.js';
 import { createAnnouncer } from './announce.js';
 
-it('hands good news to the new screen, and keeps warnings and answers as toasts', () => {
+it('hands good news to the screen, and keeps warnings and answers as toasts', () => {
   const news = vi.fn(() => true);
   const root = document.createElement('div');
   const toasts = createToasts(root, { news });

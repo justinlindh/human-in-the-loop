@@ -328,7 +328,7 @@ export function buildPanel(ctx, arg) {
         h('b', null, icon('craft'), ' Craft project'),
         h('span.small.muted', { text: 'A lovingly hand-made side project. Big meaning boost for whoever builds it.' }),
         h('button.btn.small.blue', { onclick: () => startKind({ kind: 'craft' }) }, 'Start craft project')));
-    // On the new screen Marketing is a tab of this menu, and each live product opens it picked.
+    // On the screen Marketing is a tab of this menu, and each live product opens it picked.
     // A failing product the player left is off "things need you", so it keeps a mark here.
     const isLeft = ctx.leftNeeds?.for(s);
     const failing = (p) => p.health < B.needsYou.health && !!isLeft?.(`weak:${p.id}`);

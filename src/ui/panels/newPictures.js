@@ -16,7 +16,7 @@ const SIZE_NAME = { small: 'Small', medium: 'Medium', large: 'Large' };
 const FACES = 3;
 
 const trendNote = (mult) => (mult === 1 ? null : `${mult > 1 ? 'going up' : 'going down'} ${trendPct(mult)}`);
-const trendMark = (mult) => (mult === 1 ? null : h(`span.nx-ptrend.${mult > 1 ? 'up' : 'down'}`, null, icon(mult > 1 ? 'arrow.up' : 'arrow.down', { size: 12 })));
+const trendMark = (mult) => (mult === 1 ? null : h(`span.hud-ptrend.${mult > 1 ? 'up' : 'down'}`, null, icon(mult > 1 ? 'arrow.up' : 'arrow.down', { size: 12 })));
 
 // Who is picked in the form on screen under `root`, or null when there is none.
 export const pickedIn = (root) => root.querySelector('[data-picked]')?.dataset.picked.split(',') ?? null;
@@ -36,22 +36,22 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
   };
   const open = (id) => { show(id); box?.dispatchEvent(new Event('scroll')); };
   const slot = (id, label, art, name) => {
-    const pic = h('span.nx-slotart', null, art);
-    const text = h('span.nx-slotname', { text: name });
-    const c = h(`button.nx-slot.nx-slot-${id}`, { type: 'button', 'aria-label': `${label}: ${name}`, onclick: () => open(id) }, pic, text);
+    const pic = h('span.hud-slotart', null, art);
+    const text = h('span.hud-slotname', { text: name });
+    const c = h(`button.hud-slot.hud-slot-${id}`, { type: 'button', 'aria-label': `${label}: ${name}`, onclick: () => open(id) }, pic, text);
     slots.set(id, c);
     return { el: c, pic, text };
   };
   const group = (id, head, aside, ...body) => {
-    const g = h('section.nx-options', { dataset: { options: id } },
-      h('div.nx-sechead', null, h('h3', { text: head }), aside ? h('span', { text: aside }) : null), ...body);
+    const g = h('section.hud-options', { dataset: { options: id } },
+      h('div.hud-sechead', null, h('h3', { text: head }), aside ? h('span', { text: aside }) : null), ...body);
     groups.set(id, g);
     return g;
   };
   // One picture to choose. `said` is its full account, shown under the slots while it is the one chosen.
   const tile = (on, locked, onclick, art, name, price, said, ...marks) => {
-    const b = h('button.nx-tile', { type: 'button', disabled: !!locked, 'aria-pressed': String(!!on), 'aria-label': [name, price, said].filter(Boolean).join(', '), onclick },
-      h('span.nx-tileart', null, art), h('b', { text: name }), price ? h('span.num', { text: price }) : null, ...marks);
+    const b = h('button.hud-tile', { type: 'button', disabled: !!locked, 'aria-pressed': String(!!on), 'aria-label': [name, price, said].filter(Boolean).join(', '), onclick },
+      h('span.hud-tileart', null, art), h('b', { text: name }), price ? h('span.num', { text: price }) : null, ...marks);
     toggleClass(b, 'on', on);
     return b;
   };
@@ -124,15 +124,15 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
   const modelSlot = modelNeeded ? slot('model', 'Model', icon(`model.${form.model}`, { size: 40 }), MODEL[form.model]?.name ?? 'Model?') : null;
   const sizeSlot = slot('size', 'Size', icon(`size.${form.size}`, { size: 40 }), SIZE_NAME[form.size]);
   const teamSlot = slot('team', 'Team', null, '');
-  const nameSlot = h('button.nx-nameslot', { type: 'button', onclick: () => open('name') }, h('span', { text: 'Called' }), h('b'), icon('dice', { size: 18 }));
+  const nameSlot = h('button.hud-nameslot', { type: 'button', onclick: () => open('name') }, h('span', { text: 'Called' }), h('b'), icon('dice', { size: 18 }));
   slots.set('name', nameSlot);
-  const row = h('div.nx-slots', null, kindSlot.el, madeSlot.el, modelSlot?.el ?? null, sizeSlot.el, teamSlot.el);
+  const row = h('div.hud-slots', null, kindSlot.el, madeSlot.el, modelSlot?.el ?? null, sizeSlot.el, teamSlot.el);
 
   const fit = form.category && form.angle ? s.discoveredCombos?.[`${form.category}:${form.angle}`] : undefined;
-  const pair = h('div.nx-pair', null, !form.category || !form.angle ? null
+  const pair = h('div.hud-pair', null, !form.category || !form.angle ? null
     : fit !== undefined ? ['You have shipped this pair: ', stars(fit)]
-      : h('span.nx-new', { text: 'New pair: how well it fits is unknown.' }));
-  const detail = (id) => (about[id] ? h('div.nx-about', { text: about[id] }) : null);
+      : h('span.hud-new', { text: 'New pair: how well it fits is unknown.' }));
+  const detail = (id) => (about[id] ? h('div.hud-about', { text: about[id] }) : null);
 
   // Costs of this choice, shown whichever pictures are open.
   const warnings = [
@@ -141,15 +141,15 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
     ANGLE[form.angle]?.agentic ? `People have to check what a ${ANGLE[form.angle].name} does.` : null,
     compatibilityMult(s, form.angle) > 1 ? `Internet Exploder 6 adds ${Math.round((compatibilityMult(s, form.angle) - 1) * 100)}% to the work. A senior Legacy Whisperer on hand cuts that.` : null,
   ].filter(Boolean);
-  const leaving = h('div.nx-leaving');
+  const leaving = h('div.hud-leaving');
   const costs = h('b.num', { text: fmtMoney(B.sizes[form.size].cost) });
   const takes = h('b.num');
   const after = h('b.num');
-  const risks = h('div.nx-risks', null, ...warnings.map((w) => h('div.nx-warning', { text: w })), leaving, maintNote);
+  const risks = h('div.hud-risks', null, ...warnings.map((w) => h('div.hud-warning', { text: w })), leaving, maintNote);
   // Where the screen is too short to hold every warning at the foot, one line there counts them and opens them.
-  const riskLine = h('span.nx-riskline');
-  const riskMore = h('b.nx-riskmore');
-  const riskKey = h('button.nx-riskkey', {
+  const riskLine = h('span.hud-riskline');
+  const riskMore = h('b.hud-riskmore');
+  const riskKey = h('button.hud-riskkey', {
     type: 'button',
     onclick: () => { form.risksOpen = !form.risksOpen; showRisks(); },
   }, icon('warn', { size: 14 }), riskLine, riskMore);
@@ -161,11 +161,11 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
     riskKey.setAttribute('aria-label', `Warnings: ${riskCount}`);
     setText(riskMore, form.risksOpen ? 'Less \u25B4' : riskCount > 1 ? `+${riskCount - 1} more \u25BE` : '\u25BE');
   };
-  const bar = h('div.nx-bar', null, risks, riskKey,
-    h('div.nx-figures', null,
+  const bar = h('div.hud-bar', null, risks, riskKey,
+    h('div.hud-figures', null,
       h('span', null, 'Costs', costs), h('span', null, 'Takes', takes), h('span', null, 'Cash after', after), startBtn),
     note);
-  foot = h('div.nx-startfoot', null, bar);
+  foot = h('div.hud-startfoot', null, bar);
 
   let seen = '', faces = null;
   bind((st) => {
@@ -204,16 +204,16 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
     showRisks();
   });
 
-  const el = h('div.nx-start.nx-pictures', null, row, pair,
-    group('category', 'What kind of app?', boxed ? 'price of a box' : 'a month, each customer', detail('category'), h('div.nx-tiles', null, ...kinds),
+  const el = h('div.hud-start.hud-pictures', null, row, pair,
+    group('category', 'What kind of app?', boxed ? 'price of a box' : 'a month, each customer', detail('category'), h('div.hud-tiles', null, ...kinds),
       // Why prices are not the category's own, the same for every kind. A box keeps its fixed price.
-      ...(boxed || !form.category ? [] : priceOf(s, form.category).why.map((text) => h('div.nx-later.nx-pricewhy', { text }))),
-      later.length ? h('div.nx-later', { text: `Later: ${later.join(', ')}` }) : null),
-    group('angle', 'Made how?', null, detail('angle'), h('div.nx-tiles', null, ...made),
-      madeLater.length ? h('div.nx-later', { text: `Later: ${madeLater.join(', ')}` }) : null),
-    modelNeeded ? group('model', 'On whose model?', 'each customer, a month', detail('model'), h('div.nx-tiles', null, ...vendors)) : null,
-    group('size', 'How big?', null, detail('size'), h('div.nx-tiles', null, ...sizes),
-      compatibilityMult(s, form.angle) > 1 ? h('div.nx-later', { text: `Senior engineers earn Legacy Whisperer after ${B.web2.legacyLaunches} contributed compatible launches, with a free trait slot. The estimate locks when you start.` }) : null),
+      ...(boxed || !form.category ? [] : priceOf(s, form.category).why.map((text) => h('div.hud-later.hud-pricewhy', { text }))),
+      later.length ? h('div.hud-later', { text: `Later: ${later.join(', ')}` }) : null),
+    group('angle', 'Made how?', null, detail('angle'), h('div.hud-tiles', null, ...made),
+      madeLater.length ? h('div.hud-later', { text: `Later: ${madeLater.join(', ')}` }) : null),
+    modelNeeded ? group('model', 'On whose model?', 'each customer, a month', detail('model'), h('div.hud-tiles', null, ...vendors)) : null,
+    group('size', 'How big?', null, detail('size'), h('div.hud-tiles', null, ...sizes),
+      compatibilityMult(s, form.angle) > 1 ? h('div.hud-later', { text: `Senior engineers earn Legacy Whisperer after ${B.web2.legacyLaunches} contributed compatible launches, with a free trait slot. The estimate locks when you start.` }) : null),
     group('team', 'Who builds it?', 'stronger people make it better, more make it faster', team),
     group('name', 'Call it what?', null, nameRow),
     nameSlot, foot);

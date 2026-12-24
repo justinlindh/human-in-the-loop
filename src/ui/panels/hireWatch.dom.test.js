@@ -63,6 +63,6 @@ it('the fee shown and checked is the sim\'s: halved under the policy, and the sa
     expect(hireProblem(s, c.id)).toBeNull();
     expect(hireBlocker(s, c, true)).toBeNull();
     const { fmtMoney } = await import('../dom.js');
-    expect(document.querySelector('.nx-h-money').textContent).toContain(`To hire${fmtMoney(hireFee(c, s))}`);
+    expect(document.querySelector('.hud-h-money').textContent).toContain(`To hire${fmtMoney(hireFee(c, s))}`);
   } finally { B.aiInterviews.enabled = was; }
 });

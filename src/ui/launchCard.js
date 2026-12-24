@@ -1,4 +1,4 @@
-// Which launches the new screen marks with a note instead of the card that stops the clock.
+// Which launches the screen marks with a note instead of the card that stops the clock.
 // Pure, with no DOM, so pacing code can import it too.
 
 // e is the sim's launch event.

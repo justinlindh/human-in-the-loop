@@ -26,9 +26,9 @@ const { createGameOver } = await load('./gameover.js');
 const { createPostBar } = await load('./yakPosts.js');
 const { overseerCandidates } = await load('./panels/automation.js');
 // The screen around the panels, and the question card.
-const { createNextUI } = await load('./next/index.js');
+const { createHud } = await load('./hud/index.js');
 const { createLeftNeeds } = await load('./leftNeeds.js');
-const { createQuestion } = await load('./next/question.js');
+const { createQuestion } = await load('./hud/question.js');
 const { EVENTS = {} } = await load('../data/events.js');
 const { decisionSize } = await load('../sim/sizes.js');
 
@@ -39,7 +39,7 @@ const said = (root) => {
   return copy.textContent + [...copy.querySelectorAll('[title],[aria-label],button')].map((e) => `|${e.title ?? ''}${e.getAttribute('aria-label') ?? ''}${e.disabled ? '(off)' : ''}`).join('');
 };
 
-// The new screen on a wide window: what it says with every row shown, then what each button sends.
+// The screen on a wide window: what it says with every row shown, then what each button sends.
 function nextScreen(s) {
   const calls = [];
   const sends = (name) => (...a) => { calls.push([name, ...a]); return { ok: true }; };
@@ -52,9 +52,9 @@ function nextScreen(s) {
   try {
     const ui = { act: sends('act'), open: sends('open'), openMoney: sends('money'), openSettings: sends('settings'), setSpeed: sends('speed'), openNumbers: (body) => sends('numbers')(body?.textContent), openLaunch: sends('launch'), pickPeople: sends('pickPeople'), showIncident: sends('incident'), answerPrompt: sends('answer'), extraNeeds: () => [], leftNeeds: createLeftNeeds?.({ act: sends('leave'), live: () => s }) };
     const chatPanel = { el: document.createElement('div'), maximized: false, toggle: sends('chat.toggle'), setMax: sends('chat.max'), revealPrompt: sends('chat.reveal') };
-    const next = createNextUI({ layer, getState: () => s, controls: { getSpeed: () => 1, getQuality: () => 'high' }, ui, chatPanel, choose: sends('choose') });
+    const next = createHud({ layer, getState: () => s, controls: { getSpeed: () => 1, getQuality: () => 'high' }, ui, chatPanel, choose: sends('choose') });
     next.update(s);
-    layer.querySelector('.nx-more')?.click();
+    layer.querySelector('.hud-more')?.click();
     now += 1000;
     next.update(s);
     const text = said(layer);
@@ -87,13 +87,13 @@ function card(s, ev, sized) {
   q.update({ ...s, pendingDecision: d }, d);
   const opened = said(root);
   const sent = (press) => { chosen.length = 0; press(); return chosen.slice(); };
-  const buttons = [...root.querySelectorAll('button.nx-choice')];
+  const buttons = [...root.querySelectorAll('button.hud-choice')];
   const pressed = buttons.map((b, i) => {
     b.dispatchEvent(new Event('focus'));
-    const tried = said(root.querySelector('.nx-have') ?? b);
+    const tried = said(root.querySelector('.hud-have') ?? b);
     const click = sent(() => b.click());
     const after = said(root);
-    const agreed = sent(() => root.querySelector('.nx-agree')?.click());
+    const agreed = sent(() => root.querySelector('.hud-agree')?.click());
     const enter = sent(() => q.onKey?.({ key: 'Enter', target: root }));
     // The keyboard's way round: with this one picked, Tab to the next choice and press Enter there.
     const next = buttons[(i + 1) % buttons.length];
@@ -151,7 +151,7 @@ it('dumps what the interface shows', () => {
     }
     o.moves = attempt(() => (s.office.placed ?? []).slice(0, 12).map((p) => [P.checkPlace(s, { itemId: p.itemId, x: p.x + 1, y: p.y, rot: p.rot, moveId: p.id }), P.adjacencyPreview(s, { itemId: p.itemId, x: p.x, y: p.y, rot: p.rot, moveId: p.id }), P.rectOf(p), P.itemAt(s, p.x, p.y)?.id]));
     o.over = attempt(() => { const layer = document.createElement('div'); const g = { ...s, gameOver: s.gameOver ?? { won: true, reason: 'ipo', score: 5, epilogue: [] } }; createGameOver({ layer, controls: {}, sfx: () => {} }).update(g); return layer.textContent; });
-    if (createNextUI) o.next = attempt(() => nextScreen(structuredClone(s)));
+    if (createHud) o.next = attempt(() => nextScreen(structuredClone(s)));
     if (createQuestion && (name === 'balanced-11-w30' || name === 'balanced-11-w200')) {
       for (const ev of Object.values(EVENTS).filter((e) => e.choices)) o[`card.${ev.id}`] = attempt(() => card(s, ev, sized));
     }

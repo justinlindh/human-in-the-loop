@@ -22,7 +22,7 @@
 .hitl .pstat .skname { display: inline-flex; align-items: center; gap: 0.2em; white-space: nowrap; }
 .hitl .pbars .pstat { grid-template-columns: 6.5em 1fr 2.4em; }
 /* A wire has its own width, so the number sits beside it rather than at the far edge. */
-.hitl .pbars .pstat:has(.nx-wire) { grid-template-columns: 6.5em max-content minmax(2.4em, max-content); white-space: nowrap; }
+.hitl .pbars .pstat:has(.hud-wire) { grid-template-columns: 6.5em max-content minmax(2.4em, max-content); white-space: nowrap; }
 .hitl .pick .bestskill.pb { font-size: 0.72em; color: var(--ink-soft); }
 .hitl .pick .pn { display: flex; flex-direction: column; line-height: 1.15; }
 .hitl .pick .pnl { overflow: hidden; text-overflow: ellipsis; }

@@ -84,8 +84,8 @@
 .hitl .other { display: flex; flex-direction: column; gap: 0.35em; }
 
 /* wires */
-.hitl .dstat .nx-wire { --size-bead: 8px; }
-.hitl .pstat .nx-wire { --size-bead: 7px; }
+.hitl .dstat .hud-wire { --size-bead: 8px; }
+.hitl .pstat .hud-wire { --size-bead: 7px; }
 
 /* staff detail */
 .hitl .detail { display: grid; grid-template-columns: 15em minmax(0, 1fr) minmax(0, 1.15fr); gap: 1.1em; margin-top: 0.7em; align-items: start; }
@@ -97,7 +97,7 @@
 @media (max-width: 599px) {
   .hitl .dstat { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0.2em; }
   .hitl .dstat b { grid-area: 1 / 2; }
-  .hitl .dstat .nx-wire { grid-area: 2 / 1 / 3 / 3; justify-self: start; }
+  .hitl .dstat .hud-wire { grid-area: 2 / 1 / 3 / 3; justify-self: start; }
 }
 .hitl .traitrow { display: flex; flex-direction: column; gap: 0.1em; align-items: flex-start; }
 .hitl .actions { grid-template-columns: repeat(auto-fill, minmax(12em, 1fr)); }
@@ -111,8 +111,8 @@
 .hitl .cand .money { align-items: flex-end; border-top: 0.13em dashed var(--line); padding-top: 0.45em; }
 .hitl .cand .why { color: var(--bad); font-weight: 600; min-height: 1em; }
 .hitl .cand .why.note { color: var(--ink-soft); }
-.hitl .nx-runway { font-size: 0.9em; color: var(--ink-soft); }
-.hitl .nx-runway.warn { font-weight: 700; color: var(--debt-ink); }
+.hitl .hud-runway { font-size: 0.9em; color: var(--ink-soft); }
+.hitl .hud-runway.warn { font-weight: 700; color: var(--debt-ink); }
 .hitl .cand .traits .pill { font-size: 0.75em; }
 
 .hitl .act .gpick { max-width: 100%; }
