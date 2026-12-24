@@ -512,6 +512,7 @@ const RIB_STEP = 0.3;
 const CEILING_CLEAR = 0.1;       // gap kept between a hung fixture and the furniture under it
 const STRIP_MIN = 0.5;           // a strip light cut shorter than this by a column or furniture is left out
 const COLUMN_HALF = 0.19;        // a column's half width at its cap
+const PASS_BY = [1.2, 2.6];      // metres from a flying camera at which a column is gone, and still whole
 const CEILING_GLOW = 0.55;       // the ceiling's own light, standing in for light bounced up off the room
 const CEILING_LAMP = 1.8;        // the lights' glow
 const CEILING_STRIP = 0.6;       // of that, for strip lights, which bloom along their whole length
@@ -806,7 +807,8 @@ export function makeColumns(L, columns) {
       opacity.setX(fi++, c.fade);
     });
     if (k !== key) {
-      for (const m of see) { m.count = fi; m.instanceMatrix.needsUpdate = true; }
+      // Three.js measures the bounds once, and a ray misses whatever has moved into the set since.
+      for (const m of see) { m.count = fi; m.instanceMatrix.needsUpdate = true; m.boundingBox = m.boundingSphere = null; }
       key = k;
     }
     if (fi) opacity.needsUpdate = true;
@@ -1832,8 +1834,9 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       }
       cur.sheets.show(thin);
     },
-    // Columns standing in front of anyone (on screen, nearer the camera) fade to SEEN_THROUGH.
-    fadeColumns(camera, people, dt) {
+    // Columns standing in front of anyone (on screen, nearer the camera) fade to SEEN_THROUGH. `passing`:
+    // the camera is flying by, and one close to it clears away altogether.
+    fadeColumns(camera, people, dt, passing = false) {
       if (!cur?.columns?.length) return;
       const k = 1 - Math.exp(-dt * 10);
       const a = new THREE.Vector3(), b = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Vector3();
@@ -1854,6 +1857,10 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
         // under something barely visible reads as dirt).
         col.fade += ((hide ? SEEN_THROUGH : 1) - col.fade) * k;
         if (!hide && col.fade > 0.99) col.fade = 1;
+        if (passing) {
+          const { x, y, z } = camera.position, gap = Math.hypot(x - col.x, Math.max(0, y - col.h), z - col.z);
+          col.fade = Math.min(col.fade, THREE.MathUtils.smoothstep(gap, ...PASS_BY));
+        }
       }
       cur.columnSet?.refresh();
     },

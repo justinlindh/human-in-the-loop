@@ -28,7 +28,7 @@ import { asksFirst, firstAskWaiting, noteFirstAskSeen } from './first-asks.js';
 import { cashWarning } from './needs.js';
 import { decisionSize } from './sizes.js';
 import { noteDecision } from './office-log.js';
-import { firstTestStuck } from './first-test.js';
+import { firstTestStuck, firstTestHint } from './first-test.js';
 import { periodAllows, periodText } from '../data/period-content.js';
 import { packAllows } from './packs.js';
 
@@ -197,7 +197,7 @@ export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, a
     text: fill(text ?? ev.text),
     choices: ev.choices.map((c, i) => {
       const why = choiceBlocker(state, c, subjectId);
-      return { label: fill(c.label), hint: fill(c.hint), available: !why, reason: why, agree: agree[i] };
+      return { label: fill(c.label), hint: fill(firstTestHint(state, c)), available: !why, reason: why, agree: agree[i] };
     }),
     stage: ev.stage ? { ...ev.stage, ...stageTile(state, ev.stage.anchor, subjectId) } : null,
   };
