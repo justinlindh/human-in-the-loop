@@ -124,6 +124,38 @@ function play() {
   R.sync(S);
   tell('hitl:pathPicked', { staffId: 's6', pathId: 'ux_lead' });
   out.beside = G.debug && { square: G.debug.square, cover: G.debug.cover };
+  R.endSpotlight();
+  run(3);
+
+  // Walled in by coolers, nobody can be filmed: the small card tells of the pick.
+  S.office.placed = S.office.placed.filter((q) => q.id !== 'cooler');
+  const at6 = R.walkOf('s6').at, L6 = R.office.current.L;
+  const wall = [];
+  for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+    if (Math.max(Math.abs(dx), Math.abs(dz)) === 2) wall.push({ id: 'wall' + wall.length, itemId: 'water_cooler', level: 1, x: Math.floor(at6.x + L6.W / 2) + dx, y: Math.floor(at6.z + L6.D / 2) + dz, rot: 0 });
+  }
+  S.office.placed = [...S.office.placed, ...wall];
+  person('s6').path = null;
+  run(5);
+  for (let i = 0; i < 40 && R.walkOf('s6').anim !== 'typing'; i++) run(1);
+  later(600);
+  take();
+  person('s6').path = 'ux_lead';
+  R.sync(S);
+  tell('hitl:pathPicked', { staffId: 's6', pathId: 'ux_lead' });
+  out.asked = G.asked;
+  run(8);
+  out.placeless = take();
+
+  // Camera scenes switched off: the event comes seconds after the growth entry, and there is still one card.
+  tell('hitl:cameraSettings', { swoops: false });
+  person(a).legend = true;
+  person(a).growth = [...(person(a).growth ?? []), { week: S.week, kind: 'legend', detail: {} }];
+  run(6);
+  R.handleEvents([{ type: 'celebrate', staffId: a }], S);
+  run(8);
+  out.once = take();
+  tell('hitl:cameraSettings', {});
   console.log('OUT' + JSON.stringify(out));
   process.exit(0);`;
 }
@@ -179,6 +211,11 @@ describe('a career path picked in a menu', () => {
     expect(out.beside.square).toBeGreaterThan(0.4);
     expect(out.beside.cover).toBeLessThanOrEqual(0.2);
   });
+  it('has the small card when there is no place to film them from', () => {
+    expect(out.asked).toMatchObject({ size: 'full', played: false });
+    expect(out.placeless.filter((h) => h.what === 'open')).toHaveLength(1);
+    expect(out.placeless.find((h) => h.what === 'open')).toMatchObject({ kind: 'path', size: 'small', who: 's6', path: 'ux_lead' });
+  });
   it('has one number for someone whose raise is not known', () => {
     expect(whats(out.noRaise)).toEqual(['open', 'stat0', 'means', 'close']);
   });
@@ -196,6 +233,10 @@ describe('a new legend', () => {
     expect(whats(out.legend)).toEqual(['open', 'means', 'close']);
     expect(out.legend[0]).toMatchObject({ kind: 'legend', size: 'full' });
     expect(out.stillLit).toBe(true);
+  });
+  it('has one small card with camera scenes off, though it is told of twice', () => {
+    expect(out.once.filter((h) => h.what === 'open')).toHaveLength(1);
+    expect(out.once.find((h) => h.what === 'open')).toMatchObject({ kind: 'legend', size: 'small' });
   });
   it('gets the small card when no stop comes for two minutes', () => {
     expect(out.waiting).toBe(0);
