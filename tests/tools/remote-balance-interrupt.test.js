@@ -60,4 +60,23 @@ describe('scripts/remote-balance.mjs, interrupted', () => {
     expect(r.status, r.calls).toBe(143);
     expect(r.calls).toContain('run cancel 7');
   }, 120000);
+
+  it('exits on a second interrupt without waiting for the id', async () => {
+    const dir = join(root, `case${++n}`);
+    mkdirSync(join(dir, 'queue'), { recursive: true });
+    const child = spawn(process.execPath, [join(repo, 'scripts/remote-balance.mjs'), 'exec', '--ref', 'main', '--', 'true'], {
+      stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, PATH: `${join(root, 'bin')}:${process.env.PATH}`, DIR: dir, HITL_REMOTE_QUEUE: join(dir, 'queue') },
+    });
+    let said = '';
+    child.stderr.on('data', (d) => { said += d; });
+    const closed = new Promise((res) => child.on('close', res));
+    // A list call means the dispatch is over and the id is being looked up.
+    await until(() => existsSync(join(dir, 'calls')) && readFileSync(join(dir, 'calls'), 'utf8').includes('run list --workflow balance.yml --limit 30'));
+    child.kill('SIGINT');
+    // Signals sent together can arrive as one.
+    await new Promise((res) => setTimeout(res, 500));
+    child.kill('SIGINT');
+    expect(await closed, said).toBe(130);
+    expect(said).toMatch(/cancel "balance n\d+-/);
+  }, 60000);
 });
