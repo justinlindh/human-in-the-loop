@@ -83,7 +83,8 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   const incomeName = incomeStat.firstChild;
   // Income and team give up their place where the bar is short of room.
   const teamMood = h('span.nx-teammood');
-  let moodShown = null;
+  // What the face says now; unset until it is first drawn, since a happy team's word is null.
+  let moodShown;
   const teamStat = fig('Team', h('div.nx-teamrow', null, teamMood, team));
   for (const el of [incomeStat, teamStat]) el.classList.add('nx-s-extra');
   // What has been shown stays for as long as this company is on screen.
@@ -330,8 +331,11 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       toggleClass(b, 'nx-held', SPEEDS[i][0] === (s.pendingDecision || heldByDrawer ? 0 : speed));
       toggleClass(b, 'nx-other', SPEEDS[i][0] > 0 && SPEEDS[i][0] !== lastSpeed);
     });
-    setHidden(stopped, !s.pendingDecision && !heldByDrawer);
-    setText(stopped, heldByDrawer ? 'Stopped while this is open' : 'Stopped for your answer');
+    // An open panel has the room the line would take.
+    const away = speed === 0 && !!controls.awayPaused && !drawerClose();
+    toggleClass(root, 'nx-told', away && !s.pendingDecision);
+    setHidden(stopped, !s.pendingDecision && !heldByDrawer && !away);
+    setText(stopped, s.pendingDecision ? 'Stopped for your answer' : heldByDrawer ? 'Stopped while this is open' : 'Paused while you were away');
     toggleClass(root, 'nx-unstarted', waiting);
     lastS = s;
     builds.update(s, size);
@@ -524,13 +528,15 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     yak.classList.add('nx-fresh');
   }
 
-  // On a small window or a phone the chat rises into the needs list's room, so the list ends above it.
+  // On a small window or a phone the chat and the video call rise into the needs list's room, so the list ends above them.
   let needsCap = '';
+  const underNeeds = (el) => el?.offsetHeight && el.offsetLeft < needs.offsetLeft + needs.offsetWidth && needs.offsetLeft < el.offsetLeft + el.offsetWidth;
   function clearNews() {
     let cap = '';
-    if (root.dataset.size !== 'desktop' && yak.offsetHeight && !yak.classList.contains('nx-small-open')
-      && yak.offsetLeft < needs.offsetLeft + needs.offsetWidth && needs.offsetLeft < yak.offsetLeft + yak.offsetWidth) {
-      cap = `${Math.max(0, yak.offsetTop - needs.offsetTop - 8)}px`;
+    if (root.dataset.size !== 'desktop') {
+      const news = yak.classList.contains('nx-small-open') ? null : yak;
+      const tops = [news, layer.querySelector(':scope > .callgrid')].filter(underNeeds).map((el) => el.offsetTop);
+      if (tops.length) cap = `${Math.max(0, Math.min(...tops) - needs.offsetTop - 8)}px`;
     }
     if (cap === needsCap) return;
     needsCap = cap;

@@ -1195,6 +1195,16 @@ The goal `mrr_1m` is the whole signal: there is no event or flag besides it.
 - While `goals.mrr_1m.done` is true, the framed check hangs on the office wall, for the rest of the game. It isn't in `office.props`, so it takes none of their places.
 - A save already past $1M a month gets the goal marked done when it's loaded, with its week and without an event: the check hangs, and no scene plays.
 
+### The goodbye, once a game (#2241)
+
+```js
+state.flags.longestServedLeft   // weeks, saved: the longest anybody but a founder had been there when they left on their own; absent or 0 when nobody has
+```
+
+- It counts resigning after a burnout, moving on and being hired away. Somebody fired and an exposed AI don't count. The tick that emits `resign` raises it, so it already holds the person the event is about.
+- A company the player takes over starts at 0: who left before the player came doesn't count.
+- Render films the first person to leave after eight years. It reads the flag when a game begins or is loaded: one that already says eight years or more has had its goodbye and films nobody else.
+
 ### How a product's customers change
 
 ```js

@@ -448,11 +448,23 @@
 .hitl .nx[data-size="phone"] .nx-stat { grid-column: 2; grid-row: 2 / span 2; padding-right: var(--space-2); }
 .hitl .nx[data-size="phone"] .nx-time { left: 6px; right: 6px; top: 118px; flex-direction: row; justify-content: space-between; flex-wrap: wrap; }
 .hitl .nx[data-size="phone"] .nx-needs { left: 6px; right: 6px; width: auto; top: 182px; max-height: calc(100% - 374px); }
+/* The line saying why the game is paused takes a row under an upright phone's keys. */
+@media (max-width: 480px) { .hitl .nx[data-size="phone"].nx-told .nx-needs { margin-top: 36px; } }
 .hitl .nx[data-size="phone"] .nx-menu { left: 5px; right: 5px; bottom: 5px; transform: none; justify-content: space-evenly; gap: 2px; padding: var(--space-1); }
 .hitl .nx[data-size="phone"] .nx-item { font-size: var(--text-label); height: 66px; }
 .hitl .nx[data-size="phone"] .nx-item img { width: 40px; height: 40px; }
 /* Ahead of the sideways rules below, which narrow it. */
 .hitl .nx[data-size="phone"] .nx-yak { left: 6px; right: 6px; width: auto; bottom: 92px; }
+
+/* Upright, the video call takes the whole width and stands on top of the news line. */
+@media (max-width: 480px) {
+  .hitl.nxt .callgrid { left: 6px; right: 6px; width: auto; bottom: calc(var(--nx-cap-up, 92px) + 8px); }
+  .hitl.nxt .callgrid.folded { left: auto; }
+  .hitl.nxt .callgrid.folded .cgtiles { display: none; }
+  .hitl.nxt .cgtiles { grid-template-columns: repeat(5, 1fr); }
+  /* An open small decision stands where the call would. */
+  .hitl.nxt.s-smallopen-phone .callgrid { visibility: hidden; }
+}
 
 /* Sideways a question reaches up to the bar, so the stopped sign sits in the empty middle of the bar. */
 @media (orientation: landscape) and (max-height: 500px) {
