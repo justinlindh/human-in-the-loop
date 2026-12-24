@@ -76,6 +76,9 @@ export const CUES = {
   'sfx.banner': { bus: 'sfx', files: ['sfx/banner'], cooldown: 2, priority: 3, gain: 0.8, delivered: true },
   'sfx.fridgeOpen': { bus: 'sfx', files: ['sfx/fridge_open'], cooldown: 0.4, priority: 2, gain: 0.35, delivered: true },
   'sfx.fridgeClose': { bus: 'sfx', files: ['sfx/fridge_close'], cooldown: 0.4, priority: 2, gain: 0.35, delivered: true },
+  'sfx.agentDesk': { bus: 'sfx', files: ['sfx/agent_desk'], cooldown: 0.1, priority: 2, gain: 0.35, delivered: true },
+  'sfx.agentIn': { bus: 'sfx', files: ['sfx/agent_in'], cooldown: 0.1, priority: 2, gain: 0.35, delivered: true },
+  'sfx.agentOut': { bus: 'sfx', files: ['sfx/agent_out'], cooldown: 0.1, priority: 2, gain: 0.35, delivered: true },
   // Growth (#549). A level-up is common, so it is soft and spaced out (more so at speed, and not at
   // all on Low or at top speed, where priority 1 drops); a promotion is rarer and brighter.
   'sfx.levelUp': { bus: 'sfx', files: ['sfx/level_up'], cooldown: 2.5, scaleWithSpeed: true, priority: 1, gain: 0.5, delivered: true },
@@ -377,6 +380,12 @@ export const OFFICE_PROP_CUES = {
 export const OFFICE_PROP_LOOPS = { printer_jammed: { id: 'sfx/printer_beep', bus: 'sfx', gain: 0.5 } };
 // The office fridge's motor, heard while its door stands open (hitl:fridge) and not while paused.
 export const FRIDGE_HUM = { id: 'sfx/fridge_hum', bus: 'sfx', gain: 0.3 };
+// The agents (hitl:agents): a sound for each that arrives or leaves, at most `burst` of them in any
+// `window` seconds, and one typing loop while any are at work, from `min` with one to `max` with `full`.
+export const AGENTS = {
+  cues: { desk: 'sfx.agentDesk', in: 'sfx.agentIn', out: 'sfx.agentOut' }, burst: 3, window: 2,
+  typing: { id: 'sfx/agent_typing', bus: 'sfx', min: 0.3, max: 0.5, full: 12 },
+};
 export const PLAYLIST_PRELOAD_S = 30;   // how long before a projected switch the next bed starts decoding
 export const CROSSFADE_BARS = 2;
 export const PAUSE_LOWPASS = 900;     // Hz while a menu, card or decision holds time

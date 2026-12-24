@@ -203,6 +203,8 @@ All are CC0 1.0 (public domain), from Kenney's packs (kenney.nl) and from freeso
 | `sfx/farewell.ogg` | Kenney (kenney.nl), CC0 1.0: music-jingles STEEL02 |
 | `sfx/office/fridge_open.ogg` | freesound.org 'fridge_door_open 01.wav' by ShadowSilhouette, CC0 1.0 (https://freesound.org/people/ShadowSilhouette/sounds/489748/) |
 | `sfx/office/fridge_close.ogg` | freesound.org 'fridge_door_close 01.wav' by ShadowSilhouette, CC0 1.0 (https://freesound.org/people/ShadowSilhouette/sounds/489749/) |
+| `sfx/office/agent_desk.ogg`, `agent_in.ogg`, `agent_out.ogg` | generated with Stable Audio 3 Small-SFX (Stability AI Community License, which permits use of outputs): a monitor blip, a soft puff and a soft sinking thud, trimmed and layered |
+| `sfx/office/agent_typing.ogg` | freesound.org 'typing on laptop keyboard reverb 2.wav' by Sorinious_Genious, CC0 1.0, an 8 s loop (https://freesound.org/people/Sorinious_Genious/sounds/561104/) |
 | `sfx/office/fridge_hum.ogg` | freesound.org 'Fridge hum loud Saint John 191002.flac' by TRP, CC0 1.0, a 4 s loop (https://freesound.org/people/TRP/sounds/573933/) |
 | `sfx/office/printer_beep.ogg` | own synthesis over freesound.org 'Clearing a paper jam.wav' by vacuumfan7072, CC0 1.0 (https://freesound.org/people/vacuumfan7072/sounds/421481/) |
 | `sfx/office/printer_smash.ogg` | freesound.org 'CRASH!.wav' by reddagger, CC0 1.0, with a 1.5 to 4 kHz dip (https://freesound.org/people/reddagger/sounds/249873/) |

@@ -966,6 +966,24 @@
    "loopStart": 0,
    "loopEnd": 192000
   },
+  "agent_desk": {
+   "file": "sfx/office/agent_desk.ogg",
+   "duration": 0.458
+  },
+  "agent_in": {
+   "file": "sfx/office/agent_in.ogg",
+   "duration": 0.908
+  },
+  "agent_out": {
+   "file": "sfx/office/agent_out.ogg",
+   "duration": 0.801
+  },
+  "agent_typing": {
+   "file": "sfx/office/agent_typing.ogg",
+   "duration": 8,
+   "loopStart": 0,
+   "loopEnd": 384000
+  },
   "printer_beep": {
    "file": "sfx/office/printer_beep.ogg",
    "duration": 2.4,
