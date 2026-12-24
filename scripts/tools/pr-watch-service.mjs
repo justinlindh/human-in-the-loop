@@ -131,11 +131,19 @@ export function worktreeBranches(repo = REPO) {
   return out;
 }
 
-export function authorLane(branch, members, worktrees = new Map()) {
+// Branch -> the teammate the pre-push hook saw push it (branch-lane.sh). Empty with no record.
+export function pushedLanes(file = process.env.HITL_BRANCH_LANES || join(cache, 'branch-lanes')) {
+  let text = '';
+  try { text = readFileSync(file, 'utf8'); } catch { /* none yet */ }
+  return new Map(text.split('\n').map((l) => l.split(' ')).filter((p) => p.length === 2));
+}
+
+export function authorLane(branch, members, worktrees = new Map(), pushed = new Map()) {
   const prefix = branch.split('/')[0];
   if (prefix === 'dependabot') return null;
   if (prefix === 'integ') return 'integrator';
   if (prefix === 'lead') return 'team-lead';
+  if (members.includes(pushed.get(branch))) return pushed.get(branch);
   // Lanes that share a prefix are told apart by the worktree: ../gamedev-<lane> or ../gamedev-<lane>-*,
   // the longest lane name that fits. lab-outdoors works on art/ branches in ../gamedev-art-*.
   const dir = /(?:^|\/)gamedev-([^/]+)$/.exec(worktrees.get(branch) ?? '')?.[1] ?? '';
@@ -309,6 +317,7 @@ export async function pass({ team, dryRun = false, maxAgeMs = 60000, force = fal
   const seeding = !fresh && !dryRun;
   const trusted = trustedLogins(join(REPO, 'scripts', 'ci-trusted'));
   const wts = worktreeBranches();
+  const pushed = pushedLanes();
   // Among the reviewers on the team now; a PR whose reviewer has left the team gets another. With no
   // reviewer on the team, team-lead hears it.
   const rs = team.reviewers ?? [];
@@ -368,8 +377,9 @@ export async function pass({ team, dryRun = false, maxAgeMs = 60000, force = fal
     // may only be standing in for a lane not yet on the team, and the branch prefix's own lane for one
     // that shares it, so those two are worked out again each pass.
     const laneFor = (br, kept) => {
-      if (kept && kept !== 'team-lead' && kept !== br.split('/')[0]) return kept;
-      const now = repo ? siteLane(br, team.members) : authorLane(br, team.members, wts);
+      // Who pushed it settles it, over a lane worked out earlier.
+      if (kept && kept !== 'team-lead' && kept !== br.split('/')[0] && (repo || !team.members.includes(pushed.get(br)))) return kept;
+      const now = repo ? siteLane(br, team.members) : authorLane(br, team.members, wts, pushed);
       return now === 'team-lead' && kept ? kept : now;
     };
     const lane = (br) => {

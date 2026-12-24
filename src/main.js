@@ -16,7 +16,6 @@ const askMods = import.meta.glob('./sim/asks.js');
 const params = new URLSearchParams(location.search);
 const mockScenario = params.get('mock');
 const isSnap = params.has('snap');
-const nextUi = params.get('ui') === 'next';
 // ?seed or ?weeks skips the title and plays immediately (tests, snapshots, reproducible runs).
 const directPlay = !!mockScenario || params.has('seed') || params.has('weeks');
 // Ambient day/night runs on real time so higher game speeds never strobe the scene.
@@ -46,6 +45,8 @@ async function boot() {
   const realSim = !!simMod && !mockScenario;
   // Loaded after the sim's entry point, so the sim's modules evaluate in their own order.
   const askMod = realSim ? await loadOptional(askMods) : null;
+  // The interface decides which of its two forms a player gets.
+  const nextUi = uiMod ? (await import('./ui/next/index.js')).nextWanted() : false;
 
   let sim;
   let playing = false;
