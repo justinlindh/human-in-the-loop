@@ -1,6 +1,14 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, it } from 'vitest';
-import { createNewMarks } from './newMarks.js';
+import { createNewMarks, openedMarks } from './newMarks.js';
+import { menuFor } from './next/model.js';
+
+it('takes off every mark under the menu key that was opened', () => {
+  const fresh = new Set(['marketing', 'ops', 'reports']);
+  expect(openedMarks(fresh, 'build', menuFor)).toEqual(['marketing', 'ops']);
+  expect(openedMarks(fresh, null, menuFor)).toEqual([]);
+  expect(openedMarks(fresh, 'ops')).toEqual(['ops']);
+});
 
 const company = { flags: { saveSlot: 1 }, seed: 3, companyName: 'Acme' };
 beforeEach(() => localStorage.clear());

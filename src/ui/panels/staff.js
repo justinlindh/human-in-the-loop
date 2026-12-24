@@ -158,7 +158,7 @@ export function staffPanel(ctx, arg) {
     (s, bind) => renderDetail(s, bind));
   if (ctx.next) detail.el.classList.add('nx-pp');
   const hire = hireView(ctx);
-  if (arg?.tab === 'hire') hire.focus(arg.job, arg.desk);
+  if (arg?.tab === 'hire') hire.focus(arg.job, arg.desk, arg.candidateId);
   const squads = squadsView(ctx, { openCard: (id) => { tab = 'team'; detailId = id; t.set('team'); render(); } });
   let sqShown = null;
   // On the new screen the team is a list by what people do, with everyone's figures side by side behind Compare.
@@ -504,7 +504,7 @@ export function staffPanel(ctx, arg) {
     },
     show(a) {
       if (a?.tab === 'squads') { if (tab !== 'squads') { tab = 'squads'; detailId = null; t.set('squads'); render(); } squads.focus(a.squadId); }
-      else if (a?.tab === 'hire') { hire.focus(a.job, a.desk); tab = 'hire'; detailId = null; landing = null; t.set('hire'); render(); }
+      else if (a?.tab === 'hire') { hire.focus(a.job, a.desk, a.candidateId); tab = 'hire'; detailId = null; landing = null; t.set('hire'); render(); }
       else if (a?.staffId) { tab = 'team'; detailId = a.staffId; landing = landingOf(a); t.set('team'); render(); showFocus(); }
     },
   };
