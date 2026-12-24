@@ -116,6 +116,8 @@ export function createMoveWave({ getOffice, playing }) {
       if (run.todo.length) return;
       draw();
     }
+    // The finished furniture is merged while the wave plays, and drawn, so uploaded, before it shows.
+    if (!run.merging && run.t >= MOVE.land + 0.1) { run.merging = true; office.mergeWaiting(); }
     for (const p of run.pieces) {
       // Sold, or built anew by something else that needs it: that one is no longer the wave's.
       if (!p.gone && (office.placed.get(p.id)?.obj !== p.obj || p.obj.visible)) { p.gone = true; office.stand(p.id); }

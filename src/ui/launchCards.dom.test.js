@@ -263,5 +263,9 @@ describe('launch cards', () => {
     press(10);
     expect(heading(layer)).toBeUndefined();
     expect(open).toHaveBeenCalledWith('reports', { productId: 10 });
+    expect(ctx.act).not.toHaveBeenCalled();
+    s.products[0].launchNote = true;
+    press(9);
+    expect(ctx.act).toHaveBeenCalledWith({ type: 'dismissLaunchNote', productId: 9 });
   });
 });

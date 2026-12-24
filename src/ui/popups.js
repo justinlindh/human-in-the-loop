@@ -41,7 +41,11 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
   // The renderer announces a launch scene's start and end: { active, productId }. It ends once, played out or not.
   addEventListener('hitl:launchScene', (e) => { const { active, productId } = e.detail ?? {}; if (active === false && queue.includes(productId)) scened.add(productId); });
   // Pressing the office's launch sign asks for that launch's full card: { productId }.
-  addEventListener('hitl:launchSign', (e) => openLaunch(e.detail?.productId));
+  addEventListener('hitl:launchSign', (e) => {
+    const id = e.detail?.productId;
+    // A card that has been read takes its note with it.
+    if (openLaunch(id) && ctx.getState()?.products.find((p) => p.id === id)?.launchNote) ctx.act({ type: 'dismissLaunchNote', productId: id });
+  });
   let playSinceCard = Infinity; // ms of running play since the last launch card closed, for the gap between cards
   let cardClosedAt = -Infinity; // the attention clock's play seconds when the last launch card closed
   let lastT = pnow();
@@ -254,13 +258,15 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
   function openLaunch(productId) {
     const s = ctx.getState();
     const p = s?.products.find((x) => x.id === productId && !x.killed);
-    if (!p || launch || letter || s.gameOver || (shown && !elsewhere(shown))) return;
-    if (p.version > 1) { ctx.open?.('reports', { productId }); return; }
+    if (!p || launch || letter || s.gameOver || (shown && !elsewhere(shown))) return false;
+    if (p.version > 1) { ctx.open?.('reports', { productId }); return true; }
     const i = queue.indexOf(productId);
     if (i >= 0) queue.splice(i, 1);
     // The card that was asked for stays that launch's own: the others waiting keep their turn, and the gap
     // between cards runs from when this one closes, as after any card.
-    if (showLaunch(s, productId)) launch.asked = true;
+    if (!showLaunch(s, productId)) return false;
+    launch.asked = true;
+    return true;
   }
 
   // Several launches waiting at once share one card: each product's review average, verdict, best
@@ -448,5 +454,5 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     return false;
   }
 
-  return { update, onKey, queueLaunch, openLetter, reset, get open() { return !!shown || !!launch || !!letter; }, get launchOpen() { return !!launch; }, get letterOpen() { return !!letter; } };
+  return { update, onKey, queueLaunch, openLaunch, openLetter, reset, get open() { return !!shown || !!launch || !!letter; }, get launchOpen() { return !!launch; }, get letterOpen() { return !!letter; } };
 }
