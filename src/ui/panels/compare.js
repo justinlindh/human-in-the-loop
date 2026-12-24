@@ -37,13 +37,20 @@ export function compareView(ctx, { openCard, back, assign }) {
     view.update(ctx.getState(), true);
   };
 
-  function render(s, bind) {
+  // The team in the order the columns are sorted.
+  function order(s) {
     const cols = columns(s);
     const col = cols.find((c) => c.id === sort.col) ?? cols[0];
-    const rows = [...s.staff].sort((a, b) => {
+    return [...s.staff].sort((a, b) => {
       const x = col.key(a), y = col.key(b);
       return (x < y ? -1 : x > y ? 1 : 0) * sort.dir || a.name.localeCompare(b.name);
     });
+  }
+
+  function render(s, bind) {
+    const cols = columns(s);
+    const col = cols.find((c) => c.id === sort.col) ?? cols[0];
+    const rows = order(s);
     const idle = new Set(idleStaff(s).map((p) => p.id));
     const head = h('tr', null, ...cols.map((c) => {
       const on = c.id === col.id;
@@ -101,5 +108,6 @@ export function compareView(ctx, { openCard, back, assign }) {
   const view = liveView((s) => [meaningShown(s) ? 1 : 0, s.outage?.responderIds?.join(), idleStaff(s).map((p) => p.id).join(),
     ...s.staff.map((p) => `${p.id}${p.role}${p.seniority}${p.mood}${p.assignment?.type}${p.assignment?.targetId}`)].join('|'), render);
   view.el.classList.add('nx-c');
+  view.order = order;
   return view;
 }
