@@ -186,7 +186,7 @@ export function createProductPage(ctx) {
       ownerLine(s, p),
       actions(ctx, s, p, leave),
       h('button.btn.nx-pmore',{ type: 'button', text: 'More about this product', onclick: () => leave('reports', { productId: p.id }) }),
-    ];
+    ].filter(Boolean);
   }
 
   function draw(s, force = false) {

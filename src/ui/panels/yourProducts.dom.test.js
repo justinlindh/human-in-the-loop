@@ -46,19 +46,22 @@ describe('what your products bring in', () => {
     expect(ctx.productPage.open).toHaveBeenCalledWith(s.products[0].id);
   });
 
-  it('names the owner with no picker, and says so when there is none', () => {
+  it('names the owner with no picker, and shows nothing when there is none', () => {
     const s = company();
     s.products[0].ownerId = s.staff[0].id;
     s.products[1].ownerId = null;
     const { panel } = open(s);
     const lines = () => [...document.querySelectorAll('.yp-owner')];
-    expect(lines().map((e) => e.textContent)).toEqual([`Owner: ${s.staff[0].name}`, 'No owner until its next update']);
+    expect(lines().map((e) => e.textContent)).toEqual([`Owner: ${s.staff[0].name}`]);
     expect(lines()[0].querySelector('.portrait')).not.toBeNull();
     expect(document.querySelector('.yp .picker, .yp select')).toBeNull();
     s.products[0].ownerId = null;
     panel.update(s);
-    expect(lines()[0].textContent).toBe('No owner until its next update');
-    expect(lines()).toHaveLength(2);
+    expect(lines()).toHaveLength(0);
+    expect(document.querySelector('.yp').textContent).not.toContain('null');
+    s.products[1].ownerId = s.staff[0].id;
+    panel.update(s);
+    expect(lines().map((e) => e.textContent)).toEqual([`Owner: ${s.staff[0].name}`]);
   });
 
   it('reaches the New Product form in one press, and comes back', () => {

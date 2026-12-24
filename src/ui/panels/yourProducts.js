@@ -46,7 +46,7 @@ export function totals(s) {
 // The game names the owner, so it is only shown.
 export function ownerLine(s, p) {
   const who = s.staff.find((x) => x.id === p.ownerId);
-  return h('span.yp-owner.small.muted', null, ...(who ? ['Owner: ', portrait(who, 30), who.name] : ['No owner until its next update']));
+  return who ? h('span.yp-owner.small.muted', null, 'Owner: ', portrait(who, 30), who.name) : null;
 }
 
 export function productList(ctx, s, bind, onNew) {
@@ -67,11 +67,11 @@ export function productList(ctx, s, bind, onNew) {
     bind((st) => {
       const cur = st.products.find((x) => x.id === p.id);
       if (!cur) return;
-      if (!owner || shown !== cur.ownerId) {
+      if (shown !== cur.ownerId) {
         owner?.remove();
         shown = cur.ownerId;
         owner = ownerLine(st, cur);
-        who.append(owner);
+        if (owner) who.append(owner);
       }
       const m = productMoney(st, cur);
       setText(money, `${weekMoney(m.net)}/wk`);
