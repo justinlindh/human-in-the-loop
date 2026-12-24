@@ -655,7 +655,7 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
       const total = Math.max(1, (state?.staff ?? []).length);
       const tg = q === 'low' || ctx.title || hold || stopped || hushed || state?.lockdown && state.week < (state.lockdown.until ?? Infinity) ? 0 : Math.round((WORLD.typingMax * Math.min(1, working / total)) * 20) / 20;
       if (tg !== typing) { typing = tg; out.push({ op: 'loop', id: 'ambience/typing', bus: 'ambience', gain: tg, fade: 1.5 }); }
-      out.push(...officeProps(state, t, stopped || hold));
+      out.push(...officeProps(state, t, stopped || hold || !!ctx.title));
       if (!state?.staff || ctx.title) return out;
       // Outage start and end.
       const outage = !!state.outage;

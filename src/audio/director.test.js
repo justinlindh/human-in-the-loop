@@ -707,6 +707,9 @@ describe('audio director', () => {
     expect(d.agents({ phase: 'out', fn: 'qa', running: 5 }, 20).map((c) => c.cue)).toEqual(['sfx.agentOut']);
     expect(typing(d.update(s, 21, { speed: 0, running: false }))).toBe(0);
     expect(typing(d.update(s, 22, running))).toBeGreaterThan(0);
+    // The title screen keeps the company's state but none of its office sounds.
+    expect(typing(d.update(s, 22.2, { ...running, title: true }))).toBe(0);
+    expect(typing(d.update(s, 22.4, running))).toBeGreaterThan(0);
     expect(typing(d.update(state(), 23, running))).toBe(0);
   });
 
