@@ -181,6 +181,7 @@ export function createSwoop({ rig, onEnd = () => {}, onSettle = () => {} }) {
     const { kind, settled } = shot;
     shot = null;
     guard.listen(false);
+    if (held) rig.lock(false);
     if (!settled && !held) announce(false, kind);
     onEnd(kind, skipped);
     return true;
@@ -200,10 +201,12 @@ export function createSwoop({ rig, onEnd = () => {}, onSettle = () => {} }) {
     announce(true, kind);
     return true;
   }
+  // Waiting, it lets the player's presses through to the interface, and none to the view it will return to.
   function hold(on) {
     if (!shot || held === on) return;
     held = on;
     guard.listen(!on);
+    rig.lock(on);
     announce(!on, shot.kind);
   }
   // From a shot that stays, back to the player's view: true once it is on its way. A press ends it there.

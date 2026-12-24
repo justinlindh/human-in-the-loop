@@ -14,12 +14,13 @@
 //   { op: 'preload', ids }                         start loading assets that will be needed soon
 //   { op: 'moment', file, id, gain, at, duck }     a staged moment's cue; pauses with the dance track
 //   { op: 'momentStop', id }                       its moment ended or was cut short
+//   { op: 'momentSync', id, to }                   its scene is `to` seconds in: line the cue up with it
 //   { op: 'stopAll', bus }
 
 import { ASSETS, entryFor } from './loader.js';
 import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, ROTATE_BEDS, ERA_EXTRAS, DEAL_CUES, DEAL_BOX, DEAL_GAP_S, musicKey, radioKey, isRadioKey, CROSSFADE_BARS, PAUSE_LOWPASS, PAUSE_GAIN, MOOD,
   VOICE_VARIANTS, VOICE, GROUP_CUES, isFirstLaunch, resignReason, isWarmExit, WORLD, PROP_CUES,
-  MUSIC_NIGHT, MUSIC_NIGHT_SECONDS, isMusicNightDecision, MUSIC_BARS, PLAYLIST_MIN_S, PLAYLIST_LOOKAHEAD_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, MOMENT_HITS, MOMENT_SCENES, AFTER_STINGERS, FOCUS_KEEP, SPOTLIGHT_KEEP, SPOTLIGHT_DEFAULT, OFFICE_PROP_CUES, OFFICE_PROP_LOOPS, FRIDGE_HUM, AGENTS, TRAINING, OFFICE_LANDING_MAX_S, LAUNCH_END_SLACK_S, LAUNCH_STING_AFTER_S, BEADS, RED } from './manifest.js';
+  MUSIC_NIGHT, MUSIC_NIGHT_SECONDS, isMusicNightDecision, MUSIC_BARS, PLAYLIST_MIN_S, PLAYLIST_LOOKAHEAD_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, MOMENT_HITS, MOMENT_SCENES, SILENT_MOMENTS, AFTER_STINGERS, FOCUS_KEEP, SPOTLIGHT_KEEP, SPOTLIGHT_DEFAULT, OFFICE_PROP_CUES, OFFICE_PROP_LOOPS, FRIDGE_HUM, AGENTS, TRAINING, OFFICE_LANDING_MAX_S, LAUNCH_END_SLACK_S, LAUNCH_STING_AFTER_S, BEADS, RED } from './manifest.js';
 import { B } from '../sim/balance.js';
 
 function mulberry32(seed) {
@@ -93,6 +94,7 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
   // the last update: a loaded office tells it before its state is first seen here.
   let agentsRunning = 0, agentsTold = false, agentSounds = [];
   const momentsOn = new Set();
+  let synced = null;   // the moment whose sound follows its scene's clock
   let lastStateRef = null;
   let lastDeal = null; // when a deal sound last played
   let dealEra = null; // the era id of the latest state, for sounds that follow a renderer event
@@ -589,8 +591,13 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
         level = music.sung ? 0 : Math.min(rule.level, music.level ?? rule.level);
         lowpass = Math.min(rule.lowpass, music.lowpass ?? rule.lowpass);
       }
+      // With effects off there is nothing to make room for (ctx.effects false), so the music plays on.
+      const hushed = ctx.effects !== false && [...momentsOn].some((k) => SILENT_MOMENTS.has(k));
+      if (hushed) level = 0;
+      const unhushed = music.hushed && !hushed;
+      music.hushed = hushed;
       if (level !== music.level || lowpass !== music.lowpass || highpass !== (music.highpass ?? null)) {
-        const fade = endedRed && !level ? RED.endFade : highpass && !music.highpass ? RED.fadeIn : !highpass && music.highpass ? RED.fadeOut : 0.4;
+        const fade = endedRed && !level ? RED.endFade : highpass && !music.highpass ? RED.fadeIn : !highpass && music.highpass ? RED.fadeOut : unhushed ? 2 : 0.4;
         music.level = level; music.lowpass = lowpass; music.highpass = highpass;
         out.push({ op: 'musicMix', level, lowpass, ...(highpass && { highpass }), fade });
       }
@@ -626,9 +633,17 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
       // A paused game pauses the dance track (and the dancers' cheer waits with it).
       const dp = !!(hold || stopped);
       if (dp !== music.dancePaused) { music.dancePaused = dp; out.push({ op: 'dancePause', paused: dp }); }
+      // The scene's clock, mirrored: it advances by the same capped frame steps, counting the whole
+      // step of the frame the moment started in, and holds while paused.
+      if (synced && !momentsOn.has(synced.key)) synced = null;
+      if (synced) {
+        if (!dp) synced.at += t - synced.last;
+        synced.last = t;
+        if (synced.spans.some(([from, to]) => synced.at >= from && synced.at <= to)) out.push({ op: 'momentSync', id: synced.id, to: synced.at });
+      }
       // The genre pick for a music night: start loading the tracks so the real one plays.
-      // A decision that can stage a cued moment: load the cue while the player reads it.
-      const cue = Object.values(MOMENT_CUES).find((m) => m.eventId === state?.pendingDecision?.eventId);
+      // A cued moment that may be coming: load its cue ahead, say while the player reads the decision.
+      const cue = Object.values(MOMENT_CUES).find((m) => (m.eventId ? m.eventId === state?.pendingDecision?.eventId : m.due(state)));
       if (cue && music.momentLoaded !== cue.file) { music.momentLoaded = cue.file; out.push({ op: 'preload', ids: [cue.file] }); }
       // Each music night's pick loads them again: the tracks leave memory once one has played.
       const nightPick = isMusicNightDecision(state?.pendingDecision);
@@ -638,7 +653,7 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
       // paused, in lockdown, on the title, and on Low.
       const working = (state?.staff ?? []).filter((p) => p.mood !== 'away' && !p.remote && ['project', 'maintenance', 'support', 'security', 'sales', 'marketing'].includes(p.assignment?.type)).length;
       const total = Math.max(1, (state?.staff ?? []).length);
-      const tg = q === 'low' || ctx.title || hold || stopped || state?.lockdown && state.week < (state.lockdown.until ?? Infinity) ? 0 : Math.round((WORLD.typingMax * Math.min(1, working / total)) * 20) / 20;
+      const tg = q === 'low' || ctx.title || hold || stopped || hushed || state?.lockdown && state.week < (state.lockdown.until ?? Infinity) ? 0 : Math.round((WORLD.typingMax * Math.min(1, working / total)) * 20) / 20;
       if (tg !== typing) { typing = tg; out.push({ op: 'loop', id: 'ambience/typing', bus: 'ambience', gain: tg, fade: 1.5 }); }
       out.push(...officeProps(state, t, stopped || hold));
       if (!state?.staff || ctx.title) return out;
@@ -693,7 +708,8 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
       if (detail?.phase === 'hit') return MOMENT_HITS[detail.key] ? playCue(MOMENT_HITS[detail.key], t, { inMoment: true }) : [];
       const m = MOMENT_CUES[detail?.key];
       if (!m || !detail.id) return [];
-      if (detail.phase === 'start') return [{ op: 'moment', cue: `moment.${detail.key}`, file: m.file, id: detail.id, bus: 'sfx', gain: m.gain, at: t, duck: 'dance' }];
+      if (detail.phase === 'start' && m.sync) synced = { key: detail.key, id: detail.id, spans: m.sync, at: 0, last: t };
+      if (detail.phase === 'start') return [{ op: 'moment', cue: `moment.${detail.key}`, file: m.file, id: detail.id, bus: 'sfx', gain: m.gain, at: t, duck: SILENT_MOMENTS.has(detail.key) ? null : 'dance' }];
       if (detail.phase === 'end') return [{ op: 'momentStop', id: detail.id }];
       return [];
     },

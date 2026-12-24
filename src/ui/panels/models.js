@@ -10,6 +10,13 @@ function statRow(label, frac, color, text) {
     h('b.num', { text }));
 }
 
+// One function at 100% on this model, priced by the sim's own formula. It has to be a real function, one not yet
+// automated where there is one, so that the hours it needs checked count towards the price.
+export function fullFunctionCost(s, model) {
+  const fn = FUNCTIONS.find((f) => !s.automation[f]?.level) ?? FUNCTIONS[0];
+  return automationWeeklyCost({ ...s, automation: { ...s.automation, [fn]: { level: 1, model } } }, fn);
+}
+
 export function modelsPanel(ctx) {
   const view = liveView(
     (s) => JSON.stringify([s.models, s.products.map((p) => [p.id, p.model, p.modelVersion, p.migrationDueWeek, p.killed]),
@@ -38,8 +45,7 @@ export function modelsPanel(ctx) {
         const prods = live.filter((p) => p.model === m.id);
         const fns = FUNCTIONS.filter((f) => s.automation[f]?.model === m.id && s.automation[f]?.level > 0);
         const cost = modelCostPerCustomer(s, m.id);
-        // One function at 100% on this model, priced by the sim's own formula.
-        const autoFull = automationWeeklyCost({ ...s, automation: { ...s.automation, probe: { level: 1, model: m.id } } }, 'probe');
+        const autoFull = fullFunctionCost(s, m.id);
         const status = !ms.available ? `Arrives ${m.releaseYear}` : null;
         const card = h('div.vendor', { style: { '--mc': m.color } },
           h('div.vhead', null,

@@ -12,6 +12,7 @@ import { CHATTER } from '../data/chatter.js';
 import { periodChatter, periodCopy } from '../data/period-content.js';
 import { registerAction, registerSystem } from './registry.js';
 import { onDeparture } from './knowledge.js';
+import { leaveThing, missPerson } from './left-behind.js';
 import { emitChat } from './chat.js';
 import { modifierBonus } from './modifiers.js';
 import { itemBonus, researchBonus } from './bonus.js';
@@ -322,9 +323,19 @@ export function removeStaff(state, person) {
 // The same for someone who leaves by their own choice. Render reads the flag, so an old hand's goodbye scene plays
 // at most once a game.
 export function resignFrom(state, person) {
+  leaveThing(state, person);
   removeStaff(state, person);
   if (person.founder) return;
   state.flags.longestServedLeft = Math.max(state.flags.longestServedLeft ?? 0, state.week - person.hiredWeek);
+}
+
+// The same for someone the company sends away: a colleague will miss them.
+export function letGo(ctx, person) {
+  const { state } = ctx;
+  leaveThing(state, person);
+  missPerson(state, person);
+  removeStaff(state, person);
+  ctx.emit({ type: 'resign', staffId: person.id, name: person.name, fired: true, reason: 'fired' });
 }
 
 // Famous companies hire for less: people apply instead of being recruited.
@@ -382,8 +393,7 @@ registerAction('fire', (ctx, { staffId }) => {
   const p = findStaff(state, staffId);
   if (!p) return { ok: false, reason: 'No such staff member' };
   if (p.founder) return { ok: false, reason: 'Founders cannot be fired' };
-  removeStaff(state, p);
-  ctx.emit({ type: 'resign', staffId: p.id, name: p.name, fired: true, reason: 'fired' });
+  letGo(ctx, p);
   ctx.emit({ type: 'toast', text: `${p.name} has left ${state.companyName}.`, tone: 'info' });
   return { ok: true };
 });

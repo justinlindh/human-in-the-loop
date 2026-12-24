@@ -1,9 +1,9 @@
 // Someone from outside the company who comes in by the door, sits down, and later walks out again (the
 // stranger of the first user test). They are on no staff list, so nothing else moves them.
 //
-// createGuest(char) -> { char, pos, state, walk(path, speed), sit(at, yaw, anim), leave(path, speed, pause), act(anim),
+// createGuest(char) -> { char, pos, path, state, walk(path, speed), sit(at, yaw, anim), leave(path, speed, pause), act(anim),
 //                        mark(kind, seconds), update(dt) }
-//   path     points { x, z }; the first one of walk is where they start.
+//   path     points { x, z }; the first one of walk is where they start. Read back: the way still ahead.
 //   leave    out along path, then gone. pause: { anim, seconds } they stop for at the path's first point.
 //   mark     a mark over the head for a while (emotes.js).
 //   state    'in', 'waiting' (at the end of the way in), 'seated', 'out' or 'gone'.
@@ -65,6 +65,7 @@ export function createGuest(char) {
     char, pos,
     get state() { return state; },
     get yaw() { return yaw; },
+    get path() { return path; },
     walk(points, mps) {
       state = 'in'; path = points.slice(1); speed = mps;
       pos.x = points[0].x; pos.z = points[0].z;

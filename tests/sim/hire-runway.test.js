@@ -104,6 +104,14 @@ describe('runwayAfterHire', () => {
     expect(none).toEqual([typical, typical]);
   });
 
+  it('works with nobody listed while automation is running', () => {
+    const s = burning();
+    s.automation.support = { level: 1, model: 'chatgbt' };
+    const none = runwayAfterHire(s, { job: 'maintenance' });
+    const c = candidate(s, 'engineer', 'mid', B.salary.mid);
+    expect(none.weeks).toBe(hired(s, c.id));
+  });
+
   it('stays finite and leaves the game alone through whole games of every kind of start', () => {
     for (const startEra of [undefined, 'preinternet', 'agents']) {
       runBot('recklessHumans', 3, 300, { founding: { startEra }, onWeek: (s) => {

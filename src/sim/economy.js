@@ -8,18 +8,25 @@ import { POLICIES } from '../data/policies.js';
 import { OFFICE_STAGES } from '../data/office.js';
 import { raiseDecision } from './events.js';
 import { boxRevenue } from './boxed.js';
+import { checkingCostMult } from './automation.js';
 
 // Dollars per customer per month for a product on this model, including price hikes.
 // A product without a model (a Classic approach) costs nothing per customer.
 export const modelCostPerCustomer = (state, modelId) => (modelId ? MODELS[modelId].productCost * B.modelCostMult * state.models[modelId].costMult : 0);
 
-// Dollars per week for one automation function at its current level and model.
-export function automationWeeklyCost(state, fn) {
+function automationPrice(state, fn) {
   const a = state.automation[fn];
   if (a.level <= 0) return 0;
   const gpuMult = state.flags.gpuShortageWeeks > 0 ? B.gpuShortageMult : 1;
   return MODELS[a.model].autoCost * B.autoCostMult * state.models[a.model].costMult * a.level * gpuMult;
 }
+const automationPrices = (state) => sum(Object.keys(state.automation), (fn) => automationPrice(state, fn));
+
+// Dollars per week for one automation function at its current level and model, with what its checking does to it.
+export const automationWeeklyCost = (state, fn) => automationPrice(state, fn) * checkingCostMult(state);
+
+// Dollars per week that checking adds to the cost of the agents; below zero when good checkers save money.
+export const checkingCost = (state) => automationPrices(state) * (checkingCostMult(state) - 1);
 
 // What a policy costs this week: a flat cost, plus a share of payroll or a cost per head for the upkeep dials.
 export function policyCost(state, id) {
@@ -43,7 +50,7 @@ export function weeklyCosts(state) {
     salaries: sum(state.staff, (p) => p.salary),
     rent: officeRent(state) * (state.workPolicy === 'remote' ? B.remoteRentMult : 1),
     models: sum(live, (p) => modelCostPerCustomer(state, p.model) * p.customers * 12 / 52),
-    automation: sum(Object.keys(state.automation), (fn) => automationWeeklyCost(state, fn)),
+    automation: automationPrices(state) * checkingCostMult(state),
     gpu: selfHosted ? B.gpuWeeklySelfHost : 0,
     policies: sum(Object.keys(state.policies).filter((id) => state.policies[id] && POLICIES[id]), (id) => policyCost(state, id)),
     tooling: state.security.tooling ? B.toolingWeekly : 0,

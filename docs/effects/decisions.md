@@ -237,7 +237,7 @@ leadership · raised by a rule
 
 | Choice | Effects |
 |---|---|
-| Keep it | Output -10% for 260 weeks ("Four-day week"); Meaning recovery +40% for 260 weeks ("Four-day week"); "Four-day week: keep going?" follows in 260 weeks |
+| Keep it | Output -10% for 260 weeks ("Four-day week"); Energy drain -50% for 260 weeks ("Four-day week"); Meaning recovery +40% for 260 weeks ("Four-day week"); "Four-day week: keep going?" follows in 260 weeks |
 | Back to five days | team meaning -4 |
 
 ## "We are an AI-first company now" `ai_first_mandate`

@@ -188,7 +188,8 @@ export function createAudio({ quality = 'high' } = {}) {
           // Timed to the staging from its first frame: a cue still decoding is skipped, not late.
           if (loader.ready(c.file)) ducked.play(c, { pausable: true });
           else loader.preload([c.file]);
-        } else if (c.op === 'momentStop') ducked.stop((x) => x.op === 'moment' && x.id === c.id);
+        } else if (c.op === 'momentSync') ducked.seek((x) => x.op === 'moment' && x.id === c.id, c.to, 0.05);
+        else if (c.op === 'momentStop') ducked.stop((x) => x.op === 'moment' && x.id === c.id);
         else if (c.op === 'dancePause') { if (c.paused) ducked.pause(); else ducked.resume(); }
         else if (c.op === 'preload') loader.preload(c.ids);
         else if (c.op === 'musicMix') mix.musicMix(c);
@@ -230,8 +231,9 @@ export function createAudio({ quality = 'high' } = {}) {
     lastCtx = c;
     lastUpdateAt = performance.now();
     clock.advance(dt, ctx?.currentTime);
-    if (ready()) runD(director.update(state, now(), { ...c, audioT: ctx.currentTime }));
+    if (ready()) runD(director.update(state, now(), { ...c, effects: effectsOn(), audioT: ctx.currentTime }));
   }
+  const effectsOn = () => Number(busUser.sfx ?? 1) > 0;
 
   // Until the host calls update() every frame, keep music and ambient barks going from the last state seen.
   if (typeof window !== 'undefined' && typeof requestAnimationFrame === 'function') {
@@ -244,7 +246,7 @@ export function createAudio({ quality = 'high' } = {}) {
       if (idle) clock.advance((t - lastTickAt) / 1000, ctx?.currentTime);
       lastTickAt = t;
       if (ready()) ducked?.pump();
-      if (ready() && s && idle) runD(director.update(s, now(), { ...lastCtx, ...hostCtx(), audioT: ctx.currentTime }));
+      if (ready() && s && idle) runD(director.update(s, now(), { ...lastCtx, ...hostCtx(), effects: effectsOn(), audioT: ctx.currentTime }));
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
