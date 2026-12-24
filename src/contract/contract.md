@@ -477,7 +477,12 @@ A person has a level, four skills, Meaning and Energy. How fast they work and ho
 ```js
 personKnowHow(p) -> 0..100          // pure export from src/sim/index.js: how well this person knows the systems, worked out from the level; read wherever a rule or a panel ranks or weighs people by it
 { type: 'setMentee', staffId, menteeId }   // -> { ok: true }; staffId: the mentor; menteeId: the junior, or null to stop
+customerPrice(state, category) -> { base, pays, sizeOff, salesAdd }   // pure export from src/sim/index.js: what a customer of a new product in this category pays a month
+// base: the category's price; pays: what a customer really pays now, in dollars with cents
+// sizeOff: 0..1, the share the company's size takes off; salesAdd: 0..1, the share its salespeople add
 ```
+
+- **The price a customer pays is always shown.** Prices slip as monthly revenue grows, and good salespeople win part of that back. Wherever UI shows a category's price, it shows `pays`, with a reason for each of `sizeOff` and `salesAdd` that is 1% or more. It never works a price out itself. A boxed product keeps its fixed price and has no such reason.
 
 - **Level:** each level means more work done and better know-how (`B.levelOutput`, `B.knowHow`). Nobody has a speed or a know-how number of their own, so no screen shows one: not on a person, a candidate, in Compare or on the training card. A person's page says what a level does. The company's Know-how meter (`institutionalKnowledge`) stays.
 - **The main skill counts in every job.** Support uses `polish`, sales uses `features`, marketing uses `novelty`, and security and checking the agents use `reliability`. Project work uses the skills as before.
