@@ -101,6 +101,7 @@ export const PALETTE = {
   fridge_lit: '#fbf5ea',         // the inside of a fridge under its own lamp (materials.js)
   mug: '#f1ebe0',
   coffee: '#5a3a2a',
+  butter: '#f2d37a',
   duck_yellow: '#f7c62f',
   turn: '#ffc145',        // the interface kit's "your turn" yellow and its hairline (loops.js)
   turn_line: '#6b4306',

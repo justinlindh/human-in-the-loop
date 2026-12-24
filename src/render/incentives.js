@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getModel } from './models.js';
+import { getModel, hasModel, loadModels } from './models.js';
 import { mat, color } from './materials.js';
 import { roundedBox, roundedCylinder, mesh } from './prims.js';
 import { PALETTE as P } from './palette.js';
@@ -7,12 +7,14 @@ import { loadRig } from './rig.js';
 import { between, draw, shuffled } from './rand.js';
 import { pickSpot, spotDebug } from './spots.js';
 import { askSwoop } from './swoop.js';
+import { createGuests, guestSpot, wayIn, CAST as GUEST_CAST, MODEL as GUESTS, SHARE as GUEST_SHARE } from './mascots.js';
 
 // Incentive rewards. { type: 'incentive', staffId, reward } where reward is 'balloons' (on the
 // winner's desk until the next award), 'caricature' (a framed big-head portrait on the wall), or
 // 'waffle_party' (a staged scene: the cart rolls in, the room goes dark around one warm pool of
 // light, the winner eats a towering stack alone under bunting, and colleagues crowd in on the camera
-// side to watch; the caricature goes up afterwards).
+// side to watch, now and then with a waffle, a syrup bottle and a pat of butter among them (mascots.js);
+// the caricature goes up afterwards).
 
 const FRAME_W = 1.0;            // the caricature's gold frame, wide
 const FRAME_GAP = 0.1;          // kept clear on each side of it
@@ -225,10 +227,12 @@ function bunting(word, len) {
 // A square floor box of half-width h round a point, for the robot to keep clear of.
 const around = (p, h) => ({ min: { x: p.x - h, z: p.z - h }, max: { x: p.x + h, z: p.z + h } });
 
-export function createIncentives({ office, recs, walkTo, emote, parent, caricature, setDim, setAccent, setPictureLight, getYaw, rig = null, fx = null, spotlights = null, robot = null }) {
+export function createIncentives({ office, recs, walkTo, emote, parent, caricature, setDim, setAccent, setPictureLight, getYaw, rig = null, fx = null, spotlights = null, robot = null, low = () => false }) {
   let balloons = null;          // { obj, deskId }
   let frame = null;
   let party = null;
+  let guests = null;            // the waffle, the syrup and the butter: they walk home after the party ends
+  let guestsCome = null;        // a check's own answer to whether they come, instead of luck
 
   function deskOf(r) {
     return r?.seat ? office.deskById(r.seat) : null;
@@ -419,8 +423,52 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
       score: (q) => Math.hypot(q.x - v.cart.x, q.z - v.cart.z) + 3 * Math.max(0, (q.x - v.cart.x) * cam.x + (q.z - v.cart.z) * cam.z),
       avoid: [around(v.cart, cartHalf), around({ x: back.x + 0.2, z: back.z }, 0.2)], crowd: [seat, ...watchers.map((o) => o.temp.goal)],
     }) ?? false;
+    dropGuests();
+    if (guestsCome ?? draw('guests', r.id) < GUEST_SHARE) askGuests(v, seat, r, watchers, { x: back.x + 0.2, z: back.z, r: 0.2 }, served ? robot.partyWay().slice(-1) : []);
     party = { r, v, props, cart, stack, grow, watchers, t: 0, robot: served };
     party.spot = spotlights?.begin('waffle_party', () => { endParty(); sendBack(); }, PARTY_S, () => v.center);
+  }
+
+  // The three of them come too: places in the crowd that nobody else has taken, as many as there are.
+  function askGuests(v, seat, winner, watchers, balloon, serving) {
+    const right = { x: Math.cos(v.yaw), z: -Math.sin(v.yaw) }, half = Math.max(2.6, v.tableLen + 1.2) / 2;
+    const alongCart = { x: Math.cos(v.cartYaw), z: -Math.sin(v.cartYaw) }, posts = (o, dir, d, r) => d.map((s) => ({ x: o.x + dir.x * s, z: o.z + dir.z * s, r }));
+    const props = [...posts(v.cart, alongCart, [-0.4, 0, 0.4], 0.35), ...posts(v.bannerAt, right, [-half, half], 0.05), balloon];
+    // Where everyone else at the party will stand, and where anyone not at it is.
+    const people = () => [...watchers.map((o) => o.temp?.goal ?? o.pos), ...serving, ...[...recs.values()].filter((o) => o !== winner && !watchers.includes(o) && !o.hidden && o.mode === 'placed')
+      .map((o) => { const q = o.temp?.goal ?? o.pos; return { x: q.x, z: q.z, seated: o.char.seated }; })];
+    const door = wayIn(office.current.zones.door, office.nav(), people());
+    const place = (who, taken) => guestSpot(who, { center: v.center, seat, plate: v.plate, yaw: v.yaw, door, nav: office.nav(), sees: askSwoop('sight'), debug: spotDebug(office), people: [...people(), ...taken], props });
+    loadModels([GUESTS]);
+    guests = { asked: [...GUEST_CAST], place, spots: [], watchers, door, t: 0, crew: null };
+  }
+  function updateGuests(dt) {
+    const g = guests;
+    g.t += dt;
+    // One place a frame, so that a big office doesn't stop for the search.
+    if (g.asked.length) {
+      const spot = g.place(g.asked.shift(), g.spots);
+      if (spot) g.spots.push(spot);
+      return;
+    }
+    if (!g.crew) {
+      if (!g.spots.length || !party) { guests = null; return; }
+      if (!hasModel(GUESTS)) return;
+      const others = () => [...recs.values()].filter((r) => !r.hidden && r.mode === 'placed' && !r.char.seated).map((r) => r.pos).concat(robot?.root?.position ?? []);
+      g.crew = createGuests({ spots: g.spots, door: g.door, nav: () => office.nav(), others, low: low() });
+      parent.add(g.crew.group);
+    }
+    // They go when the first of the watchers does.
+    if (!g.left && (g.watchers.length ? g.watchers.some((w) => !w.temp?.party) : !party)) {
+      g.left = true;
+      g.crew.leave();
+    }
+    g.crew.update(dt, g.t);
+    if (g.crew.done) dropGuests();
+  }
+  function dropGuests() {
+    guests?.crew?.dispose();
+    guests = null;
   }
 
   function endParty() {
@@ -439,6 +487,7 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
   function update(dt) {
     if (track) track.age += dt;
     if (dance) updateDance(dt);
+    if (guests) updateGuests(dt);
     if (!party) return;
     const p = party;
     p.t += dt;
@@ -685,9 +734,10 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
     frame = null;
     setPictureLight(null);
     if (party?.robot || dance?.robot) robot.leave();
+    dropGuests();
     if (party) { party.props.removeFromParent(); spotlights?.end(party.spot); party = null; setDim(0); setAccent(null); }
     if (dance) { dance.props.removeFromParent(); office.setFloorObstacles?.([]); for (const r of dance.dancers) r.char.setAnimRate(1); spotlights?.end(dance.spot); dance = null; setDim(0); setAccent(null); }
   }
 
-  return { handle, update, reset, get party() { return party ? { t: party.t, center: party.v.center, yaw: party.v.yaw, watchers: party.watchers.map((w) => w.id), winner: party.r.id, robot: party.robot } : null; }, get dance() { return dance ? { t: dance.t, dur: dance.dur, dancers: dance.dancers.map((r) => r.id), crowd: dance.crowd.map((r) => r.id), robot: dance.robot } : null; }, get frameAt() { return frame?.userData.at ?? null; } };
+  return { handle, update, reset, bringGuests(on = null) { guestsCome = on; }, get guests() { return guests && { t: guests.t, spots: guests.spots, cast: guests.crew?.cast ?? [], left: !!guests.left }; }, get party() { return party ? { t: party.t, center: party.v.center, plate: party.v.plate, yaw: party.v.yaw, watchers: party.watchers.map((w) => w.id), winner: party.r.id, robot: party.robot } : null; }, get dance() { return dance ? { t: dance.t, dur: dance.dur, dancers: dance.dancers.map((r) => r.id), crowd: dance.crowd.map((r) => r.id), robot: dance.robot } : null; }, get frameAt() { return frame?.userData.at ?? null; } };
 }

@@ -12,7 +12,8 @@ export async function playStage({ moment, patch, steps, setup, seconds, turns, a
   await window.__fastRaycast();
   // The held-prop module allocates three.js objects, so loading it affects the seeded scene.
   const measureHeld = moment === 'hammer' || moment === 'million' ? (await import('/blender/checks/pose-scene.js')).measureHeld : null;
-  if (!R.moments?.kinds?.includes(moment)) return { skip: `the ${moment} moment is not in this build` };
+  // The waffle party belongs to the incentives, not the character moments.
+  if (!(moment === 'waffle' ? R.incentives?.bringGuests : R.moments?.kinds?.includes(moment))) return { skip: `the ${moment} moment is not in this build` };
   R.perks.hold = true;
   R.moments.full = true;
   R.spotTrace = true;
@@ -24,7 +25,7 @@ export async function playStage({ moment, patch, steps, setup, seconds, turns, a
   const { runJs } = await import('/blender/checks/patch-js.js');
   if (setup) await runJs(setup, { R, S });
   const robotContact = moment === 'robot' ? (await import('/blender/checks/robot-contact.js')).robotContact : null;
-  const petProbe = moment === 'pet' || moment === 'robot' ? (await import('/src/render/probe.js')).createProbe({ scene: R.scene, camera: R.camera, office: R.office }) : null;
+  const petProbe = moment === 'pet' || moment === 'robot' || moment === 'waffle' ? (await import('/src/render/probe.js')).createProbe({ scene: R.scene, camera: R.camera, office: R.office }) : null;
   const samples = [];
   // Everyone the moment takes part, each sampled every frame until the moment is over for all.
   const actors = new Set();
@@ -91,6 +92,15 @@ export async function playStage({ moment, patch, steps, setup, seconds, turns, a
       samples.push({ t: f / 30, actor: 'robot', role: 'robot', beat: rp.settled ? rp.party : 'walk',
         robotVisible: petProbe.seen(root)[0].visible, robotFaceCam: deg(cam.x - at.x, cam.z - at.z),
         robotFaceTarget: rp.partyFace ? deg(rp.partyFace.x - at.x, rp.partyFace.z - at.z) : null });
+    }
+    // The waffle party's guests: 'stay' in their place in the crowd, 'walk' on the way in and out.
+    for (const m of (moment === 'waffle' && R.incentives.guests?.cast) || []) {
+      if (!m.root.visible) continue;
+      live++;
+      const cam = R.camera.getWorldPosition(new THREE.Vector3()), at = m.root.getWorldPosition(new THREE.Vector3());
+      const off = Math.atan2(cam.x - at.x, cam.z - at.z) - m.root.rotation.y;
+      samples.push({ t: f / 30, actor: m.who, role: 'guest', beat: m.state === 'stay' ? 'stay' : 'walk',
+        visible: petProbe.seen(m.root)[0].visible, faceCam: Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) * 180 / Math.PI });
     }
     if (arrive && arrivedAt === null && f >= arriveSeconds * 30 - 1) return { actors: [...actors], samples, spots: R.debug?.spots ?? {}, arriveTimedOut: true };
     if (arrive && arrivedAt !== null && f >= arrivedAt + beatSeconds * 30 - 1) break;

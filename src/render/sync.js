@@ -2233,7 +2233,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   const firstAlarm = createFirstAlarm({ office, recs, spotlights, calmKind: (id) => deskKind(id, false), low, speed: () => speed });
   const radio = createRadio({ office, parent: group, low });
   const game = createMonitorGame({ office, recs, emote, deskKind, forced: gameSwitch, getCamera: () => rig?.camera ?? null, busy: () => moments.active.some(([, k]) => k !== 'game') || alarmed() || !!standup || !!incentives.party || !!incentives.dance });
-  const incentives = createIncentives({ office, recs, walkTo, emote, parent: group, caricature, setDim, setAccent, setPictureLight, getYaw: () => rig?.yaw ?? Math.PI / 4, rig, fx, spotlights, robot });
+  const incentives = createIncentives({ office, recs, walkTo, emote, parent: group, caricature, setDim, setAccent, setPictureLight, getYaw: () => rig?.yaw ?? Math.PI / 4, rig, fx, spotlights, robot, low });
   // Ambient moments wait out a standup or party; a decision's own moment does not (the game holds
   // still behind its card, so a standup or party under way would never end).
   const moments = createMoments({ office, recs, walkTo, emote, getProps, low, fx, loose, parent: group, note: (id, what, detail) => traceLine(id, what, detail), getYaw: () => rig?.yaw ?? Math.PI / 4, getCamera: () => rig?.camera ?? null, spotlights, keepOff: labels.keepOff, goer: () => goodbyes.goer, busyWith: (r) => training.keeps(r.staff), isBusy: () => !lastState?.pendingDecision && !lastState?.chatPrompts?.some((c) => !c.resolved && c.stage) && (!!standup || !!incentives.party || !!incentives.dance) });
@@ -2309,6 +2309,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       r.yaw = angleLerp(r.yaw, r.temp?.walkYaw ?? Math.atan2(dir.x, dir.z), 1 - Math.exp(-dt * 12));
     }
     keepOffRobot(r, target);
+    for (const g of incentives.guests?.cast ?? []) if (g.root.visible) keepOffGuest(r, target, g);
     followWalkers(r, dt);
     r.char.setMoveSpeed(speed);
     r.char.setAnim(anim);
@@ -2612,6 +2613,36 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     return Math.hypot(p.x - a.x - t * dx, p.z - a.z - t * dz);
   }
 
+  const GUEST_R = 0.55;      // floor walkers keep out of round the waffle party's guests (mascots.js)
+  function keepOffGuest(r, target, g) {
+    const b = { x: g.x, z: g.z, r: GUEST_R }, near = (q, d) => Math.hypot(q.x - b.x, q.z - b.z) < d;
+    // A turn of their way that lies under the guest counts as reached at its edge.
+    if (r.path.length > 1 && near(r.path[0], b.r) && near(r.pos, b.r + 0.05)) r.path.shift();
+    const next = r.path[0];
+    // Where the straight leg to their next turn runs through a guest in its place, they take a way round,
+    // looked for once a turn; with none, they squeeze by.
+    if (next && g.state === 'stay' && !near(next, b.r) && segDist(b, r.pos, next) < b.r) {
+      const legs = (r.guestLegs ??= {}), key = `${next.x},${next.z},${b.x},${b.z}`;
+      if (legs[g.who]?.key !== key) {
+        const way = wayRound(r, next, b) ?? wayRound(r, next, b, 0);
+        legs[g.who] = { key, through: !way };
+        if (way) r.path.splice(0, 1, ...way);
+      }
+      if (legs[g.who].through) return;
+    }
+    slideRound(r, r.path[0] ?? target, b);
+  }
+
+  // The turns of a way to `target` round the circle b, `spare` metres off it, when there is one not much
+  // longer than straight on.
+  function wayRound(r, target, b, spare = BODY_R) {
+    const from = { x: r.pos.x, z: r.pos.z };
+    const way = office.nav().path(from, target, WALK_CLEAR.clear, { avoid: [{ x: b.x, z: b.z, r: b.r + spare }] });
+    const len = (w) => w.slice(1).reduce((s, q, k) => s + Math.hypot(q.x - w[k].x, q.z - w[k].z), 0);
+    if (!(way?.length > 2 && len(way) < 2 * Math.hypot(target.x - from.x, target.z - from.z) + 1.5)) return null;
+    return [...way.slice(1, -1), target];
+  }
+
   const ROUND = [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2];
   function keepOffRobot(r, target) {
     const b = robot.blocker();
@@ -2632,14 +2663,17 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       const key = `${target.x},${target.z},${b.x.toFixed(1)},${b.z.toFixed(1)}`;
       if (r.robotLeg !== key) {
         r.robotLeg = key;
-        const nav = office.nav(), from = { x: r.pos.x, z: r.pos.z };
-        const way = nav.path(from, target, WALK_CLEAR.clear, { avoid: [{ x: b.x, z: b.z, r: b.r + BODY_R }] });
-        const len = (w) => w.slice(1).reduce((s, q, k) => s + Math.hypot(q.x - w[k].x, q.z - w[k].z), 0);
-        if (way?.length > 2 && len(way) < 2 * Math.hypot(target.x - from.x, target.z - from.z) + 1.5) { way.shift(); way[way.length - 1] = target; r.path.splice(0, 1, ...way); target = r.path[0]; }
+        const way = wayRound(r, target, b);
+        if (way) { r.path.splice(0, 1, ...way); target = r.path[0]; }
       }
     }
+    if (r.id !== b.fixer || !inside(target)) slideRound(r, target, b);
+  }
+
+  // Out of the circle b ({ x, z, r }) someone has walked into, toward the side their way goes on.
+  function slideRound(r, target, b) {
     const dx = r.pos.x - b.x, dz = r.pos.z - b.z;
-    if (Math.hypot(dx, dz) >= b.r || (r.id === b.fixer && inside(target))) return;
+    if (Math.hypot(dx, dz) >= b.r) return;
     const a0 = Math.atan2(dz, dx), toward = Math.atan2(target.z - b.z, target.x - b.x);
     const side = Math.sin(toward - a0) >= 0 ? 1 : -1;
     const nav = office.nav();

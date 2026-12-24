@@ -42,9 +42,10 @@ function prepare(root) {
   return root;
 }
 
-// Low quality draws people, their era clothes and the chairs from models with fewer triangles (the same
-// parts). They are chosen when a model first loads; changing quality later keeps the one that is loaded.
-const LIGHT = new Set(['chibi', 'era_attire', 'chair']);
+// Low quality draws people, their era clothes, the party's dancers and the chairs from models with fewer
+// triangles (the same parts). They are chosen when a model first loads; changing quality later keeps the
+// one that is loaded.
+const LIGHT = new Set(['chibi', 'era_attire', 'chair', 'mascots']);
 let lightKit = false;
 export function useLightKit(on) { lightKit = on; }
 
