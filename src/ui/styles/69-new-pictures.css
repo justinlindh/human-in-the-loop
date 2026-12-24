@@ -36,8 +36,13 @@
   .hitl .nx-pictures .nx-slot { flex-direction: column; gap: 0; container-type: inline-size; }
   .hitl .nx-pictures .nx-slotart { height: 1.5em; }
   .hitl .nx-pictures .nx-slotart .ic { --is: 1.4 !important; }
+  /* The team's faces aren't icons, so they are scaled to stay above the name. */
+  .hitl .nx-pictures .nx-slot-team .nx-slotart > * { zoom: 0.62; }
   .hitl .nx-pictures .nx-slotname { display: block; max-width: 100%; font-size: 0.65em; white-space: nowrap; text-overflow: ellipsis; }
-  @container (max-width: 46px) { .hitl .nx-pictures .nx-slotname { display: none; } }
+  @container (max-width: 46px) {
+    .hitl .nx-pictures .nx-slotname { display: none; }
+    .hitl .nx-pictures .nx-slot-team .nx-slotart > * { zoom: 0.5; }
+  }
 }
 
 /* An upright phone gives the pictures the room: the game is stopped under this sheet, so it covers the time
