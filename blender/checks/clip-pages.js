@@ -146,6 +146,14 @@ export const fridgePage = async () => {
 // The offices somebody is old enough in the company to leave.
 export const GOODBYES = ['floor', 'hq'];
 
+export const firstAlarmPage = async () => {
+  const C = await import('/src/render/checks.js');
+  return C.runFirstAlarmChecks(window.__hitlRender, window.__HITL.state);
+};
+
+// The offices the first of the worst incidents is seen in, one of each size.
+export const ALARMS = ['garage', 'floor', 'hq'];
+
 export const endingPage = async () => {
   const C = await import('/src/render/checks.js');
   return C.runEndingChecks(window.__hitlRender, window.__HITL.state);
@@ -214,6 +222,7 @@ export const OWN_PAGES = {
   'growth_scene-dotcom': { mock: 'floor', rig: false, era: 'dotcom', fn: growthScenePage, prefix: 'dotcom:' },
   ...Object.fromEntries(LAUNCH_ERAS.map(([id, mock, era]) => [`launch-${id}`, { mock, rig: false, era, fn: launchPage, prefix: `${id}:` }])),
   ...Object.fromEntries(GOODBYES.map((mock) => [`goodbye-${mock}`, { mock, rig: true, fn: goodbyePage, prefix: `${mock}:` }])),
+  ...Object.fromEntries(ALARMS.map((mock) => [`first_alarm-${mock}`, { mock, rig: true, fn: firstAlarmPage, prefix: `${mock}:` }])),
   ...Object.fromEntries(ENDINGS.map((mock) => [`ending-${mock}`, { mock, rig: true, fn: endingPage, prefix: `${mock}:` }])),
   control: { mock: 'floor', rig: false, fn: controlPage },
   ...Object.fromEntries(CUTAWAYS.map(([id, mock, era]) => [`cutaway-${id}`, { mock, rig: false, era, fn: cutawayPage, prefix: `${id}:` }])),

@@ -13,7 +13,8 @@ function play() {
   const { createMockSim } = await at('src/dev/mockSim.js');
   const S = createMockSim({ scenario: 'floor', seed: 7 }).state;
   const { R, clock } = await createRuntime({ state: S, quality: 'medium' });
-  globalThis.location.search += '&sev5=1';
+  let told = [];
+  window.addEventListener('hitl:firstAlarm', (e) => told.push(e.detail.phase));
   // As the game runs one: an open question freezes the picture (setPaused).
   const frame = () => { clock.tick(); R.sync(S); R.setPaused(!!S.pendingDecision); R.render(1 / 30, { draw: false }); };
   const run = (seconds) => { for (let i = 0; i < seconds * 30; i++) frame(); };
@@ -42,7 +43,9 @@ function play() {
     if (severity >= 4 && !caught) S.pendingDecision = { eventId: 'ransomware', title: 'x', text: 'x', choices: [], stage: { prop: 'screens_skull', anchor: 'screens' } };
     R.sync(S);
     R.setSpeed(speed);
+    told = [];
     R.handleEvents([{ type: 'incident', ...e }], S);
+    out.toldAtOnce.push(told.join());
     const filmed = R.firstAlarm.active;
     R.setSpeed(1);
     why = R.firstAlarm.refused;
@@ -52,19 +55,21 @@ function play() {
     const d = R.firstAlarm.debug, desk = R.office.current.desks.find((q) => q.id === d.desk), spot = R.spotlight();
     const g = { desks: R.office.current.desks.filter((q) => q.screen).length, spot: spot && { kind: spot.kind, holds: !!spot.holds }, own: null, early: 0, landed: null, swoopEnd: null };
     for (let i = 1; i <= seconds * 30; i++) {
-      if (stop && i / 30 >= stop) { R.swoop.cancel(); stop = null; g.cut = { active: R.firstAlarm.active, reds: reds() }; }
+      if (stop && i / 30 >= stop) { R.swoop.cancel(); stop = null; g.cut = { active: R.firstAlarm.active, reds: reds(), told: told.join() }; }
       frame();
       if (desk.screenKind === 'red') g.own ??= +(i / 30).toFixed(2);
+      if (told.includes('red')) g.heard ??= +(i / 30).toFixed(2);
       if (i / 30 < ${ALARM.spread[0]} - 0.1) g.early = Math.max(g.early, reds());
       if (!R.firstAlarm.active) g.landed ??= +(i / 30).toFixed(2);
       if (!R.swoop.active) g.swoopEnd ??= +(i / 30).toFixed(2);
     }
     g.reds = reds();
+    g.told = told.join();
     g.next = R.spotlight()?.kind ?? null;
     return g;
   };
   run(6);
-  const out = {};
+  const out = { toldAtOnce: [] };
   out.no = { mild: no({ severity: 4 }), caught: no({ caught: true }), second: no({ before: 1 }), fast: no({ speed: 4 }), swoopsOff: no({ swoops: false }) };
   out.full = strike() && watch(6);
   out.no.again = no({ same: true });
@@ -76,9 +81,7 @@ function play() {
   out.no.skipped = no({ same: true });
   out.late = strike() && watch(3, 2);
   out.up = strike({ down: false }) && watch(3.2);
-  out.held = strike() && (() => { run(1); R.firstAlarm.forget(); run(0.2); return { active: R.firstAlarm.active }; })();
-  globalThis.location.search = globalThis.location.search.replace('&sev5=1', '');
-  out.no.off = no();
+  out.held = strike() && (() => { run(1); R.firstAlarm.forget(); run(0.2); return { active: R.firstAlarm.active, told: told.join() }; })();
   console.log('RESULT ' + JSON.stringify(out));
   process.exit(0);
 `;
@@ -92,7 +95,7 @@ describe('which incident is filmed', () => {
     expect(hadWorst({})).toBe(false);
   });
   it('is none on Low', () => {
-    const scene = createFirstAlarm({ office: {}, recs: new Map(), spotlights: {}, calmKind: () => 'code', low: () => true, on: () => true });
+    const scene = createFirstAlarm({ office: {}, recs: new Map(), spotlights: {}, calmKind: () => 'code', low: () => true });
     expect(scene.start({ incidentLog: [bad] }, bad, () => {})).toBe(false);
     expect(scene.refused).toBe('low quality');
   });
@@ -107,8 +110,16 @@ describe('the first of the worst incidents', () => {
     r = JSON.parse(line.slice(7));
   }, 260000);
 
-  it('is not a milder or a caught one, one in a game loaded with one behind it, one at top speed, or one with the close camera or the trial off', () => {
-    expect(r.no).toEqual({ mild: null, caught: null, second: 'not the first', fast: 'busy', swoopsOff: 'no shot', again: 'not the first', skipped: 'not the first', off: null });
+  it('is not a milder or a caught one, one in a game loaded with one behind it, one at top speed, or one with the close camera off', () => {
+    expect(r.no).toEqual({ mild: null, caught: null, second: 'not the first', fast: 'busy', swoopsOff: 'no shot', again: 'not the first', skipped: 'not the first' });
+  });
+  it('tells the sound before the incident reaches it, and once when the screen turns, also when it is cut short', () => {
+    // One start for each that is filmed, none for the others, and the screen's turn never with it.
+    expect(r.toldAtOnce.filter(Boolean)).toEqual(Array(6).fill('start'));
+    expect(r.full.heard).toBeCloseTo(ALARM.red, 1);
+    for (const g of [r.full, r.early, r.late, r.up]) expect(g.told).toBe('start,red');
+    expect(r.early.cut.told).toBe('start,red');
+    expect(r.held.told).toBe('start,red');
   });
   it('holds the clock, turns their screen first and every other one before the incident starts', () => {
     expect(r.full.spot).toEqual({ kind: 'first_alarm', holds: true });

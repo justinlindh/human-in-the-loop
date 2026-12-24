@@ -2,7 +2,8 @@
 // are at work, their screen turns red, they start back from it, and as the camera leaves the red spreads
 // from desk to desk. Then the incident plays as every other one does (incident-scene.js).
 //
-// A trial, off unless the page has ?sev5=1.
+// The alarm sounds as the screen turns: window hears `hitl:firstAlarm` { phase: 'start' } while the incident's
+// events are being drawn, before the sound sees them, and { phase: 'red' } once for each start.
 //
 // createFirstAlarm({ office, recs, spotlights, calmKind, low, speed }) ->
 //   { meet(state), start(state, e, land), update(dt), finish(), forget(), holdsDesk(id), active, calm, at, debug }
@@ -22,12 +23,12 @@ import { askSwoop, ALARM as T } from './swoop.js';
 export const WORST = 5;            // severity
 const HEAD_Y = 1.02;               // metres: a seated person's eyes
 const TRIES = 8;                   // people whose desk it tries for a clear shot
-export const firstAlarmOn = () => new URLSearchParams(globalThis.location?.search ?? '').get('sev5') === '1';
+const tell = (phase) => { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('hitl:firstAlarm', { detail: { phase } })); };
 
 // Whether an incident this bad has reached the company.
 export const hadWorst = (state) => (state?.incidentLog ?? []).some((i) => i.severity >= WORST && !i.caught);
 
-export function createFirstAlarm({ office, recs, spotlights, calmKind, low = () => false, speed = () => 1, on = firstAlarmOn }) {
+export function createFirstAlarm({ office, recs, spotlights, calmKind, low = () => false, speed = () => 1 }) {
   let run = null, refused = null, hadOne = false;
 
   function meet(state) { hadOne = hadWorst(state); }
@@ -48,7 +49,7 @@ export function createFirstAlarm({ office, recs, spotlights, calmKind, low = () 
   function start(state, e, land) {
     refused = null;
     const no = (why) => { refused = why; return false; };
-    if (!on() || run || e.caught || e.severity < WORST) return false;
+    if (run || e.caught || e.severity < WORST) return false;
     if (low()) return no('low quality');
     if (hadOne) return no('not the first');
     if (spotlights.current() || speed() >= 4) return no('busy');
@@ -72,6 +73,7 @@ export function createFirstAlarm({ office, recs, spotlights, calmKind, low = () 
     run = { r, d, land, reds, t: 0, landed: false };
     r.temp = { anim: 'typing', t: 60, keepPos: true, moment: 'first_alarm', stage: { beat: 'work', role: 'watcher', target: d.screen } };
     run.key = spotlights.begin('first_alarm', finish, T.seconds, null, () => !!run, true);
+    tell('start');
     return true;
   }
 
@@ -79,6 +81,7 @@ export function createFirstAlarm({ office, recs, spotlights, calmKind, low = () 
     run.reds.delete(id);
     office.setDeskScreen(id, 'red');
     if (id === run.d.id) {
+      tell('red');
       const { r } = run;
       r.temp.anim = 'recoil';
       r.temp.stage.beat = 'shock';
@@ -97,7 +100,12 @@ export function createFirstAlarm({ office, recs, spotlights, calmKind, low = () 
     spotlights.end(key);
     land();
   }
-  function forget() { const key = run?.key; run = null; spotlights.end(key); }
+  function forget() {
+    const key = run?.key;
+    if (run?.reds.has(run.d.id)) tell('red');   // nothing goes on waiting for it
+    run = null;
+    spotlights.end(key);
+  }
 
   function update(dt) {
     if (!run) return;
