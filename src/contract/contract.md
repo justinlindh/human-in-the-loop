@@ -89,7 +89,7 @@ Product = {
   reviewBase,    // noise-free review base (1..10) of the last version shipped; an update moves score by the change in it; a save without it, and an acquired product, start it at score
   reviews: [{ outlet, score, quote }],
   customers, mrr, hype /*0..100*/, novelty /*0..10*/, health /*0..100*/, baseHealth, uptime /*0..1*/,
-  launchedWeek, copyAtWeek, copied, wrapperHit, ownerId /*or null*/, migrationDueWeek /*or null*/, killed,
+  launchedWeek, copyAtWeek, copied, wrapperHit, ownerId /*or null, see "Product owners"*/, migrationDueWeek /*or null*/, killed,
   causeOrder,    // [key], saved; the last order of productCauses, set by tick for products that have causes, so they don't swap places every week; [] when a save lacks it
   releaseFreshness,   // saved; the novelty at its last release (launch or update), or null in a save without it; null shows no age cause until the next release; an acquired product starts it at its novelty
   userTest,      // null, or { problem, fixed }, copied from its project at launch (see "The first user test")
@@ -154,7 +154,6 @@ Product = {
 { type: 'setAutomation', fn, level, model }
 { type: 'setPolicy', id, on }
 { type: 'runCampaign', channel, productId, projectId }   // exactly one of productId / projectId
-{ type: 'setOwner', productId, staffId }
 { type: 'dismissLaunchNote', productId }   // see "Which launches get a card"
 { type: 'killProduct', productId }
 { type: 'upgradeOffice' }
@@ -1155,6 +1154,18 @@ productCauses(state, productId) -> [{ key, label, detail, urgent, cost, fix, hel
 - On a boxed product, short upkeep can be listed even at full health, because it is what wears the product down. An online product's upkeep cause goes away once its health is back.
 - A burnt-out person (`Staff.mood` 'burnout') is offered only when nobody else can do the job, and UI writes "burnt out" on that row, because someone who burnt out on low Meaning can still have full Energy.
 - The founder rival's pull is a cause of its own, named after it ("<rival> is taking customers"), with `fix: 'update'`. "Bigger rivals" covers only the big company in that market.
+
+### Product owners (#2572)
+
+The game picks a product's owner; no action sets it.
+
+- At a launch and at each finished update, `ownerId` becomes the highest-level person on that project's team. On a tie, whoever joined the company first.
+- An update that finishes with nobody left on its team keeps the owner it had.
+- A won moonshot and an acquired product start with `ownerId: null`, until their first update.
+- When the owner leaves the company, or the product is shut down, `ownerId` is null.
+- An owner in a save from before this rule stays until that product's next update.
+- Owning a product changes no numbers. When a product is shut down, the people who built it still lose Meaning.
+- Render uses `ownerId` to pick who reacts to the product's news. UI shows the owner's name as text, and nothing where it is null.
 
 ### Why a launch scored what it did (#2814)
 
