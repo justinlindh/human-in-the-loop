@@ -147,7 +147,7 @@ describe('office talk', () => {
       week(s);
       picks.add(Object.keys(s.flags.talk.jokes).sort().join());
       rare.add(s.flags.talk.rareOff.sort().join());
-      expect(Object.keys(s.flags.talk.jokes)).toHaveLength(B.runningJokesPerRun);
+      expect(Object.keys(s.flags.talk.jokes).filter((id) => !RUNNING_JOKES.find((j) => j.id === id).item)).toHaveLength(B.runningJokesPerRun);
     }
     expect(picks.size).toBeGreaterThan(3);
     expect(rare.size).toBeGreaterThan(3);

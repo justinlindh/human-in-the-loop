@@ -32,6 +32,7 @@ export const ITEM_EFFECT_LABELS = {
   staminaDrain: 'energy drain', novelty: 'novelty', knowledgeGain: 'learning speed', oversight: 'oversight hours',
   maintenanceNeed: 'maintenance needed', uptimeFloor: 'uptime floor', brandDecay: 'brand decay',
   nocCatch: 'early catches', outageFix: 'outage fixing', knowledgeShare: 'shared know-how',
+  crunchStrain: 'extra tiredness from Crunch Mode',
 };
 
 // Trait and career path modifiers.

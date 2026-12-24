@@ -136,7 +136,8 @@ registerAction('keepPlaying', (ctx) => {
   if (state.gameOver?.reason !== 'anniversary') return { ok: false, reason: 'Only after the 20th anniversary' };
   state.flags.anniversaryScore = state.gameOver.score;
   state.gameOver = null;
-  ctx.emit({ type: 'toast', text: `${state.companyName} keeps going. The anniversary cake is still in the fridge.`, tone: 'good' });
+  const cake = state.office.placed.some((p) => p.itemId === 'fridge') ? 'The anniversary cake is still in the fridge.' : 'There is still some anniversary cake left.';
+  ctx.emit({ type: 'toast', text: `${state.companyName} keeps going. ${cake}`, tone: 'good' });
   return { ok: true };
 });
 

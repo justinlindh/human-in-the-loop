@@ -55,7 +55,9 @@ describe('the longest service of anyone who left', () => {
   });
 
   it('counts nobody who left before the player took the company over', () => {
-    const s = createGame({ seed: 2, startEra: 'agents', startMode: 'takeover' });
+    let s, seed = 1;
+    do s = createGame({ seed: seed++, startEra: 'agents', startMode: 'takeover' });
+    while (!s.flags.departures && seed <= 12);
     expect(s.flags.departures).toBeGreaterThan(0);
     expect(served(s)).toBeUndefined();
     leave(s, hired(s, 50));

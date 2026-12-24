@@ -25,7 +25,7 @@ export function strainDelta(state, p, burntOut) {
   // On-call pressure lasts the first weeks of an outage; after that people stop pulling all-nighters.
   if (state.outage && state.outage.weeks < B.strainOnCallWeeks && (p.role === 'engineer' || p.founder)) extra += B.strainOnCall;
   extra += Math.min(B.strainSlackMax, burntOut * B.strainSlack);
-  if (state.policies.crunch && (a === 'project' || a === 'maintenance')) extra += B.crunchStrain;
+  if (state.policies.crunch && (a === 'project' || a === 'maintenance')) extra += B.crunchStrain * (1 + itemBonus(state, 'crunchStrain'));
   if (state.policies.no_crunch) extra *= B.noCrunchStrainMult;
   const drain = Math.max(0, 1 + modifierBonus(state, 'staminaDrain') + itemBonus(state, 'staminaDrain'));
   return (B.strainWork + extra) * staffMods(p).stamina * drain - B.strainRecoverWorking * recovery;

@@ -18,6 +18,7 @@ Placed in Build mode. Each level's cost and what it adds.
 | Couch | furniture | any | L1 $600: meaning recovery +3%, energy recovery +5% |
 | Foosball Table | furniture | any | L1 $900: meaning recovery +4%, output -1% |
 | Ping Pong Table | furniture | Office Floor | L1 $1,500: meaning recovery +6%, output -1% |
+| Office Fridge | furniture | any | L1 $1,200: extra tiredness from Crunch Mode -33% |
 | Espresso Machine | shop | any | L1 $3,000: energy recovery +15% · L2 $9,000: energy recovery +30% · L3 $27,000: energy recovery +45% |
 | Plant Wall | shop | any | L1 $2,500: meaning recovery +10% · L2 $7,500: meaning recovery +20% · L3 $22,000: meaning recovery +30% |
 | Nap Pod | shop | Office Floor | L1 $6,000: burnout resignations -15% · L2 $18,000: burnout resignations -30% · L3 $50,000: burnout resignations -45% |
