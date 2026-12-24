@@ -22,6 +22,16 @@
 .hitl .nx-nameslot { display: flex; align-items: center; justify-content: center; gap: 0.5em; min-height: 44px; }
 .hitl .nx-nameslot span:first-child { color: var(--ink-soft); }
 
+/* A phone on its side has height for little but the choices: slots lie flat and the extras shrink. */
+@media (max-height: 500px) {
+  .hitl.nxt > .panel-wrap > .panel:has(.nx-pictures) > .panel-dock:not(:has(.warn, .bad)) { display: none; }
+  .hitl.nxt .panel:has(.nx-pictures) button.nx-newnote.fold { min-height: 24px; margin-bottom: 0.1em; padding: 0; background: none; font-size: 0.75em; }
+  .hitl .nx-pictures { gap: 0.25em; }
+  .hitl .nx-pictures .nx-slot { flex-direction: row; justify-content: center; gap: 0.3em; min-height: 40px; padding: 0.1em 0.2em; }
+  .hitl .nx-pictures .nx-slotart { height: 1.9em; }
+  .hitl .nx-pictures .nx-slotart .ic { --is: 1.7 !important; }
+}
+
 /* An upright phone gives the pictures the room: the game is stopped under this sheet, so it covers the time
    keys, and everything above and below the choices shrinks. A refusal still shows in the strip under it. */
 @media (max-width: 480px) {
