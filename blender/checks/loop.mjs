@@ -279,18 +279,21 @@ try {
   //   clock stays held past that cap, and must be let go as the swoop ends;
   // - a moment too short to reach that cap runs under a cap lowered in the page (`capAt`) and must
   //   be let go at it;
+  // - a scene filmed all through (`filmed` names the B.pacing switch that makes it one) must hold to its
+  //   end whatever the cap, for no longer than the scene lasts; with the switch off it is let go at the cap;
   // - the company's first launch (`noCard`: nothing to answer) holds to its end with no card open over
   //   it, and the cards it leads to come after.
   // No week passes while a moment holds the clock, and the weeks resume after. The Skip and 4x cases
-  // leave the card open: they check that skipping lets go of the hold and stages the visitor once.
+  // leave the card open: they check that skipping lets go of the hold and stages the visitor once. A scene
+  // filmed all through is filmed once more after the answer, to show what it did, and never before it.
   if (!argv.includes('--no-spotlight')) for (const scene of [
     { query: 'printer_jam --stage floor --choice 0', event: 'printer_jam', kind: 'printer_jam', resolve: true },
     { where: "e.type === 'launch' && s.officeStage === 0", event: 'launch', kind: 'launch', noCard: true },
     { query: 'hearing_summons --seed 1', event: 'hearing_summons', kind: 'letter', capAt: 3 },
     { query: 'coffee_machine_broke', event: 'coffee_machine_broke', kind: 'fumes', capAt: 3 },
-    { query: 'first_user_test', event: 'first_user_test', kind: 'first_user_test', capAt: 3 },
+    { query: 'first_user_test', event: 'first_user_test', kind: 'first_user_test', capAt: 3, filmed: 'firstTest' },
     { query: 'efficiency_consultants', event: 'efficiency_consultants', kind: 'efficiency_consultants', capAt: 3 },
-    { query: 'first_user_test', event: 'first_user_test', kind: 'first_user_test', skip: true },
+    { query: 'first_user_test', event: 'first_user_test', kind: 'first_user_test', skip: true, filmed: 'firstTest' },
     { query: 'efficiency_consultants', event: 'efficiency_consultants', kind: 'efficiency_consultants', fast: true },
   ]) checks.push(async (log, browser) => {
     let failed = 0;
@@ -322,6 +325,9 @@ try {
         const H = window.__HITL, R = window.__hitlRender, S = () => H.state;
         const { B } = await import('/src/sim/balance.js');
         const cap = scene.capAt ?? B.attention.momentCap;
+        const whole = !!(scene.filmed && B.pacing[scene.filmed]);
+        let starts = 0;
+        addEventListener('hitl:moment', (e) => { if (e.detail.phase === 'start' && e.detail.key === scene.event) starts++; });
         const loaded = H.controls.continueGame();
         if (!loaded.ok) return { error: `continueGame: ${JSON.stringify(loaded)}` };
         H.setSpeed?.(1);
@@ -345,8 +351,8 @@ try {
         // `filmed` is whether a camera swoop holds the clock whatever the cap says.
         const on = [], weeks = [], held = [], filmed = [];
         const skipping = !!(scene.skip || scene.fast);
-        let skippedAt = -1, upFor = 0, covered = 0;
-        const keys = new Set();
+        let skippedAt = -1, answeredAt = -1, upFor = 0, covered = 0;
+        const keys = new Map();   // each spotlight's key -> the frame it came up
         // Once the spotlight is over and a week has passed, a few more frames settle it and the watch ends.
         let ended = -1, resumedAt = -1;
         for (let i = 0; i < 90 * 30; i++) {
@@ -359,7 +365,7 @@ try {
           if (ended < 0 && !sp && on.includes(scene.kind)) ended = i;
           if (ended >= 0 && resumedAt < 0 && S().week > weeks[ended - 1]) resumedAt = i;
           if (sp?.kind === scene.kind) {
-            keys.add(sp.key);
+            if (!keys.has(sp.key)) keys.set(sp.key, i);
             upFor++;
             if (H.clock.busy) covered++;
             if (skippedAt < 0 && (scene.skip || scene.fast)) {
@@ -371,7 +377,10 @@ try {
           // Answered: at once for the printer (its choice stages the moment), a second into the
           // spotlight under a lowered cap, and for a skipped one 3 s after the skip.
           const answer = scene.resolve || (scene.capAt ? upFor >= 30 : skippedAt >= 0 && !sp && i > skippedAt + 90);
-          if (S().pendingDecision && answer) H.dispatch({ type: 'resolveDecision', choice: 0 });
+          if (S().pendingDecision && answer) {
+            if (answeredAt < 0 && S().pendingDecision.eventId === scene.event) answeredAt = i;
+            H.dispatch({ type: 'resolveDecision', choice: 0 });
+          }
           // The cards that follow it, closed one by one. Escape closes both the results card and an unlock.
           if (scene.noCard && ended >= 0 && (i - ended) % 30 === 29) {
             if (S().pendingDecision) H.dispatch({ type: 'resolveDecision', choice: 0 });
@@ -392,13 +401,14 @@ try {
         }
         for (let i = start + 1; start >= 0 && i < (end < 0 ? on.length : end); i++) if (held[i] === null) { droppedAt = i; break; }
         const heldFor = Math.max(0, ...held.filter((x) => x !== null));
-        // Frames filmed by a swoop, the longest one may last, and frames held past the cap with none.
-        const { SMASH } = await import('/src/render/swoop.js');
-        const filmedFor = filmed.filter(Boolean).length / 30, longest = SMASH.seconds;
+        // Frames filmed by a swoop, the longest one (or the scene filmed all through) may last, and frames
+        // held past the cap with none.
+        const longest = whole ? (await import('/src/render/user-test.js')).TEST_S : (await import('/src/render/swoop.js')).SMASH.seconds;
+        const filmedFor = filmed.filter(Boolean).length / 30;
         const unfilmed = held.filter((x, i) => x > cap + 0.1 && !filmed[i]).length;
         const released = skippedAt < 0 ? -1 : held.indexOf(null, skippedAt);
         const releasedAfter = released < 0 ? -1 : released - skippedAt;
-        return { cap, start, end, heldFrames, aloneFrames, heldFor, filmedFor, longest, unfilmed, covered, weeksHeld, droppedAt, keys: keys.size, skippedAt, releasedAfter, weekAtEnd: end > 0 ? weeks[end - 1] : null, weekLast: weeks[weeks.length - 1], kinds: [...new Set(on.filter(Boolean))] };
+        return { cap, start, end, heldFrames, aloneFrames, heldFor, filmedFor, longest, unfilmed, covered, weeksHeld, droppedAt, whole, starts, keys: keys.size, early: [...keys.values()].slice(1).filter((i) => answeredAt < 0 || i < answeredAt).length, skippedAt, releasedAfter, weekAtEnd: end > 0 ? weeks[end - 1] : null, weekLast: weeks[weeks.length - 1], kinds: [...new Set(on.filter(Boolean))] };
       }, scene);
       const cut = warnings.filter((w) => /spotlight .* held the clock/.test(w));
       const s = (x) => x?.toFixed(1);
@@ -410,10 +420,11 @@ try {
       // reads the swoop's end a step later) belongs to a swoop no longer than its own shot.
       const byCamera = r.heldFor > r.cap + 0.1 && r.filmedFor > 0 && r.filmedFor <= r.longest + 0.2 && r.unfilmed <= 2
         && (r.droppedAt < 0 ? cut.length === 0 : cut.length === 1 && cut[0].includes(`over ${r.cap}s`));
-      const holdOk = atCap || (!scene.capAt && (toEnd || byCamera));
+      const holdOk = r.whole ? byCamera && r.droppedAt < 0 : atCap || (!scene.capAt && (toEnd || byCamera));
       const logged = cut.length ? `: ${cut[0]}` : '';
       const holdText = !r.heldFrames ? 'it never held the clock'
         : atCap ? `it held the clock ${s(r.heldFor)} s alone and was let go at the ${r.cap} s cap`
+          : byCamera && r.whole ? `filmed all through (${s(r.filmedFor)} s), it held the clock past the ${r.cap} s cap to its ${r.droppedAt < 0 ? 'end' : 'cut'}, ${s(r.heldFor)} s alone`
           : byCamera ? `a ${s(r.filmedFor)} s camera swoop held the clock past the ${r.cap} s cap, ${s(r.heldFor)} s alone, and it was let go as the swoop ended`
           : r.droppedAt >= 0 ? `the hold was dropped after ${s(r.heldFor)} s alone, not at the ${r.cap} s cap${logged}`
             : r.heldFor > r.cap + 0.1 ? `it held the clock ${s(r.heldFor)} s alone, past the ${r.cap} s cap${logged}`
@@ -422,7 +433,9 @@ try {
       // The hold's own checks, or for a skipped moment, that skipping let go of the clock.
       const held = skipping ? [
         [r.heldFrames > 0 && r.releasedAfter >= 0 && r.releasedAfter <= 2, r.heldFrames ? `the skip let go of the clock (${r.releasedAfter < 0 ? 'still held' : `frames later: ${r.releasedAfter}`})` : 'it never held the clock'],
-        [r.skippedAt >= 0 && r.keys === 1, `the staged visitor started only once (${r.keys} keys)`],
+        [r.skippedAt >= 0 && r.starts === 1, `the staged visitor started only once (${r.starts} starts)`],
+        r.whole ? [r.keys === 2 && r.early === 0, `it was filmed once more, only after the answer (${r.keys} spotlights, ${r.early} of them early)`]
+          : [r.keys === 1, `it had one spotlight (${r.keys})`],
       ] : [
         [holdOk, holdText],
         [r.aloneFrames > 0 && r.weeksHeld === 0, `no week passed while it held the clock (${r.weeksHeld})`],

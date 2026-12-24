@@ -35,7 +35,9 @@ const CUT_COST = 8, AWAY_COST = 0.8;          // for a plate the picture's edge 
 const ASIDE = 0.56;                       // they stand this far left of the middle; the card has the right
 const ROOM_FAR = 4.6, ROOM_LENS = 50, ROOM_RISE = 0.66;   // the camera takes in a legend's room from here, over the screens
 const OPEN_M = 6;                             // metres of its way in that are clear
+const COLUMN_M = 0.8;                         // the camera keeps this far from the middle of a column
 const GRID = [16, 4], COVER_COST = 14;         // sight lines across and down a picture; what one full of something near costs
+const MOST_COVERED = 0.2;                    // no career path is filmed with more of the picture than this behind something near
 const ROOM_WIDE = 0.8, FACE_WORTH = 0.15;    // half that picture's width, per metre from the camera; what a face in it is worth
 const FULL_ROOM = 8;                          // more faces than this add nothing
 const TURNS = [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9];   // radians round from the overhead view's side
@@ -118,7 +120,8 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
     if (!here(r) || run?.size === 'full') return;
     const first = firsts.has(staffId) || onlySenior(state, staffId) || state.staff.every((q) => q.id === staffId || q.path !== pathId);
     const size = pathScene({ first, told: told.has(staffId), sinceStaged: sinceStaged(), speed, camera: !!askSwoop(KIND, { plan: true }), films: swoopsOn() });
-    const played = size === 'full' && full('path', r, pathBeats({ long: first }));
+    const pay = pays.get(staffId), raised = !!pay && pay.from !== pay.to;
+    const played = size === 'full' && full('path', r, pathBeats({ long: first, pay: raised }));
     asked = { size, first, played };
     if (size === 'small') waiting.push({ kind: 'path', id: staffId, others: [], at: clock });
     if (played || size === 'small') dropCheer(staffId);
@@ -127,14 +130,15 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
   // Where the camera stands: near the overhead view's side, high enough to see over the screen, with
   // them, the plate in their hands and its place on the desk in sight, and nobody in between.
   // A legend's is the one that shows the most faces: people beyond them, once they have turned round.
-  function shot(kind, r, desk) {
+  // A path's goes as far round as a legend's only when no nearer side will do (`turns`).
+  function shot(kind, r, desk, turns = kind === 'path' ? TURNS : [...TURNS, ...ROUND]) {
     const sees = askSwoop('sight');
     if (!sees) return null;
     // Where they will stand: a step back from the seat.
     const { rotY } = desk.seat, x = r.pos.x - sin(rotY) * STEP_BACK, z = r.pos.z - cos(rotY) * STEP_BACK, stand = { x, z };
     const at = plateAt(desk.obj), upright = aspect() < 1, lookFrom = (rt, side) => [x + rt[0] * side, upright ? 0.45 : 0.86, z + rt[1] * side];
     const others = [...recs.values()].filter((o) => o !== r && !o.hidden), views = [];
-    for (const pitch of PITCHES) for (const turn of kind === 'path' ? TURNS : [...TURNS, ...ROUND]) {
+    for (const pitch of PITCHES) for (const turn of turns) {
       const yaw = getYaw() + turn, d = [sin(yaw), cos(yaw)], rt = [cos(yaw), -sin(yaw)];
       // 1 straight behind their desk, where their own chair rolls to, -1 straight in front of it.
       const behind = d[0] * sin(at.turn) + d[1] * cos(at.turn);
@@ -159,7 +163,6 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
         views.push({ yaw, d, rt, pos, near, look: lookFrom(rt, side), faces, behind, base: cost, cost });
       }
     }
-    views.sort((a, b) => a.cost - b.cost);
     // A pillar, a plant or a cooler standing large before the room, or before them in the close-up, counts
     // against a place, and only the faces no furniture hides count for it.
     if (kind !== 'path') {
@@ -175,23 +178,29 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
         v.faces.length = min(v.faces.length, room.faces);
         v.cost = v.base + room.cost + covered(sees, v.pos(NEAR), v.look, LENS, NEAR - 0.7) * COVER_COST;
       }
-      views.sort((a, b) => a.cost - b.cost);
+    } else for (const v of views) {
+      v.cover = covered(sees, v.pos(v.near), v.look, LENS, v.near - 0.7);
+      v.cost = v.base + v.cover * COVER_COST;
     }
+    views.sort((a, b) => a.cost - b.cost);
     // At best the plate in their hands is in sight from end to end (3), nothing stands close beside them at the
     // edge of the picture (2), and the middle of what they hold is in sight (1). Their face, and the plate's
     // place, always are.
-    for (const strict of kind === 'path' ? [3, 2, 1, 0] : [2, 1, 0]) for (const { yaw, d, rt, pos, near, look, faces, behind } of views) {
+    for (const strict of kind === 'path' ? [3, 2, 1, 0] : [2, 1, 0]) for (const { yaw, d, rt, pos, near, look, faces, behind, cover } of views) {
       const lens = pos(FAR), wide = kind === 'path' ? lens : pos(ROOM_FAR, ROOM_RISE), held = [x + d[0] * PLATE_Z, PLATE_Y, z + d[1] * PLATE_Z];
       if (others.some((o) => offLine(o.pos, lens, stand) < CLEAR_M)) continue;
+      // The way in curves down to the lens, so beside a column it would clip the top.
+      if ((office.current.columns ?? []).some((c) => wide[1] < c.h + COLUMN_M && hypot(c.x - wide[0], c.z - wide[2]) < COLUMN_M)) continue;
+      if (kind === 'path' && (cover > MOST_COVERED || covered(sees, lens, look, LENS, FAR - 0.7) > MOST_COVERED)) continue;
       if (![lens, pos(near), wide].every((c) => sees([x, HEAD_Y, z], c, 0.3) && (!strict || sees(held, c)) && (kind !== 'path' || sees([at.x, at.y + 0.13, at.z], c)))) continue;
       if (strict > 2 && ![-HELD_HALF, HELD_HALF].every((s) => sees([held[0] + rt[0] * s, PLATE_Y, held[2] + rt[1] * s], lens))) continue;
       if (strict > 1 && ![lens, pos(near)].every((c) => sees([x, WAIST_Y, z], c))) continue;
       if (strict > 1 && kind === 'path' && ![-0.6, 0.9].every((s) => sees([x + rt[0] * s, HEAD_Y + 0.3, z + rt[1] * s], lens))) continue;
       // Nor do they fly through a wall on the way in from the overhead view, or on the way back.
       if (strict && !sees([wide[0] + sin(getYaw()) * OPEN_M, wide[1] + OPEN_M * 0.7, wide[2] + cos(getYaw()) * OPEN_M], wide)) continue;
-      return { yaw, d, rt, pos, near, lens, at, behind, stand, faces: faces.length, look };
+      return { yaw, d, rt, pos, near, lens, at, behind, stand, faces: faces.length, look, cover };
     }
-    return null;
+    return turns === TURNS ? shot(kind, r, desk, ROUND) : null;
   }
   // The share of the picture from `lens` toward `look` that something fills nearer than `deep` metres.
   function covered(sees, lens, look, fov, deep) {
@@ -347,7 +356,7 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
       r.temp.anim = i < last ? 'growthpump' : 'celebrate';
       if (i === last) { beat(s, 'cheer'); confetti(s); applaud([...s.mates, ...s.room], 'growthclap'); }
     }));
-    once(s, 'rest', b.stats[0] + 0.5, () => { r.temp.anim = 'idle'; });
+    if (last) once(s, 'rest', b.stats[0] + 0.5, () => { r.temp.anim = 'idle'; });
     once(s, 'means', b.means, () => { card('means'); beat(s, 'after'); r.temp.anim = 'idle'; face('proud'); });
   }
   // The plate stands on their hands, wherever their arms have it this frame.
@@ -487,7 +496,7 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
     setSpeed(k) { speed = k; },
     get active() { return !!run; },
     // Checks: what is playing and how far in, and how the last path's scene was settled.
-    get debug() { return run ? { id: run.id, kind: run.kind, size: run.size, t: +run.t.toFixed(3), beats: run.beats, cast: [run.r, ...run.mates, ...run.room].map((m) => m.id), placed: !!run.placed } : null; },
+    get debug() { return run ? { id: run.id, kind: run.kind, size: run.size, t: +run.t.toFixed(3), beats: run.beats, cast: [run.r, ...run.mates, ...run.room].map((m) => m.id), placed: !!run.placed, cover: run.view?.cover } : null; },
     get asked() { return asked; },
     dispose() {
       if (typeof window === 'undefined') return;

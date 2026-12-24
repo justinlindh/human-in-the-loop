@@ -44,9 +44,9 @@ export function pathFrames({ across, toward, turn, aspect, lens, side, near }) {
 }
 
 // Seconds from the start of a career path's scene: up from the desk with the plate held out, then onto
-// the desk with it (`put`), a pause, and the two numbers.
-export function pathBeats({ long = true } = {}) {
-  const b = sceneBeats({ rows: 2, long });
+// the desk with it (`put`), a pause, and the numbers: their work, and their pay when it is known.
+export function pathBeats({ long = true, pay = true } = {}) {
+  const b = sceneBeats({ rows: pay ? 2 : 1, long });
   return { ...b, up: 0.15, put: long ? 1.6 : 0.85, down: long ? 2.3 : 1.45 };
 }
 // A legend's: everyone turns, nobody moves from `hush` to `halo`, and then the whole room cheers.

@@ -27,6 +27,25 @@ describe('the words over the office', () => {
     expect(plate(labels.note('Trend: Cloud', '', 'info', at(), 5, { float: true }))).toBe(P.sign_green);
   });
 
+  it('raises a launch sign that can be pressed, and leaves nothing to press on the label used after it', () => {
+    let pressed = 0;
+    const sign = (mood) => labels.sign({ title: 'Tidymind: 8.6', reason: 'Great fit for its category', mood, kind: 'new', follow: at(), seconds: 3, offsetY: 2, onPress: () => pressed++ });
+    const [good, fair, poor] = ['good', 'fair', 'poor'].map(sign);
+    expect([...good.inner.children].map((e) => e.textContent)).toEqual(['Tidymind: 8.6', 'Great fit for its category']);
+    expect(new Set([good, fair, poor].map(({ el }) => el.className)).size).toBe(3);
+    expect(getComputedStyle(good.inner).pointerEvents).toBe('auto');
+    expect(good.inner.getAttribute('role')).toBe('button');
+    good.inner.click();
+    expect(pressed).toBe(1);
+    const flat = labels.sign({ title: 'v3: 6.6', reason: 'Not enough polish', mood: 'fair', kind: 'update', follow: at(), seconds: 3, offsetY: 2, onPress: null });
+    expect(getComputedStyle(flat.inner).pointerEvents).toBe('none');
+    expect(flat.inner.getAttribute('role')).toBe(null);
+    labels.update(5);
+    const next = [1, 2, 3].map(() => labels.say('Hello', at()));
+    for (const l of next) { l.inner.click(); expect(l.inner.getAttribute('role')).toBe(null); expect(getComputedStyle(l.inner).pointerEvents).not.toBe('auto'); }
+    expect(pressed).toBe(1);
+  });
+
   it('gives each stat its own colour, and a reused label the new one', () => {
     const tones = ['features', 'polish', 'reliability', 'novelty'], tone = (l) => getComputedStyle(l.el).getPropertyValue('--tone').trim();
     expect(tones.map((t) => tone(labels.stat(`+3 ${t}`, t, at())))).toEqual(tones.map((t) => P[`tone_${t}`]));
@@ -106,6 +125,23 @@ describe('a wide label over a crowd', () => {
     run();
     expect(over(box(l), face(p))).toBe(0);
     expect(Math.hypot(l.dx, l.dy)).toBeLessThan(120);
+  });
+
+  const sign = (offsetY = 0) => sized(labels.sign({ title: 'Tidymind: 8.6', reason: 'Great fit for its category', mood: 'good', kind: 'new', follow: { x: 0, z: 0 }, seconds: 60, offsetY, onPress: () => {} }));
+  it('gives a launch sign the nearest place off the faces, before the news, and draws it over everything else', () => {
+    const p = person(0.5, 0.2), n = news(), l = sign();
+    run();
+    expect(over(box(l), face(p))).toBe(0);
+    expect(Math.hypot(l.dx, l.dy)).toBeLessThan(Math.hypot(n.dx, n.dy));
+    const s = sized(labels.say('We did it!', p, 60), 120, 30);
+    run(40);
+    for (const o of [n, s]) { expect(over(box(l), box(o))).toBe(0); expect(Number(l.el.style.zIndex)).toBeGreaterThan(Number(o.el.style.zIndex)); }
+  });
+
+  it('brings a launch sign down into the window from a place off its top', () => {
+    const l = sign(5);
+    run(2);
+    expect(box(l).top).toBeGreaterThanOrEqual(6);
   });
 
   it('is off a face as soon as the people of a loaded game are there', () => {
