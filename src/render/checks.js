@@ -6,6 +6,7 @@ import { emoteMaterial } from './emotes.js';
 import { solidHits } from './solid-hits.js';
 import { ROUND_S, cupFooting } from './tired.js';
 import { CARD_GAP_S } from './training-beats.js';
+import { GOODBYE } from './swoop.js';
 
 // Clipping checks run against the live renderer (dev builds and snaps): people are put in each
 // seated or lying pose on real furniture, stepped through the animation, and measured.
@@ -1887,6 +1888,81 @@ export function setupLaunch(R, S, { first = false, rest = 301 } = {}) {
   R.swoop.step(0, rest);
   R.handleEvents([{ type: 'launch', productId: p.id }], S);
   return R.moments.active.find(([, m]) => m === 'launch')?.[0] ?? null;
+}
+
+// Staff member `who` leaves after nine years (goodbye.js); without `who`, the first one the scene can
+// film. -> their id, or null when nobody could be.
+export function setupGoodbye(R, S, { who = null, reason = 'moved_on', rest = 601 } = {}) {
+  R.perks.hold = true;
+  S.pendingDecision = null;
+  dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: true } }));
+  // Everyone keeps the desk they are at: without one of their own, all those after a leaver move up.
+  for (const p of S.staff) p.deskId ??= R.perks.peek(p.id)?.seat ?? null;
+  for (const p of S.staff.filter((q) => (who ? q.id === who : !q.founder))) {
+    // A game has one of these.
+    R.swoop.setGame(p.id + Math.random());
+    R.swoop.step(0, rest);
+    p.hiredWeek = S.week - 9 * 52;
+    R.handleEvents([{ type: 'resign', staffId: p.id, name: p.name, fired: false, reason }], S);
+    if (!R.goodbyes.active) continue;
+    S.staff = S.staff.filter((q) => q !== p);
+    R.sync(S);
+    return p.id;
+  }
+  return null;
+}
+
+// The goodbye from all four views. They stop and look back at their desk, seen from it with nobody in
+// between; nobody walks into furniture; the camera goes through nothing on its way in or out, and
+// nobody's head fills the picture; their screen goes dark, and they leave by the door.
+export async function runGoodbyeChecks(R, S, { dt = 1 / 30 } = {}) {
+  const results = [];
+  const frame = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
+  for (let i = 0; i < 240; i++) frame();
+  const pos = new THREE.Vector3(), was = new THREE.Vector3(), way = new THREE.Vector3(), cast = new THREE.Raycaster();
+  for (let view = 0; view < 4; view++) {
+    const id = setupGoodbye(R, S), seat = R.goodbyes.debug?.desk ?? null;
+    const out = { frames: 0, worst: 0, face: 180, seen: 1, framed: 1, looked: 0, through: null, headNear: Infinity, ownHead: Infinity, dark: false };
+    const { targets, drawn } = R.office.sightBlockers({ shell: true });
+    for (let i = 0; id && i < 30 * 8 && R.goodbyes.active; i++) {
+      frame();
+      const run = R.goodbyes.debug;
+      if (!run) break;
+      out.frames++;
+      out.dark ||= run.dark;
+      const { goer } = R.goodbyes;
+      // The middle of the look back, once they have turned round.
+      if (goer.stage.beat === 'look' && run.t > GOODBYE.go - 0.8) {
+        const { film } = R.probe(goer.id);
+        out.looked++;
+        out.face = Math.min(out.face, film?.faceCam ?? 180);
+        out.seen = Math.min(out.seen, film?.visible ?? 0);
+        out.framed = Math.min(out.framed, film?.framed ?? 0);
+      }
+      R.swoop.camera.getWorldPosition(pos);
+      if (R.swoop.active) {
+        if (i && pos.y < 4) {
+          way.subVectors(pos, was);
+          cast.set(was, way.clone().normalize());
+          cast.far = way.length() + 0.05;
+          const hit = way.length() > 1e-4 && solidHits(cast, targets).find((h) => drawn(h.object));
+          if (hit) out.through ??= `${hit.object.material?.name || hit.object.name || 'mesh'} at ${run.t.toFixed(2)} s`;
+        }
+        if (run.t >= GOODBYE.in && run.t < GOODBYE.go) out.ownHead = Math.min(out.ownHead, Math.hypot(...R.eyesOf(goer.id).map((v, k) => v - pos.getComponent(k))));
+        for (const p of S.staff) if (!R.walkOf(p.id)?.hidden) out.headNear = Math.min(out.headNear, Math.hypot(...R.eyesOf(p.id).map((v, k) => v - pos.getComponent(k))));
+        was.copy(pos);
+      }
+      if (i % 3 === 0) out.worst = Math.max(out.worst, bodyInside(goer.char.root, furnitureOf(R, new Set([seat])), false));
+    }
+    let gone = false;
+    for (let i = 0; i < 30 * 40 && !gone; i++) { frame(); gone = R.stats.leavers === 0; }
+    const pass = !!id && out.frames / 30 > 4.8 && out.looked > 10 && out.face <= 50 && out.seen >= 0.5 && out.framed >= 0.6 && out.worst < 0.01 && !out.through && out.headNear > 0.45 && out.ownHead > 1 && out.dark && gone;
+    results.push({ name: `moment:goodbye:${view}`, pass, who: id, seconds: +(out.frames / 30).toFixed(2), insidePct: +(100 * out.worst).toFixed(2), cameraThrough: out.through, nearestHeadM: +out.headNear.toFixed(2), ownHeadM: +out.ownHead.toFixed(2), faceDeg: out.face, seen: out.seen, framed: out.framed, dark: out.dark, gone });
+    // Turning the view counts as steering the camera, which keeps swoops away for four seconds.
+    R.rotateView(1);
+    for (let i = 0; i < 150; i++) frame();
+  }
+  return results;
 }
 
 // The launch scenes from all four views, a first launch and a later one in each. The hand lands on
