@@ -440,6 +440,49 @@ export function alarmShot({ stars, yaw, ok = () => true }) {
   }
   return null;
 }
+// The last seconds of 1999: down between the wall and the people watching the clock on it, along their
+// faces, then round the end of the row to stand behind them as it turns, their heads along the bottom
+// of the picture, so that their ducking shows. faces: when it has passed along them; round: when it is
+// at the end of the row; clock: when it stands behind them; midnight: the clock turns; leave: the
+// camera starts back.
+export const Y2K = { over: 0.35, in: 1.1, faces: 2.9, round: 3.45, clock: 4.1, midnight: 4.8, leave: 6.3, seconds: 7.3 };
+// Metres in front of the row, and past its end by the time the faces are done; how far along the row the
+// way starts, 0 its middle and 1 its end. Closer in, and nearer the end, where furniture takes the room.
+const Y2K_FACES = [[1.25, 0.35, 0], [1.25, 0.35, 0.8], [1.05, 0.5, 0.4], [0.9, 0.6, 0.9], [0.8, 0.8, 1.2]];
+// Behind the row: metres back from it, the lens's height, how far under the clock it looks, its angle.
+// Higher where something tall stands under the clock.
+const Y2K_BEHIND = [[2.1, 1.32, 0.38, 33], [1.8, 1.4, 0.4, 36], [2.1, 1.95, 0.6, 38], [1.7, 2.1, 0.7, 42], [1.4, 2.2, 0.7, 46]];
+// clock is where its middle hangs, rotY the way it faces; row { a, half, out }: the middle of the front
+// row along the wall from the clock, half its length, and how far out it stands; head the height of
+// their eyes; yaw the overhead view's; ok(pos, target) as in againShot. -> { side, keys } or null.
+export function y2kShot({ clock, rotY, row, head, yaw, ok = () => true }) {
+  // a: metres along the wall to the clock's right, o: metres out from it.
+  const at = (a, o, y) => [clock.x + cos(rotY) * a + sin(rotY) * o, y, clock.z - sin(rotY) * a + cos(rotY) * o];
+  const dial = [clock.x, clock.y, clock.z], near = Math.sign(sin(yaw - rotY)) || 1;
+  const mid = at(row.a, row.out, head);
+  for (const side of [near, -near]) {
+    const along = (k, past = 0) => row.a + side * (row.half * k + past);
+    const faces = Y2K_FACES.map(([o, past, start]) => ({ from: at(along(start), row.out - o, head + 0.1), held: at(along(1, past), row.out - o, head + 0.12) }))
+      .find(({ from, held }) => ok(from, at(along(0.5), row.out, head)) && ok(held, mid) && ok(held, at(along(-1), row.out, head)));
+    const behind = Y2K_BEHIND.map(([o, y, under, fov]) => ({ pos: at(along(0.25), row.out + o, y), last: at(along(0.2), row.out + o - 0.25, y), under, fov }))
+      .find(({ pos, last }) => ok(pos, dial) && ok(last, dial));
+    const round = at(along(1, 0.8), row.out + 0.35, head + 0.4);
+    if (!faces || !behind || !ok(round, mid)) continue;
+    const wall = at(row.a * 0.3, 0, clock.y - behind.under);
+    return { side, keys: [
+      { t: 0, overhead: true },
+      { t: Y2K.in - Y2K.over, pos: at(along(0.4), row.out - 0.9, 2.7), look: mid, fov: 42 },
+      { t: Y2K.in, pos: faces.from, look: at(along(-0.1), row.out, head - 0.04), fov: 42 },
+      { t: Y2K.faces, pos: faces.held, look: at(along(0.2), row.out, head - 0.04), fov: 40 },
+      { t: Y2K.round, pos: round, look: at(along(0.1), row.out - 0.7, head + 0.1), fov: 42 },
+      { t: Y2K.clock, pos: behind.pos, look: wall, fov: behind.fov },
+      { t: Y2K.leave, pos: behind.last, look: wall, fov: behind.fov - 2 },
+      { t: Y2K.leave + Y2K.over, pos: at(along(0.3), row.out + 2, 2.9), look: mid, fov: 42 },
+      { t: Y2K.seconds, overhead: true },
+    ] };
+  }
+  return null;
+}
 // Both: seat is where they sit, screen the middle of their screen, head the height of their eyes,
 // facing the way their body faces (some screens stand off to one side), yaw the overhead view's;
 // ok(pos, target) says whether the camera fits there and sees the target. -> { side, end, keys } or null:

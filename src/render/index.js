@@ -282,6 +282,13 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
 
   let timeOfDay = 0.45;
   let lastT = -1;
+  // The day's own hour, unless a moment has one of its own.
+  function lightHour() {
+    const t = staff?.moments.hour(timeOfDay) ?? timeOfDay;
+    if (Math.abs(t - lastT) < 0.0005) return;
+    lastT = t;
+    lighting.setTimeOfDay(t);
+  }
   let pendingUpgrade = false;
   let stageJustBuilt = false;
   let kitsCut = false;    // the furniture sold in this office and era is ready to go up in parts
@@ -416,9 +423,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     handleEvents,
     setTimeOfDay(t) {
       timeOfDay = t;
-      if (Math.abs(t - lastT) < 0.0005) return;
-      lastT = t;
-      lighting.setTimeOfDay(t);
+      lightHour();
     },
     setQuality(nq) {
       if (!['low', 'medium', 'high'].includes(nq)) return;
@@ -639,6 +644,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       screens.update(screens.overlay && !speedZero ? dt : simDt, lighting.env);
       // A decision holds the office still, except the moment it stages (unless the game is paused).
       staff?.update(dt, { paused, moments: paused && !speedZero });
+      lightHour();
       // After people's step: a launch is filmed only at someone already sat down.
       held.release(company, { decisionOpen, menuOpen, frozen: menuPaused, speedZero });
       floating.update(simDt, decisionOpen && !speedZero ? dt : simDt);

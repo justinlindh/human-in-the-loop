@@ -1856,6 +1856,11 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       const ops = cur.L.openings.filter((o) => o.wall === 'x' || o.wall === 'z').map((o) => ({ wall: o.wall, a: o.at - o.width / 2, b: o.at + o.width / 2 }));
       return ops.concat((dressing?.userData.spans ?? []).map((b) => ({ ...b, decor: true })), wallBlockers());
     },
+    // The countdown clock on the wall, { wall, x, y, z, rotY, up }, or null. up: its wall is showing.
+    get clock() {
+      const c = dressing?.userData.clock;
+      return c ? { ...c, up: cur.walls[c.wall].visible } : null;
+    },
     // Bumps whenever the walkable grid is rebuilt (furniture placed, moved or removed).
     get navVersion() { return navVersion; },
     // For checks and the scene dump: the rectangles the walkable grid is built from, and whose each is
@@ -2106,7 +2111,9 @@ function eraDressing(L, era, blockers = [], artEra = era) {
     const gap = (sl.len - total) / (sl.got.length + 1);
     let at = sl.at - sl.len / 2 + gap;
     for (const pc of sl.got) {
-      hung[sl.wall].add(pc.make(L, { wall: sl.wall, at: at + pc.w / 2 }));
+      const made = pc.make(L, { wall: sl.wall, at: at + pc.w / 2 });
+      hung[sl.wall].add(made);
+      if (pc.clock) g.userData.clock = { wall: sl.wall, x: made.position.x, y: made.position.y, z: made.position.z, rotY: made.rotation.y };
       g.userData.spans.push({ wall: sl.wall, a: at, b: at + pc.w });
       at += pc.w + gap;
     }
@@ -2117,6 +2124,7 @@ function eraDressing(L, era, blockers = [], artEra = era) {
   const merged = mergeStatic(g);
   merged.name = 'era';
   merged.userData.spans = g.userData.spans;
+  merged.userData.clock = g.userData.clock ?? null;
   merged.userData.pieces = Object.entries(hung).filter(([, h]) => h.children.length).map(([wall, h]) => {
     const m = mergeStatic(h);
     m.userData.hangs = wall;
@@ -2148,7 +2156,7 @@ function eraArtPieces(era) {
   });
   const cork = model('era_corkboard', 1.0, 1.2);
   if (era === 'dotcom' || era === 'dotcom-bust') return [model('era_dotcom_board', 1.24, 1.40), shelf,
-    model('era_y2k_clock', 0.78, 1.55, (o) => o.add(place(getModel('era_y2k_sticker'), 0, 0.40, -0.103))), cork];
+    { ...model('era_y2k_clock', 0.78, 1.55, (o) => o.add(place(getModel('era_y2k_sticker'), 0, 0.40, -0.103))), clock: true }, cork];
   if (era === 'web2') return [model('era_web2_badge', 1.25, 1.50), shelf];
   if (era === 'preinternet') return [shelf, cork];
   return [];

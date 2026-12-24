@@ -2,12 +2,68 @@ import * as THREE from 'three';
 import { B } from '../sim/balance.js';
 import { PALETTE as P } from './palette.js';
 import { y2kPrinterModel } from './props.js';
+import { matchSpots } from './spots.js';
+import { askSwoop, Y2K } from './swoop.js';
 
 const TOP_UP_REACH = 2.5; // metres a watcher may walk to a partly hidden spot
+// The row in front of the wall clock: metres between people and between the two rows, how many each
+// holds, the fewest worth lining up, and how far out from the wall and along it the front one may stand.
+const APART = 0.6, BEHIND = 0.62, IN_ROW = 6, FEWEST = 3;
+const OUTS = [1.9, 2.1, 1.7, 2.4, 2.7, 1.5], SHIFTS = [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9];
+const DIAL_Y = 0.2, DIAL_OUT = 0.1, HEAD_Y = 0.95;   // metres: the clock's face from its foot and its back; a standing person's eyes
+const FACES = ['worried', 'shocked', 'gritted', 'panicked', 'worried', 'questioning'];
+const DUCK = [0.3, 0.9];   // seconds before and after midnight that everyone is down
+const NIGHTFALL = 3;      // seconds for night to fall, and for the day to come back
+const HURRY = 2.5,JOG = 1.9;   // metres a second: the fastest anyone comes, and from where it is a run
+// How far somebody still has to walk.
+const wayLeft = (r) => { let n = 0, a = r.pos; for (const b of r.path) { n += Math.hypot(b.x - a.x, b.z - a.z); a = b; } return n; };
+
+// The clock's lit face, drawn over the model's own, which always reads 23:59.
+function dialFace() {
+  const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 128;
+  const ctx = canvas.getContext('2d'), texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.155), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: texture, emissiveIntensity: 1.1, roughness: 0.6 }));
+  mesh.userData.noAO = true;
+  let shown = null;
+  return {
+    mesh,
+    show(text) {
+      if (text === shown) return;
+      shown = text;
+      ctx.fillStyle = P.plastic_charcoal; ctx.fillRect(0, 0, 512, 128);
+      ctx.fillStyle = P.screen_amber; ctx.font = 'bold 124px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      [...text].forEach((c, i) => { if (c !== ' ') ctx.fillText(c, 256 + (i - 2) * 88, 68); });
+      texture.needsUpdate = true;
+    },
+    dispose() { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); texture.dispose(); },
+  };
+}
+
+// Where the team can line up facing the clock: { spots, row }, the front row's first, or null. clear(q)
+// says whether somebody can stand there.
+export function rowSpots(clock, n, clear) {
+  const sin = Math.sin(clock.rotY), cos = Math.cos(clock.rotY);
+  const at = (a, o) => ({ x: clock.x + cos * a + sin * o, z: clock.z - sin * a + cos * o, yaw: Math.atan2(-(cos * a + sin * o), sin * a - cos * o) });
+  let best = null;
+  for (const out of OUTS) for (const shift of SHIFTS) for (let k = Math.min(n, IN_ROW); k >= FEWEST; k--) {
+    if (best && best.front >= k) break;
+    const half = ((k - 1) * APART) / 2;
+    const row = Array.from({ length: k }, (_, i) => at(shift - half + i * APART, out));
+    if (!row.every(clear)) continue;
+    const back = Array.from({ length: k - 1 }, (_, i) => at(shift - half + (i + 0.5) * APART, out + BEHIND)).filter(clear).slice(0, n - k);
+    best = { front: k, spots: [...row, ...back], row: { a: shift, half, out } };
+  }
+  return best;
+}
 
 // A saved rollover stages once per loaded company. Presentation never changes sim state.
-export function createY2kMoment({ recs, office, parent, getProps, ringSpots, walkTo, low, spotlights, dispatch }) {
+// The team lines up at the wall clock where there is room, and the close camera films the last seconds
+// of the countdown; anywhere else they gather round the equipment.
+export function createY2kMoment({ recs, office, parent, getProps, ringSpots, clear, walkTo, low, spotlights, dispatch }) {
+  let dial = null;   // on the clock from the scene's start, and left there after it
   let scene = null;
+  let fall = 0;      // how far night has fallen for it, 0 to 1
   let seen = new WeakSet();
   const Y = B.y2k;
   const duration = Y.gatherSeconds + Y.countdownSeconds + Y.anticlimaxSeconds + Y.invoiceSeconds;
@@ -16,8 +72,10 @@ export function createY2kMoment({ recs, office, parent, getProps, ringSpots, wal
     const m = scene; scene = null;
     for (const r of m.people) if (r.temp?.moment === 'y2k') {
       r.temp = null;
+      if (m.row) { r.char.express(null); r.char.lookAt(null); }
       if (r.goal) walkTo(r, r.goal);
     }
+    if (m.row) dial.show('00:00');
     m.source.visible = true;
     m.obj.removeFromParent();
     m.paper.removeFromParent();
@@ -45,7 +103,9 @@ export function createY2kMoment({ recs, office, parent, getProps, ringSpots, wal
     const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
     const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.3), new THREE.MeshStandardMaterial({ map: texture, side: THREE.DoubleSide, roughness: 0.9 }));
     paper.rotation.x = -Math.PI / 2; paper.position.set(-0.14, 0.32, 0.26); paper.visible = false; obj.add(paper);
+    const clock = office.clock, line = !low() && clock?.up ? rowSpots(clock, recs.size, clear) : null;
     const available = [...recs.values()].filter((r) => r.mode === 'placed' && !r.hidden && r.staff.mood !== 'away' && !r.staff.remote && !r.temp?.moment && !r.temp?.party);
+    if (line && available.length >= FEWEST) { gatherAtClock(state, f, { clock, line, available, obj, paper, source }); return; }
     // The rack when it has room for half the team, else each desk computer in turn: a desk hemmed in
     // by the bench can seat nobody, so the gathering goes to the first with room for everyone, or
     // the roomiest.
@@ -88,10 +148,53 @@ export function createY2kMoment({ recs, office, parent, getProps, ringSpots, wal
     scene.id = dispatch('start', 'y2k_rollover');
     seen.add(f);
   }
+  // The nearest of them, each to the spot that makes the walks shortest together.
+  function gatherAtClock(state, f, { clock, line, available, obj, paper, source }) {
+    const { row } = line, sin = Math.sin(clock.rotY), cos = Math.cos(clock.rotY);
+    dial ??= dialFace();
+    dial.mesh.position.set(clock.x + sin * DIAL_OUT, clock.y + DIAL_Y, clock.z + cos * DIAL_OUT);
+    dial.mesh.rotation.y = clock.rotY;
+    parent.add(dial.mesh);
+    dial.show('23:59');
+    const at = new THREE.Vector3(clock.x + cos * row.a + sin * row.out * 0.7, 0.8, clock.z - sin * row.a + cos * row.out * 0.7);
+    const far = (r) => Math.hypot(r.pos.x - at.x, r.pos.z - at.z);
+    const people = available.sort((a, b) => far(a) - far(b)).slice(0, line.spots.length);
+    // The front row to whoever is nearest, then the row behind it. Each at the pace that has them there
+    // as the camera comes down.
+    const match = (who, spots) => matchSpots(who.map((r) => r.pos), spots).map((k) => spots[k]);
+    const spots = [...match(people.slice(0, line.front), line.spots.slice(0, line.front)), ...match(people.slice(line.front), line.spots.slice(line.front))];
+    people.forEach((r, i) => {
+      r.temp = { anim: 'idle', t: Infinity, goal: spots[i], moment: 'y2k', stage: { beat: 'gather', role: 'watcher', target: dial.mesh } };
+      r.char.lookAt(dial.mesh, { hold: duration });
+      walkTo(r, spots[i]);
+      r.speed = Math.min(HURRY, Math.max(r.speed, wayLeft(r) / (Y.gatherSeconds + Y.countdownSeconds - Y2K.midnight + Y2K.in - 0.4)));
+      if (r.speed > JOG) r.walkAnim = 'run';
+    });
+    scene = { obj, paper, source, people, t: 0, lastCaption: '', f, at, row, clock };
+    scene.spot = spotlights?.begin('y2k_rollover', end, duration, () => scene?.at ?? at);
+    scene.id = dispatch('start', 'y2k_rollover');
+    seen.add(f);
+  }
+  // Where somebody's head is while the camera is down: in their place in the row, for those still on the way.
+  const headOf = (r) => (r.temp?.moment === 'y2k' && r.temp.goal ? { x: r.temp.goal.x, y: HEAD_Y, z: r.temp.goal.z } : r.char.head.getWorldPosition(new THREE.Vector3()));
+  // The close camera, so timed that the clock turns with it on the clock; then the faces and the ducking.
+  function atClock(m, midnight) {
+    if (!m.asked && m.t >= midnight - Y2K.midnight) {
+      m.asked = true;
+      const c = m.clock, there = m.people.filter((r) => wayLeft(r) / r.speed < Y2K.in);
+      if (there.length >= FEWEST) m.film = askSwoop('y2k', { clock: { x: c.x, y: c.y + DIAL_Y, z: c.z }, rotY: c.rotY, row: m.row, head: HEAD_Y, heads: [...recs.values()].filter((r) => !r.hidden).map(headOf) });
+      m.people.forEach((r, i) => r.char.express(FACES[i % FACES.length], { hold: midnight - m.t + DUCK[1] }));
+    }
+    const left = midnight - m.t, down = left <= DUCK[0] && left > -DUCK[1];
+    for (const r of m.people) if (r.temp?.moment === 'y2k' && !r.path.length) r.temp.anim = down ? 'flinch' : 'idle';
+    if (!m.eased && left <= -DUCK[1]) { m.eased = true; m.people.forEach((r, i) => r.char.express(i % 2 ? 'relieved' : 'questioning', { hold: 3 })); }
+    dial.show(left <= 0 ? '00:00' : Math.ceil(left * 2) % 2 && left < 5 ? '23 59' : '23:59');
+  }
   function update(dt, state) {
     const f = state.flags?.y2k;
     if (scene && (scene.f !== f || f?.stage !== 'rollover')) end();
     if (!scene && f?.stage === 'rollover' && !seen.has(f)) start(state, f);
+    fall = THREE.MathUtils.clamp(fall + (scene ? dt : -dt) / NIGHTFALL, 0, 1);
     const m = scene;
     if (!m) return;
     m.t += dt;
@@ -102,11 +205,21 @@ export function createY2kMoment({ recs, office, parent, getProps, ringSpots, wal
       : beat === 'countdown' ? `31 DEC 1999 · 23:59:${String(60 - Math.ceil(countdown - m.t)).padStart(2, '0')}`
         : beat === 'nothing' ? '01 JAN 2000 · 00:00:00. Nothing happens. The servers keep humming.'
           : 'One printer wakes up. INVOICE · 01/01/1900. Happy new century, Accounts.';
+    if (m.row) atClock(m, countdown);
     for (const r of m.people) if (r.temp?.moment === 'y2k') r.temp.stage.beat = beat;
     m.paper.visible = beat === 'invoice';
     if (m.paper.visible) { m.paper.position.z = 0.26 + 0.2 * Math.min(1, m.t - invoice); m.at = m.obj.position; }
     if (caption !== m.lastCaption) { m.lastCaption = caption; dispatch('beat', 'y2k_rollover', m.id, { caption, beat }); }
     if (m.t >= duration) end();
   }
-  return { update, reset() { end(); seen = new WeakSet(); } };
+  return { update, reset() { end(); dial?.dispose(); dial = null; seen = new WeakSet(); fall = 0; },
+    // The time of day to light the office by, from the day's own (0 and 1 are midnight): the scene is on
+    // New Year's Eve, so night falls as they gather and it is day again after it.
+    hour(t) {
+      if (!fall) return t;
+      const k = THREE.MathUtils.smoothstep(fall, 0, 1);
+      return scene && t > 0.25 ? t + (1 - t) * k : t * (1 - k);
+    },
+    // Checks: whether they lined up at the clock, and whether the close camera had it.
+    get debug() { return scene ? { t: +scene.t.toFixed(2), row: scene.row ?? null, filmed: scene.film ?? null, people: scene.people.length } : null; } };
 }

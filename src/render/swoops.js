@@ -25,7 +25,7 @@
 // busy(closing, cardWaits): with cardWaits an open question doesn't count, since its card waits for the shot.
 
 import * as THREE from 'three';
-import { createSwoop, setSwoopAsk, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, offLine, endShot, MOVE, GOODBYE, ALARM, ENDING } from './swoop.js';
+import { createSwoop, setSwoopAsk, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, y2kShot, offLine, endShot, MOVE, GOODBYE, ALARM, ENDING } from './swoop.js';
 import { createSwoopRules } from './swoop-rules.js';
 import { showMarks } from './emotes.js';
 import { solidTester } from './solid-hits.js';
@@ -228,7 +228,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // camera is free, and with `ended` they say it is over. 'sight' is for finding a spot the camera will see,
   // and 'filming' is whether some other moment has the camera.
   // For the first of the worst incidents it is { who }: which of `stars` it films.
-  setSwoopAsk((kind, { c, bat, hits = [], seat, screen, head, facing, heads = [], marks = [], stars = [], plan = false, keys: given, ended = false } = {}) => {
+  setSwoopAsk((kind, { c, bat, hits = [], seat, screen, head, facing, heads = [], marks = [], stars = [], clock, rotY, row, plan = false, keys: given, ended = false } = {}) => {
     if (kind === 'sight') return sight();
     if (kind === 'filming') return swoop.active && swoop.kind !== 'training';
     const own = kind === 'training' || kind === 'growth_scene';
@@ -248,6 +248,13 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
       if (!rules.want(kind)) return null;
       const clear = sight(), s = alarmShot({ stars, yaw: rig.yaw, ok: (p, q, i) => !crowded(stars[i].heads, p, q) && clear(p, q, -0.15) });
       return s && swoop.play(kind, s.keys, { beats: [{ t: ALARM.red, amp: JOLT }] }) ? { who: s.who } : null;
+    }
+    if (kind === 'y2k') {
+      if (!rules.want(kind)) return null;
+      const clear = sight(), { L } = getOffice().current;
+      const inside = (p) => Math.abs(p[0]) < L.W / 2 - 0.2 && Math.abs(p[2]) < L.D / 2 - 0.2;
+      const s = y2kShot({ clock, rotY, row, head, yaw: rig.yaw, ok: (p, q) => inside(p) && !crowded(heads, p, p) && clear(p, q, -0.2) });
+      return s && swoop.play(kind, s.keys) ? { side: s.side } : null;
     }
     if (kind === 'goodbye') {
       if (!rules.want(kind)) return null;
