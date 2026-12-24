@@ -22,9 +22,10 @@ export const newInventory = () => ({
 export const awaitingFirstOrder = (p) => !!p.boxed && !p.boxed.stock && !p.boxed.delivered && !p.boxed.deliveries.length;
 
 // The launch event for a new product or version: boxed when it sells from stock, orderPending while it waits on
-// its first order (the launch card then offers the order buttons). An update passes the score before it shipped.
-export const launchEvent = (p, { prevScore = null } = {}) =>
-  ({ type: 'launch', productId: p.id, boxed: !!p.boxed, orderPending: awaitingFirstOrder(p), prevScore, scoreReason: p.scoreReason });
+// its first order (the launch card then offers the order buttons). An update passes the score before it shipped, and
+// never has a card; announceLaunch (launch-note.js) decides the card for a new product.
+export const launchEvent = (p, { prevScore = null, card = false } = {}) =>
+  ({ type: 'launch', productId: p.id, boxed: !!p.boxed, orderPending: awaitingFirstOrder(p), prevScore, scoreReason: p.scoreReason, card });
 
 // Live boxed products sold out with buyers still asking and nothing on the way (NEEDS YOU lists them).
 export const outOfStock = (state) => state.products
