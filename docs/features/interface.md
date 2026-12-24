@@ -78,6 +78,7 @@ The game opens on the new screens, described first, one heading per screen or pa
 ## The new product sentence
 
 - A new product is one sentence, "Build a small Email app made Summarizer on Claudius with Priya and Ada and call it Inboxpal", filled in from what the company knows (a pair it has not tried says it is new); each word is a button that shows its other choices underneath, and by "Start building" stay the cost, the weeks it will take with that team, the cash left, who leaves which other work and how much later that ships, and any rules, compliance or oversight the choice brings. With nobody picked it says "with who?" on a yellow button, or "with agents" or "with automation" where those can build it alone. Where the choices run under the cost bar a "More below" mark says so. "Start building" closes the drawer, so time runs and the new work shows under the keys.
+- `?newproduct=pictures` shows the same new product chosen by picture: a row of slots (kind of app, approach, model when there is one, size, team) with what is picked, and under it the pictures for the pressed slot; the name is a key below them. The inventory key moves to the Projects tab. Approaches and models show stand-in glyphs until they have pictures of their own.
 - While the sentence is up, a loop in the office goes round each person picked for it.
 
 ## Hiring for a cause nobody can help with

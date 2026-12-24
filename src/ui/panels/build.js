@@ -11,6 +11,7 @@ import { openStaffUp, staffUpPool, leavesNoMaintenance, NO_MAINTENANCE_NOTE } fr
 import { createSquadStrip, commitPlan } from '../squadPick.js';
 import { openAddPeople } from './addPeople.js';
 import { sentenceView } from './newSentence.js';
+import { pictureView } from './newPictures.js';
 import { fillInProduct } from '../../sim/fill-in.js';
 import { brokenTime, marketSize } from '../../sim/products.js';
 import { categoryOutlook } from '../../sim/market.js';
@@ -28,7 +29,11 @@ export const STAT_INFO = STATS.map((s) => ({ id: s.id, name: s.product, color: s
 
 const SIZE_INFO = { small: { name: 'Small' }, medium: { name: 'Medium' }, large: { name: 'Large' } };
 
+// `?newproduct=pictures` asks for the new product to be chosen by picture instead of as a sentence.
+const byPicture = () => new URLSearchParams(globalThis.location?.search ?? '').get('newproduct') === 'pictures';
+
 export function buildPanel(ctx, arg) {
+  const pictures = !!ctx.closeDrawer && byPicture();
   let tab = arg?.projectId || arg?.productId ? 'projects' : 'new';
   const form = { name: suggestName(null, ctx.getState().era.id, ctx.getState().seed), category: null, angle: null, model: 'chatgbt', size: 'small', team: null };
   let getPlan = null; // the team picker's plan for confirming: squads to post and people to assign
@@ -66,8 +71,11 @@ export function buildPanel(ctx, arg) {
   const resView = researchView(ctx, { onStarted: (projectId) => { focusProject = projectId; tab = 'projects'; t.set(tab); render(); } });
   const viewFor = () => (tab === 'new' ? newView : tab === 'research' ? resView : projView);
 
+  // Choosing by picture keeps the room for the pictures, so the inventory key waits on the Projects tab.
+  function inventoryHidden(s) { return !hasInventory(s) || (pictures && tab === 'new'); }
+
   function render() {
-    inventoryLink.hidden = !hasInventory(ctx.getState());
+    inventoryLink.hidden = inventoryHidden(ctx.getState());
     host.replaceChildren(inventoryLink, viewFor().el);
     viewFor().update(ctx.getState(), true);
     if (tab === 'projects' && focusProject) {
@@ -242,7 +250,7 @@ export function buildPanel(ctx, arg) {
   function sentence(s, bind, nameRow) {
     const { avail, strip, team } = teamPicker(s);
     const { startBtn, note, maintNote } = startParts(bind, { quiet: true });
-    return h('div', null, preset ? starterHint() : null, sentenceView({
+    return h('div', null, preset ? starterHint() : null, (pictures ? pictureView : sentenceView)({
       s, bind, form, refresh: refreshNew, modelNeeded: modelNeeded(), nameRow, startBtn, note, maintNote, blocker,
       // Who builds it with nobody picked, or nothing where picking somebody is the only way to start.
       standIn: (st) => (blocker(st) ? null : agentsHere(st) ? 'agents' : 'automation'),
@@ -471,7 +479,7 @@ export function buildPanel(ctx, arg) {
     el: host,
     tabs: t.el,
     update(s) {
-      inventoryLink.hidden = !hasInventory(s);
+      inventoryLink.hidden = inventoryHidden(s);
       t.setLabel('projects', `Projects (${s.projects.length})`);
       viewFor().update(s);
     },
