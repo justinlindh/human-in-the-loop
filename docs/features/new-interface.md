@@ -14,6 +14,7 @@
 
 - A short list of things that need you, each with a fix and, unless it is red, "Leave it": what is left stays away for that company, saving and loading included, until the problem was solved and starts again (a move comes back once when its date passes; maintenance and an idle person stay away for a year whatever happens in between, then come back; a career path, an office or a chat question never returns); a number only where pressing leads to the thing (on a menu, on the cash for money trouble, on the chat box for a question), and a menu opened with one shows the thing on a line at the top with its button.
 - People in trouble have rows of their own: burnt out (with time off beside it, for one person), unhappy, and without a desk. One person's row opens them, several open the People menu, and "Get a desk" opens the shop at the desk.
+- "You can afford to hire" comes once, to a company that has hired nobody, eight weeks after its first launch, once the cash would last a year with the cheapest candidate on the payroll: it names their weekly pay, the fee and any desk, "See who" opens Hire, and "Leave it" puts it away for good.
 
 ## The first week
 
@@ -22,7 +23,7 @@
 
 ## Menus and drawer
 
-- Five picture menus, with the other panels as tabs inside them once they unlock: Marketing and Ops beside Build in Products, Goals and Policies beside Reports in Company (Goals lists the open ones with their reward and progress, with the finished ones folded into one line; a "Goal complete" notice opens it, or the list in a box before the Company menu is there), Automation beside Models in AI. A menu holding a tab not yet opened carries a red dot, and so does the tab. Every live product has a Promote button that opens Marketing with that product picked. The button at the top right opens Settings.
+- Five picture menus, with the other panels as tabs inside them once they unlock: Marketing and Ops beside Build in Products, Goals and Policies beside Reports in Company (Goals lists the open ones with their reward and progress, with the finished ones folded into one line; a "Goal complete" notice opens it, or the list in a box before the Company menu is there), Automation beside Models in AI. A menu holding something new carries a small pale dot with a dark ring, and so does the tab that holds it; opening the menu takes the key's dot off, and red stays for trouble. Every live product has a Promote button that opens Marketing with that product picked. The button at the top right opens Settings.
 - Labels over idle people; the menus open the usual panels in one drawer on the right (a sheet from below on an upright phone), with the office still in view beside it, a press on the office closing it, and a red line on a phone or tablet while something is in danger and the drawer covers what says so.
 
 ## Work in progress
