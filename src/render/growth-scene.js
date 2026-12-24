@@ -38,6 +38,8 @@ const OPEN_M = 6;                             // metres of its way in that are c
 const COLUMN_M = 0.8;                         // the camera keeps this far from the middle of a column
 const GRID = [16, 4], COVER_COST = 14;         // sight lines across and down a picture; what one full of something near costs
 const MOST_COVERED = 0.2;                    // no career path is filmed with more of the picture than this behind something near
+const CORNER_COST = 2;                        // and what is left of that, a corner at most, costs this much for a full picture
+const EDGE_ON = 0.4, EDGE_COST = 10;          // a plate on the desk is hard to read when seen less squarely than this (1 is straight on)
 const ROOM_WIDE = 0.8, FACE_WORTH = 0.15;    // half that picture's width, per metre from the camera; what a face in it is worth
 const FULL_ROOM = 8;                          // more faces than this add nothing
 const TURNS = [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9];   // radians round from the overhead view's side
@@ -150,7 +152,7 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
         const pos = (k, rise = Math.tan(pitch)) => [x + d[0] * k + rt[0] * side, 0.8 + k * rise, z + d[1] * k + rt[1] * side];
         // Where someone is from the lens k metres away: how deep into the picture, and how far across it.
         const from = (k, p) => { const [cx, , cz] = pos(k); return { deep: (cx - p.x) * d[0] + (cz - p.z) * d[1], across: (p.x - cx) * rt[0] + (p.z - cz) * rt[1] }; };
-        let cost = Math.abs(turn) * 0.5 + pitch + (kind === 'path' ? (1 - square) * 0.8 + cut * CUT_COST + (near - NEAR) * AWAY_COST : 0);
+        let cost = Math.abs(turn) * 0.5 + pitch + (kind === 'path' ? (1 - square) * 0.8 + max(0, EDGE_ON - square) * EDGE_COST + cut * CUT_COST + (near - NEAR) * AWAY_COST : 0);
         // Whoever sits nearer the camera is seen from behind, the bigger the nearer.
         for (const o of others) {
           const { deep, across } = from(near, o.pos);
@@ -160,7 +162,7 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
           const { deep, across } = from(ROOM_FAR, o.pos);
           return deep > ROOM_FAR + 0.2 && Math.abs(across) < deep * ROOM_WIDE && cos(toward(o, r.pos) - yaw) > 0.3;
         });
-        views.push({ yaw, d, rt, pos, near, look: lookFrom(rt, side), faces, behind, base: cost, cost });
+        views.push({ yaw, d, rt, pos, near, look: lookFrom(rt, side), faces, behind, square, base: cost, cost });
       }
     }
     // A pillar, a plant or a cooler standing large before the room, or before them in the close-up, counts
@@ -180,13 +182,16 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
       }
     } else for (const v of views) {
       v.cover = covered(sees, v.pos(v.near), v.look, LENS, v.near - 0.7);
-      v.cost = v.base + v.cover * COVER_COST;
+      v.cost = v.base + v.cover * CORNER_COST;
     }
     views.sort((a, b) => a.cost - b.cost);
     // At best the plate in their hands is in sight from end to end (3), nothing stands close beside them at the
     // edge of the picture (2), and the middle of what they hold is in sight (1). Their face, and the plate's
     // place, always are.
-    for (const strict of kind === 'path' ? [3, 2, 1, 0] : [2, 1, 0]) for (const { yaw, d, rt, pos, near, look, faces, behind, cover } of views) {
+    // A place that sees the plate on the desk edge-on comes after every other one that has what they hold in sight.
+    const passes = kind === 'path' ? [[3, EDGE_ON], [2, EDGE_ON], [1, EDGE_ON], [3, 0], [2, 0], [1, 0], [0, 0]] : [[2, 0], [1, 0], [0, 0]];
+    for (const [strict, squarely] of passes) for (const { yaw, d, rt, pos, near, look, faces, behind, square, cover } of views) {
+      if (square < squarely) continue;
       const lens = pos(FAR), wide = kind === 'path' ? lens : pos(ROOM_FAR, ROOM_RISE), held = [x + d[0] * PLATE_Z, PLATE_Y, z + d[1] * PLATE_Z];
       if (others.some((o) => offLine(o.pos, lens, stand) < CLEAR_M)) continue;
       // The way in curves down to the lens, so beside a column it would clip the top.
@@ -198,7 +203,7 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
       if (strict > 1 && kind === 'path' && ![-0.6, 0.9].every((s) => sees([x + rt[0] * s, HEAD_Y + 0.3, z + rt[1] * s], lens))) continue;
       // Nor do they fly through a wall on the way in from the overhead view, or on the way back.
       if (strict && !sees([wide[0] + sin(getYaw()) * OPEN_M, wide[1] + OPEN_M * 0.7, wide[2] + cos(getYaw()) * OPEN_M], wide)) continue;
-      return { yaw, d, rt, pos, near, lens, at, behind, stand, faces: faces.length, look, cover };
+      return { yaw, d, rt, pos, near, lens, at, behind, stand, faces: faces.length, look, square, cover };
     }
     return turns === TURNS ? shot(kind, r, desk, ROUND) : null;
   }
@@ -496,7 +501,7 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
     setSpeed(k) { speed = k; },
     get active() { return !!run; },
     // Checks: what is playing and how far in, and how the last path's scene was settled.
-    get debug() { return run ? { id: run.id, kind: run.kind, size: run.size, t: +run.t.toFixed(3), beats: run.beats, cast: [run.r, ...run.mates, ...run.room].map((m) => m.id), placed: !!run.placed, cover: run.view?.cover } : null; },
+    get debug() { return run ? { id: run.id, kind: run.kind, size: run.size, t: +run.t.toFixed(3), beats: run.beats, cast: [run.r, ...run.mates, ...run.room].map((m) => m.id), placed: !!run.placed, cover: run.view?.cover, square: run.view?.square } : null; },
     get asked() { return asked; },
     dispose() {
       if (typeof window === 'undefined') return;
