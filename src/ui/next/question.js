@@ -18,7 +18,7 @@ function afterLines(s, r) {
   ].filter(Boolean);
   return h('div.nx-after', null,
     h('b', { text: r.severity != null ? backUpTitle(s, r) : recoveryText(s, r) }),
-    h('span', null, tookText(r) ? `${tookText(r)} · ` : '',
+    h('span', null, tookText(s, r) ? `${tookText(s, r)} · ` : '',
       h(lost.length ? 'span.nx-bad' : 'span', { text: lost.length ? `Lost ${lost.join(', ')}` : 'Lost nothing' })));
 }
 

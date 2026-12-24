@@ -30,7 +30,7 @@ export function costPills(cost = {}) {
 // The summary block: how long, what it cost, what helped and hurt, and who fixed it.
 export function resolutionBlock(s, r) {
   const names = (r.responderIds ?? []).map((id) => s.staff.find((p) => p.id === id)).filter(Boolean).map(first);
-  const took = tookText(r);
+  const took = tookText(s, r);
   return h('div.incres', null,
     h('div.incpills', null, took ? h('span.pill', { text: took }) : null, ...costPills(r.cost).map((t) => h('span.pill', { text: t }))),
     (r.helped?.length || r.hurt?.length) ? h('ul.inclines', null,
@@ -45,23 +45,29 @@ export const outageClock = (p, weeks) => {
   return { short: `${weeks}w ${word}`, long: weeks ? `${p?.boxed ? 'Recall' : 'Down'} ${weeks} week${weeks === 1 ? '' : 's'}` : `${p?.boxed ? 'Recall' : 'Down'} this week` };
 };
 
+const productOf = (s, r) => s.products.find((x) => x.id === r.productId);
 // Only what the incident really did is claimed: `wentDown` is true, false, or unknown for one a save kept
-// without saying.
+// without saying. A product that was shut down, or is down (again), is neither "back up" nor without an outage.
 export const recoveryText = (s, r) => {
-  const p = s.products.find((x) => x.id === r.productId);
-  if (r.wentDown) return outageRecoveryLine(p, r.kind);
+  const p = productOf(s, r);
   const name = p?.name ?? 'the product';
-  if (r.wentDown === false) return `No ${p?.boxed ? 'recall' : 'outage'} for ${name}`;
-  return `The ${name} incident is over`;
+  if (r.wentDown && p?.killed) return `${name} was shut down`;
+  if (r.wentDown === undefined || s.outage?.productId === r.productId) return `The ${name} incident is over`;
+  if (r.wentDown) return outageRecoveryLine(p, r.kind);
+  return `No ${p?.boxed ? 'recall' : 'outage'} for ${name}`;
 };
-// How long it was out, or null when nothing went down.
-export const tookText = (r) => (!r.wentDown ? null : r.weeks ? `Took ${r.weeks} week${r.weeks === 1 ? '' : 's'}` : 'Fixed within the week');
+// Weeks it was out before it was fixed, or null when nothing went down or it was shut down instead.
+export const fixedAfter = (s, r) => (!r.wentDown || productOf(s, r)?.killed ? null : r.weeks);
+export const tookText = (s, r) => {
+  const weeks = fixedAfter(s, r);
+  return weeks == null ? null : weeks ? `Took ${weeks} week${weeks === 1 ? '' : 's'}` : 'Fixed within the week';
+};
 export const backUpTitle = (s, r) => [recoveryText(s, r), r.severity ? sevText(r.severity) : null].filter(Boolean).join(' · ');
 
 // Whether a resolution is the incident whose figures a postmortem carries in its vars.
 const sameIncident = (a, v) => a.weeks === v.incidentWeeks
   && (v.incidentKind === undefined || (a.kind === v.incidentKind && a.severity === v.incidentSeverity))
-  &&['cash', 'brand', 'customers'].every((k) => (a.cost?.[k] ?? 0) === (v.incidentCost?.[k] ?? 0));
+  && ['cash', 'brand', 'customers'].every((k) => (a.cost?.[k] ?? 0) === (v.incidentCost?.[k] ?? 0));
 
 // Resolutions seen recently, for the postmortem decision that follows one (it may wait behind another decision).
 export function createResolutions(max = 6) {
