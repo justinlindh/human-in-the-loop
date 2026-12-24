@@ -45,7 +45,11 @@ export const outageClock = (p, weeks) => {
 };
 
 export const recoveryText = (s, r) => outageRecoveryLine(s.products.find((p) => p.id === r.productId), r.kind);
-export const backUpTitle = (s, r) => `${recoveryText(s, r)} · ${sevText(r.severity)}`;
+export const backUpTitle = (s, r) => [recoveryText(s, r), r.severity ? sevText(r.severity) : null].filter(Boolean).join(' · ');
+
+// Whether a resolution is the incident whose figures a postmortem carries in its vars.
+const sameIncident = (a, v) => a.weeks === v.incidentWeeks
+  && ['cash', 'brand', 'customers'].every((k) => (a.cost?.[k] ?? 0) === (v.incidentCost?.[k] ?? 0));
 
 // Resolutions seen recently, for the postmortem decision that follows one (it may wait behind another decision).
 export function createResolutions(max = 6) {
@@ -53,17 +57,22 @@ export function createResolutions(max = 6) {
   const fallbacks = new WeakMap(); // decision -> the summary built from its own vars, one object per decision
   return {
     add(e) { list.push(e); if (list.length > max) list.shift(); },
-    // The resolution a postmortem decision is about: its product, newest first.
-    // Without a matching resolution, a decision about a product that is still down is not a postmortem.
+    // The resolution a postmortem decision is about. A decision that carries its incident's figures gets
+    // that incident, however many the product has had since. One without them gets its product's newest,
+    // and is not a postmortem while that product is still down.
     forDecision(d, s = null) {
       if (!d || !POSTMORTEM_IDS.has(d.eventId)) return null;
-      for (let i = list.length - 1; i >= 0; i--) if (list[i].productId === d.subjectId) return list[i];
-      if (s?.outage?.productId === d.subjectId) return null;
+      const own = d.vars?.incidentHelped ? d.vars : null;
+      for (let i = list.length - 1; i >= 0; i--) {
+        if (list[i].productId === d.subjectId && (!own || sameIncident(list[i], own))) return list[i];
+      }
+      if (!own && s?.outage?.productId === d.subjectId) return null;
       if (!fallbacks.has(d)) {
-        const last = s?.flags?.lastIncident?.productId === d.subjectId ? s.flags.lastIncident : null;
-        fallbacks.set(d, { productId: d.subjectId, severity: last?.severity ?? null, weeks: d.vars?.incidentWeeks ?? last?.weeks ?? 0,
-          cost: d.vars?.incidentCost ?? last?.cost ?? {}, responderIds: d.vars?.incidentResponders ?? last?.responderIds ?? [],
-          helped: d.vars?.incidentHelped ?? [], hurt: d.vars?.incidentHurt ?? [] });
+        let last = s?.flags?.lastIncident?.productId === d.subjectId ? s.flags.lastIncident : null;
+        if (own && last && !sameIncident(last, own)) last = null;
+        fallbacks.set(d, { productId: d.subjectId, kind: last?.kind, severity: last?.severity ?? null,
+          weeks: own?.incidentWeeks ?? last?.weeks ?? 0, cost: own?.incidentCost ?? last?.cost ?? {},
+          responderIds: own?.incidentResponders ?? last?.responderIds ?? [], helped: own?.incidentHelped ?? [], hurt: own?.incidentHurt ?? [] });
       }
       return fallbacks.get(d);
     },

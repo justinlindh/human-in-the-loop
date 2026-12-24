@@ -456,7 +456,7 @@ export function staffPanel(ctx, arg) {
         path: p.pathPending ? h('button.btn.primary', { onclick: () => openPathPicker(ctx, p.id) }, icon('path'), ' Choose a career path') : null,
         growth: [
           h('div.row', null, h('b.num', { text: `Lv ${p.level}` }), h('div.bar', { style: { flex: 1 } }, xpFill), xpText),
-          h('div.small.muted', { text: `Salary ${fmtMoney(p.salary)}/wk · hired week ${p.hiredWeek}` }),
+          h('div.small.muted', { text: `Hired week ${p.hiredWeek}` }),
           p.path ? h('div.pathinfo', null, h('b', null, p.legend ? icon('legend') : icon('path'), ` ${p.legend ? 'Legend ' : ''}${PATHS[p.path]?.name ?? p.path}`),
             h('div.small.muted', { text: PATHS[p.path]?.desc ?? '' })) : null,
           h('div.section', null, h('h3', null, 'Condition'),
