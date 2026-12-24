@@ -14,8 +14,8 @@ Switch in the Policies menu. Costs are per game week.
 | Code Comprehension Reviews | when messy code reaches 20, or on the Office Floor | free | project speed -15% · share of tech debt paid down a week 3% |
 | Apprenticeship Program | needs the Office Floor | $1,500 | skill added to each junior candidate +10 |
 | Sabbatical Program | needs the Office Floor | $500 | weeks away 4 · meaning recovery a week while away +4 |
-| No Crunch | when someone is running on empty · replaces Crunch Mode | free | strain build-up ×0.5 · output -3% |
-| Crunch Mode | after your first launch · replaces No Crunch | free | output +15% · strain a week on project or maintenance work +1.5 · meaning drain +0.3 |
+| No Crunch | when someone is running on empty · replaces Crunch Mode | free | energy lost to anything beyond a normal week ×0.5 · output -3% |
+| Crunch Mode | after your first launch · replaces No Crunch | free | output +15% · extra energy lost a week on project or maintenance work 1.5 · meaning drain +0.3 |
 | Top-of-Market Pay | needs the HQ Building | 15% of payroll | chance an outside offer is taken ×0.6 |
 | Office Upkeep | needs the HQ Building | $150 per person | chance an outside offer is taken ×0.85 · meaning recovery a week +0.15 |
 | Incentives Program | with a team of 8 and three launches | $300 | weeks between rewards 8 · output while a reward lasts +6% · winner's meaning +6 · envy for everyone else +1 · awards between music nights once the ladder is climbed 3 |

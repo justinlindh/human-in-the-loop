@@ -348,7 +348,10 @@ FIRST_TEST_PROBLEMS   // sim data, { [problem]: { stuck, work, fixed, notFixed }
 - **Watch in silence** (choice 0) sets `fixed: true` and adds `B.firstTest.fixWork` to the work the project needs. **Explain** (1) and **Skip** (2) set `fixed: false`. Explain raises team meaning, and Skip takes `B.firstTest.skipWork` off the work.
 - At launch, `fixed: true` adds `B.firstTest.reviewBonus` to every outlet's score, at most 10 each, before their mean is taken. `reviewBase` doesn't include it, so a later update keeps the bonus in `score`.
 - One quote at launch is about the problem: the highest score's after `fixed: true`, the lowest score's after `fixed: false`. Its score doesn't change.
-- The question never runs out. If the project is cancelled or finishes before the question was shown, the question goes away unseen, `fixed` stays null, and the launch doesn't mention the problem.
+- The question never runs out. If the project is cancelled before the question was shown, the question goes away unseen and `fixed` stays null.
+- A first product whose work is done holds its launch until the question has been shown, for `B.firstTest.holdWeeks` weeks at most from the week the work was done. It stops waiting as soon as the game warns about cash (`cashWarning(state)`, checked every week of the hold), so waiting never costs a company that is short of money. Either way it then launches, the question goes away unseen, `fixed` stays null, and the launch doesn't mention the problem.
+- `awaitsFirstTest(state, project) -> boolean` (pure, from `src/sim/index.js`) is true while a project's work is done and the question is still waiting to be shown. ui says then what the launch waits for.
+- Once the work is done, Skip's hint and effect say that the product launches right away.
 - ui shows `work` as the project's current work while `fixed` is true and the project isn't finished.
 - Updates and later products never have a `userTest`. Old saves load a missing one as null, and a test that was already answered stays as it was.
 
@@ -891,7 +894,7 @@ state.asks: [{ id, kind, priority, week, expiresWeek, defaultChoice, ref, attack
   // kind: 'decision' | 'prompt' | 'letter'; priority: 'emergency' | 'normal' | 'low'
   // attackId: string | null, the same on an attack's own card and on the rescue card ('outage_unfixable') for the outage it caused; null on every other ask,
   //   the attack's postmortem included. An outage no attack caused gives its rescue card an id of its own
-  // rush: true on an ask that is useless if it comes late ('outage_unfixable'), else false
+  // rush: true on an ask that is useless if it comes late ('outage_unfixable', and 'first_user_test' with `B.pacing.firstTest` on), else false
   // ref is sim-only (event id and subject, or mail template and context); ui and render read the other fields
 ```
 
@@ -1006,6 +1009,7 @@ state.droughtPending: boolean   // saves without it load false
   - its `attackId` is set and equals the `attackId` of the last ask presented. The two count as one interruption, and the gap to the next ask runs from the second of them;
   - it is a `rush` ask, whatever was presented before it.
 - A follow-up still waits while a card or panel is open, like any ask.
+- **A launch that waits for its question (#2904):** while `awaitsFirstTest` is true, `first_user_test` opens `B.attention.launchBreath` seconds of running play after the last card or panel closes, instead of `followUpGap` and `panelBreath`.
 - A follow-up opens ahead of every other waiting ask, whatever their priority or age: one from the same attack first, then a `rush` ask. So a rescue card can open before its own attack's card, which then follows it.
 - **The scene first (#2613):** while the office shows an incident, no ask opens and none's waiting time runs. This holds from the step the incident happens in, so its cards never open ahead of its scene.
   - The scene counts as on while the spotlight is an `outage` one or render's `askHold()` is true: `askHold() -> boolean`, true while an incident is being shown or is about to be. Without render, or without a scene, asks open as above.

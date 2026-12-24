@@ -12,6 +12,10 @@ const read = (company) => {
   } catch { return []; }
 };
 
+// The marks that opening `id` takes off: every one under the same menu key, where `keyOf` names a panel's key.
+export const openedMarks = (fresh, id, keyOf = (m) => m) =>
+  (id ? [...fresh].filter((m) => keyOf(m) === keyOf(id)) : []);
+
 export function createNewMarks() {
   const marks = new Map(); // menu id -> what was new there
   let company = null;

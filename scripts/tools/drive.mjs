@@ -16,6 +16,8 @@
 // Steps:   --steps '<json array>' | --steps-file <f>, run in order at every size:
 //   {"click": "<css>", "text": "<regex>", "nth": 0, "optional": true, "timeout": ms}   the visible matches; tap on touch, click otherwise
 //   {"dismiss": true} closes toasts and info cards and takes an open decision's first choice
+//   {"menu": "build|staff|office|reports|models|..."}   opens that menu in either interface (?ui=next too)
+//   {"answer": n}   presses choice n (0 first) on the open question card, and Agree where it asks for it
 //   {"wait": ms}   {"waitFor": "<js>", "timeout": ms}   {"press": "Escape"}   {"dismiss": true}
 //   {"eval": "<js>", "as": "key"}   {"count": "<css>", "as": "key"}   {"expect": "<js>", "msg": "..."}
 //   {"dispatch": {<action>}}   {"tick": n}   {"speed": n}   {"shot": "name"}
@@ -25,8 +27,9 @@
 //          a WebM per size; --json <file> writes the collected eval, count and expect results.
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
-import { glMode, holdRenderLock, launchChromium } from '../lib/gl.js';
+import { PAGE_LOAD_TIMEOUT, glMode, holdRenderLock, launchChromium } from '../lib/gl.js';
 import { waitForBoot } from '../lib/boot.js';
+import { MENUS, NEXT_MENUS, SURFACES, menuButton } from './ui-surfaces.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -48,12 +51,16 @@ export function parseSize(name) {
   if (!m) throw new Error(`drive: unknown size "${name}" (desktop, laptop, small, hd720, phone, WxH or WxHt)`);
   return { name, w: Number(m[1]), h: Number(m[2]), touch: m[3] === 't' };
 }
-const STEP_KEYS = ['click', 'wait', 'waitFor', 'press', 'dismiss', 'eval', 'count', 'expect', 'dispatch', 'tick', 'speed', 'shot'];
+const STEP_KEYS = ['click', 'wait', 'waitFor', 'press', 'dismiss', 'menu', 'answer', 'eval', 'count', 'expect', 'dispatch', 'tick', 'speed', 'shot'];
 // A step whose value is empty or zero does nothing, which is a typo, not a step.
-const NEEDS_VALUE = new Set(['click', 'waitFor', 'press', 'eval', 'count', 'expect', 'tick', 'shot']);
+const NEEDS_VALUE = new Set(['click', 'menu', 'waitFor','press', 'eval', 'count', 'expect', 'tick', 'shot']);
 export function checkSteps(steps) {
   if (!Array.isArray(steps)) throw new Error('drive: --steps must be a JSON array');
-  steps.forEach((st, i) => { if (!st || !STEP_KEYS.some((k) => k in st && !(NEEDS_VALUE.has(k) && !st[k]))) throw new Error(`drive: step ${i} (${JSON.stringify(st)}) has none of ${STEP_KEYS.join(', ')}`); });
+  steps.forEach((st, i) => {
+    if (!st || !STEP_KEYS.some((k) => k in st && !(NEEDS_VALUE.has(k) && !st[k]))) throw new Error(`drive: step ${i} (${JSON.stringify(st)}) has none of ${STEP_KEYS.join(', ')}`);
+    if (st.menu && !MENUS.includes(st.menu)) throw new Error(`drive: step ${i}: unknown menu "${st.menu}"; one of ${MENUS.join(', ')}`);
+    if ('answer' in st && !(Number.isInteger(st.answer) && st.answer >= 0)) throw new Error(`drive: step ${i}: answer wants a choice number, 0 first, got ${JSON.stringify(st.answer)}`);
+  });
   return steps;
 }
 
@@ -112,6 +119,22 @@ async function runStep(page, st, ctx) {
     if (st.optional && !(await loc.count())) return;
     const to = { timeout: st.timeout ?? 10000 };
     if (ctx.touch) await loc.tap(to); else await loc.click(to);
+    await page.waitForTimeout(st.after ?? 300);
+  } else if (st.menu) {
+    if (!NEXT_MENUS[st.menu] && await page.locator('.nx-menu').filter({ visible: true }).count()) throw new Error(`drive: the new interface's bar has no key for "${st.menu}" (it has ${Object.keys(NEXT_MENUS).join(', ')})`);
+    const loc = menuButton(page, st.menu);
+    const to = { timeout: st.timeout ?? 10000 };
+    if (ctx.touch) await loc.tap(to); else await loc.click(to);
+    await page.waitForTimeout(st.after ?? 300);
+  } else if ('answer' in st) {
+    const to = { timeout: st.timeout ?? 10000 };
+    const press = (loc) => (ctx.touch ? loc.tap(to) : loc.click(to));
+    const pick = page.locator(SURFACES.choice).filter({ visible: true }).nth(st.answer);
+    await pick.waitFor(to);
+    if (await pick.evaluate((el, off) => el.matches(off), SURFACES.unavailable)) throw new Error(`drive: answer ${st.answer}: that choice is greyed out`);
+    await press(pick);
+    const agree = page.locator(SURFACES.agree).filter({ visible: true });
+    if (await agree.count()) await press(agree.first());
     await page.waitForTimeout(st.after ?? 300);
   } else if (st.wait != null) await page.waitForTimeout(st.wait);
   else if (st.waitFor) await page.waitForFunction(st.waitFor, null, { timeout: st.timeout ?? 15000 });
@@ -175,7 +198,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
           } catch { /* storage blocked */ }
         }, seeded);
       }
-      const page = await c.newPage(); page.setDefaultTimeout(10000);
+      // The short limit is for actions; a page load keeps the longer one.
+      const page = await c.newPage(); page.setDefaultTimeout(10000); page.setDefaultNavigationTimeout(PAGE_LOAD_TIMEOUT);
       const errors = [];
       page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
       page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });

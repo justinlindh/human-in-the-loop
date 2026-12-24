@@ -133,9 +133,11 @@ export function planWork(state) {
 }
 
 // Hands the week's plan to the projects system through ctx, credits the people who did it, and writes this
-// week's maintenance capacity.
+// week's maintenance capacity. ctx.atWork holds the ids of everyone who is here this week, so that a leave starting
+// later in the week doesn't count it as time away.
 export function workSystem(ctx) {
   const { state } = ctx;
+  ctx.atWork = new Set(state.staff.filter((p) => p.mood !== 'away').map((p) => p.id));
   const { maintenance, credits, ...week } = planWork(state);
   for (const c of credits) c.record(state, c.person, c.pts);
   state.ops.maintenanceCapacity = maintenance;

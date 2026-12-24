@@ -6,6 +6,8 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 fails=0; fail() { echo "FAIL $*"; fails=$((fails + 1)); }
 unset CI
+# The push record stays in the scratch directory, whoever runs this.
+export HITL_BRANCH_LANES="$tmp/branch-lanes" HITL_AGENT_NAME=tools2
 r="$tmp/repo"; mkdir -p "$r" "$tmp/bin"
 printf '{ "scripts": { "test:fast": "bash fake.sh" } }\n' >"$r/package.json"
 printf 'echo run >>"%s/runs"; echo "${GIT_DIR:-no GIT_DIR}" >"%s/gitdir"; echo "      Tests  3 passed (3)"; exit "${WANT:-0}"\n' "$tmp" "$tmp" >"$r/fake.sh"
@@ -65,6 +67,21 @@ n=$(runs); push "refs/heads/topic $WIP refs/heads/integ/topic $ZERO"
 g commit -q --allow-empty --amend -m "ci(integ): a real message"; OK="$(g rev-parse HEAD)"
 push "refs/heads/topic $OK refs/heads/integ/topic $ZERO"
 [ $rc -eq 0 ] && [ "$(runs)" -gt "$n" ] || fail "a conventional commit passes: rc $rc: $out"
+
+# The push record: one line per branch, the last pusher's, only for the pusher's own prefix.
+rm -f "$HITL_BRANCH_LANES"
+mkdir -p "$r/scripts/tools"; rm -f "$r/scripts/tools/branch-lane.sh"
+push "refs/heads/x $SHA refs/heads/tools/x $ZERO"
+[ ! -e "$HITL_BRANCH_LANES" ] && ! grep -q 'branch-lane' <<<"$out" || fail "a checkout without the script records nothing and says nothing: $out"
+cp "$HERE/../tools/branch-lane.sh" "$r/scripts/tools/"
+push "refs/heads/x $SHA refs/heads/tools/x $ZERO"
+HITL_AGENT_NAME=tools push "refs/heads/x $SHA refs/heads/tools/x $ZERO" "refs/heads/y $SHA refs/heads/tools/y $ZERO"
+HITL_AGENT_NAME=integrator push "refs/heads/x $SHA refs/heads/tools/x $ZERO"
+HITL_AGENT_NAME=lab-outdoors push "refs/heads/a $SHA refs/heads/art/a $ZERO"
+HITL_AGENT_NAME=ui2 push "(delete) $ZERO refs/heads/ui/gone $SHA"
+[ "$(sort "$HITL_BRANCH_LANES")" = "$(printf 'art/a lab-outdoors\ntools/x tools\ntools/y tools')" ] || fail "the push record: $(cat "$HITL_BRANCH_LANES")"
+HITL_BRANCH_LANES=/dev/null/no push "refs/heads/x $SHA refs/heads/tools/x $ZERO"
+[ $rc -eq 0 ] && ! grep -qi 'branch-lane\|/dev/null/no' <<<"$out" || fail "a record that can't be written doesn't stop or clutter a push: rc $rc: $out"
 
 [ $fails -eq 0 ] && echo "pre-push: all cases pass"
 exit $fails

@@ -2,31 +2,33 @@ import { B } from './balance.js';
 import { clamp } from './util.js';
 import { registerAction, registerSystem } from './registry.js';
 import { modifierBonus } from './modifiers.js';
+import { itemBonus } from './bonus.js';
 import { VACATION_PUSHES } from '../data/modifiers.js';
-import { goAway, startBookedLeave } from './staff.js';
+import { goAway, leavingNow, SICK_LEAVE, staffMods, startBookedLeave } from './staff.js';
 import { emitChat } from './chat.js';
 import { pick } from './rng.js';
 import { isPeriod, PERIOD_VACATIONS } from '../data/period-content.js';
 
-// Weekly strain: exhaustion from real load. It builds when people are tired, understaffed, crunching,
-// on call during an outage, or covering for a burnt-out colleague, and fades slowly with rest.
+// Weekly change in strain; the player reads it as Energy, which is 100 minus strain. A week at work costs
+// B.strainWork plus any extra load (understaffed, a push on output, on call during an outage, covering for a
+// burnt-out colleague, Crunch Mode), scaled by the person's traits and by drain items, and gives a little back.
+// Recovery items add to what comes back at work and idle; being away is worth the same in any office.
 export function strainDelta(state, p, burntOut) {
   if (p.mood === 'away') return -B.strainRecoverAway;
   const a = p.assignment.type;
-  const working = a !== 'idle' && a !== 'sabbatical';
-  if (!working) return -B.strainRecoverRest;
-  let gain = 0;
-  if (p.stamina < B.strainTiredBelow) gain += B.strainFromTired * (B.strainTiredBelow - p.stamina) / B.strainTiredBelow;
-  if (a === 'support') gain += B.strainUnderstaffed * state.ops.supportShortfall;
-  if (p.role === 'engineer' && (a === 'maintenance' || a === 'project')) gain += B.strainUnderstaffed * state.ops.maintenanceShortfall;
-  gain += Math.max(0, modifierBonus(state, 'output')) * B.strainPerCrunch;
+  const recovery = 1 + itemBonus(state, 'staminaRecovery');
+  if (a === 'idle' || a === 'sabbatical') return -B.strainRecoverRest * recovery;
+  let extra = 0;
+  if (a === 'support') extra += B.strainUnderstaffed * state.ops.supportShortfall;
+  if (p.role === 'engineer' && (a === 'maintenance' || a === 'project')) extra += B.strainUnderstaffed * state.ops.maintenanceShortfall;
+  extra += Math.max(0, modifierBonus(state, 'output')) * B.strainPerCrunch;
   // On-call pressure lasts the first weeks of an outage; after that people stop pulling all-nighters.
-  if (state.outage && state.outage.weeks < B.strainOnCallWeeks && (p.role === 'engineer' || p.founder)) gain += B.strainOnCall;
-  gain += Math.min(B.strainSlackMax, burntOut * B.strainSlack);
-  if (state.policies.crunch && (a === 'project' || a === 'maintenance')) gain += B.crunchStrain;
-  if (state.policies.no_crunch) gain *= B.noCrunchStrainMult;
-  const recover = p.stamina >= B.strainRestedAbove ? B.strainRecoverWorking : 0;
-  return gain - recover;
+  if (state.outage && state.outage.weeks < B.strainOnCallWeeks && (p.role === 'engineer' || p.founder)) extra += B.strainOnCall;
+  extra += Math.min(B.strainSlackMax, burntOut * B.strainSlack);
+  if (state.policies.crunch && (a === 'project' || a === 'maintenance')) extra += B.crunchStrain;
+  if (state.policies.no_crunch) extra *= B.noCrunchStrainMult;
+  const drain = Math.max(0, 1 + modifierBonus(state, 'staminaDrain') + itemBonus(state, 'staminaDrain'));
+  return (B.strainWork + extra) * staffMods(p).stamina * drain - B.strainRecoverWorking * recovery;
 }
 
 export function strainSystem(ctx) {
@@ -58,17 +60,18 @@ function sayTimeOff(ctx, p) {
   ctx.emit({ type: 'toast', text: `${p.name} is taking two weeks off. Their out-of-office is a photo of a hammock.`, tone: 'good', topic: 'timeoff', subjectId: p.id, short: 'Two weeks off. Hammock mode.' });
 }
 
-const VACATION_POSTS = [
-  'Out for two weeks. Please do not break anything I would have to fix.',
+export const VACATION_POSTS = [
+  'Out for a week. Please do not break anything I would have to fix.',
   'Vacation starts tomorrow. My out-of-office is a photo of a lake.',
-  'Off for two weeks. If something is on fire, it will still be on fire when I am back.',
+  'Off for a week. If something is on fire, it will still be on fire when I am back.',
   'Taking my vacation. Handover doc is in the usual place, which is my head. Kidding. Mostly.',
-  'Two weeks off. I have promised my family I will not check Yak. I am lying to them.',
+  'A whole week off. I have promised my family I will not check Yak. I am lying to them.',
 ];
 
-// Natural vacations: everyone takes about two weeks a year, staggered so few are away at once. An outage,
+// Natural vacations: everyone takes about a week a year, staggered so few are away at once. An outage,
 // Crunch Mode or a push (VACATION_PUSHES) postpones a vacation (with strain and a toast saying why), at most vacationMaxPostpones times
-// in a row; after that the person goes anyway. Someone in a workshop goes once it has landed.
+// in a row; after that the person goes anyway. Someone in a workshop goes once it has landed, and someone with booked
+// leave takes that first.
 const firstName = (p) => p.name.split(' ')[0];
 const listNames = (names) => (names.length <= 2 ? names.join(' and ') : `${names.slice(0, -1).join(', ')}, and ${names.at(-1)}`);
 
@@ -86,7 +89,7 @@ export function takeVacation(state, p, away, blockedBy = vacationBlocker(state))
   const spread = ([...p.name].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 0) + state.staff.indexOf(p) * 101) >>> 0;
   // The first vacation falls somewhere in the person's first year.
   due[p.id] ??= p.hiredWeek + B.vacationFirstAfter + (spread * 7) % 52;
-  if (p.mood === 'away' || p.training || state.week < due[p.id]) return null;
+  if (p.mood === 'away' || p.training || leavingNow(state, p) || state.week < due[p.id]) return null;
   if (blockedBy && (postponedCount[p.id] ?? 0) < B.vacationMaxPostpones) {
     postponedCount[p.id] = (postponedCount[p.id] ?? 0) + 1;
     due[p.id] = state.week + B.vacationPostponeWeeks;
@@ -100,16 +103,14 @@ export function takeVacation(state, p, away, blockedBy = vacationBlocker(state))
   delete postponedCount[p.id];
   due[p.id] = state.week + 52 + ((spread * 13) % 9) - 4;
   goAway(state, p, { weeks: B.vacationWeeks, label: 'Vacation' });
-  p.stamina = Math.min(100, p.stamina + B.vacationStamina);
   return 'left';
 }
 
 export function vacationSystem(ctx) {
   const { state, rng } = ctx;
-  startBookedLeave(state, (p, leave) => { if (leave.label === TIME_OFF) sayTimeOff(ctx, p); });
   const due = (state.flags.vacationDue ??= {});
   for (const id of Object.keys(due)) if (!state.staff.some((p) => p.id === id)) delete due[id];
-  let away = state.staff.filter((p) => p.mood === 'away').length;
+  let away = state.staff.filter((p) => p.mood === 'away' || leavingNow(state, p)).length;
   const postponedCount = (state.flags.vacationPostponed ??= {});
   const blockedBy = vacationBlocker(state);
   const postponed = [];
@@ -128,3 +129,27 @@ export function vacationSystem(ctx) {
 }
 
 registerSystem('vacation', vacationSystem, 48);
+
+// Leave booked behind a workshop starts at the end of a week they worked, so it gives the rest of its own weeks and
+// no more. It runs before staffUpkeep, where the workshop lands, so they are at their desk for the cheer.
+registerSystem('booked-leave', (ctx) => {
+  startBookedLeave(ctx.state, (p, leave) => { if (leave.label === TIME_OFF) sayTimeOff(ctx, p); });
+}, 84);
+
+// Someone too tired to recover at work is signed off sick once they have been burnt out from low Energy for
+// B.sickLeave.after weeks in a row (counted in flags.wornOutWeeks by the meaning system). Booked leave and vacations
+// come first. It runs after strain, because they have worked this week, and before the meaning system, so nobody
+// signed off quits.
+export function sickLeaveSystem(ctx) {
+  const { state } = ctx;
+  const worn = state.flags.wornOutWeeks ?? {};
+  const off = state.staff.filter((p) => p.mood !== 'away' && !p.training && !leavingNow(state, p) && worn[p.id] >= B.sickLeave.after && p.strain >= B.strainRecoveredBelow);
+  if (!off.length) return;
+  for (const p of off) goAway(state, p, { weeks: B.sickLeave.weeks, label: SICK_LEAVE });
+  const names = off.map(firstName);
+  const who = names.length > 3 ? `${names[0]}, ${names[1]}, and ${names.length - 2} others` : listNames(names);
+  // No topic, so it is always shown as a notice and never only as a bubble over a desk.
+  ctx.emit({ type: 'toast', tone: 'bad', text: `${who} ${names.length > 1 ? 'are' : 'is'} burnt out and signed off sick for ${B.sickLeave.weeks} weeks. Two weeks off at the first warning would have prevented it.` });
+}
+
+registerSystem('sick-leave', sickLeaveSystem, 49.5);

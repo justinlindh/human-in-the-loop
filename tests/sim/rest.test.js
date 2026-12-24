@@ -17,7 +17,7 @@ function company() {
   return s;
 }
 const person = (s, role = 'engineer', seniority = 'mid', over = {}) => {
-  const p = addStaff(s, role, seniority, { mood: 'ok', remote: false, traits: [], stamina: 100, strain: 0, meaning: 80, assignment: on('maintenance'), ...over });
+  const p = addStaff(s, role, seniority, { mood: 'ok', remote: false, traits: [], strain: 0, meaning: 80, assignment: on('maintenance'), ...over });
   (s.flags.vacationDue ??= {})[p.id] = s.week + 500;
   return p;
 };
@@ -30,7 +30,7 @@ const project = (s, over = {}) => {
 const outage = (s, productId, weeks = 0) => { s.outage = { productId, kind: 'infra', severity: 2, weeks, unrecoverable: false }; };
 
 // One week of the systems that move a person's energy and meaning, as tick() runs them.
-const MOVES = ['work', 'products', 'vacation', 'strain', 'meaning', 'staff-upkeep'];
+const MOVES = ['work', 'products', 'vacation', 'sick-leave', 'strain', 'meaning', 'booked-leave', 'staff-upkeep'];
 function week(s) {
   const ctx = makeCtx(s);
   for (const sys of getSystems()) if (MOVES.includes(sys.name)) sys.fn(ctx);
@@ -50,7 +50,7 @@ function played(s, id, limit = B.rest.forecastWeeks) {
 describe('weeksToBurnout', () => {
   it('counts the weeks the game takes to exhaust someone, and changes nothing', () => {
     const s = company();
-    const p = person(s, 'engineer', 'mid', { strain: 70, stamina: 20 });
+    const p = person(s, 'engineer', 'mid', { strain: 70 });
     s.policies.crunch = true;
     const before = snapshot(s);
     const out = weeksToBurnout(s, p.id);
@@ -89,7 +89,7 @@ describe('weeksToBurnout', () => {
 
   it('looks 8 weeks ahead and no further', () => {
     const s = company();
-    const p = person(s, 'engineer', 'mid', { stamina: 20 });
+    const p = person(s, 'engineer', 'mid');
     s.policies.crunch = true;
     const real = new Set();
     for (p.strain = 84; p.strain >= 40; p.strain--) {
@@ -102,7 +102,7 @@ describe('weeksToBurnout', () => {
 
   it('lets a push end', () => {
     const s = company();
-    const p = person(s, 'engineer', 'mid', { strain: 60, stamina: 100 });
+    const p = person(s, 'engineer', 'mid', { strain: 45 });
     s.modifiers.push({ key: 'output', value: 0.2, untilWeek: s.week + 4, label: 'Big push' });
     expect(weeksToBurnout(s, p.id)).toBe(null);
     s.modifiers[0].untilWeek = s.week + 100;
@@ -115,7 +115,7 @@ describe('weeksToBurnout', () => {
     const p = person(s, 'engineer', 'mid', { strain: 72 });
     outage(s, prod.id, 0);
     expect(weeksToBurnout(s, p.id)?.weeks ?? null).toBe(played(s, p.id));
-    p.strain = 84;
+    p.strain = 76;
     expect(weeksToBurnout(s, p.id).weeks).toBe(played(s, p.id));
     outage(s, prod.id, B.strainOnCallWeeks);
     expect(weeksToBurnout(s, p.id)).toBe(null);
@@ -123,7 +123,7 @@ describe('weeksToBurnout', () => {
 
   it('counts a vacation that falls due, and one that has to wait', () => {
     const s = company();
-    const p = person(s, 'engineer', 'mid', { strain: 60, stamina: 20 });
+    const p = person(s, 'engineer', 'mid', { strain: 60 });
     s.modifiers.push({ key: 'output', value: 0.12, untilWeek: s.week + 100, label: 'Big push' });
     const without = weeksToBurnout(s, p.id).weeks;
     s.flags.vacationDue[p.id] = s.week + 2;
@@ -138,7 +138,7 @@ describe('weeksToBurnout', () => {
 
   it('counts leave that is booked for after a workshop', () => {
     const s = company();
-    const p = person(s, 'engineer', 'mid', { strain: 78, stamina: 20 });
+    const p = person(s, 'engineer', 'mid', { strain: 78 });
     s.policies.crunch = true;
     dispatch(s, { type: 'train', staffId: p.id, program: 'workshop', focus: 'features' });
     const without = weeksToBurnout(s, p.id).weeks;
@@ -163,7 +163,7 @@ describe('restOptions', () => {
     s.policies.sabbatical = true;
     addProduct(s, { customers: 100000 });
     const j = project(s);
-    const p = person(s, 'engineer', 'senior', { strain: 75, stamina: 20, assignment: on('project', j.id) });
+    const p = person(s, 'engineer', 'senior', { strain: 75, assignment: on('project', j.id) });
     s.policies.crunch = true;
     const before = snapshot(s);
     const out = restOptions(s, p.id);
@@ -222,12 +222,12 @@ describe('restOptions', () => {
   it('waits for a workshop to finish, and offers no second leave once one is booked', () => {
     const s = company();
     s.policies.sabbatical = true;
-    const p = person(s, 'engineer', 'mid', { strain: 70, stamina: 10 });
+    const p = person(s, 'engineer', 'mid', { strain: 70 });
     dispatch(s, { type: 'train', staffId: p.id, program: 'workshop', focus: 'features' });
     const out = restOptions(s, p.id);
     expect(kinds(out)).toEqual(['off', 'sabbatical']);
     const off = pick(out, 'off');
-    expect(off.cost).toEqual({ cash: 0, weeksAway: B.timeOffWeeks, startsIn: 1 });
+    expect(off.cost).toEqual({ cash: 0, weeksAway: B.timeOffWeeks, startsIn: 2 });
     dispatch(s, off.action);
     expect(kinds(restOptions(s, p.id))).toEqual([]);
     for (let i = 0; i < off.cost.startsIn + off.cost.weeksAway; i++) week(s);
@@ -235,11 +235,26 @@ describe('restOptions', () => {
     expect(off.change[0].to).toBe(Math.round(100 - p.strain));
   });
 
+  it('time off booked behind a workshop comes before sick leave', () => {
+    const s = company();
+    const p = person(s, 'engineer', 'mid', { strain: 95, mood: 'burnout', meaning: 50 });
+    s.flags.wornOutWeeks = { [p.id]: B.sickLeave.after };
+    dispatch(s, { type: 'train', staffId: p.id, program: 'workshop', focus: 'features' });
+    const off = pick(restOptions(s, p.id), 'off');
+    dispatch(s, off.action);
+    for (let i = 0; i < off.cost.startsIn; i++) week(s);
+    week(s);
+    expect(s.flags[`awayFor_${p.id}`]).toBe('Time off');
+    for (let i = 1; i < off.cost.weeksAway; i++) week(s);
+    expect(p.mood).not.toBe('away');
+    expect(off.change.map((c) => c.to)).toEqual([Math.round(100 - p.strain), Math.round(p.meaning)]);
+  });
+
   it('offers the job that saves the most energy, and only from 1 a week', () => {
     const s = company();
     addProduct(s, { customers: 100000 });
     const j = project(s);
-    const p = person(s, 'engineer', 'mid', { strain: 75, stamina: 20, assignment: on('project', j.id) });
+    const p = person(s, 'engineer', 'mid', { strain: 75, assignment: on('project', j.id) });
     s.policies.crunch = true;
     const job = pick(restOptions(s, p.id), 'job');
     expect(job.action).toMatchObject({ type: 'assign', staffId: p.id });
@@ -255,7 +270,7 @@ describe('restOptions', () => {
     const s = company();
     const j = project(s);
     addProduct(s, { customers: 10 });
-    const p = person(s, 'engineer', 'mid', { strain: 50, stamina: 80, assignment: on('project', j.id) });
+    const p = person(s, 'engineer', 'mid', { strain: 50,assignment: on('project', j.id) });
     person(s, 'engineer', 'junior', { name: 'Ana Lima' });
     s.policies.crunch = true;
     const job = pick(restOptions(s, p.id), 'job');
