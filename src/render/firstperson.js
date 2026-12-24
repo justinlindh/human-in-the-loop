@@ -60,7 +60,10 @@ function pathAhead(from, path) {
 }
 const STEP_M = 0.05;             // walk moves in sub-steps no longer than this, so it never tunnels
 
-export function createFirstPerson({ getOffice, getStaff, onAutoExit = () => {} }) {
+const WAY_M = 1;                 // walk mode: bots make way for a walker who is this far from them
+
+// getBots() -> the floor rects of the agents' bots that are up (agents.js).
+export function createFirstPerson({ getOffice, getStaff, getBots = () => [], onAutoExit = () => {} }) {
   const camera = new THREE.PerspectiveCamera(FOV, 16 / 9, NEAR, 200);
   let mode = 'off';
   let who = null, stage = null;
@@ -68,7 +71,8 @@ export function createFirstPerson({ getOffice, getStaff, onAutoExit = () => {} }
   const pos = new THREE.Vector3(), dir = new THREE.Vector3(), tmp = new THREE.Vector3();
   const view = { yaw: 0 };
   let fresh = true;
-  let walking = false;            // see-as: the person has a path ahead this frame
+  let way = null;                 // walk: a point ahead on the walker's way, while they move
+  let walking = false;           // see-as: the person has a path ahead this frame
   const left = new Set();         // see-as: characters left out of the last frame
 
   function shown(id) {
@@ -80,7 +84,10 @@ export function createFirstPerson({ getOffice, getStaff, onAutoExit = () => {} }
     const office = getOffice(), L = office?.current?.L;
     if (!L) return true;
     if (Math.abs(x) > L.W / 2 - BODY_R || Math.abs(z) > L.D / 2 - BODY_R) return true;
-    for (const o of [...office.obstacles(), ...office.agentFloor]) if (x > o.x0 - BODY_R && x < o.x1 + BODY_R && z > o.z0 - BODY_R && z < o.z1 + BODY_R) return true;
+    const on = (o, px, pz) => px > o.x0 - BODY_R && px < o.x1 + BODY_R && pz > o.z0 - BODY_R && pz < o.z1 + BODY_R;
+    if (office.obstacles().some((o) => on(o, x, z))) return true;
+    // A bot that came up where the walker stands lets them out.
+    if (getBots().some((o) => on(o, x, z) && !(mode === 'walk' && on(o, walker.x, walker.z)))) return true;
     for (const p of getStaff()?.positions() ?? []) if (Math.hypot(p.x - x, p.z - z) < PERSON_R + BODY_R) return true;
     return false;
   }
@@ -188,11 +195,14 @@ export function createFirstPerson({ getOffice, getStaff, onAutoExit = () => {} }
       aim(view.yaw, pitch);
     } else {
       const m = walker.move;
+      way = null;
       if (m && (m.x || m.z)) {
         const f = WALK_SPEED * dt;
         const fx = Math.sin(walker.yaw), fz = Math.cos(walker.yaw);
         // Right of the view is forward turned a quarter clockwise seen from above.
-        slide((fx * m.z - fz * m.x) * f, (fz * m.z + fx * m.x) * f);
+        const mx = fx * m.z - fz * m.x, mz = fz * m.z + fx * m.x, k = WAY_M / Math.hypot(mx, mz);
+        slide(mx * f, mz * f);
+        way = { x: walker.x + mx * k, z: walker.z + mz * k };
       }
       walker.move = null;
       camera.position.set(walker.x, EYE_Y, walker.z);
@@ -227,5 +237,7 @@ export function createFirstPerson({ getOffice, getStaff, onAutoExit = () => {} }
     get mode() { return mode; },
     get who() { return who; },
     get walker() { return { ...walker }; },
+    // Where the player walks, as the office sees somebody on their feet ({ x, z, path }), or null.
+    get walkingAt() { return mode === 'walk' ? { x: walker.x, z: walker.z, path: way ? [way] : [] } : null; },
   };
 }

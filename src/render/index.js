@@ -181,7 +181,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     props = createProps(office, screens);
     surroundings = createSurroundings({ parent: scene, low: () => q === 'low', lighting });
     agents = createAgents({
-      office, parent: scene, screens, low: () => q === 'low', view: () => rig.yawStep, people: () => staff?.walkers() ?? [],
+      office, parent: scene, screens, low: () => q === 'low', view: () => rig.yawStep, people: () => [...(staff?.walkers() ?? []), ...(fp.walkingAt ? [fp.walkingAt] : [])],
       puff: (x, z) => fx.puff(x, z, 0.45), glance: (x, z) => staff?.glanceAt(x, z),
     });
     staff = createStaffSync({ office, parent: scene, labels: floating, fx, loose, rig, agentScreen: (id) => agents.deskScreen(id), caricature: (p) => portraits.caricature(p), setDim: (k) => { partyDim = k; }, setAccent: (...a) => lighting.setAccent(...a), setPictureLight: (a, b, i) => lighting.setPictureLight(a, b, i), getProps: () => props, low: () => q === 'low' });
@@ -237,7 +237,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   const moveWave = createMoveWave({ getOffice: () => office, playing: () => swoops.kind === 'office_move' && !plain() });
   // First-person views (firstperson.js). The overhead view is saved on entry and put back on exit.
   let overhead = null, drawCam = rig.camera;
-  const fp = createFirstPerson({ getOffice: () => office, getStaff: () => staff, onAutoExit: () => { leaveFirstPerson(); announceFirstPerson(); } });
+  const fp = createFirstPerson({ getOffice: () => office, getStaff: () => staff, getBots: () => agents?.standing ?? [], onAutoExit: () => { leaveFirstPerson(); announceFirstPerson(); } });
   function enterFirstPerson() {
     if (!overhead) overhead = { at: rig.goal, zoom: rig.zoomGoal };
     post.setTiltShift(false);
@@ -399,7 +399,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     if (sig !== buildSig) { buildSig = sig; build?.invalidate(); }
     stageJustBuilt = false;
     screens.setAutomation(state.automation);
-    agents.sync(state);
+    agents.sync(state, another);
     // Lockdown: the office empties, plants wilt over time and recover after, the lights dim.
     const lk = lockdownLevel(state);
     lighting.setSkeleton(Math.max(lk.dim, partyDim));

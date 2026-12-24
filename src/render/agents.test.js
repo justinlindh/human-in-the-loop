@@ -131,10 +131,36 @@ function play() { return `
       if (u.duck < 0.5) for (const p of who) near = Math.min(near, Math.max(Math.abs(p.x - u.x), Math.abs(p.z - u.z)));
     }
   }
+  // The player stands on each bot's place in turn as the dials go up, then walks: metres they get, at the least.
+  let least = 9;
+  for (const { x, z } of R.agents.units.filter((u) => u.x !== undefined)) {
+    dial(0); run(6);
+    R.firstPerson.walk({ x, z, yaw: 0 });
+    dial(1); run(4);
+    let far = 0;
+    for (const yaw of [0, 1, 2, 3]) {
+      const from = R.firstPerson.walker;
+      for (let i = 0; i < 20; i++) { R.firstPerson.input({ moveZ: 1, yaw: i ? 0 : -Math.PI / 2 }); run(1 / 30); }
+      far = Math.max(far, Math.hypot(R.firstPerson.walker.x - from.x, R.firstPerson.walker.z - from.z));
+    }
+    least = Math.min(least, far);
+    R.firstPerson.exit();
+  }
+  // Another company in an office of the same size, with the same dials, then with none.
+  heard.length = 0;
+  S = createMockSim({ scenario: 'garage', seed: 8 }).state;
+  dial(1); run(1);
+  const again = heard.splice(0);
+  S = createMockSim({ scenario: 'garage', seed: 9 }).state;
+  dial(0); run(1 / 30);
+  const none = { units: R.agents.units.length, heard: heard.splice(0) };
+  S = createMockSim({ scenario: 'garage', seed: 10 }).state;
+  dial(1); run(1);
+
   heard.length = 0;
   S = createMockSim({ scenario: 'floor', seed: 7 }).state;
   dial(0); run(1);
-  console.log('RESULT ' + JSON.stringify({ old, early, units: units.length, free, floor, sat: sat.length, shared, views, shown, red, up, down, left, still, near, ducked: ducked.size, moved: heard }));
+  console.log('RESULT ' + JSON.stringify({ least, again, none, old, early, units: units.length, free, floor, sat: sat.length, shared, views, shown, red, up, down, left, still, near, ducked: ducked.size, moved: heard }));
   process.exit(0);
 `; }
 
@@ -172,6 +198,14 @@ describe('in the office', () => {
   it('lets nobody walk into a bot: it ducks first', () => {
     expect(out.ducked).toBeGreaterThan(0);
     expect(out.near).toBeGreaterThan(0.33);
+  });
+  it('never shuts in a player who walks where a bot is to come up', () => {
+    expect(out.least).toBeGreaterThan(0.3);
+  });
+  it('starts afresh with another company in an office of the same size', () => {
+    expect(out.again.map((h) => [h.phase, h.running])).toEqual([['here', out.again[0].running]]);
+    expect(out.again[0].running).toBeGreaterThan(0);
+    expect(out.none).toEqual({ units: 0, heard: [{ phase: 'here', fn: null, running: 0 }] });
   });
   it('says that nobody runs any more when the next office has no agents', () => {
     expect(out.moved).toEqual([{ phase: 'here', fn: null, running: 0 }]);

@@ -344,10 +344,11 @@ export function createAgents({ office, parent, screens, low = () => false, view 
     });
   }
 
-  function sync(state) {
+  // afresh: another company than last time, whose agents are there from the start.
+  function sync(state, afresh = false) {
     if (!office.current) return;
     const stage = office.current, had = units.size;
-    if (lastStage !== stage.stage) { units.clear(); places = new Map(); lastStage = stage.stage; first = true; size = SIZE[stage.stage] ?? 1; }
+    if (afresh || lastStage !== stage.stage) { units.clear(); places = new Map(); lastStage = stage.stage; first = true; size = SIZE[stage.stage] ?? 1; }
     const keys = agentKeys(state.automation);
     count = keys.length;
     if (board !== keys.join()) { board = keys.join(); office.setAgentsOnline(FNS.map((fn) => [FN_COLOR[fn], keys.filter((k) => k.startsWith(fn)).length])); }
@@ -489,6 +490,8 @@ export function createAgents({ office, parent, screens, low = () => false, view 
     // What draws the stations, or null when none is up (for checks on what hides somebody).
     get bodies() { return units.size && parts?.body.count ? parts.body : null; },
     get size() { return size; },
+    // The floor of every station that is up: one that has ducked is no wall.
+    get standing() { return [...units.values()].filter((u) => u.place && !u.going && u.k > 0.5 && u.duck < 0.5).map((u) => u.place.rect); },
     get units() { return [...units].map(([id, u]) => ({ id, fn: u.fn, x: u.place?.x, z: u.place?.z, k: u.k, duck: u.duck, going: u.going })); },
   };
 }
