@@ -8,6 +8,7 @@
 - Pressing a figure or a meter (each week, income, team, brand, know-how, messy code) says what it does, under it; a second press, a press elsewhere or Escape puts it away. The cash opens the money card instead.
 - Figures arrive: a new company's top bar has cash, each week and the team; income, the brand meter and the chat come with the first thing shipped, and the know-how and messy code meters once something has broken or either is in a bad way. A choice that would move a hidden meter shows it, and the chat comes early if it has a question or news worth keeping.
 - Money: pressing the cash opens the card with where a week of cash goes. Beside "Each week", a company losing money reads the weeks it has left ("26 wk left", amber from 30, red from 12) and one below zero its losing weeks ("6 losing wk left"), or "holding, 6 wk left" in amber in a week that earns. A company that sells only boxes reads "Boxes $X/wk" where Income was; one with both reads the boxes beside the monthly income.
+- Company numbers: one card with Brand, Know-how, Income and Team (pressing one says what it does), every temporary effect with the weeks left and what each part does, and every payment still to come. On a phone a key in the top bar opens it; it reads "Numbers" with the count of effects and payments, and turns red naming Brand or Know-how when either has fallen by 5 or more in 4 weeks, which the card says too. The key and the card's figures arrive with the figures on the bar, so a new company has neither. Elsewhere "Effects" (or "Payments", with no effect running) stands on the calendar line while either is waiting.
 
 ## Needs list
 
@@ -26,7 +27,7 @@
 
 ## Work in progress
 
-- Every product or update in the works has a row under the speed keys with its name, a bead meter and roughly how many weeks are left, the reason when nobody is moving it, a glow near the end and a "Shipped!" when it finishes. Pressing one opens it; pointing at it rings its people in the office. A phone shows one slim line.
+- Every product or update in the works has a row under the speed keys with its name, a bead meter and roughly how many weeks are left, the reason when nobody is moving it, a glow near the end and a "Shipped!" when it finishes. Pressing one opens it; pointing at it rings its people in the office. A phone shows one slim line. On a phone on its side, news still being held takes that line's room until it has been read. Where the screen is under 370px high, ordinary chat lines stay behind the chat's key while something is being built.
 
 ## Chat
 

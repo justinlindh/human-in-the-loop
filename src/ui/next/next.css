@@ -80,11 +80,37 @@
 .hitl .nx-c-fame { --bead-on: var(--yellow); }
 .hitl .nx-jump i { transition: none !important; }
 @media (prefers-reduced-motion: reduce) { .hitl .nx-wire i { transition: none !important; } }
+/* The strip takes the width the figures give the bar, and shows as many dates as fit, soonest first. */
+.hitl .nx .nx-calendar { width: 0; min-width: 100%; }
 .hitl .nx .nx-calendar { grid-column: 1 / -1; display: flex; gap: var(--space-5); align-items: center; padding: var(--space-1) var(--space-5) var(--space-2); border-top: 2px solid var(--line); font-size: var(--text-note); font-weight: 700; white-space: nowrap; overflow: hidden; min-height: 2em; }
 .hitl .nx .nx-calendar span::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 6px; border-radius: 50%; background: var(--frame); vertical-align: -1px; }
 .hitl .nx .nx-date-mark.nx-t-money::before { background: var(--debt) !important; }
 .hitl .nx .nx-date-mark.nx-t-good::before { background: var(--stamina) !important; }
 .hitl .nx .nx-date-mark.nx-t-news::before { background: var(--knowhow) !important; }
+
+/* ---------- company numbers ---------- */
+/* A phone's key stands in the bar's empty room; elsewhere the calendar carries the way in. */
+.hitl .nx .nx-numbers { display: none; }
+.hitl .nx[data-size="phone"] .nx-numbers { display: flex; flex-direction: column; justify-content: center; align-items: center; grid-column: 1; grid-row: 2; justify-self: end; min-height: var(--size-hit); padding: 0 var(--space-3); margin-bottom: var(--space-1); font-size: var(--text-note); line-height: 1.15; }
+.hitl .nx[data-size="phone"] .nx-numbers span { font-weight: 400; }
+.hitl .nx[data-size="phone"] .nx-numbers.nx-low b { color: var(--bad); }
+.hitl .nx .nx-about { flex: none; min-height: 28px; padding: 0 var(--space-3); margin-bottom: var(--edge-button); font-size: var(--text-note); }
+/* The card is as narrow as a small pop-up, with its print at full size. */
+.hitl .modal.nx-sheetmodal { font-size: 1em; }
+.hitl .nx-sheet { display: flex; flex-direction: column; gap: var(--space-2); }
+.hitl .nx-sheet h3 { margin: var(--space-2) 0 0; }
+.hitl .nx-sheet .nx-cs-row { display: flex; justify-content: space-between; gap: var(--space-4); align-items: baseline; }
+.hitl .nx-sheet .nx-cs-fig { min-height: var(--size-hit); align-items: center; padding: var(--space-1) var(--space-3); border: 0; border-radius: var(--radius-row); background: var(--well); box-shadow: var(--sunken); font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.hitl .nx-sheet .nx-cs-says { padding: 0 var(--space-3); font-size: var(--text-note); }
+.hitl .nx-sheet .nx-cs-row.nx-bad b,.hitl .nx-sheet .nx-cs-effect .nx-bad { color: var(--bad); }
+.hitl .nx-sheet .nx-cs-effect .nx-good { color: var(--good); }
+.hitl .nx-sheet .nx-cs-effect { background: var(--well); box-shadow: var(--sunken); border-radius: var(--radius-row); padding: var(--space-2) var(--space-3); }
+
+/* The key shares the money's row, so the bar grows no taller. */
+.hitl .nx[data-size="phone"] .nx-top .nx-money { grid-column: 1; grid-row: 2; align-self: center; }
+/* A figure in the millions leaves the key its room. */
+.hitl .nx[data-size="phone"] .nx-counter.nx-long { font-size: var(--text-body); letter-spacing: 0; padding-inline: var(--space-2); }
+.hitl .nx[data-size="phone"] .nx-numbers { padding-inline: var(--space-2); }
 
 /* ---------- time ---------- */
 .hitl .nx .nx-time { z-index: 5; position: absolute; right: 16px; top: 14px; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-3); }
@@ -457,8 +483,9 @@
   /* Sideways there is no height under the keys: the needs list takes the room beside them, and the chat stays under the keys. */
   .hitl .nx[data-size="phone"] .nx-needs { left: auto; right: 6px; top: calc(var(--topbar-h, 7em) + 6px); width: min(21em, calc(100% - 392px)); max-height: calc(100% - var(--topbar-h, 7em) - 92px); }
   .hitl .nx[data-size="phone"] .nx-yak { right: auto; width: 372px; }
+  /* The chat starts past Yak's key, and ends short of the needs list. A small question keeps the width. */
+  .hitl .nx[data-size="phone"] .nx-yak:not(.nx-small-open) { width: calc(366px - var(--size-key)); padding: 3px; }
   /* A news line has only the height left under the keys, so it is all words; a longer one still scrolls. */
-  .hitl .nx[data-size="phone"] .nx-yak:not(.nx-small-open) { padding: 3px; }
   .hitl .nx[data-size="phone"] .nx-yak:not(.nx-small-open) .nx-lines { padding: var(--space-1) var(--space-2); max-height: calc(100dvh - var(--nx-keys, 11em) - 104px); overflow-y: auto; touch-action: pan-y; pointer-events: auto; line-height: 1.2; }
   .hitl .nx[data-size="phone"] .nx-yak:not(.nx-small-open) .nx-line.nx-news :is(b, img, .nx-face) { display: none; }
   .hitl .nx[data-size="phone"] .nx-yak:not(.nx-small-open) .nx-line:has(.nx-morenews) > div:not(.nx-face) { flex-basis: 6em; }
