@@ -34,7 +34,10 @@ const APART = 0.46;               // metres each of the two stands from the chec
 const ASIDE = 1.12;               // and where the other one waits
 const IN_FRONT = 0.3, GRIP = 0.03;  // the check ahead of their bodies; its top edge over their hands
 const ROOM = 0.24, CLEAR_M = 1.1; // what a body needs; nobody walks this close to the line to the camera
-const PILLAR = 1.6;         // half the width on screen the two and the check need free of a see-through column
+// The shot for an upright window (momentcam.js): the check from side to side with both faces over it, or
+// with little room the check alone.
+const UPRIGHT = { y: 0.6, across: 2.3, see: [{ dx: 0, dy: 0.1, w: 1.8, h: 1.4 }, { dx: 0, dy: -0.15, w: CHECK.w, h: CHECK.h }] };
+const PILLAR = 1.6;        // half the width on screen the two and the check need free of a see-through column
 const SIGHT_M = 20;             // how far toward the overhead camera the view has to be free (it looks down isometrically)
 const wrap = (a) => atan2(sin(a), cos(a));
 const ease = (x) => { const k = min(1, max(0, x)); return k * k * (3 - 2 * k); };
@@ -112,7 +115,7 @@ export function createMillion({ office, recs, walkTo, parent, spotlights, clear,
     s.held.scale.setScalar(0.001);
     parent.add(s.held);
     for (const r of people()) r.temp.stage.held = s.held;
-    s.key = spotlights.begin(KIND, () => finish(), () => BEATS.end - (run?.t ?? BEATS.end), () => s.view.mid, () => run === s);
+    s.key = spotlights.begin(KIND, () => finish(), () => BEATS.end - (run?.t ?? BEATS.end), () => ({ ...s.view.mid, upright: { ...s.view.mid, ...UPRIGHT } }), () => run === s);
     for (const r of people()) { r.temp.keepPos = true; r.temp.tick = (o, dt) => stand(o, dt); r.char.express('delighted', { hold: BEATS.end }); }
     s.a.temp.anim = 'holdcheck';
     beat('show');

@@ -80,16 +80,48 @@ function play() {
 `;
 }
 
+// The scene in an upright window: how far across the picture the check goes, -1 to 1, while they cheer.
+function upright() {
+  return `
+  const at = (p) => import(${JSON.stringify(`file://${ROOT}/`)} + p);
+  const { createRuntime } = await at('scripts/studio/runtime.mjs');
+  const { R, S: made, state, clock } = await createRuntime({ mock: 'hq', quality: 'medium', width: 390, height: 844 });
+  const THREE = await import('three');
+  const S = made ?? state, M = R.million, edges = [], v = new THREE.Vector3();
+  const run = (seconds, note) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.swoop.step(1 / 30); R.render(1 / 30, { draw: false }); note?.(); } };
+  const goal = (done) => { S.goals = { ...S.goals, mrr_1m: { done, week: S.week } }; };
+  goal(false); run(4);
+  goal(true); R.sync(S); R.handleEvents([{ type: 'goal', goalId: 'mrr_1m' }], S);
+  run(30, () => {
+    const d = M.debug;
+    if (d.phase !== 'show' || d.t < 2 || d.t > 4.6) return;
+    d.held.updateWorldMatrix(true, true);
+    for (const x of [-0.75, 0.75]) edges.push(v.set(x, 0, 0).applyMatrix4(d.held.matrixWorld).project(R.camera).x);
+  });
+  console.log('RESULT ' + JSON.stringify({ from: Math.min(...edges), to: Math.max(...edges) }));
+  process.exit(0);
+`;
+}
+function played(script) {
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { cwd: ROOT, encoding: 'utf8', timeout: 240000 });
+  const line = r.stdout.split('\n').find((l) => l.startsWith('RESULT '));
+  if (!line) throw new Error(r.stderr.slice(-2000) || r.stdout.slice(-2000));
+  return JSON.parse(line.slice(7));
+}
+
 describe('the first $1M month', () => {
   let out;
   beforeAll(() => {
-    const r = spawnSync(process.execPath, ['--input-type=module', '-e', play()], { cwd: ROOT, encoding: 'utf8', timeout: 240000 });
-    const line = r.stdout.split('\n').find((l) => l.startsWith('RESULT '));
-    if (!line) throw new Error(r.stderr.slice(-2000) || r.stdout.slice(-2000));
-    out = JSON.parse(line.slice(7));
+    out = played(play());
     if (process.env.SHOW) console.log(JSON.stringify(out, null, 1));
   }, 260000);
 
+  it('fills an upright window with the check, all of it in the picture', () => {
+    const { from, to } = played(upright());
+    expect(to - from).toBeGreaterThan(1.1);
+    expect(from).toBeGreaterThan(-0.95);
+    expect(to).toBeLessThan(0.95);
+  }, 120000);
   it('waits for the floor to be free, with nothing on the wall yet', () => {
     expect(out.before).toBe(false);
     expect(out.waits).toEqual({ phase: null, hung: false });
