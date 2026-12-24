@@ -519,8 +519,8 @@ export const ITEMS = [
     setup: `(async () => { await ${PLAY({ weeks: 400, bot: 'squads', until: 's.squads.length >= 2 && s.squads.some((q) => q.cohesion >= 0.5)', after: IN_OFFICE })}; ${BARE}; })()`,
     actions: [...CLEAR_EARLY, { at: 3.3, js: KEY('t', 'KeyT') }, { at: 4, js: CLICK_STARTS('Squads') }],
     screenshots: [4.6],
-    // Cropped to the Squads tab card, starting at its own top edge, with the office below.
-    out: [{ path: 'img/squads.webp', size: '1280x720', crop: { x: 240 / 1920, y: 135 / 1080, w: 1680 / 1920, h: 945 / 1080 }, publishAs: 'site-still-squads' }], publish: true,
+    // Cropped to the People panel with a margin above its header, and the office beside it.
+    out: [{ path: 'img/squads.webp', size: '1280x720', crop: { x: 178 / 1920, y: 100 / 1080, w: 1742 / 1920, h: 980 / 1080 }, publishAs: 'site-still-squads' }], publish: true,
   },
 
   {
@@ -539,7 +539,7 @@ export const ITEMS = [
     screenshots: [10, 14, 18],
     // Cropped round the smoking rack and the bill card, from after the incident footer has left
     // the card (so the blend at the loop point never changes the card) and people have stopped walking.
-    out: [{ ...LOOP('automation', 16.5, 4.3, { x: 480 / 1920, y: 230 / 1080, w: 1440 / 1920, h: 810 / 1080 }, 29), xfade: 0.8 }],
+    out: [{ ...LOOP('automation', 16.5, 4.3, { x: 480 / 1920, y: 254 / 1080, w: 1440 / 1920, h: 810 / 1080 }, 29), xfade: 0.8 }],
   },
 
   // New on the page: Yak, the Office Space nods, and decisions you can see.
@@ -547,7 +547,8 @@ export const ITEMS = [
     // A meme posted mid-outage backfires: 😬 reactions and the team's replies under it, in #random.
     // The large Yak keeps the game running (the maximised one pauses it). A stored game, the week before an
     // outage on the Office Floor, so the replies arrive in time for the still.
-    id: 'site-yak-backfire', title: 'Landing page: a meme mid-outage, and the replies', query: 'seed=2&speed=1', warmup: 0.5, still: true,
+    // Recorded at 4K, so the crop round the meme and its replies stays at native pixels.
+    id: 'site-yak-backfire', title: 'Landing page: a meme mid-outage, and the replies', query: 'seed=2&speed=1', warmup: 0.5, still: true, record: '3840x2160',
     setup: `(async () => { await ${PIN_LOAD('yak-outage')}; const s = window.__HITL.state; ${CHAT_HISTORY} ${IDLE}; ${YAK_ONLY}; ${YAK_HELPERS} })()`,
     actions: [
       ...CLEAR_EARLY, ...DISMISS_AT([4, 5, 6, 12, 18, 24, 28, 30, 31, 32, 32.5, 32.9], { escape: false }),
@@ -569,10 +570,10 @@ export const ITEMS = [
       ...[11.5, 16, 22, 28, 32, 48, 59].map((at) => ({ at, js: `[...document.querySelectorAll('.chat.yak button')].find((b) => b.getClientRects().length && b.textContent.trim().startsWith('#random'))?.click()` })),
       { at: 59.5, js: "(async () => { const m = document.querySelector('.chat.yak .msg[data-id=\"' + CSS.escape(window.__yakMeme.id) + '\"]'); m?.scrollIntoView({ block: 'start' }); const img = m?.querySelector('.ymeme-img'); if (!img) throw new Error('yak: missing displayed image'); await img.decode(); })()" },
       { at: 60, js: 'window.__frameYak()' },
-      YAK_CHECK(60.1, { crop: [232 / 1920, 50 / 1080, 1450 / 1920, 906 / 1080] }),
+      YAK_CHECK(60.1, { crop: [470 / 1920, 338 / 1080, 980 / 1920, 612 / 1080] }),
     ],
     screenshots: [11.1, 60.1],
-    out: [{ path: 'img/yak-backfire.webp', size: '1280x800', from: 60.1, crop: { x: 232 / 1920, y: 50 / 1080, w: 1450 / 1920, h: 906 / 1080 } }], publish: true,
+    out: [{ path: 'img/yak-backfire.webp', size: '1280x800', from: 60.1, crop: { x: 470 / 1920, y: 338 / 1080, w: 980 / 1920, h: 612 / 1080 } }], publish: true,
   },
   {
     // No follow camera: the game's own swoop lies beside the printer for the blows, and a follow turns it off.
