@@ -288,7 +288,7 @@ export function squadsView(ctx, { openCard }) {
     if (isBench) {
       const projOpts = postOptions(s, sq, { projectsOnly: true });
       parts.push(h('div.sqrow', null,
-        h('button.btn.go', { onclick: () => ctx.open('build') }, icon('launch', { size: 16 }), ' Start a product'),
+        h('button.btn.go', { onclick: () => ctx.open('build', { view: 'new' }) }, icon('launch', { size: 16 }), ' Start a product'),
         picker({ key: `sqproj:${sq.id}`, placeholder: projOpts.length ? 'Post to project...' : 'No projects yet', keepValue: false, disabled: !projOpts.length,
           className: 'sqpostpick', title: 'Post the squad to a project', options: projOpts, onChange: (v) => postSquad(ctx, sq, v) }).el,
         h('button.btn', { onclick: () => postSquad(ctx, sq, 'maintenance:') }, 'Maintenance')));

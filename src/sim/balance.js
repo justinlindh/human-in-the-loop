@@ -98,7 +98,7 @@ export const B = {
   // A company saved before this rule grows into it over easeWeeks, and hears about it when the price cut is noticePrice or more.
   companySize: { from: 50000, span: 450000, price: 0.15, support: 1, easeWeeks: 13, noticePrice: 0.01 },
   meaningDrain: { junior: 0.6, mid: 1.1, senior: 1.8 }, meaningBaseRecovery: 0.35,
-  meaningRecovery: { mentor: 1.2, mentee: 0.6, hardProblem: 1.6, craft: 1.1, sabbatical: 4, oversight: 0.4, craftFridays: 0.5, owner: 0.4 },
+  meaningRecovery: { mentor: 1.2, mentee: 0.6, hardProblem: 1.6, craft: 1.1, sabbatical: 4, oversight: 0.4, craftFridays: 0.5 },
   meaningGrind: 0.22, meaningGrindPerHead: 0.02, meaningCeilingBand: 50,
   yearlyRaise: 0.04, modelCostMult: 2, autoCostMult: 0.6, overheadFreeHeadcount: 12, overheadPerHead: 300, staleChurn: 0.012,
   meaningCatchBonus: 12, meaningAwardBonus: 8, meaningLaunchBonus: 4,

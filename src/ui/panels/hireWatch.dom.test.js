@@ -23,10 +23,10 @@ it('shows no watch button unless the AI interview policy is on', () => {
   expect(view({ policy: false }).buttons()).toHaveLength(0);
 });
 
-it('a watch button per candidate dispatches watchInterview and clears the way for the card', () => {
+it('the open candidate\'s watch button dispatches watchInterview and clears the way for the card', () => {
   const t = view({ policy: true });
   const b = t.buttons();
-  expect(b).toHaveLength(t.state.candidates.length);
+  expect(b).toHaveLength(1);
   b[0].click();
   expect(t.ctx.act).toHaveBeenCalledWith({ type: 'watchInterview', candidateId: t.state.candidates[0].id });
   expect(t.ctx.close).toHaveBeenCalled();
@@ -62,6 +62,7 @@ it('the fee shown and checked is the sim\'s: halved under the policy, and the sa
     s.cash = Math.ceil(hireFee(c, s)) + 1;
     expect(hireProblem(s, c.id)).toBeNull();
     expect(hireBlocker(s, c, true)).toBeNull();
-    expect(document.body.textContent).toContain('fee');
+    const { fmtMoney } = await import('../dom.js');
+    expect(document.querySelector('.nx-h-money').textContent).toContain(`To hire${fmtMoney(hireFee(c, s))}`);
   } finally { B.aiInterviews.enabled = was; }
 });

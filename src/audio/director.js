@@ -225,10 +225,11 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
     return [cmd];
   }
 
-  function bark(person, emotion, t, { gain = 1, priority = 7, key = 'voice', take = null } = {}) {
+  function bark(person, emotion, t, { gain = 1, priority = 7, key = 'voice', take = null, inScene = false } = {}) {
     if (!person) return [];
-    // In a focus only a spotlight's own crowd may cheer; moments and single barks stay quiet.
-    if (focused() && (momentsOn.size || key !== 'cheer' || !keepOf()?.cheers)) return [];
+    // In a focus only a spotlight's own crowd may cheer; moments and single barks stay quiet, but for
+    // a voice that is part of the scene being shown.
+    if (!inScene && focused() && (momentsOn.size || key !== 'cheer' || !keepOf()?.cheers)) return [];
     // Single barks (not a cheer) never stack beyond VOICE.maxSingle at once.
     if (key === 'voice' && playing.filter((v) => v.bus === 'voice' && v.single && v.until > t).length >= VOICE.maxSingle) return [];
     if (!admit('voice', priority, t, 1.5)) return [];
@@ -304,11 +305,11 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
 
   const voiceMomentOk = (t) => t - lastVoiceMoment.t >= VOICE.globalGap;
   // Somebody at their desk grumbles as an incident lands.
-  function incidentBark(state, t) {
+  function incidentBark(state, t, opts) {
     const here = present(state);
     if (!here.length) return [];
     lastVoiceMoment.t = t;
-    return bark(pick(here), rng() < 0.5 ? 'annoyed' : 'sighing', t + 0.3);
+    return bark(pick(here), rng() < 0.5 ? 'annoyed' : 'sighing', t + 0.3, opts);
   }
 
   // A scene moment (MOMENT_SCENES): its bed loops from its start beat until a hit in stopLoopOn or the end, each
@@ -706,7 +707,8 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
       alarm = null;
       if (!held) return [];
       const out = playCue(ON_EVENT.incident({ type: 'incident', caught: false }, held.state), t, { speed: speedNow });
-      if (voiceMomentOk(t)) out.push(...incidentBark(held.state, t));
+      // The shot is still up, so its spotlight must not hold off the grumble it is showing.
+      if (voiceMomentOk(t)) out.push(...incidentBark(held.state, t, { inScene: spotlight?.kind === 'first_alarm' }));
       return out;
     },
 

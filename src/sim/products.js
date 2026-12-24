@@ -4,7 +4,7 @@ import { clamp, sum, calendarDate, marketWeek, marketYear } from './util.js';
 import { dotcomAcquisition } from './dotcom.js';
 import { itemBonus } from './bonus.js';
 import { registerAction, registerSystem } from './registry.js';
-import { outputMult, findStaff, defaultAssignment, jobSkill, goodSkill } from './staff.js';
+import { outputMult, defaultAssignment, jobSkill, goodSkill } from './staff.js';
 import { trendMods, liveProducts, findProduct } from './projects.js';
 import { comboFit } from '../data/combos.js';
 import { CATEGORIES } from '../data/categories.js';
@@ -264,7 +264,7 @@ export function sunsetProduct(ctx, p, { quiet = false } = {}) {
   }
   for (const s of state.staff) {
     const builder = (s.role === 'engineer' || s.role === 'designer') && s.hiredWeek <= p.launchedWeek;
-    if (builder || s.id === p.ownerId) s.meaning = Math.max(0, s.meaning - 10);
+    if (builder) s.meaning = Math.max(0, s.meaning - 10);
   }
   if (state.outage?.productId === p.id) outageProductGone(ctx);
   p.ownerId = null;
@@ -279,15 +279,6 @@ export function sunsetProduct(ctx, p, { quiet = false } = {}) {
   if (cancelled.length) ctx.emit({ type: 'toast', text: `Cancelled work on ${p.name}: ${cancelled.map((j) => j.name).join(', ')}.`, tone: 'info' });
   return cancelled;
 }
-
-registerAction('setOwner', (ctx, { productId, staffId }) => {
-  const { state } = ctx;
-  const p = findProduct(state, productId);
-  if (!p || p.killed) return { ok: false, reason: 'No such product' };
-  if (staffId !== null && staffId !== undefined && !findStaff(state, staffId)) return { ok: false, reason: 'No such staff member' };
-  p.ownerId = staffId ?? null;
-  return { ok: true };
-});
 
 // Why the company cannot move into a stage yet, or null. Stage gates spread the office across the run.
 // stage is an office stage index or one of OFFICE_STAGES.

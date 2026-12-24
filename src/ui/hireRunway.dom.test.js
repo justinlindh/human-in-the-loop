@@ -56,9 +56,12 @@ describe('hiring for a cause nobody can help with', () => {
     expect(view.el.querySelector('.nx-runway')).toBeNull();
     view.focus('maintenance');
     view.update(s);
-    const lines = [...view.el.querySelectorAll('.cand .nx-runway')].map((e) => e.textContent);
-    expect(lines).toEqual(s.candidates.map((c) => (c.role === 'engineer'
-      ? runwayWords(runwayAfterHire(s, { job: 'maintenance', candidateId: c.id })) : "Can't take on maintenance")));
-    expect([...view.el.querySelectorAll('.cand .btn.go')].some((b) => !b.disabled)).toBe(true);
+    for (const c of s.candidates) {
+      view.focus('maintenance', false, c.id);
+      view.update(s);
+      expect(view.el.querySelector('.cand .nx-runway').textContent).toBe(c.role === 'engineer'
+        ? runwayWords(runwayAfterHire(s, { job: 'maintenance', candidateId: c.id })) : "Can't take on maintenance");
+      expect(view.el.querySelector('.cand .btn.go').disabled).toBe(false);
+    }
   });
 });

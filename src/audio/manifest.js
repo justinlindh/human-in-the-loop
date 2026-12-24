@@ -338,6 +338,7 @@ export const SPOTLIGHT_KEEP = {
   music_night: { cues: ['music.night', 'sfx.reward'], cheers: true },
   promotion: { cues: ['sfx.promotion', 'sfx.levelUp', 'sfx.trait'], cheers: true },
   legend: { cues: ['sfx.promotion', 'stinger.win'], cheers: true },
+  first_alarm: { cues: ['sfx.incident'], cheers: false },
 };
 export const SPOTLIGHT_DEFAULT = { cues: [], cheers: true, stingers: true };
 export const MOMENT_CUES = {

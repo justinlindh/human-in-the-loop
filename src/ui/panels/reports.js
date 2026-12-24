@@ -15,7 +15,7 @@ import { B } from '../../sim/balance.js';
 import { PURPOSE_INFO } from '../../data/purpose.js';
 import { deskCapacity } from '../../sim/office.js';
 import { brokenTime } from '../../sim/products.js';
-import { picker, personOption } from '../picker.js';
+import { ownerLine } from './yourProducts.js';
 import { debtReadout, fmtRate } from '../debtFlow.js';
 import { inventoryView, hasInventory } from './inventory.js';
 import { stockLine } from './boxedOrder.js';
@@ -232,11 +232,6 @@ export function reportsPanel(ctx, arg) {
           p.migrationDueWeek != null ? h('span.pill.warn', null, icon('migrate', { size: 12 }), ` Migrate by ${p.migrationDueWeek <= s.week ? 'NOW' : `${p.migrationDueWeek - s.week}w`}`) : null,
           s.outage?.productId === p.id ? h('span.pill.bad', null, icon('tray.outage', { size: 12 }), ' DOWN') : null,
         );
-        const ownerSel = picker({
-          key: `owner:${p.id}`, className: 'ownersel', value: p.ownerId ?? '', title: 'Who owns this product',
-          options: [{ value: '', label: 'No owner', sub: 'Nobody answers for it' }, ...s.staff.map((x) => personOption(x, { busy: null, free: false }))],
-          onChange: (v) => ctx.act({ type: 'setOwner', productId: p.id, staffId: v || null }),
-        }).el;
         return h('div.card.prodcard', { dataset: { product: p.id } },
           h('div.row', null,
             h(`div.score.${scoreClass(p.score)}`, { title: 'Review average' }, p.score.toFixed(1)),
@@ -259,7 +254,7 @@ export function reportsPanel(ctx, arg) {
           tags,
           p.boxed ? h('button.btn.inventory-link', { onclick: () => { tab = 'inventory'; t.set(tab); render(); } }, 'Inventory: order batches and mail patches') : null,
           h('div.row.pacts', null,
-            h('span.small.muted', { text: 'Owner' }), ownerSel, h('span.spacer'),
+            ownerLine(s, p), h('span.spacer'),
             h('button.btn.small.newonly.whatshurts', { type: 'button', onclick: () => ctx.productPage?.open(p.id) }, 'What is costing it'),
             !s.unlocks || s.unlocks.marketing != null ? h('button.btn.small.promote.newonly', { type: 'button', onclick: () => ctx.open('marketing', { productId: p.id }) }, 'Promote') : null,
             updating.has(p.id) ? h('span.pill.good', { text: 'Updating...' })

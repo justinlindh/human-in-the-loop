@@ -21,6 +21,7 @@ import { WEB2_COPY } from '../../data/early-eras.js';
 import { y2kProjectOpen, y2kSeason } from '../../sim/y2k.js';
 import { Y2K_PROJECT } from '../../data/y2k.js';
 import { hasInventory } from './inventory.js';
+import { liveOnes, productList } from './yourProducts.js';
 import { projectLabel, KIND_LABEL, isAvailable, assignmentText, doingText, suggestName, automatedProject, NAME_MAX } from './common.js';
 import { testWork, testWait } from '../firstTest.js';
 
@@ -45,7 +46,11 @@ export function buildPanel(ctx, arg) {
     form.team = new Set(s0.staff.filter((p) => p.founder && isAvailable(p)).map((p) => p.id));
   }
 
-  const t = tabs([{ id: 'new', icon: 'new', label: 'New Product' }, { id: 'projects', icon: 'project', label: 'Projects' }, { id: 'research', icon: 'research', label: 'Internal tools' }], tab, (id) => { tab = id; t.set(id); render(); });
+  // In the new interface the first tab lists the products once there is one; the form is a press from there.
+  const hasProducts = () => liveOnes(ctx.getState()).length > 0;
+  let asked = !!preset || arg?.view === 'new' || !hasProducts();
+  const listing = () => !!ctx.closeDrawer && !asked && hasProducts();
+  const t = tabs([{ id: 'new', icon: 'new', label: 'New Product' }, { id: 'projects', icon: 'project', label: 'Projects' }, { id: 'research', icon: 'research', label: 'Internal tools' }], tab, (id) => { tab = id; asked = !hasProducts(); t.set(id); render(); });
   const u0 = ctx.getState().unlocks;
   if (u0 && !u0.research) { t.setHidden('research', true); if (tab === 'research') { tab = 'new'; t.set(tab); } }
   let focusProject = arg?.projectId ?? null;
@@ -66,14 +71,23 @@ export function buildPanel(ctx, arg) {
 
   // Starting research jumps to its project card so the player can add a team.
   const resView = researchView(ctx, { onStarted: (projectId) => { focusProject = projectId; tab = 'projects'; t.set(tab); render(); } });
-  const viewFor = () => (tab === 'new' ? newView : tab === 'research' ? resView : projView);
+  const listView = liveView(
+    (s) => liveOnes(s).map((p) => `${p.id}${p.name}${p.version}${p.score}`).join(),
+    (s, bind) => productList(ctx, s, bind, () => { asked = true; render(); }));
+  const viewFor = () => (tab === 'new' ? (listing() ? listView : newView) : tab === 'research' ? resView : projView);
+  const back = h('button.btn.small.yp-back', { type: 'button', onclick: () => { asked = false; render(); } }, '‹ Your products');
+  const firstTab = () => t.setLabel('new', ctx.closeDrawer && hasProducts() ? 'Your products' : 'New Product');
 
   // The new screen keeps its room for the pictures, so the inventory key waits on the Projects tab.
-  function inventoryHidden(s) { return !hasInventory(s) || (!!ctx.closeDrawer && tab === 'new'); }
+  function inventoryHidden(s) { return !hasInventory(s) || (!!ctx.closeDrawer && tab === 'new' && !listing()); }
 
   function render() {
+    firstTab();
+    const view = viewFor();
     inventoryLink.hidden = inventoryHidden(ctx.getState());
-    host.replaceChildren(inventoryLink, viewFor().el);
+    back.hidden = !(ctx.closeDrawer && tab === 'new' && view === newView && hasProducts());
+    // The list leads with the money; the way to the inventory follows it.
+    host.replaceChildren(...(view === listView ? [view.el, inventoryLink] : [back, inventoryLink, view.el]));
     viewFor().update(ctx.getState(), true);
     if (tab === 'projects' && focusProject) {
       const card = host.querySelector(`[data-project="${focusProject}"]`);
@@ -478,6 +492,9 @@ export function buildPanel(ctx, arg) {
     update(s) {
       inventoryLink.hidden = inventoryHidden(s);
       t.setLabel('projects', `Projects (${s.projects.length})`);
+      // The last product can be killed while the list is up, which leaves only the form.
+      if (!viewFor().el.isConnected && host.isConnected) { render(); return; }
+      firstTab();
       viewFor().update(s);
     },
   };

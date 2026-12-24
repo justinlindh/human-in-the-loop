@@ -2,7 +2,6 @@
    Sizes and places follow the kit's BUILD-FIRST table. */
 
 /* ---------- today's parts the new screen replaces ---------- */
-.hitl.nxt > .topbar, .hitl.nxt > .tray, .hitl.nxt > .bottom > .menu { display: none !important; }
 .hitl.nxt:not(.nx-chat) > .bottom .chat { display: none !important; }
 /* In a small window the menu has the bottom corner, so the open chat stands above it. */
 .hitl.nxt.s-small.s-small > .bottom { bottom: 100px; }
@@ -504,8 +503,7 @@
 .hitl.nxt .camrot-b svg, .hitl.nxt .camrot-b img, .hitl.nxt .camrot-b .ico { display: none; }
 .hitl.nxt .camrot-b::after { content: '\25C0'; }
 .hitl.nxt .camrot-b + .camrot-b::after { content: '\25B6'; }
-/* Today's phone leftovers hang below the top bar: its folded tray goes, and the camera buttons clear the keys. */
-.hitl.nxt > .tray-toggle { display: none !important; }
+/* On a phone the camera buttons clear the keys. */
 @media (max-width: 480px), (max-height: 500px) and (pointer: coarse) {
   .hitl.nxt .camrot { top: calc(var(--topbar-h, 4.6em) + 86px); }
   .hitl.nxt .fp-walk { top: calc(var(--topbar-h, 4.6em) + 140px); }

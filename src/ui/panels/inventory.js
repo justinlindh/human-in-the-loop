@@ -26,7 +26,7 @@ export function inventoryView(ctx) {
         h('p.small', { text: `Maintenance slows wear. Mail a patch to restore installed copies: ${fmtMoney(B.preinternet.patchPerCustomer)} each, capped at ${fmtMoney(B.preinternet.patchCap)}. Updates improve the release; mailing distributes the patch.` }),
         h('p.small', { text: 'Box sales are one-time cash. Installed copies never become subscribers. Start a separate On-prem or web product to sell recurring service contracts.' }));
       if (!products.length) return [intro, h('div.empty', { text: 'No physical releases yet. Pick Boxed Software in Build, then return here to order the first batch.' }),
-        h('button.btn.blue', { onclick: () => ctx.open('build') }, 'Build a product')];
+        h('button.btn.blue', { onclick: () => ctx.open('build', { view: 'new' }) }, 'Build a product')];
       return [intro, ...products.map((p) => {
         const stats = h('div.inventory-stats'), delivery = h('p.small.inventory-delivery'), warning = h('p.small.inventory-warning');
         const fields = ['In stock', 'Installed copies', 'Units sold', 'Withdrawn', 'Customer returns', 'Box receipts', 'Retailer fees', 'Refunds', 'Manufacturing', 'Buyback', 'Mailed patches'];
