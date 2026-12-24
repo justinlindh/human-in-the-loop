@@ -327,6 +327,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const low = size === 'phone' ? [top] : [top, time];
       const under = Math.round(Math.max(...low.map((el) => el.offsetTop + el.offsetHeight)));
       if (under && under !== barUnder) { barUnder = under; layer.style.setProperty('--topbar-h', `${under}px`); }
+      clearNews();
       // A filmed scene's caption and its Skip stand just above the menu.
       const up = Math.round(layer.clientHeight - menu.offsetTop);
       // A hidden menu has no place to measure from.
@@ -479,6 +480,19 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   function freshen() {
     freshUntil = performance.now() + FRESH_MS;
     yak.classList.add('nx-fresh');
+  }
+
+  // On a small window or a phone the chat rises into the needs list's room, so the list ends above it.
+  let needsCap = '';
+  function clearNews() {
+    let cap = '';
+    if (root.dataset.size !== 'desktop' && yak.offsetHeight && !yak.classList.contains('nx-small-open')
+      && yak.offsetLeft < needs.offsetLeft + needs.offsetWidth && needs.offsetLeft < yak.offsetLeft + yak.offsetWidth) {
+      cap = `${Math.max(0, yak.offsetTop - needs.offsetTop - 8)}px`;
+    }
+    if (cap === needsCap) return;
+    needsCap = cap;
+    needs.style.maxHeight = cap;
   }
 
   // A kept line's time runs only while it can be read: not under a question, a card or a drawer.
