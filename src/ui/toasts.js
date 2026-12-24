@@ -185,7 +185,8 @@ export function createToasts(root, { canShow = () => true, news = () => false, p
     if (TONE_RANK[t0] > TONE_RANK[t.tone]) t.tone = t0;
     const tt = t.node?.querySelector('.tt');
     if (tt) tt.textContent = text;
-    if (dock?.firstChild) dock.firstChild.dataset.key = '';
+    const shown = strip()?.firstChild;
+    if (shown) shown.dataset.key = '';
     arm(t, LIFE[t.tone]);
     renderDock();
     return true;
@@ -252,7 +253,7 @@ export function createToasts(root, { canShow = () => true, news = () => false, p
     const now = pnow();
     const due = waiting.filter((w) => w.tone === 'warn' || w.tone === 'bad' || now - w.at < STALE_MS);
     waiting = [];
-    // Least important first, so the most important are the last trimmed to the phone's two.
+    // Least important first, so the most important are the last trimmed from a full stack.
     due.sort((a, b) => (RANK[a.tone] - RANK[b.tone]) || (a.at - b.at));
     // Each of these was already cleared to show, so it comes back at once rather than joining the queue,
     // where canShow() or the spacing could drop it unread.
