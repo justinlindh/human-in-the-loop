@@ -100,7 +100,8 @@ export function planStations({ L, nav, rects, door, keep = [], seats = [], board
   const center = (i, k) => ({ x: -L.W / 2 + (i + 0.5) * cell, z: -L.D / 2 + (k + 0.5) * cell });
   const cellsIn = (r) => {
     const out = [];
-    for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
+    const from = (v, half) => Math.max(0, Math.floor((v - MARGIN + half) / cell) - 1), to = (v, half, n) => Math.min(n, Math.ceil((v + MARGIN + half) / cell) + 1);
+    for (let i = from(r.x0, L.W / 2); i < to(r.x1, L.W / 2, nx); i++) for (let k = from(r.z0, L.D / 2); k < to(r.z1, L.D / 2, nz); k++) {
       const c = center(i, k);
       if (c.x > r.x0 - MARGIN && c.x < r.x1 + MARGIN && c.z > r.z0 - MARGIN && c.z < r.z1 + MARGIN) out.push(i + k * nx);
     }
@@ -115,31 +116,48 @@ export function planStations({ L, nav, rects, door, keep = [], seats = [], board
     }
     return best;
   })();
+  const open = new Int32Array(nx * nz);
   const reach = (grid) => {
-    const seen = new Uint8Array(grid.length), open = [start];
-    let n = 0;
-    if (start < 0 || grid[start]) return { seen, n };
+    const seen = new Uint8Array(grid.length);
+    if (start < 0 || grid[start]) return { seen, n: 0 };
+    let n = 0, top = 1;
+    const visit = (m) => { if (!seen[m] && !grid[m]) { seen[m] = 1; open[top++] = m; } };
+    open[0] = start;
     seen[start] = 1;
-    while (open.length) {
-      const c = open.pop(), i = c % nx, k = Math.floor(c / nx);
+    while (top) {
+      const c = open[--top], i = c % nx;
       n++;
-      for (const [a, b] of [[i - 1, k], [i + 1, k], [i, k - 1], [i, k + 1]]) {
-        const m = a + b * nx;
-        if (a < 0 || b < 0 || a >= nx || b >= nz || seen[m] || grid[m]) continue;
-        seen[m] = 1;
-        open.push(m);
-      }
+      if (i > 0) visit(c - 1);
+      if (i < nx - 1) visit(c + 1);
+      if (c >= nx) visit(c - nx);
+      if (c < (nz - 1) * nx) visit(c + nx);
     }
     return { seen, n };
   };
   let floor = reach(taken);
   const board = { far: BOARD_M * size, side: BOARD_SIDE_M * size }, seat = { far: COVER_M * size, side: COVER_SIDE_M };
+  // What can matter to a place, by the square metre it is in: most of the office is too far away.
+  const squares = new Map(), room = Math.max(W * size / 2 + GAP, 0.75) + 0.01;
+  const near = (x, z) => {
+    const i = Math.floor(x), k = Math.floor(z), key = i * 4096 + k;
+    let at = squares.get(key);
+    if (!at) {
+      const square = { x0: i, x1: i + 1, z0: k, z1: k + 1 }, within = (q, m) => q.x > i - m && q.x < i + 1 + m && q.z > k - m && q.z < k + 1 + m;
+      squares.set(key, at = {
+        rects: rects.filter((o) => meets(square, o, room)),
+        seats: seats.filter((s) => within(s, seat.far + seat.side)),
+        boards: boards.filter((b) => within(b, board.far + board.side)),
+      });
+    }
+    return at;
+  };
   const clear = (x, z) => {
     const r = rectAt(x, z, size);
     if (r.x0 < -L.W / 2 + 0.12 || r.z0 < -L.D / 2 + 0.12 || r.x1 > L.W / 2 - 0.3 || r.z1 > L.D / 2 - 0.3) return null;
-    if (rects.some((o) => meets(r, o, GAP)) || chosen.some((c) => meets(r, c.rect, 0.04))) return null;
+    const by = near(x, z);
+    if (by.rects.some((o) => meets(r, o, GAP)) || chosen.some((c) => meets(r, c.rect, 0.04))) return null;
     if (Math.hypot(x - door.x, z - door.z) < DOOR_M || keep.some((q) => Math.hypot(x - q.x, z - q.z) < ZONE_M)) return null;
-    if (seats.some((s) => covers(x, z, s, seat)) || boards.some((b) => covers(x, z, b, board))) return null;
+    if (by.seats.some((s) => covers(x, z, s, seat)) || by.boards.some((b) => covers(x, z, b, board))) return null;
     return r;
   };
   // Takes the place unless it cuts off floor people can reach now.
@@ -163,10 +181,10 @@ export function planStations({ L, nav, rects, door, keep = [], seats = [], board
     }
     return d;
   };
-  const shut = (x, z) => rects.some((o) => [0.45, 0.75].some((m) => x + m > o.x0 && x + m < o.x1 && z + m > o.z0 && z + m < o.z1));
+  const shut = (x, z) => near(x, z).rects.some((o) => [0.45, 0.75].some((m) => x + m > o.x0 && x + m < o.x1 && z + m > o.z0 && z + m < o.z1));
   const turned = (x, z) => {
     let n = 0;
-    for (const s of seats) for (let view = 1; view < 4; view++) if (covers(x, z, s, { ...seat, view })) n++;
+    for (const s of near(x, z).seats) for (let view = 1; view < 4; view++) if (covers(x, z, s, { ...seat, view })) n++;
     return Math.min(3, n);
   };
   const seeds = [];
