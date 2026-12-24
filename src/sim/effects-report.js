@@ -68,7 +68,7 @@ const SPECIAL = {
   gpuShortageWeeks: (v) => `automation costs ${pct(B.gpuShortageMult - 1)} for ${v} weeks`,
   consultants: () => `consultants clear the outage for ${money(B.consultantCost)}`,
   clearOutage: () => 'the outage clears',
-  postmortem: () => `responders off their work ${B.postmortemWeeks} more week(s); tech debt -${B.postmortemDebt}; responders' knowledge +${B.postmortemKnowledge}; responders' meaning -${B.postmortemMeaning} unless Blameless Postmortems`,
+  postmortem: () => `responders off their work ${B.postmortemWeeks} more week(s); tech debt -${B.postmortemDebt}; responders' XP +${B.postmortemXp}; responders' meaning -${B.postmortemMeaning} unless Blameless Postmortems`,
   ransom: () => 'you pay the ransom',
   backupRestore: () => 'you restore from backups (with recovery, earns the Incident Room pack)',
   rivalMerge: () => 'you buy the rival (priced by its strength)',
@@ -101,7 +101,7 @@ export function describeEffects(fx) {
   if (typeof fx.cash === 'number') out.push(`cash ${fx.cash < 0 ? '-' : '+'}${money(Math.abs(fx.cash))}`);
   num('brand', 'brand'); num('meaning', 'their meaning'); num('teamMeaning', 'team meaning'); num('ik', 'know-how');
   num('debt', 'tech debt'); num('hype', 'hype on your newest product'); num('fame', 'fame'); num('health', 'product health');
-  num('knowledge', 'their knowledge'); num('strain', 'their energy', (v) => signed(-v)); num('teamStrain', 'team energy', (v) => signed(-v)); num('purpose', 'purpose');
+  num('xp', 'their XP'); num('strain', 'their energy', (v) => signed(-v)); num('teamStrain', 'team energy', (v) => signed(-v)); num('purpose', 'purpose');
   if (typeof fx.customersPct === 'number') out.push(`customers ${pct(fx.customersPct / 100)}`);
   if (typeof fx.salaryPct === 'number') out.push(`their salary ${pct(fx.salaryPct / 100)}`);
   if (typeof fx.teamSalaryPct === 'number') out.push(`everyone's salary ${pct(fx.teamSalaryPct / 100)}`);
@@ -119,7 +119,7 @@ export function describeEffects(fx) {
   if (fx.followUp) out.push(`"${EVENTS[fx.followUp.eventId]?.title ?? fx.followUp.eventId}" follows in ${fx.followUp.inWeeks} weeks`);
   if (fx.clones) out.push(`${fx.clones} copycat product${fx.clones === 1 ? '' : 's'} appear`);
   if (fx.rivalHit) out.push(`the rival takes a hit (${fx.rivalHit})`);
-  const known = new Set(['cash', 'brand', 'meaning', 'teamMeaning', 'ik', 'debt', 'hype', 'fame', 'health', 'knowledge', 'strain', 'teamStrain', 'purpose',
+  const known = new Set(['cash', 'brand', 'meaning', 'teamMeaning', 'ik', 'debt', 'hype', 'fame', 'health', 'xp', 'strain', 'teamStrain', 'purpose',
     'customersPct', 'salaryPct', 'teamSalaryPct', 'awayWeeks', 'resign', 'modifier', 'candidates', 'automationBump', 'setAutomation', 'workPolicy', 'adoptPet',
     'buyItem', 'upgradeItem', 'summit', 'followUp', 'clones', 'rivalHit', 'gamble', 'cond', 'later', 'chat']);
   for (const [k, v] of Object.entries(fx)) {
@@ -179,7 +179,7 @@ function officeFile() {
     const a = it.adjacency;
     const tiles = a && `within ${a.radius} tile${a.radius === 1 ? '' : 's'}`;
     const near = a && (a.key === 'knowledgeShare'
-      ? `two or more people in the office with desks ${tiles} each close ${Math.round(a.value * 100)}% of the gap to the most knowledgeable of them a week, at most ${B.cooler.maxGain} knowledge`
+      ? `two or more people in the office with desks ${tiles} each gain ${a.value} XP a week for every level the most experienced of them is above them, at most ${B.cooler.maxGain}`
       : a.to ? `${label(a.key)} ${pct(a.value)} for each other ${ITEMS[a.to].name} ${tiles}`
         : `${label(a.key)} ${pct(a.value)} for each occupied desk ${tiles}, shared across the team`);
     const effects = [levels.join(' · '), near, ITEM_RULES[it.id]?.(B)].filter(Boolean).join('; ');
@@ -202,7 +202,7 @@ function peopleFile() {
   const T = B.training;
   const training = table(['Program', 'Cost', 'Gains', 'Away'], list(TRAINING).map((t) => [t.name, money(t.cost),
     [`XP +${t.xp}`, t.id === 'workshop' ? `chosen skill +1 to +${T.rolls.length}` : `${t.id === 'course' ? 'the two skills the role uses most' : 'main skill and one other the role uses'} +0 to +${T.rolls.length - 1} each`,
-      T.meaning[t.id] && `meaning +${T.meaning[t.id].join(' to +')}`, t.brand && `brand +${t.brand}`, T.knowledge[t.id] && `knowledge +${T.knowledge[t.id].join(' to +')}`,
+      T.meaning[t.id] && `meaning +${T.meaning[t.id].join(' to +')}`, t.brand && `brand +${t.brand}`,
       T.idea[t.id] && `${Math.round(T.idea[t.id] * 100)}% product idea`].filter(Boolean).join(', '), t.awayWeeks ? `${t.awayWeeks} weeks` : '-']));
   const trainingRules = `- One training per person every ${B.trainingGapWeeks} weeks, whichever program. Everything lands on the return, or the next week for a workshop.
 - A return from a conference or course is a breakthrough ${Math.round(T.breakthrough * 100)}% of the time, at most once every ${T.breakthroughGapWeeks} weeks in the company, and for certain by the ${T.breakthroughSure}th without one: a trait half the time, otherwise +${T.breakthroughSkill} on one skill.
@@ -218,13 +218,15 @@ function productsFile() {
   const models = table(['Model', 'Capability', 'Cost per customer', 'Automation cost', 'Guardrails', 'Trust', 'Compliance', 'From'],
     list(MODELS).map((m) => [m.name, m.capability, money(m.productCost), money(m.autoCost), m.guardrails, m.trust, m.complianceOk ? 'yes' : 'no', m.releaseYear]));
   const sizes = table(['Size', 'Points'], Object.entries(B.sizes).map(([k, v]) => [k, v.points]));
-  return `${HEADER}# Products\n\n## Categories\n\n${cats}\n\n## Approaches\n\n${angles}\n\n## Models\n\n${models}\n\n## Project sizes\n\n${sizes}\n`;
+  const C = B.companySize, off = `${Math.round(C.price * 100)}%`, [small, big] = [C.from, C.from + C.span].map(money);
+  const size = `From ${small} to ${big} of monthly revenue, what a customer of an online product pays falls by up to ${off}, and unanswered support costs up to ${1 + C.support} times as many customers.`;
+  return `${HEADER}# Products\n\n## Categories\n\n${cats}\n\n${size}\n\n## Approaches\n\n${angles}\n\n## Models\n\n${models}\n\n## Project sizes\n\n${sizes}\n`;
 }
 
 function growthFile() {
   const channels = table(['Channel', 'Cost', 'Weeks', 'Hype', 'Brand', 'From'], list(CHANNELS).map((c) => [c.name, money(c.cost), c.weeks, signed(c.hype), signed(c.brand), c.minStage ? ['', 'Office Floor', 'HQ Building'][c.minStage] : 'any']));
   const research = table(['Research', 'Points', 'Needs', 'Effect'], list(RESEARCH).map((r) => [r.name, r.points, r.requires ? RESEARCH[r.requires]?.name ?? r.requires : '-',
-    Object.entries(r.effect ?? {}).map(([k, v]) => `${MODIFIER_KEYS[k]?.label ?? k} ${pct(v)}`).join(', ') || r.desc]));
+    Object.entries(r.effect ?? {}).map(([k, v]) => `${MODIFIER_KEYS[k]?.label ?? { newHireXp: 'XP a new hire starts with', postureFlat: 'security posture' }[k] ?? k} ${Math.abs(v) < 1 ? pct(v) : signed(v)}`).join(', ') || r.desc]));
   const eras = table(['Era', 'Around week', 'What changes'], list(ERAS).map((e) => [e.name, e.week, (e.changes ?? []).join('; ')]));
   return `${HEADER}# Growth\n\n## Marketing channels\n\n${channels}\n\n## Research\n\n${research}\n\n## Eras\n\n${eras}\n`;
 }
@@ -246,11 +248,11 @@ function debtFile() {
   ]);
   const paydown = table(['Paydown', 'Takes off a week'], [
     ['Code Comprehension Reviews', `${share(B.debtPaydownReviews)} of the tech debt`],
-    ['Each senior engineer', `${share(B.debtPaydownPerSeniorEng)} of the tech debt × their knowledge / 100 (Architects ${mult(PATHS.architect?.mods?.debtPaydown ?? 1)})`],
+    ['Each senior engineer', `${share(B.debtPaydownPerSeniorEng)} of the tech debt × their know-how / 100, which is ${B.knowHow.base} + ${B.knowHow.perLevel} a level (Architects ${mult(PATHS.architect?.mods?.debtPaydown ?? 1)})`],
     ['Each engineer on maintenance', `${share(B.debtPaydownMaintenance)} of the tech debt`],
   ]);
   const once = [
-    `- Someone leaves: ${B.debtFromDeparturePerKnowledge} × their knowledge (Docs Culture research cuts it).`,
+    `- Someone leaves: ${B.debtFromDeparturePerKnowledge} × their know-how (Docs Culture research cuts it).`,
     `- The Big Refactor ships: ${Math.round(B.debtRefactorShare * 100)}% of the tech debt is cleared.`,
     '- Some choices add or remove a few points; the Decisions page lists them.',
   ].join('\n');
@@ -269,7 +271,7 @@ function advisorsFile() {
     ['Runway', 'CFO', `under ${A.runwayWeeks.join(' / ')} weeks of cash at this burn, counting cash already scheduled such as a loan repayment (tiers 1 to 3), or in the red`],
     ['Burnout', 'people lead', `one person burnt out; two or more; two or more and at least ${Math.round(A.burnoutShareUrgent * 100)}% of the team`],
     ['Tech debt', 'tech lead', `at ${A.debt.join(' / ')}`],
-    ['One person holds the know-how', 'tech lead', `one of ${A.busFactorMinHolders} or more holders has ${A.busFactorShare.map((x) => `${Math.round(x * 100)}%`).join(' / ')} of the team's knowledge`],
+    ['One person holds the know-how', 'tech lead', `one of ${A.busFactorMinHolders} or more holders has ${A.busFactorShare.map((x) => `${Math.round(x * 100)}%`).join(' / ')} of the team's know-how`],
     ['Unused policy', 'people lead', `a good policy unlocked ${A.unusedPolicyWeeks} weeks and never switched on (for ${A.unusedPolicyWindowWeeks} weeks)`],
     ['New era', 'tech lead', `the first ${A.eraWeeks} weeks of a new era`],
     ['One product', 'CFO', `one product earns ${A.oneProductPct}% or more of revenue`],

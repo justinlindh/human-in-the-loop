@@ -10,14 +10,14 @@ import { saveGame, loadGame } from '../../src/save/save.js';
 import { seatTile, desksOf } from '../../src/sim/office.js';
 import { game, addStaff, addDesks } from './helpers.js';
 
-// A company with a few desks, everyone in the office with known knowledge, and a cooler placed next to the
+// A company with a few desks, everyone in the office at a known level with no xp, and a cooler placed next to the
 // first desk's seat.
-function office(knowledge = [80, 20, 40]) {
+function office(levels = [11, 2, 5]) {
   const s = game(1);
   s.staff = [];
   s.office.placed = s.office.placed.filter((p) => p.itemId !== 'desk');
-  addDesks(s, knowledge.length);
-  const people = knowledge.map((k) => addStaff(s, 'engineer', 'mid', { knowledge: k, mood: 'ok', remote: false }));
+  addDesks(s, levels.length);
+  const people = levels.map((level) => addStaff(s, 'engineer', 'mid', { level, xp: 0, mood: 'ok', remote: false }));
   return { s, people };
 }
 const placeCooler = (s, near, id = 'wc1') => {
@@ -34,51 +34,49 @@ describe('issue #1640: the water cooler', () => {
     const it = ITEMS.water_cooler;
     expect(it).toMatchObject({ name: 'Water Cooler', kind: 'furniture', footprint: { w: 2, h: 1 }, outdoor: true, costs: [B.cooler.price] });
     expect(B.cooler.price).toBe(1500);
-    expect(it.desc).toBe("Where the team trades what the code actually does. People near it pick up each other's context.");
+    expect(it.desc).toBe("Where the team trades what the code actually does. People near it learn a little from whoever knows the most.");
     expect(it.adjacency).toEqual({ radius: B.cooler.radius, key: 'knowledgeShare', value: B.cooler.share });
   });
 
-  it('a crowd of two or more closes 2% of the gap to its most knowledgeable member each week', () => {
-    const { s, people: [lead, junior, mid] } = office([80, 50, 60]);
+  it('in a crowd of two or more, each gains xp for every level its most experienced member is above them', () => {
+    const { s, people: [lead, junior, mid] } = office([10, 3, 6]);
     placeCooler(s, lead);
     week(s);
-    expect(lead.knowledge).toBe(80);
-    expect(junior.knowledge).toBeCloseTo(50 + B.cooler.share * 30);
-    expect(mid.knowledge).toBeCloseTo(60 + B.cooler.share * 20);
+    expect(lead.xp).toBe(0);
+    expect(junior.xp).toBeCloseTo(B.cooler.share * 7);
+    expect(mid.xp).toBeCloseTo(B.cooler.share * 4);
   });
 
   it('the weekly gain is capped at B.cooler.maxGain', () => {
-    const { s, people: [lead, junior] } = office([100, 0]);
-    B.cooler.share = 0.5;
-    try {
-      placeCooler(s, lead);
-      week(s);
-    } finally { B.cooler.share = 0.02; }
-    expect(junior.knowledge).toBe(B.cooler.maxGain);
+    const { s, people: [lead, junior] } = office([20, 1]);
+    placeCooler(s, lead);
+    week(s);
+    expect(B.cooler.share * 19).toBeGreaterThan(B.cooler.maxGain);
+    expect(junior.xp).toBe(B.cooler.maxGain);
   });
 
   it('nobody gains alone, and remote or away staff are not in the crowd', () => {
-    const { s, people: [lead, junior] } = office([80, 20]);
+    const { s, people: [lead, junior] } = office([11, 2]);
     placeCooler(s, lead);
     lead.remote = true;
     week(s);
-    expect(junior.knowledge).toBe(20);
+    expect(junior.xp).toBe(0);
     lead.remote = false;
     lead.mood = 'away';
     week(s);
-    expect(junior.knowledge).toBe(20);
+    expect(junior.xp).toBe(0);
   });
 
   it('a desk near two coolers gains once a week', () => {
-    const { s, people: [lead, junior] } = office([80, 50]);
+    const { s, people: [lead, junior] } = office([10, 3]);
     const c = placeCooler(s, lead);
     s.office.placed.push({ ...c, id: 'wc2', x: c.x, y: c.y + 1 });
     week(s);
-    expect(junior.knowledge).toBeCloseTo(50 + B.cooler.share * 30);
+    expect(junior.xp).toBeCloseTo(B.cooler.share * 7);
   });
 
   it('a gain of B.cooler.notifyGain or more says "Context shared", once per cooler per B.cooler.notifyWeeks', () => {
-    const { s, people: [lead, junior] } = office([100, 0]);
+    const { s, people: [lead, junior] } = office([12, 2]);
     placeCooler(s, lead);
     const toasts = (ctx) => ctx.events.filter((e) => e.type === 'toast' && e.topic === 'shared');
     const first = toasts(week(s));
@@ -91,19 +89,19 @@ describe('issue #1640: the water cooler', () => {
   });
 
   it('a tie for the largest gain goes to whoever comes first in state.staff', () => {
-    const { s, people: [lead, a, b] } = office([100, 0, 0]);
+    const { s, people: [lead, a, b] } = office([12, 2, 2]);
     placeCooler(s, lead);
     const t = week(s).events.find((e) => e.topic === 'shared');
     expect(t.subjectId).toBe(s.staff.find((p) => p === a || p === b).id);
   });
 
   it('someone in reach of two coolers counts only in the crowd with the higher top', () => {
-    const { s, people: [lead, junior] } = office([80, 50]);
+    const { s, people: [lead, junior] } = office([10, 3]);
     const c = placeCooler(s, lead);
     s.office.placed.push({ ...c, id: 'wc2', x: c.x, y: c.y + 1 });
     week(s);
-    expect(junior.knowledge).toBeCloseTo(50 + B.cooler.share * 30);
-    expect(lead.knowledge).toBe(80);
+    expect(junior.xp).toBeCloseTo(B.cooler.share * 7);
+    expect(lead.xp).toBe(0);
   });
 
   it('a save with a coffee corner loads it as a water cooler in the same spot', () => {

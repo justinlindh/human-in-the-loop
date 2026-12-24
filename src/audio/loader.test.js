@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { createLoader, ASSETS, VOICE_RATE } from './loader.js';
+import { createLoader, shortSounds, ASSETS, VOICE_RATE } from './loader.js';
 
 const buf = (rate, seconds, ch = 1) => ({ length: Math.round(rate * seconds), numberOfChannels: ch, sampleRate: rate, duration: seconds });
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -16,6 +16,16 @@ afterEach(() => { delete globalThis.OfflineAudioContext; delete globalThis.fetch
 
 const voiceId = `voice/${Object.keys(ASSETS.voice ?? {})[0]}`;
 const musicIds = Object.entries(ASSETS.music ?? {}).map(([era, m]) => `music/${era}/${m.beds[0].id}`);
+
+describe('sounds loaded up front', () => {
+  it('covers every effect and interface sound but the training ones', () => {
+    const ids = shortSounds();
+    expect(ids).toEqual(expect.arrayContaining(['sfx/fridge_open', 'sfx/fridge_close', 'sfx/cooler_glug', 'sfx/stapler', 'sfx/memo', 'ui/click']));
+    expect(ids.some((id) => id.startsWith('sfx/train_'))).toBe(false);
+    const all = Object.keys(ASSETS.sfx).filter((n) => !n.startsWith('train_')).length + Object.keys(ASSETS.ui).length;
+    expect(ids).toHaveLength(all);
+  });
+});
 
 describe('audio loader memory', () => {
   it('decodes voice banks at the voice rate and everything else at the context rate', async () => {

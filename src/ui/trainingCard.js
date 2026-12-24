@@ -15,7 +15,7 @@ import { TRAINING } from '../data/training.js';
 const CLOSE_MS = 200, SKIP_HOLD_MS = 1500;
 const MAX_MS = 25000;   // a scene whose close never arrives still takes its card away
 
-export const statName = (k) => (k === 'knowledge' ? 'Know-how' : k === 'meaning' ? 'Meaning' : skillName(k));
+export const statName = (k) => (k === 'meaning' ? 'Meaning' : skillName(k));
 const gain = (s) => Math.round(s.to) - Math.round(s.from);
 
 // Nobody leaves the office for a program with no time away, so its words never say they are back.
@@ -30,7 +30,6 @@ export function headNote(e) {
 // The one line for a return's biggest rise. Only a skill is something a person is "better at".
 export function betterLine(first, key, program) {
   if (STAT[key]) return `${first} is better at ${skillName(key)}.`;
-  if (key === 'knowledge') return `${first} knows their way around this place better.`;
   if (key === 'meaning') return `${first} remembers why they do this.`;
   return stayed(program) ? `${first} put the practice in, and it shows.` : `${first} is back, and it shows.`;
 }
@@ -72,7 +71,6 @@ export function offerLines(o) {
     const label = s.skill ? skillName(s.skill) : 'one other skill';
     lines.push(s.max > 0 ? `${label} ${span(s)}` : `${label} is already at its best`);
   }
-  if (o.knowledge?.max > 0) lines.push(`know-how ${span(o.knowledge)}`);
   if (o.meaning?.max > 0) lines.push(`meaning ${span(o.meaning)}`);
   if (o.brand) lines.push('a little brand');
   return lines;

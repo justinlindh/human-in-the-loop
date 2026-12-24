@@ -43,6 +43,8 @@ export function createStandupSpeech(lines) {
     interrupt() {
       if (wait > 0) { index--; wait = 0; }
     },
+    // Whoever is talking finishes their line, and nobody comes after them.
+    cut() { lines = lines.slice(0, index); },
     step(dt, status, show) {
       if (dt <= 0) return;
       wait = Math.max(0, wait - dt);

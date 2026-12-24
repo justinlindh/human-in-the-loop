@@ -8,7 +8,7 @@ import { eraAllowsText, eraLines, currentEra } from './eras.js';
 import { PROMPTS, DESK_PROMISE_LINES } from '../data/prompts.js';
 import { deskCapacity, deskCap, desksOf, suggestPlacement, nextExpansion } from './office.js';
 import { OFFICE_STAGES } from '../data/office.js';
-import { mentorOf } from './staff.js';
+import { hasMentor } from './staff.js';
 import { EVENTS } from '../data/events.js';
 import { ITEMS } from '../data/items.js';
 import { decisionVars, fillText, unansweredChoice } from './events.js';
@@ -104,7 +104,7 @@ const TRIGGERS = {
     return poster ? { poster } : null;
   },
   junior: (state) => {
-    const poster = staffOnly(state).find((p) => p.seniority === 'junior' && !mentorOf(state, p));
+    const poster = staffOnly(state).find((p) => p.seniority === 'junior' && !hasMentor(state, p));
     return poster ? { poster } : null;
   },
   agents: (state) => {

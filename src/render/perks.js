@@ -78,7 +78,7 @@ const MOOD_W = { ok: 1, coasting: 1.6, burnout: 1.2 };
 
 // shut: whether something going on round a place on the floor closes the items there to new visits.
 // lamp: the light an open fridge borrows (fridge.js).
-export function createPerks({ office, recs, walkTo, emote, parent, isBusy, shut = () => false, low = () => false, lamp }) {
+export function createPerks({ office, recs, walkTo, emote, parent, isBusy, shut = () => false, low = () => false, lamp, meeting = () => false }) {
   const slots = new Map();      // `${placedId}:${i}` -> rec
   const sessions = [];
   const fridges = createFridges({ office, lamp });
@@ -378,7 +378,7 @@ export function createPerks({ office, recs, walkTo, emote, parent, isBusy, shut 
   }
 
   function eligible(r) {
-    return r.mode === 'placed' && !r.hidden && !r.temp && !r.path.length && r.staff.mood !== 'away';
+    return r.mode === 'placed' && !r.hidden && !r.temp && !r.path.length && r.staff.mood !== 'away' && !meeting(r);
   }
 
   function weightOf(r, crunch) {

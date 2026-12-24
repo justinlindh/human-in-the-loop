@@ -206,7 +206,7 @@ describe('the rival among a product\'s causes (#2816)', () => {
 describe('the rival over whole games (#2816)', () => {
   it('speaks up in most games, three times at most, and never after it is gone', () => {
     let games = 0, spoke = 0;
-    for (const seed of [1, 2, 3, 4]) {
+    for (let seed = 1; seed <= 24; seed++) {
       let said = 0, last = -Infinity;
       runBot('balanced', seed, 420, { onWeek: (s, events) => {
         for (const e of events) {

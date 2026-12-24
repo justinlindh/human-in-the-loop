@@ -47,14 +47,14 @@ describe('the effects report office page covers every item', () => {
   });
 
   it('prints adjacency bonuses with their radius', () => {
-    expect(row('Water Cooler')).toMatch(/desks within 3 tiles each close 2% of the gap to the most knowledgeable of them a week, at most 1 knowledge/);
+    expect(row('Water Cooler')).toMatch(/desks within 3 tiles each gain 0\.2 XP a week for every level the most experienced of them is above them, at most 2/);
     expect(row('Potted Plant')).toMatch(/meaning recovery \+4% .*within 2 tiles/);
     expect(row('Server Racks')).toMatch(/uptime floor \+1% for each other Server Racks within 1 tile/);
   });
 
   it('prints what desks and gated items do', () => {
     expect(row('Desk Set')).toMatch(/seats one person/);
-    expect(row('Meeting Table')).toMatch(/Daily Standups on, everyone in the weekly standup gains 0.3 knowledge/);
+    expect(row('Meeting Table')).toMatch(/Daily Standups on, everyone in the weekly standup gains 0\.5 XP/);
     expect(row('Trophy Case')).toMatch(/after your first award/);
     expect(row('Monitoring Wall')).toMatch(/agents era/i);
   });

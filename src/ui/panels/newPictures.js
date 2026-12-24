@@ -9,6 +9,7 @@ import { modelCostPerCustomer } from '../../sim/economy.js';
 import { compatibilityMult } from '../../sim/web2.js';
 import { startPreview, nameList } from './startPreview.js';
 import { moreBelow } from '../moreBelow.js';
+import { priceOf } from '../price.js';
 import { leavesNoMaintenance, NO_MAINTENANCE_NOTE } from './bulkAssign.js';
 
 const SIZE_NAME = { small: 'Small', medium: 'Medium', large: 'Large' };
@@ -66,7 +67,7 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
     if (!unlocked) { later.push(`${c.name} (${/^\d{4}$/.test(arrives) ? arrives : arrives?.toLowerCase()})`); continue; }
     const fit = form.angle ? s.discoveredCombos?.[`${id}:${form.angle}`] : undefined;
     const mine = s.products.find((p) => !p.killed && p.category === id);
-    const price = fmtMoney(boxed ? B.preinternet.price : c.price);
+    const price = boxed ? fmtMoney(B.preinternet.price) : priceOf(s, id).text;
     const said = [
       boxed ? `${price} a box` : `${price} a month`,
       c.compliance ? 'has rules to meet' : null,
@@ -205,6 +206,8 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
 
   const el = h('div.nx-start.nx-pictures', null, row, pair,
     group('category', 'What kind of app?', boxed ? 'price of a box' : 'a month, each customer', detail('category'), h('div.nx-tiles', null, ...kinds),
+      // Why prices are not the category's own, the same for every kind. A box keeps its fixed price.
+      ...(boxed || !form.category ? [] : priceOf(s, form.category).why.map((text) => h('div.nx-later.nx-pricewhy', { text }))),
       later.length ? h('div.nx-later', { text: `Later: ${later.join(', ')}` }) : null),
     group('angle', 'Made how?', null, detail('angle'), h('div.nx-tiles', null, ...made),
       madeLater.length ? h('div.nx-later', { text: `Later: ${madeLater.join(', ')}` }) : null),

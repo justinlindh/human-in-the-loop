@@ -7,7 +7,6 @@ import { competition } from '../../src/sim/products.js';
 import { B } from '../../src/sim/balance.js';
 import { EVENTS } from '../../src/data/events.js';
 import { staffUpkeep } from '../../src/sim/staff.js';
-import { knowledgeSystem } from '../../src/sim/knowledge.js';
 import { classicGame, addStaff, addProduct, addDesks, dispatch, tick, makeCtx } from './helpers.js';
 
 const step = (s) => { const c = makeCtx(s); ladderSystem(c); return c.events; };
@@ -87,18 +86,12 @@ describe('lockdown and the work policy', () => {
       const s = classicGame(2);
       const mentor = addStaff(s, 'engineer', 'senior');
       const junior = addStaff(s, 'engineer', 'junior', { remote, assignment: { type: 'maintenance', targetId: null } });
-      mentor.assignment = { type: 'mentor', targetId: junior.id };
+      mentor.menteeId = junior.id;
       const xp = junior.xp;
-      const knowledge = junior.knowledge;
-      const c = makeCtx(s);
-      staffUpkeep(c);
-      knowledgeSystem(c);
-      return { xp: junior.xp - xp, knowledge: junior.knowledge - knowledge };
+      staffUpkeep(makeCtx(s));
+      return junior.xp - xp;
     };
-    const office = gain(false);
-    const home = gain(true);
-    expect(home.xp).toBeCloseTo(office.xp * B.remoteLearningMult);
-    expect(home.knowledge).toBeLessThan(office.knowledge);
+    expect(gain(true)).toBeCloseTo(gain(false) * B.remoteLearningMult);
   });
 });
 

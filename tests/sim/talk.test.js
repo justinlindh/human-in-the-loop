@@ -17,7 +17,7 @@ function busy(seed = 1) {
   addDesks(s, 8);
   const senior = addStaff(s, 'engineer', 'senior');
   const junior = addStaff(s, 'engineer', 'junior');
-  senior.assignment = { type: 'mentor', targetId: junior.id };
+  senior.menteeId = junior.id;
   for (const role of ['designer', 'marketer', 'support', 'sales', 'security', 'engineer']) addStaff(s, role, 'mid');
   for (const p of s.staff) { p.meaning = 72; p.mood = 'ok'; }
   addProduct(s, { name: 'Inboxer' });
