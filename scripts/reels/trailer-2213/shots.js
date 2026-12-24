@@ -1,21 +1,24 @@
 // The #2213 rough cuts' shots. Each is a capture item recorded through the real game, with the same
 // two founders (their faces and names) put into its save.
 //   node scripts/capture.js --manifest scripts/reels/trailer-2213/shots.js --size 1280x720 --fps 30 --only <ids>
-import { CLEAN, CLEAR_EARLY, CLICK_STARTS, FOLLOW, ITEMS as CAPTURE, KEY, PIN_PACING, PLAY } from '../../capture-manifest.js';
+import { CLEAN, CLEAR_EARLY, CLICK_STARTS, FOLLOW, ITEMS as CAPTURE, KEY, NO_LOOPS, PIN_PACING, PLAY } from '../../capture-manifest.js';
 import { ITEMS as MEDIA } from '../../feature-media/manifest.js';
 
-const PLAIN = `(() => { const st = document.createElement('style'); st.textContent = '#ui, #ui * { visibility: hidden !important; } .hitl-lbl, .hitl-leads { display: none !important; }'; document.head.append(st); })()`;
+const PLAIN = `(() => { ${NO_LOOPS}; const st = document.createElement('style'); st.textContent = '#ui, #ui * { visibility: hidden !important; } .hitl-lbl, .hitl-leads { display: none !important; }'; document.head.append(st); })()`;
 
-// The founders of a fresh classic game, copied onto the loaded game's founders and reloaded.
+const FOUNDERS = [
+  { name: 'Eva Williams', appearance: { skin: 1, hair: 5, hairColor: '#e8c170', shirt: '#2f3a4a', pants: '#4b5563', accessory: 'headphones', build: 1 } },
+  { name: 'Pavel Kagame', appearance: { skin: 0, hair: 0, hairColor: '#1c1c24', shirt: '#ffb020', pants: '#3b3b46', accessory: 'glasses', build: 2 } },
+];
+
+// The two founders' looks and names, copied onto the loaded game's founders and reloaded.
 // The game's own music and voices are off: the cut lays its own bed and narrator over the game's sounds.
 const CAST = `dispatchEvent(new CustomEvent('hitl:audioSettings', { detail: { master: 1, muted: false, bus: { music: 0, voice: 0 } } })); await (async () => {
   const S = window.__HITL.state;
   if (!S?.staff?.some((p) => p.founder)) return;
-  const sim = await import('/src/sim/index.js'); const b = await import('/src/sim/bots.js'); const { saveGame } = await import('/src/save/save.js');
-  const c = sim.createGame({ seed: 1, startEra: 'classic' });
-  for (let n = 0; n < 8; n++) { b.botDecide('balanced', c); b.botTurn('balanced', c); sim.tick(c); }
-  const cast = c.staff.filter((p) => p.founder);
-  S.staff.filter((p) => p.founder).forEach((p, i) => { if (cast[i]) { p.appearance = structuredClone(cast[i].appearance); p.name = cast[i].name; } });
+  const { saveGame } = await import('/src/save/save.js');
+  const cast = ${JSON.stringify(FOUNDERS)};
+  S.staff.filter((p) => p.founder).forEach((p, i) => { if (cast[i]) Object.assign(p, cast[i]); });
   if (!saveGame(S, localStorage)) throw new Error('could not save the recast game');
   const r = window.__HITL.controls.continueGame(); if (!r.ok) throw new Error('refused ' + r.reason);
 })()`;

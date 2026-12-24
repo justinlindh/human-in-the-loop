@@ -181,9 +181,12 @@ export const PRE_UNTIL = ({ weeks, hit, bot = 'allHumans', prep = '', after = ''
   ${IDLE};
 })()`;
 export const PRE_DECISION = (eventId, weeks, cond = 'true') => PRE_UNTIL({ weeks, hit: `(c) => c.pendingDecision?.eventId === '${eventId}' && (${cond})` });
+// The interface's loop under a person who needs the player is drawn in the office, so no style hides
+// it: it is cleared, and kept from coming back.
+export const NO_LOOPS = `(() => { const R = window.__hitlRender; if (R?.setLoops) { R.setLoops([]); R.setLoops = () => {}; } })()`;
 // The side overlays hidden (top bar, tray, bottom bar, toasts, tray toggle), Yak included; cards and
 // captions stay. The style element's id is 'clean-shot', for a shot that hides more.
-export const CLEAN = `(() => { const st = document.createElement('style'); st.id = 'clean-shot'; st.textContent = '#ui .topbar, #ui .tray, #ui .bottom, #ui .toasts, #ui .tray-toggle, #ui .camrot, #ui .camhint, #ui .fp-walk, #ui .mcap-skip,${NX_HIDE} { display: none !important; }'; document.head.append(st); })()`;
+export const CLEAN = `(() => { ${NO_LOOPS}; const st = document.createElement('style'); st.id = 'clean-shot'; st.textContent = '#ui .topbar, #ui .tray, #ui .bottom, #ui .toasts, #ui .tray-toggle, #ui .camrot, #ui .camhint, #ui .fp-walk, #ui .mcap-skip,${NX_HIDE} { display: none !important; }'; document.head.append(st); })()`;
 // Only the office: every overlay is invisible but still laid out, so the cards a fast-forward queues
 // can still be closed (a paused game would freeze the shot).
 export const STAGE_ONLY = `(() => { const st = document.createElement('style'); st.textContent = '#ui > * { visibility: hidden !important; }'; document.head.append(st); })()`;
