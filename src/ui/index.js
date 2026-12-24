@@ -6,7 +6,8 @@ import { availableItems } from './panels/office.js';
 import.meta.glob('./styles/*.css', { eager: true });
 import { h, calendarDate, fmtMoney } from './dom.js';
 import { lineChart, sample } from './charts.js';
-import { calendarWeek } from '../sim/util.js';
+import { calendarWeek, earlyWeeks, WEEKS_PER_YEAR } from '../sim/util.js';
+import { B } from '../sim/balance.js';
 import { clockHeld } from '../sim/clock.js';
 import { createToasts, toastCondition } from './toasts.js';
 import { createChat } from './chat.js';
@@ -738,7 +739,9 @@ export function createUI({ root, getState, dispatch, controls }) {
           const g = GOAL[e.goalId];
           if (e.goalId === 'ten_years') {
             const open = retireOptions(state).ipo?.ok ? ' An IPO is available right now.' : '';
-            const news = `Ten years in! You can now retire: go public or sell, from Company reports.${open}`;
+            // A start before the Classic era adds its earlier chapters to the career, so its finish is later.
+            const last = (B.anniversaryWeek + earlyWeeks(state)) / WEEKS_PER_YEAR;
+            const news = `Ten years in! You can now retire: go public or sell, from Company reports.${open} Or keep building: the finish line is year ${last}.`;
             markNew('reports', news);
             hud.news(news, state, () => menu.open('reports'), { soon: true });
           }
