@@ -15,20 +15,40 @@ function play() {
   const { setupY2kClock } = await at('src/render/checks.js');
   const S = createMockSim({ scenario: 'floor', seed: 7 }).state;
   const { R, clock } = await createRuntime({ state: S, quality: 'medium' });
-  const frame = () => { clock.tick(); R.sync(S); R.render(1 / 30, { draw: false }); };
-  const run = (seconds) => { for (let i = 0; i < seconds * 30; i++) frame(); };
+  const frame = (state = S) => { clock.tick(); R.sync(state); R.render(1 / 30, { draw: false }); };
+  const run = (seconds, state) => { for (let i = 0; i < seconds * 30; i++) frame(state); };
+  // What the clock on the wall was made to say: null while it is its model's own 23:59.
+  const says = () => R.scene.getObjectByName('y2k_dial')?.userData.says ?? null;
+  const told = [];
+  addEventListener('hitl:swoop', (e) => told.push(e.detail.active));
   let n = 0;
-  // One rollover in a game of its own. skip: the seconds after which the player ends it.
-  const scene = ({ turned = 0, swoops = true, quality = 'medium', skip = null } = {}) => {
+  // One rollover in a game of its own. skip: the seconds after which the player ends it. turnAt: when they
+  // turn the view half round. away: the player leaves the window two seconds into the shot.
+  const scene = ({ turned = 0, swoops = true, quality = 'medium', skip = null, turnAt = null, away = false } = {}) => {
     R.setQuality(quality);
     if (turned) { R.rotateView(turned); run(2); }
     R.swoop.setGame('y2k' + n++);
     setupY2kClock(R, S);
     if (!swoops) dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops } }));
-    const g = { row: false, on: null, frames: 0, flinch: [], night: 0, wall: null, wallAtClock: null };
+    const g = { row: false, on: null, frames: 0, flinch: [], night: 0, wall: null, wallAtClock: null, jump: 0, gone: 0 };
+    let hour = R.moments.hour(0.5);
     for (let i = 1; i <= 30 * 24; i++) {
       frame();
       if (skip && i === skip * 30) R.endSpotlight();
+      if (i === (turnAt ?? 0) * 30) R.rotateView(2);
+      if (away && !g.away && g.frames === 60) {
+        const before = R.swoop.debug, heard = told.length;
+        R.setSpeed(0); run(10);
+        dispatchEvent(Object.assign(new Event('keydown'), { key: 'x', code: 'KeyX' }));
+        run(5);
+        g.away = { before, after: R.swoop.debug, told: told.slice(heard), at: R.moments.y2k.t };
+        R.setSpeed(1);
+      }
+      // How far the light moves in a frame, in days; one midnight is as good as the other.
+      const h = R.moments.hour(0.5), by = Math.abs(h - hour);
+      g.jump = Math.max(g.jump, Math.min(by, 1 - by)); hour = h;
+      // Frames in which they stand in a row before midnight, at a wall that nobody sees.
+      if (R.moments.y2k?.row && R.moments.y2k.t > 6 && R.moments.y2k.t < 10 && !R.office.clock?.up && !R.swoop.active) g.gone++;
       const t = +(i / 30).toFixed(2), d = R.moments.y2k, team = R.moments.active.filter(([, k]) => k === 'y2k').map(([id]) => id);
       g.wall ??= !!R.office.clock?.up;
       g.row ||= !!d?.row;
@@ -44,12 +64,19 @@ function play() {
     g.day = R.moments.hour(0.5);
     g.left = R.moments.active.length;
     g.wallAfter = !!R.office.clock?.up;
-    if (turned) R.rotateView(-turned);
+    g.says = says();
+    if (turned || turnAt) R.rotateView(-(turned || 2));
     run(5);
     return g;
   };
   run(6);
-  const out = { full: scene(), turned: scene({ turned: 2 }), off: scene({ swoops: false }), offTurned: scene({ swoops: false, turned: 2 }), low: scene({ quality: 'low' }), cut: scene({ skip: 7 }) };
+  const out = { full: scene(), turned: scene({ turned: 2 }), off: scene({ swoops: false }), offTurned: scene({ swoops: false, turned: 2 }), low: scene({ quality: 'low' }), cut: scene({ skip: 7 }),
+    late: scene({ turnAt: 3 }), offLate: scene({ swoops: false, turnAt: 3 }), away: scene({ away: true }), early: scene({ skip: 1 }) };
+  // The same company loaded again a week later, and another that hasn't got there yet.
+  const later = structuredClone(S), before = structuredClone(S);
+  later.flags.y2k.stage = 'after'; delete before.flags.y2k; before.seed = 99;
+  run(1, later); out.loaded = says();
+  run(1, before); out.other = says();
   console.log('RESULT ' + JSON.stringify(out));
   process.exit(0);
 `;
@@ -100,11 +127,38 @@ describe('the last seconds of 1999', () => {
     }
   });
   it('are at night, and it is day again after them', () => {
-    for (const g of Object.values(r)) {
+    for (const g of [r.full, r.turned, r.off, r.offTurned, r.low, r.cut, r.late, r.offLate, r.away]) {
       expect(g.night).toBe(1);
       expect(g.day).toBeCloseTo(0.5, 5);
       expect(g.left).toBe(0);
     }
+  });
+  it('take the light there and back without a jump, also when they are cut before it is night', () => {
+    expect(r.early.night).toBeLessThan(0.9);
+    expect(r.early.day).toBeCloseTo(0.5, 5);
+    for (const g of [r.full, r.cut, r.early]) expect(g.jump).toBeLessThan(0.02);
+  });
+  it('are filmed when the player turns the view while they line up', () => {
+    expect(r.late.wall).toBe(true);
+    expect(r.late.frames / 30).toBeCloseTo(Y2K.seconds, 0);
+    expect(r.late.wallAtClock).toBe(true);
+  });
+  it('are not spent in front of a wall that is cut away when no camera comes', () => {
+    expect([r.offLate.row, r.offLate.frames]).toEqual([true, 0]);
+    expect(r.offLate.gone).toBeLessThan(3);
+  });
+  it('wait for the player who leaves the window, camera and all, with the interface back meanwhile', () => {
+    const { before, after, told, at } = r.away.away;
+    expect(after).toEqual(before);
+    expect(at).toBeLessThan(10);
+    expect(told).toEqual([false]);
+    expect(r.away.frames / 30).toBeCloseTo(Y2K.seconds, 0);
+    expect(r.away.wallAtClock).toBe(true);
+    expect(r.away.flinch[1]).toBeLessThan(r.away.on + Y2K.leave);
+  });
+  it('leave the clock at 00:00, in a loaded game too, and only there', () => {
+    for (const g of [r.full, r.low, r.offTurned, r.offLate, r.early]) expect(g.says).toBe('00:00');
+    expect([r.loaded, r.other]).toEqual(['00:00', null]);
   });
   it('are at the clock without the close camera, but not at a wall that is cut away, nor on Low', () => {
     expect([r.off.row, r.off.frames]).toEqual([true, 0]);

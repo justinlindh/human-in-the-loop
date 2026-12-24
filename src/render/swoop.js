@@ -6,7 +6,7 @@ import { wideView } from './wide-view.js';
 // when one plays.
 //
 // createSwoop({ rig, onEnd, onSettle }) ->
-//   { play(kind, keys, { beats, floor, settle }), step(dt), cancel(), home(seconds), camera, active, kind, t, settled }
+//   { play(kind, keys, { beats, floor, settle }), step(dt), cancel(), home(seconds), hold(on), camera, active, kind, t, settled, held }
 //   keys: [{ t, pos: [x, y, z], look: [x, y, z], fov }], seconds from the start; `overhead: true` in
 //     place of a position is the player's own view. The first and last keys are overhead.
 //   beats: [{ t, amp }], when the camera is knocked (a blow, a landing).
@@ -15,6 +15,9 @@ import { wideView } from './wide-view.js';
 //   settle: a shot that stays. From this many seconds in, presses are the player's again and the last
 //     view holds until home() takes the camera back, in so many seconds, or cancel(). A press before
 //     then goes straight there. onSettle(kind, skipped) says it has.
+//   hold(on): the game is paused in the middle of it. The camera waits where it is, presses are the
+//     player's (to go on with the game) and it is announced over, so the interface is there to press;
+//     hold(false) announces it again and it carries on.
 // While one plays, any press ends it and does nothing else. Every start and end is announced: window
 // event hitl:swoop { active, kind }; a shot that stays is announced over as it settles.
 //
@@ -115,7 +118,7 @@ function createPressGuard(onPress) {
 
 export function createSwoop({ rig, onEnd = () => {}, onSettle = () => {} }) {
   const camera = new THREE.PerspectiveCamera(LONG, 16 / 9, 0.05, 300);
-  let shot = null, t = 0;
+  let shot = null, t = 0, held = false;
   const dir = new THREE.Vector3();
   const guard = createPressGuard(() => { if (shot && shot.settle != null) settle(true); else cancel(true); });
 
@@ -178,7 +181,7 @@ export function createSwoop({ rig, onEnd = () => {}, onSettle = () => {} }) {
     const { kind, settled } = shot;
     shot = null;
     guard.listen(false);
-    if (!settled) announce(false, kind);
+    if (!settled && !held) announce(false, kind);
     onEnd(kind, skipped);
     return true;
   }
@@ -192,10 +195,16 @@ export function createSwoop({ rig, onEnd = () => {}, onSettle = () => {} }) {
   }
   function play(kind, keys, { beats = [], floor = -Infinity, settle: at = null } = {}) {
     if (shot || !keys) return false;
-    shot = { kind, keys, beats, floor, settle: at, settled: false }; t = 0;
+    shot = { kind, keys, beats, floor, settle: at, settled: false }; t = 0; held = false;
     guard.listen(true);
     announce(true, kind);
     return true;
+  }
+  function hold(on) {
+    if (!shot || held === on) return;
+    held = on;
+    guard.listen(!on);
+    announce(!on, shot.kind);
   }
   // From a shot that stays, back to the player's view: true once it is on its way. A press ends it there.
   function home(seconds) {
@@ -220,7 +229,8 @@ export function createSwoop({ rig, onEnd = () => {}, onSettle = () => {} }) {
     return true;
   }
   return {
-    camera, play, step, cancel, home, along,
+    camera, play, step, cancel, home, hold, along,
+    get held() { return !!shot && held; },
     get active() { return !!shot; }, get kind() { return shot?.kind ?? null; }, get t() { return t; }, get settled() { return !!shot?.settled; },
     // On its way in from the player's view, or on its way back to it.
     get travelling() { return !!shot && (t < shot.keys[1].t || t > shot.keys.at(-2).t); },

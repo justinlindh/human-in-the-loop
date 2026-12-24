@@ -537,7 +537,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       return { left: x0, top: y0, width: x1 - x0, height: y1 - y0 };
     },
     pick(x, y) {
-      if (fp.mode !== 'off') return { kind: null, id: null };
+      // Neither from inside the office, nor from where a shot waits for the game to go on.
+      if (fp.mode !== 'off' || swoops.held) return { kind: null, id: null };
       const r = staff ? staff.pick(x, y, rig.camera, canvas) : { kind: null, id: null };
       if (r.kind) return r;
       const id = build?.pickPlaced(x, y);

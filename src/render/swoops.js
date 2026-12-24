@@ -75,7 +75,8 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     tell({ phase: 'wide', skipped });
   }
 
-  const free = (closing = false, cardWaits = false) => swoopsOn() && !swoop.active && !busy(closing, cardWaits) && !rig.dragging && performance.now() - rig.lastInput >= HANDS_OFF_MS;
+  // steered: whether the player has just moved the view themselves counts against it.
+  const free = (closing = false, cardWaits = false, steered = true) => swoopsOn() && !swoop.active && !busy(closing, cardWaits) && !rig.dragging && (!steered || performance.now() - rig.lastInput >= HANDS_OFF_MS);
 
   function onEnd(kind, skipped) {
     const staff = getStaff();
@@ -226,8 +227,10 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // printer it is { lens }, where the camera stands.
   // A training scene, a career path and a legend bring their own shot (`keys`); the last two ask as a
   // menu closes, which doesn't hold them off; with `plan` they, and a goodbye, only ask whether the
-  // camera is free, the last seconds of 1999 whether it may come seconds later, and with `ended` they say it is over. 'sight' is for finding a spot the camera will see,
-  // and 'filming' is whether some other moment has the camera.
+  // camera is free, the last seconds of 1999 whether it may come seconds later, and with `ended` they say
+  // it is over. The last seconds of 1999 have everybody lined up for the camera, which comes however lately
+  // the player turned the view. 'sight' is for finding a spot the camera will see, and 'filming' is
+  // whether some other moment has the camera.
   // For the first of the worst incidents it is { who }: which of `stars` it films.
   setSwoopAsk((kind, { c, bat, hits = [], seat, screen, head, facing, heads = [], marks = [], stars = [], clock, rotY, row, plan = false, keys: given, ended = false } = {}) => {
     if (kind === 'sight') return sight();
@@ -235,7 +238,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     const own = kind === 'training' || kind === 'growth_scene';
     if (own && ended) return swoop.kind === kind ? swoop.cancel() : false;
     if (kind === 'y2k' && plan) return swoopsOn() && rules.want(kind);
-    if (!free(kind === 'growth_scene', kind === 'first_alarm')) return null;
+    if (!free(kind === 'growth_scene', kind === 'first_alarm', kind !== 'y2k')) return null;
     if (own) return rules.want(kind) ? plan || swoop.play(kind, given) || null : null;
     if (kind === 'launch' || kind === 'launch_again') {
       if (!rules.want(kind)) return null;
@@ -281,6 +284,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     return swoop.play(kind, keys, { beats: hits.map((t) => ({ t, amp: BLOW })), floor: (c.y ?? 0) + 0.12 }) ? { lens: keys[2].pos } : null;
   });
 
+  // playDt: 0 while the game is paused. Midnight waits for the player to come back, and its camera with it.
   function step(dt, playDt = dt) {
     rules.tick(playDt);
     if (getStaff()?.spotlights.current?.()) rules.scene();
@@ -291,7 +295,8 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     // The clock holds for the office move as it does for any staged moment, from its first frame.
     if (swoop.kind === 'office_move') key ??= getStaff()?.spotlights.begin('office_move', () => swoop.cancel(true), MOVE.seconds) ?? null;
     const film = swoop.kind;
-    if (!swoop.step(dt)) return false;
+    if (film === 'y2k' && dt > 0) swoop.hold(playDt === 0);
+    if (!swoop.step(swoop.held ? 0 : dt)) return false;
     if (film === 'ending') {
       while (beats.length && swoop.t >= beats[0].t) tell({ phase: beats.shift().phase });
       getSurroundings().reach(Math.min(1, Math.max(0, ground(swoop.t))));
@@ -310,6 +315,8 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     dispose() { setSwoopAsk(null); swoop.cancel(true); },
     camera: swoop.camera,
     get active() { return swoop.active; },
+    // Waiting in the middle of a shot for the game to go on.
+    get held() { return swoop.held; },
     // The wall with the clock on it while the camera is down at it, though the player's view cuts it
     // away: from when the camera is in front of it, until it turns to look from behind it again.
     get facing() {

@@ -14,6 +14,7 @@ const DIAL_Y = 0.2, DIAL_OUT = 0.1, HEAD_Y = 0.95;   // metres: the clock's face
 const FACES = ['worried', 'shocked', 'gritted', 'panicked', 'worried', 'questioning'];
 const DUCK = [0.3, 0.9];   // seconds before and after midnight that everyone is down
 const NIGHTFALL = 3;      // seconds for night to fall, and for the day to come back
+const WORTH_IT = 4;       // seconds of the scene that must be left for anyone to move somewhere else
 const HURRY = 2.8, JOG = 1.9;   // metres a second: the fastest anyone comes, and from where it is a run
 // How far somebody still has to walk.
 const wayLeft = (r) => { let n = 0, a = r.pos; for (const b of r.path) { n += Math.hypot(b.x - a.x, b.z - a.z); a = b; } return n; };
@@ -24,13 +25,14 @@ function dialFace() {
   const ctx = canvas.getContext('2d'), texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.155), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: texture, emissiveIntensity: 1.1, roughness: 0.6 }));
+  mesh.name = 'y2k_dial';
   mesh.userData.noAO = true;
   let shown = null;
   return {
     mesh,
     show(text) {
       if (text === shown) return;
-      shown = text;
+      shown = mesh.userData.says = text;
       ctx.fillStyle = P.plastic_charcoal; ctx.fillRect(0, 0, 512, 128);
       ctx.fillStyle = P.screen_amber; ctx.font = 'bold 124px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       [...text].forEach((c, i) => { if (c !== ' ') ctx.fillText(c, 256 + (i - 2) * 88, 68); });
@@ -64,6 +66,7 @@ export function createY2kMoment({ recs, office, parent, getProps, ringSpots, cle
   let dial = null;   // on the clock from the scene's start, and left there after it
   let scene = null;
   let fall = 0;      // how far night has fallen for it, 0 to 1
+  let dawn = false;  // it was night, so what comes after it is morning
   let seen = new WeakSet();
   const Y = B.y2k;
   const duration = Y.gatherSeconds + Y.countdownSeconds + Y.anticlimaxSeconds + Y.invoiceSeconds;
@@ -75,7 +78,8 @@ export function createY2kMoment({ recs, office, parent, getProps, ringSpots, cle
       if (m.row) { r.char.express(null); r.char.lookAt(null); }
       if (r.goal) walkTo(r, r.goal);
     }
-    if (m.row) dial.show('00:00');
+    // Cut before it was night, the day goes back the way it came.
+    dawn = fall >= 1;
     m.source.visible = true;
     m.obj.removeFromParent();
     m.paper.removeFromParent();
@@ -106,7 +110,14 @@ export function createY2kMoment({ recs, office, parent, getProps, ringSpots, cle
     // With the clock's wall cut away in the player's view, only the close camera would see it.
     const clock = office.clock, line = !low() && clock && (clock.up || askSwoop('y2k', { plan: true })) ? rowSpots(clock, recs.size, clear) : null;
     const available = [...recs.values()].filter((r) => r.mode === 'placed' && !r.hidden && r.staff.mood !== 'away' && !r.staff.remote && !r.temp?.moment && !r.temp?.party);
-    if (line && available.length >= FEWEST) { gatherAtClock(state, f, { clock, line, available, obj, paper, source }); return; }
+    if (line && available.length >= FEWEST) gatherAtClock(f, { clock, line, available, obj, paper, source });
+    else scene = { obj, paper, source, t: 0, lastCaption: '', f, ...gatherRound(obj, available) };
+    scene.spot = spotlights?.begin('y2k_rollover', end, duration, () => scene?.at ?? obj.position);
+    scene.id = dispatch('start', 'y2k_rollover');
+    seen.add(f);
+  }
+  // Round the company's equipment: { people, at }, those of `available` who found room there.
+  function gatherRound(obj, available) {
     // The rack when it has room for half the team, else each desk computer in turn: a desk hemmed in
     // by the bench can seat nobody, so the gathering goes to the first with room for everyone, or
     // the roomiest.
@@ -144,10 +155,20 @@ export function createY2kMoment({ recs, office, parent, getProps, ringSpots, cle
       r.temp = { anim: 'idle', t: Infinity, goal: spots[i], moment: 'y2k', stage: { beat: 'gather', role: 'watcher', target } };
       walkTo(r, spots[i]);
     });
-    scene = { obj, paper, source, people, t: 0, lastCaption: '', f, at };
-    scene.spot = spotlights?.begin('y2k_rollover', end, duration, () => scene?.at ?? at);
-    scene.id = dispatch('start', 'y2k_rollover');
-    seen.add(f);
+    return { people, at };
+  }
+  // Out of the line in front of the clock and round the equipment.
+  function leaveClock(m) {
+    const who = m.people.filter((r) => r.temp?.moment === 'y2k');
+    for (const r of who) { r.temp = null; r.char.express(null); r.char.lookAt(null); }
+    Object.assign(m, gatherRound(m.obj, [...who]), { row: null });
+    for (const r of who) if (!r.temp && r.goal) walkTo(r, r.goal);
+  }
+  // What the clock says, once it is past what its model does.
+  function read(text) {
+    dial ??= dialFace();
+    if (!dial.mesh.parent) { parent.add(dial.mesh); hangDial(); }
+    dial.show(text);
   }
   // The dial goes where the clock is, and is out of sight with it: its wall cut away, or no clock up.
   function hangDial() {
@@ -158,12 +179,9 @@ export function createY2kMoment({ recs, office, parent, getProps, ringSpots, cle
     dial.mesh.rotation.y = clock.rotY;
   }
   // The nearest of them, each to the spot that makes the walks shortest together.
-  function gatherAtClock(state, f, { clock, line, available, obj, paper, source }) {
+  function gatherAtClock(f, { clock, line, available, obj, paper, source }) {
     const { row } = line, sin = Math.sin(clock.rotY), cos = Math.cos(clock.rotY);
-    dial ??= dialFace();
-    parent.add(dial.mesh);
-    hangDial();
-    dial.show('23:59');
+    read('23:59');
     const at = new THREE.Vector3(clock.x + cos * row.a + sin * row.out * 0.7, 0.8, clock.z - sin * row.a + cos * row.out * 0.7);
     const far = (r) => Math.hypot(r.pos.x - at.x, r.pos.z - at.z);
     const people = available.sort((a, b) => far(a) - far(b)).slice(0, line.spots.length);
@@ -177,9 +195,6 @@ export function createY2kMoment({ recs, office, parent, getProps, ringSpots, cle
       walkTo(r, spots[i]);
     });
     scene = { obj, paper, source, people, t: 0, lastCaption: '', f, at, row, clock };
-    scene.spot = spotlights?.begin('y2k_rollover', end, duration, () => scene?.at ?? at);
-    scene.id = dispatch('start', 'y2k_rollover');
-    seen.add(f);
   }
   // Where somebody's head is while the camera is down: in their place in the row, for those still on the way.
   const headOf = (r) => (r.temp?.moment === 'y2k' && r.temp.goal ? { x: r.temp.goal.x, y: HEAD_Y, z: r.temp.goal.z } : r.char.head.getWorldPosition(new THREE.Vector3()));
@@ -200,7 +215,7 @@ export function createY2kMoment({ recs, office, parent, getProps, ringSpots, cle
     const left = midnight - m.t, down = left <= DUCK[0] && left > -DUCK[1];
     for (const r of m.people) if (r.temp?.moment === 'y2k' && !r.path.length) r.temp.anim = down ? 'flinch' : 'idle';
     if (!m.eased && left <= -DUCK[1]) { m.eased = true; m.people.forEach((r, i) => r.char.express(i % 2 ? 'relieved' : 'questioning', { hold: 3 })); }
-    dial.show(left <= 0 ? '00:00' : Math.ceil(left * 2) % 2 && left < 5 ? '23 59' : '23:59');
+    read(left <= 0 ? '00:00' : Math.ceil(left * 2) % 2 && left < 5 ? '23 59' : '23:59');
   }
   function update(dt, state) {
     const f = state.flags?.y2k;
@@ -209,9 +224,12 @@ export function createY2kMoment({ recs, office, parent, getProps, ringSpots, cle
     if (!scene && f?.stage === 'rollover' && !seen.has(f)) start(state, f);
     fall = THREE.MathUtils.clamp(fall + (scene ? dt : -dt) / NIGHTFALL, 0, 1);
     const m = scene;
-    if (!m) return;
-    m.t += dt;
+    if (m) m.t += dt;
     const countdown = Y.gatherSeconds + Y.countdownSeconds;
+    // Midnight has been, and the clock on the wall keeps to it, in a loaded game too.
+    const past = m ? m.t >= countdown : f?.stage === 'after' || (f?.stage === 'rollover' && seen.has(f));
+    if (past && parent && office.clock) read('00:00');
+    if (!m) return;
     const invoice = countdown + Y.anticlimaxSeconds;
     const beat = m.t < Y.gatherSeconds ? 'gather' : m.t < countdown ? 'countdown' : m.t < invoice ? 'nothing' : 'invoice';
     const caption = beat === 'gather' ? 'New Year’s Eve, 1999. The team gathers. The champagne has a screw cap.'
@@ -219,19 +237,25 @@ export function createY2kMoment({ recs, office, parent, getProps, ringSpots, cle
         : beat === 'nothing' ? '01 JAN 2000 · 00:00:00. Nothing happens. The servers keep humming.'
           : 'One printer wakes up. INVOICE · 01/01/1900. Happy new century, Accounts.';
     if (m.row) atClock(m, countdown);
+    // The player's view cuts the clock's wall away and no close camera came for it, or the player ended it
+    // before midnight: nobody stands looking at a wall that isn't there.
+    if (m.row && m.asked && !office.clock?.up && !askSwoop('filming') && (m.t < countdown || !m.film) && duration - m.t > WORTH_IT) {
+      if (!past) read('23:59');
+      leaveClock(m);
+    }
     for (const r of m.people) if (r.temp?.moment === 'y2k') r.temp.stage.beat = beat;
     m.paper.visible = beat === 'invoice';
     if (m.paper.visible) { m.paper.position.z = 0.26 + 0.2 * Math.min(1, m.t - invoice); m.at = m.obj.position; }
     if (caption !== m.lastCaption) { m.lastCaption = caption; dispatch('beat', 'y2k_rollover', m.id, { caption, beat }); }
     if (m.t >= duration) end();
   }
-  return { update, reset() { end(); dial?.dispose(); dial = null; seen = new WeakSet(); fall = 0; },
+  return { update, reset() { end(); dial?.dispose(); dial = null; seen = new WeakSet(); fall = 0; dawn = false; },
     // The time of day to light the office by, from the day's own (0 and 1 are midnight): the scene is on
     // New Year's Eve, so night falls as they gather and it is day again after it.
     hour(t) {
       if (!fall) return t;
       const k = THREE.MathUtils.smoothstep(fall, 0, 1);
-      return scene && t > 0.25 ? t + (1 - t) * k : t * (1 - k);
+      return (scene || !dawn) && t > 0.25 ? t + (1 - t) * k : t * (1 - k);
     },
     // Checks: whether they lined up at the clock, and whether the close camera had it.
     get debug() { return scene ? { t: +scene.t.toFixed(2), row: scene.row ?? null, filmed: scene.film ?? null, people: scene.people.length } : null; } };
