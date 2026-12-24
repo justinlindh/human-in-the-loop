@@ -120,6 +120,7 @@ export function createMillion({ office, recs, walkTo, parent, spotlights, clear,
   function begin() {
     const s = run;
     s.phase = 'show'; s.t = 0;
+    s.leaving = new Set([...recs.values()].filter((r) => passing(r) && inShot(r.pos)));
     s.held = check.held(state.companyName ?? 'Our Company');
     s.held.scale.setScalar(0.001);
     parent.add(s.held);
@@ -164,6 +165,7 @@ export function createMillion({ office, recs, walkTo, parent, spotlights, clear,
 
   function show() {
     const s = run, moving = s.t >= BEATS.go && s.t < BEATS.share + 0.25;
+    for (const r of s.leaving) if (!r.path.length || !inShot(r.pos)) s.leaving.delete(r);
     if (s.t < BEATS.cheer) {
       s.a.temp.anim = moving ? 'holdcheckwalk' : 'holdcheck';
       s.b.temp.anim = s.t < BEATS.share - 0.2 ? 'growthclap' : moving ? 'holdcheckwalk' : 'holdcheck';
@@ -233,9 +235,11 @@ export function createMillion({ office, recs, walkTo, parent, spotlights, clear,
     return deep > -0.2 && deep < 4 && Math.abs(x * rt[0] + z * rt[1]) < CLEAR_M;
   }
   const passing = (r) => r !== run.a && r !== run.b && !r.hidden && r.path.length > 0;
-  // Nobody steps into the picture once the two are in place; someone already in it walks on out.
+  // Nobody steps into the picture once the two are in place. Someone walking through it goes on out, but
+  // while the check is up nobody in it sets off: the party would bring them in front of it.
   function keepsOut(r) {
-    if (!run || (run.phase !== 'show' && !run.ready) || !passing(r) || inShot(r.pos)) return false;
+    if (!run || (run.phase !== 'show' && !run.ready) || !passing(r)) return false;
+    if (inShot(r.pos)) return run.phase === 'show' && !run.leaving.has(r);
     const next = r.path[0], k = min(1, AHEAD_M / (hypot(next.x - r.pos.x, next.z - r.pos.z) || 1));
     return inShot({ x: r.pos.x + (next.x - r.pos.x) * k, z: r.pos.z + (next.z - r.pos.z) * k });
   }

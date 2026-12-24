@@ -306,8 +306,11 @@ describe('the first $1M month', () => {
     m.update(0);
     const { spot } = m.debug, seen = [];
     const past = walkers.map((w, i) => person(`w${i}`, spot.x + w.from, spot.z + 1.5, [{ x: spot.x + 5, z: spot.z + 1.5 }], w.speed));
+    // `sits` is somebody at a desk in the picture, who gets up when the party starts.
+    walkers.forEach((w, i) => { if (w.sits) past[i].path = []; });
     for (let t = 0; t < 12 && m.active; t += 1 / 30) {
       m.update(1 / 30);
+      if (m.debug.phase === 'show' && seen.length === 60) walkers.forEach((w, i) => { if (w.sits) past[i].path = [{ x: spot.x, z: spot.z + 1.5 }]; });
       for (const r of past) if (r.path.length && !m.keepsOut(r)) {
         r.pos.x += r.speed / 30;
         if (r.pos.x >= r.path[0].x) r.path = [];
@@ -331,6 +334,12 @@ describe('the first $1M month', () => {
     expect(seen.length).toBeGreaterThan(140);
     expect(seen[0][0]).toBeLessThan(1.1);
     expect(seen.at(-1)[0]).toBeGreaterThan(1.1);
+  });
+  it('keeps someone sitting in the picture from stepping in front of it when the party starts', () => {
+    const { seen, over } = crossing([{ from: -0.6, sits: true }]);
+    expect(over).toBe(true);
+    expect(seen.length).toBeGreaterThan(140);
+    for (const [x] of seen) expect(x).toBeCloseTo(-0.6);
   });
   it('leaves a minute after another scene, unless it has waited that long itself', () => {
     let tries = 0;
