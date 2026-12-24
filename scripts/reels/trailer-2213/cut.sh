@@ -35,17 +35,30 @@ if [ "$which" = a ]; then
   beat 5-1-first-launch 8 8
   beat site-loop-move 1 6.5
   beat site-loop-incident-clean 7.8 8
-  beat share-printer 22.5 10
+  # The printer fails three times, then the team takes it out back, with the game's own camera.
+  beat printer-try1 3 3.5
+  beat printer-try2 3 4
+  beat printer-try3 3 4
+  beat printer-smash 17 11.5
   beat million-hq 6.9 6
-  beat agents-arrive 5 6
+  beat agents-arrive 0.8 7
   beat goodbye-hq 1.5 6
-  beat hq-pull 1.5 6
+  beat agents-alone 0.3 8
   end_card 6
-  lines=(1 6 12.5 18.5 34 52 58 70 76)
   voice="$AU/A_human_resources" bed="$AU/A_human_resources/music_resources_s42102.wav"
-  quiet=41.2:50.8
-  # The line that lands on busy office sound, and the loud burst at 61.5.
-  under=(1:3.24:8:2.5 61.5:62.1:4:0)
+  bed="${bed%.wav}_97.wav"
+  v2="$AU/../vo2/picks"
+  lines=("1:$voice/line_01.wav" "6:$voice/line_02.wav" "12.5:$voice/line_03.wav" "18.5:$voice/line_04.wav"
+    "34:$voice/line_05.wav" "42:$v2/p1_1.wav" "65:$voice/line_06.wav" "71:$voice/line_07.wav"
+    "84:$voice/line_08.wav" "86.3:$v2/v1_1.wav" "92:$voice/line_09.wav")
+  # The failing printer's own sounds, the agents arriving and the one outage alarm, mixed with the game's.
+  fx=("41:${FAIL_FX:-$AU/../../printer_2213/cut/A_paper_jam_115.wav}" "70:$voice/agents_at_70.wav" "33:$voice/outage_at_33.wav")
+  quiet=52.7:63.5
+  # The game's sound rises into the smash rather than stepping in.
+  rise="if(between(t,52.5,52.85),(t-52.5)/0.35,1)"
+  # The line that lands on busy office sound, the lead-in to the smash and its line, and the agents
+  # arriving under their line.
+  under=(1:3.24:8:2.5 41:52.5:0:6 42:45.2:8:0 71.1:72.4:8:0)
 else
   # One Desk: a year on screen at each desk, always in the same framing.
   beat d1990 1.5 6.5 1990
@@ -81,7 +94,9 @@ voices=""
 lc=""
 i=2
 for at in "${lines[@]}"; do
+  # A line is its start, then its file after a colon; without one it is the next line_NN.
   wav="$voice/line_$(printf %02d $((i - 1))).wav"
+  [[ $at == *:* ]] && wav=${at#*:} at=${at%%:*}
   inputs+=(-i "$wav")
   ms=$(awk -v a="$at" 'BEGIN{printf "%d", a*1000}')
   duck="max($duck,$(ramp "$at" "$at+$(_kit_dur "$wav")" 0.25 0.8))"
@@ -105,7 +120,20 @@ for part in "${parts[@]:0:${#parts[@]}-1}"; do
   seam="max($seam,clip(1-abs(t-$at)/0.12,0,1))"
 done
 hush=$(ramp "${quiet%:*}" "${quiet#*:}" 0.5 0.5)
-fc="[0:a]asetnsamples=256,volume='0.6*pow(10,-($gdb)/20)*(1-0.7*$seam)':eval=frame[g];"
+# fx: <start>:<file>, a sound the cut adds to the game's own.
+fxc=""
+mix="[0:a]"
+j=$i
+for f in ${fx[@]+"${fx[@]}"}; do
+  inputs+=(-i "${f#*:}")
+  ms=$(awk -v a="${f%%:*}" 'BEGIN{printf "%d", a*1000}')
+  fxc+="[$j:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${ms}|${ms}[f$j];"
+  mix+="[f$j]"
+  j=$((j + 1))
+done
+[ "$j" -gt "$i" ] && fxc+="${mix}amix=inputs=$((j - i + 1)):normalize=0:duration=first[room];"
+room=$([ "$j" -gt "$i" ] && echo "[room]" || echo "[0:a]")
+fc="${fxc}${room}asetnsamples=256,volume='0.6*pow(10,-($gdb)/20)*(1-0.7*$seam)*(${rise:-1})':eval=frame[g];"
 fc+="[1:a]aresample=48000,aformat=channel_layouts=stereo,asetnsamples=256,volume='(1-0.6*$duck)*pow(10,-($mdb)/20)*(1-$hush)':eval=frame[m];"
 fc+="${lc}${voices}amix=inputs=$((i - 2)):normalize=0:duration=longest,apad[v];"
 fc+="[g][m][v]amix=inputs=3:normalize=0:duration=first,volume=2.87,alimiter=limit=0.7:level=false[a]"
