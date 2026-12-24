@@ -1,0 +1,22 @@
+/* The list of your products, and one product's week on its page. */
+.yp { display: flex; flex-direction: column; gap: 0.6em; }
+.yp > .yp-head { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; flex-wrap: wrap; }
+.yp-total { font-size: 1.4em; }
+.yp-new { min-height: 44px; }
+.yp-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.2em 0.6em; width: 100%; min-height: 56px; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.yp-who { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.yp-owner { display: flex; align-items: center; flex-wrap: wrap; gap: 0.3em; }
+.yp-owner .portrait { flex: none; border-radius: 50%; }
+.yp-sum {display: flex; flex-direction: column; align-items: flex-end; white-space: nowrap; }
+.yp-money { font-size: 1.15em; }
+.yp-problem { grid-column: 2 / -1; font-weight: 700; }
+.yp-back { align-self: flex-start; min-height: 44px; margin-bottom: 0.4em; }
+.yp-week { display: flex; flex-direction: column; gap: 0.15em; }
+.yp-week > div { display: flex; justify-content: space-between; gap: 0.6em; }
+.yp-week > .yp-net { border-top: 2px solid var(--line, #d8cdb8); padding-top: 0.2em; font-weight: 700; }
+.yp-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6em; }
+.hitl .nx-product .yp-acts .btn { min-height: 44px; min-width: 44px; }
+/* A short phone keeps the room for the pictures: the Your products tab goes back too. */
+@media (max-height: 500px), (max-width: 500px) and (max-height: 700px) {
+  .hitl .yp-back { display: none; }
+}

@@ -151,8 +151,8 @@ const STAGE_NAMES = ['garage', 'floor', 'hq'];
 // One line: minute and label of each milestone in order, unlocks marked with +.
 const milestoneLine = (m) => (m.milestones.length ? m.milestones.map((x) => `${x.minute} ${x.label}`).join(' | ') : 'none');
 
-// Office stages are timed in game weeks; the spacing and quiet rules are in real time at 1x.
-const PACING_TARGETS = { floorWeeks: [104, 156], hqWeeks: [260, 364], maxUnlocksPerMinute: 2, maxQuietAfterTenMinutes: 45, maxImportantWaitSeconds: 90, maxImportantQueuedAtEnd: 15 };
+// The spacing and quiet rules are in real time at 1x.
+const PACING_TARGETS = { maxUnlocksPerMinute: 2, maxQuietAfterTenMinutes: 45, maxImportantWaitSeconds: 90, maxImportantQueuedAtEnd: 15 };
 
 // An ask less than this many running seconds after the last one belongs to the same interruption.
 const BACK_TO_BACK = 20;
@@ -160,7 +160,6 @@ const BACK_TO_BACK = 20;
 // Pass or fail per target. Unlocks that arrive with an era do not count toward the per-minute cap.
 function checkTargets(m) {
   const weekOf = (label) => m.milestones.find((x) => x.label === label)?.week ?? null;
-  const within = (v, [lo, hi]) => v !== null && v >= lo && v <= hi;
   const eraMinutes = new Set(m.milestones.filter((x) => x.label.startsWith('era ')).map((x) => x.minute));
   const perMinute = new Map();
   for (const x of m.milestones) {
@@ -170,8 +169,8 @@ function checkTargets(m) {
   }
   const worst = [...perMinute.entries()].sort((a, b) => b[1] - a[1])[0] ?? [null, 0];
   return [
-    { target: `floor in weeks ${PACING_TARGETS.floorWeeks.join(' to ')}`, ok: within(weekOf('floor'), PACING_TARGETS.floorWeeks), got: weekOf('floor') === null ? null : `week ${weekOf('floor')}` },
-    { target: `hq in weeks ${PACING_TARGETS.hqWeeks.join(' to ')}`, ok: within(weekOf('hq'), PACING_TARGETS.hqWeeks), got: weekOf('hq') === null ? null : `week ${weekOf('hq')}` },
+    // Office moves are reported, not checked: one game's dates vary too widely. The balance test judges the middle of many.
+    ...['floor', 'hq'].map((stage) => ({ target: `${stage} move (report only)`, ok: true, info: true, got: weekOf(stage) === null ? 'none' : `week ${weekOf(stage)}` })),
     { target: `at most ${PACING_TARGETS.maxUnlocksPerMinute} unlocks in any minute outside eras`, ok: worst[1] <= PACING_TARGETS.maxUnlocksPerMinute, got: worst[0] === null ? 0 : `${worst[1]} in minute ${worst[0]}` },
     { target: `no quiet stretch over ${PACING_TARGETS.maxQuietAfterTenMinutes}s after minute 10`, ok: m.longestQuiet.afterTenMinutes <= PACING_TARGETS.maxQuietAfterTenMinutes, got: `${m.longestQuiet.afterTenMinutes}s` },
     { target: `important Yak posts wait at most ${PACING_TARGETS.maxImportantWaitSeconds}s`, ok: m.chat.important.longestWaitSeconds <= PACING_TARGETS.maxImportantWaitSeconds, got: `${m.chat.important.longestWaitSeconds}s` },

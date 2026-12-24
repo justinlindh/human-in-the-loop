@@ -27,6 +27,7 @@ const { createPostBar } = await load('./yakPosts.js');
 const { overseerCandidates } = await load('./panels/automation.js');
 // The screen around the panels, and the question card.
 const { createNextUI } = await load('./next/index.js');
+const { createLeftNeeds } = await load('./leftNeeds.js');
 const { createQuestion } = await load('./next/question.js');
 const { EVENTS = {} } = await load('../data/events.js');
 const { decisionSize } = await load('../sim/sizes.js');
@@ -49,7 +50,7 @@ function nextScreen(s) {
   document.body.replaceChildren();
   const layer = document.body.appendChild(document.createElement('div'));
   try {
-    const ui = { act: sends('act'), open: sends('open'), openMoney: sends('money'), openSettings: sends('settings'), setSpeed: sends('speed'), extraNeeds: () => [] };
+    const ui = { act: sends('act'), open: sends('open'), openMoney: sends('money'), openSettings: sends('settings'), setSpeed: sends('speed'), openNumbers: (body) => sends('numbers')(body?.textContent), openLaunch: sends('launch'), pickPeople: sends('pickPeople'), showIncident: sends('incident'), answerPrompt: sends('answer'), extraNeeds: () => [], leftNeeds: createLeftNeeds?.({ act: sends('leave'), live: () => s }) };
     const chatPanel = { el: document.createElement('div'), maximized: false, toggle: sends('chat.toggle'), setMax: sends('chat.max'), revealPrompt: sends('chat.reveal') };
     const next = createNextUI({ layer, getState: () => s, controls: { getSpeed: () => 1, getQuality: () => 'high' }, ui, chatPanel, choose: sends('choose') });
     next.update(s);
@@ -124,7 +125,7 @@ it('dumps what the interface shows', () => {
   const sized = { cards: 0, company: 0 };
   for (const [name, s] of Object.entries(states)) {
     const o = out[name] = { week: s.week, stage: s.officeStage, expansion: s.office?.expansion };
-    const ctx = { getState: () => s, act: () => ({ ok: true }), sfx: () => {}, toast: () => {}, open: () => {}, openModal: (m) => { o.modal = m.body.textContent; return () => {}; }, growth: { hasUnseen: () => false, unseen: () => null, take: () => null }, build: null };
+    const ctx = { getState: () => s, act: () => ({ ok: true }), sfx: () => {}, toast: () => {}, open: () => {}, closeDrawer: () => {}, openModal: (m) => { o.modal = m.body.textContent; return () => {}; }, growth: { hasUnseen: () => false, unseen: () => null, take: () => null }, build: null };
     for (const id of Object.keys(PANELS)) o[`panel.${id}`] = attempt(() => {
       const p = PANELS[id].build(ctx); p.update?.(s, true);
       const t = p.el.textContent + [...p.el.querySelectorAll('[title],[data-tip],button')].map((e) => `|${e.title ?? ''}${e.dataset.tip ?? ''}${e.disabled ? '(off)' : ''}`).join('');

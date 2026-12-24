@@ -7,7 +7,7 @@ import { touchUI } from './media.js';
 import { h, setText, toggleClass, fmtMoney } from './dom.js';
 import { icon } from './icons.js';
 import { CATALOG, isDesk } from './v2content.js';
-import { checkPlace, adjacencyPreview, firstFit, footprint, itemAt, placedOf, rectOf } from './placement.js';
+import { checkPlace, adjacencyPreview, firstFit, footprint, itemAt, placedOf, rectOf, ownsAll } from './placement.js';
 import { effectWords } from './panels/office.js';
 import { failingHours } from '../sim/office.js';
 import { confirmButton } from './widgets.js';
@@ -115,7 +115,8 @@ export function createBuildMode({ layer, ctx, controls }) {
     if (!res.ok) return;
     ctx.sfx(m.moveId ? 'move' : 'coin');
     if (m.onPlaced) { m.onCancel = null; exit(); m.onPlaced(res); }
-    else if (m.moveId) exit();
+    // Build mode stays on for another copy, unless there is no other copy to buy.
+    else if (m.moveId || ownsAll(ctx.getState(), m.itemId)) exit();
     else { lastSig = ''; syncRenderer(); refresh(); }
   }
 
@@ -345,7 +346,7 @@ export function createBuildMode({ layer, ctx, controls }) {
   };
 }
 
-const ADJ_LABEL = { novelty: 'new ideas', staminaRecovery: 'energy recovery', meaningRecovery: 'meaning recovery', knowledgeGain: 'knowledge gain', knowledgeShare: 'shared know-how' };
+const ADJ_LABEL = { novelty: 'new ideas', staminaRecovery: 'energy recovery', meaningRecovery: 'meaning recovery', knowledgeGain: 'learning speed', knowledgeShare: 'experience from the group\'s expert' };
 
 // "Boosts 2 desks: +3% new ideas" or, for a desk, "This desk gets +3% meaning recovery from a Plant".
 export function adjacencyWords(prev) {
@@ -359,8 +360,8 @@ export function adjacencyWords(prev) {
     const empty = g.empty ? ` (${g.empty} empty until someone sits there)` : '';
     if (g.key === 'knowledgeShare') {
       parts.push(g.count
-        ? `${g.count} ${g.to}${g.count === 1 ? ' in reach closes' : 's in reach close'} ${val.slice(1)} of the gap to the group's expert each week, when 2 or more people are there${empty}`
-        : `No ${g.to}s within ${g.radius} tiles yet (each would close ${val.slice(1)} of the gap to the group's expert weekly)`);
+        ? `${g.count} ${g.to}${g.count === 1 ? ' in reach gets' : 's in reach get'} a little experience from the group's expert each week, when 2 or more people are there${empty}`
+        : `No ${g.to}s within ${g.radius} tiles yet (each would get a little experience from the group's expert weekly)`);
     } else {
       parts.push(g.count
         ? `Boosts ${g.count} ${g.to}${g.count === 1 ? '' : 's'} nearby: ${gain}${empty}`
@@ -369,15 +370,15 @@ export function adjacencyWords(prev) {
   }
   if (prev.receives?.length) {
     const byKey = new Map();
-    // Bonuses add up, but the game counts one cooler crowd per person, so the cooler's share is the largest in reach.
-    for (const r of prev.receives) byKey.set(r.key, r.key === 'knowledgeShare' ? Math.max(byKey.get(r.key) ?? 0, r.value) : (byKey.get(r.key) ?? 0) + r.value);
+    for (const r of prev.receives) byKey.set(r.key, (byKey.get(r.key) ?? 0) + r.value);
+    // The game counts one cooler crowd per person, so a second cooler in reach adds nothing to say.
     const share = byKey.get('knowledgeShare');
     byKey.delete('knowledgeShare');
     const floor = byKey.get('uptimeFloor');
     byKey.delete('uptimeFloor');
     if (byKey.size) parts.push(`This desk gets ${[...byKey].map(([k, v]) => `+${Math.round(v * 100)}% ${ADJ_LABEL[k] ?? k}`).join(', ')}`);
     if (floor !== undefined) parts.push(failingHours(floor));
-    if (share !== undefined) parts.push(`This desk closes ${Math.round(share * 100)}% of the gap to the group's expert each week, with 2 or more people nearby`);
+    if (share !== undefined) parts.push('This desk gets a little experience from the group\'s expert each week, with 2 or more people nearby');
   }
   return parts.join('. ');
 }

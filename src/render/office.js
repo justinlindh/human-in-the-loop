@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PALETTE as P } from './palette.js';
 import { mat, color, glow, glass, paletteMaterial, setGlowBase } from './materials.js';
 import { dressNoc, nocObstacles } from './noc.js';
+import { dressFridge, fridgeModel } from './fridge.js';
 import { ROLE_COLORS } from './palette.js';
 import { roundedBox, roundedCylinder, mesh, mergeStatic, batchMeshes, spreadMerge } from './prims.js';
 import { getModel, hasModel, itemModelName } from './models.js';
@@ -447,6 +448,7 @@ export function buildPlacedModel(p, stageIdx, screens = null, seed = 0, era = 'c
   else if (kind === 'rack') inner = getModel('server_rack');
   else if (kind === 'pingpong') inner = getModel('ping_pong_table');
   else if (kind === 'foosball') inner = getModel('foosball');
+  else if (kind === 'fridge') inner = getModel(fridgeModel(eraArtActive() ? artEra : era));
   else if (p.itemId === 'boombox' && hasModel(itemModelName('boombox', stageIdx + 1))) inner = getModel(itemModelName('boombox', stageIdx + 1));
   else if (hasModel(itemModelName(p.itemId, p.level))) inner = getModel(itemModelName(p.itemId, p.level));
   else inner = crate(f.w, f.h);
@@ -474,6 +476,7 @@ export function buildPlacedModel(p, stageIdx, screens = null, seed = 0, era = 'c
   g.userData.mouse = inner.userData.mouse ?? null;
   g.userData.rug = inner.userData.rug ?? null;
   if (p.itemId === 'noc') dressNoc(g, inner, f);
+  if (kind === 'fridge') dressFridge(g);
   // The office robot's charging pad, in item space (the robot parks on it).
   if (p.itemId === 'office_robot') g.userData.dock = new THREE.Vector3(0, 0, 0.1).applyMatrix4(g.userData.fit);
   return g;
@@ -1382,7 +1385,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     if (cur) eraQueue = [...placed.keys()].filter((pid) => kindOf(placed.get(pid).itemId) === 'desk');
   }
 
-  const ERA_DRESSED = new Set(['desk', 'meeting', 'cooler']);
+  const ERA_DRESSED = new Set(['desk', 'meeting', 'cooler', 'fridge']);
   const ERA_PER_FRAME = 4;
   let eraQueue = [];
   // A desk's chair as its own object, to roll it (someone getting up), or merged back in. Returns the
@@ -1925,7 +1928,9 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
         const p = e.panel;
         if (!p) continue;
         const settled = e.obj.visible && !e.sliding && e.obj.scale.x === 1 && !buildMode;
-        const hides = settled && thin.length < cur.sheets.most && hidesSomeone(p.box, e.obj, camera, people);
+        // `leaf`: a door that stands open (fridge.js), where it is now.
+        const covers = () => hidesSomeone(p.box, e.obj, camera, people) || (!!p.leaf && hidesSomeone(p.leaf.box, p.leaf, camera, people));
+        const hides = settled && thin.length < cur.sheets.most && covers();
         if (!settled) Object.assign(p, { fade: 1, goal: 1, t: 0 });
         const less = settled && stepPanel(p, hides, dt);
         if (less) thin.push(e);
@@ -2195,6 +2200,21 @@ function wallSlots(L, blockers = []) {
   }
   return out.sort((p, q) => q.len - p.len);
 }
+// The material of a printed face, one per texture and kept for good. The wall pieces are rebuilt when
+// the office or the era changes, or when what covers the back walls does (tall furniture standing at
+// them, something hung there), and disposing the last material of a shader program makes the next frame
+// link it again, which stalls that frame.
+const printed = [new WeakMap(), new WeakMap()];
+function printedMat(tex, roughness, lit = false) {
+  let m = printed[+lit].get(tex);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({ map: tex, roughness });
+    if (lit) { m.emissive = new THREE.Color(0xffffff); m.emissiveMap = tex; m.emissiveIntensity = 0.9; }
+    m.userData.shared = true;
+    printed[+lit].set(tex, m);
+  }
+  return m;
+}
 // A flat piece (a poster, a sign) on a wall slot: a wooden frame and a face, or with glow a lit
 // panel whose face shines.
 function framed(L, sl, tex, w, h, y, { glow: lit = false, frameMat = 'wood_dark' } = {}) {
@@ -2202,9 +2222,7 @@ function framed(L, sl, tex, w, h, y, { glow: lit = false, frameMat = 'wood_dark'
   const onX = sl.wall === 'x';
   const wx = onX ? -L.W / 2 : sl.at, wz = onX ? sl.at : -L.D / 2;
   g.add(mesh(roundedBox(onX ? 0.04 : w + 0.08, h + 0.08, onX ? w + 0.08 : 0.04, 0.012), mat(frameMat), wx + (onX ? 0.02 : 0), y, wz + (onX ? 0 : 0.02)));
-  const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 });
-  if (lit) { m.emissive = new THREE.Color(0xffffff); m.emissiveMap = tex; m.emissiveIntensity = 0.9; }
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), printedMat(tex, 0.85, lit));
   face.position.set(wx + (onX ? 0.045 : 0), y, wz + (onX ? 0 : 0.045));
   if (onX) face.rotation.y = Math.PI / 2;
   face.userData.noAO = true;
@@ -2310,7 +2328,7 @@ const compliance = () => once('comply', () => canvasPiece(256, 340, (ctx) => {
 function wallClock(L, sl) {
   const g = new THREE.Group();
   g.add(mesh(roundedCylinder(0.22, 0.22, 0.06, 0.02, 20), mat('wood_dark'), 0, 0, 0.03));
-  const face = new THREE.Mesh(new THREE.CircleGeometry(0.18, 24), new THREE.MeshStandardMaterial({ map: clockTexture(), roughness: 0.7 }));
+  const face = new THREE.Mesh(new THREE.CircleGeometry(0.18, 24), printedMat(clockTexture(), 0.7));
   face.position.z = 0.062;
   g.add(face);
   g.children[0].rotation.x = Math.PI / 2;

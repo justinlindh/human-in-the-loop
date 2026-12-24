@@ -22,7 +22,7 @@ afterEach(() => { Object.assign(T, keep); });
 const rich = (seed = 1) => { const s = game(seed); s.cash = 1e6; s.week = 100; s.candidatesWeek = 100; return s; };
 // Idle, so the only xp comes from the training.
 const person = (s, role = 'engineer', more = {}) => addStaff(s, role, 'mid', { traits: [], level: 7, xp: 0, assignment: { type: 'idle', targetId: null },
-  skills: { features: 40, polish: 40, reliability: 40, novelty: 40 }, knowledge: 30, meaning: 50, ...more });
+  skills: { features: 40, polish: 40, reliability: 40, novelty: 40 }, meaning: 50, ...more });
 const go = (s, p, program, focus = 'polish') => dispatch(s, { type: 'train', staffId: p.id, program, focus });
 const week = (s) => { const ctx = makeCtx(s); staffUpkeep(ctx); s.week++; return ctx.events; };
 const landed = (events) => events.filter((e) => e.type === 'trainingLanded');
@@ -38,13 +38,13 @@ describe('training gives nothing until it lands', () => {
   it.each([['workshop', 1], ['conference', 1], ['course', 2]])('a %s is paid for at once and lands %i week(s) later', (program, weeks) => {
     const s = rich();
     const p = person(s);
-    const before = JSON.stringify([p.skills, p.xp, p.meaning, p.knowledge, s.brand]);
+    const before = JSON.stringify([p.skills, p.xp, p.meaning, s.brand]);
     const at = s.week;
     const { events } = go(s, p, program);
     expect(s.cash).toBe(1e6 - TRAINING[program].cost);
     expect(p.training).toEqual({ program, focus: program === 'workshop' ? 'polish' : null, startWeek: at, landsWeek: at + weeks });
     expect(events.some((e) => ['skillTrained', 'levelUp', 'trainingLanded'].includes(e.type))).toBe(false);
-    expect(JSON.stringify([p.skills, p.xp, p.meaning, p.knowledge, s.brand])).toBe(before);
+    expect(JSON.stringify([p.skills, p.xp, p.meaning, s.brand])).toBe(before);
     expect(p.mood).toBe(program === 'workshop' ? 'ok' : 'away');
     for (let w = 1; w < weeks; w++) expect(landed(week(s))).toEqual([]);
     const [e] = landed(week(s));
@@ -98,17 +98,14 @@ describe('what each program gives', () => {
     expect([...new Set(seen.map((r) => r.polish))].sort()).toEqual([1, 2, 3, 4, 5]);
   });
 
-  it('a course raises the two skills the role uses most by 0 to 4, never nothing, and know-how by 10 to 20', () => {
+  it('a course raises the two skills the role uses most by 0 to 4, never nothing', () => {
     const [main, second] = topStats('engineer');
     let zero = 0;
     for (const { e } of many('course', 'engineer')) {
-      const { knowledge, ...skills } = rises(e);
+      const skills = rises(e);
       expect(Object.keys(skills).sort()).toEqual([main, second].sort());
       for (const n of Object.values(skills)) { expect(n).toBeGreaterThanOrEqual(0); expect(n).toBeLessThanOrEqual(4); if (!n) zero++; }
-      expect(skills[main] + skills[second]).toBeGreaterThan(0);
-      expect(knowledge).toBeGreaterThanOrEqual(10);
-      expect(knowledge).toBeLessThanOrEqual(20);
-    }
+      expect(skills[main] + skills[second]).toBeGreaterThan(0);    }
     expect(zero).toBeGreaterThan(0);
   });
 
@@ -130,20 +127,20 @@ describe('what each program gives', () => {
 
   it('a role that uses one skill gets both rolls on it', () => {
     const seen = many('course', 'security').map(({ e }) => rises(e));
-    for (const r of seen) expect(Object.keys(r).sort()).toEqual(['knowledge', 'reliability']);
+    for (const r of seen) expect(Object.keys(r)).toEqual(['reliability']);
     expect(Math.max(...seen.map((r) => r.reliability))).toBeGreaterThan(4);
   });
 
   it('nothing goes past 100', () => {
     const s = rich();
-    const p = person(s, 'engineer', { skills: { features: 100, polish: 99, reliability: 100, novelty: 100 }, knowledge: 95, meaning: 99 });
+    const p = person(s, 'engineer', { skills: { features: 100, polish: 99, reliability: 100, novelty: 100 }, meaning: 99 });
     expect(landed(land(s, p, 'workshop'))[0].stats).toEqual([{ key: 'polish', from: 99, to: 100 }]);
     s.week += B.trainingGapWeeks;
-    land(s, p, 'course');
-    expect(p.knowledge).toBe(100);
+    land(s, p, 'conference');
+    expect(p.meaning).toBe(100);
   });
 
-  it('the reveal goes know-how, meaning, then skills from the smallest rise to the biggest, the main skill last on a tie', () => {
+  it('the reveal goes meaning, then skills from the smallest rise to the biggest, the main skill last on a tie', () => {
     const [main] = topStats('engineer');
     for (const program of ['course', 'conference']) for (const { e } of many(program, 'engineer', 40)) {
       const skills = e.stats.filter((x) => x.key in { features: 1, polish: 1, reliability: 1, novelty: 1 });
@@ -401,17 +398,17 @@ describe('trainOffer says what a program can give before paying', () => {
     const s = rich();
     const p = person(s);
     const [main, second] = topStats('engineer');
-    expect(trainOffer(s, p.id, 'workshop', 'polish')).toEqual({ skills: [{ skill: 'polish', min: 1, max: 5 }], xp: 30, knowledge: { min: 0, max: 0 }, meaning: { min: 0, max: 0 }, brand: 0, awayWeeks: 0, cost: 2000 });
-    expect(trainOffer(s, p.id, 'course')).toMatchObject({ skills: [{ skill: main, min: 0, max: 4 }, { skill: second, min: 0, max: 4 }], knowledge: { min: 10, max: 20 }, awayWeeks: 2, cost: 5000 });
+    expect(trainOffer(s, p.id, 'workshop', 'polish')).toEqual({ skills: [{ skill: 'polish', min: 1, max: 5 }], xp: 30, meaning: { min: 0, max: 0 }, brand: 0, awayWeeks: 0, cost: 2000 });
+    expect(trainOffer(s, p.id, 'course')).toMatchObject({ skills: [{ skill: main, min: 0, max: 4 }, { skill: second, min: 0, max: 4 }], awayWeeks: 2, cost: 5000 });
     expect(trainOffer(s, p.id, 'conference')).toMatchObject({ skills: [{ skill: main, min: 0, max: 4 }, { skill: null, min: 0, max: 4 }], meaning: { min: 7, max: 13 }, brand: 0.5 });
     expect(trainOffer(s, person(s, 'security').id, 'course').skills).toEqual([{ skill: 'reliability', min: 1, max: 8 }]);
   });
 
   it('caps the ranges at 100, and gives null for an unknown person, program or focus', () => {
     const s = rich();
-    const p = person(s, 'engineer', { skills: { features: 98, polish: 100, reliability: 40, novelty: 40 }, knowledge: 95 });
+    const p = person(s, 'engineer', { skills: { features: 98, polish: 100, reliability: 40, novelty: 40 } });
     expect(trainOffer(s, p.id, 'workshop', 'polish').skills).toEqual([{ skill: 'polish', min: 0, max: 0 }]);
-    expect(trainOffer(s, p.id, 'course')).toMatchObject({ skills: [{ skill: 'features', min: 0, max: 2 }, { skill: 'reliability', min: 0, max: 4 }], knowledge: { min: 5, max: 5 } });
+    expect(trainOffer(s, p.id, 'course')).toMatchObject({ skills: [{ skill: 'features', min: 0, max: 2 }, { skill: 'reliability', min: 0, max: 4 }] });
     expect([trainOffer(s, 'nobody', 'course'), trainOffer(s, p.id, 'yoga'), trainOffer(s, p.id, 'workshop')]).toEqual([null, null, null]);
     expect(trainReason(s, p.id, 'yoga')).toBe('Unknown program');
   });

@@ -1,20 +1,4 @@
 {
- "press.techcrunchy": {
-  "file": "glyphs/press.techcrunchy.svg",
-  "size": 32
- },
- "press.vergence": {
-  "file": "glyphs/press.vergence.svg",
-  "size": 32
- },
- "press.hackerolds": {
-  "file": "glyphs/press.hackerolds.svg",
-  "size": 32
- },
- "press.wiredish": {
-  "file": "glyphs/press.wiredish.svg",
-  "size": 32
- },
  "menu.build": {
   "file": "glyphs/menu.build.svg",
   "size": 26

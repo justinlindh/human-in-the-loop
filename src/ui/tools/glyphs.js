@@ -107,21 +107,6 @@ const D = {
 };
 
 export const GLYPHS = {
-  // A bitten chip, a cross-eyed V, an elderly terminal and a loose W-shaped cable.
-  'press.techcrunchy': { size: 32, d:
-    path('M6 2v3M11 2v3M2 8h3M2 13h3M8 19v3M13 19v3M19 15h3', 'none') +
-    path('M6 5h8a3 3 0 0 0 5 4v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z', C.green) +
-    path('M8 9h5M10.5 9v6') + dot(19, 3, 1.3, C.green) + dot(22, 7, 1, C.green) },
-  'press.vergence': { size: 32, d:
-    path('M2 5h6l4 10 4-10h6L12 22Z', C.purple) +
-    circ(8, 6, 4, PAPER) + circ(16, 6, 4, PAPER) + dot(10, 6) + dot(14, 6) },
-  'press.hackerolds': { size: 32, d:
-    rr(2, 3, 20, 17, 3, C.yellow) +
-    rr(4, 7, 6, 5, 2, PAPER) + rr(14, 7, 6, 5, 2, PAPER) + path('M10 9h4M7 16l2 1-2 1M12 17h4') },
-  'press.wiredish': { size: 32, d:
-    rr(2, 2, 20, 20, 4, C.glass) +
-    path('M5 7l3 11 4-7 4 7 2-7') +
-    rr(15, 6, 6, 5, 1.5, C.teal) + path('M16.5 4v2M19.5 4v2') },
   // menu
   'menu.build': { d: D.hammer, size: 26 },
   'menu.staff': { d: D.person, size: 26 },
@@ -204,8 +189,9 @@ export const GLYPHS = {
   letgo: { d: D.door },
   team: { d: circ(8, 8, 3.3, C.skin) + path('M2.5 19c0-3.4 2.5-5.8 5.5-5.8s5.5 2.4 5.5 5.8Z', C.blue) + circ(16, 8.5, 3.3, C.skin) + path('M10.5 19.5c0-3.4 2.5-5.8 5.5-5.8s5.5 2.4 5.5 5.8Z', C.pink) },
   seat: { d: rr(6, 3, 12, 10, 3, C.teal) + rr(4.5, 12, 15, 4, 2, C.teal) + `<path d="M7 16v5M17 16v5M12 16v3" ${line(2)}/>` },
-  'turn.left': { d: `<path d="M20.5 19.5a9 9 0 0 0-15.5-8" ${line(3)}/>` + path('M3.5 4.5v7.5h7.5', 'none') },
-  'turn.right': { d: `<path d="M3.5 19.5a9 9 0 0 1 15.5-8" ${line(3)}/>` + path('M20.5 4.5v7.5h-7.5', 'none') },
+  // A room with an arrow going round it: turning the view, not undo and redo.
+  'turn.left': { d: path('M6.5 12V7L12 2.5 17.5 7v5z', INK) + `<path d="M20.5 11.5c2 3.8-2 7-8.5 7-2.5 0-4.5-.4-6-1.2" ${line(2.4)}/>` + path('M2 15.2l7.2-.4-3.2 6.4z', INK) },
+  'turn.right': { d: path('M6.5 12V7L12 2.5 17.5 7v5z', INK) + `<path d="M3.5 11.5c-2 3.8 2 7 8.5 7 2.5 0 4.5-.4 6-1.2" ${line(2.4)}/>` + path('M22 15.2l-7.2-.4 3.2 6.4z', INK) },
   refresh: { d: `<path d="M19 12a7 7 0 0 1-12 5M5 12a7 7 0 0 1 12-5" ${line(2.6)}/>` + path('M17 3v4.5h-4.5', 'none') + path('M7 21v-4.5h4.5', 'none') },
   hire: { d: rr(2.5, 5.5, 19, 13, 2, PAPER) + path('M3.5 7 12 13l8.5-6', 'none') + path(star5(18.5, 17.5, 3.6, 1.7), C.yellow) },
   office: { d: D.building },

@@ -1,6 +1,6 @@
 import { h, setText, toggleClass } from './dom.js';
 import { icon } from './icons.js';
-import { switchEl, setSwitch } from './switch.js';
+import { switchEl, setSwitch, tabWithin } from './switch.js';
 import { SAVE_NOTE } from './saveNote.js';
 import { downloadSave } from './saveFiles.js';
 import { resetUnlocks } from '../save/unlocks.js';
@@ -34,7 +34,7 @@ function write(s) {
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private mode or blocked storage */ }
 }
 // Keys the UI remembers outside the Settings panel; the panel's own saves keep what is stored.
-const OUTSIDE = ['yakSize', 'yakHeight', 'yakLevel', 'advisors', 'classicUi'];
+const OUTSIDE = ['yakSize', 'yakHeight', 'yakLevel', 'advisors'];
 function saveSettings(s) {
   const cur = loadSettings();
   write({ ...s, ...Object.fromEntries(OUTSIDE.map((k) => [k, cur[k]])) });
@@ -91,7 +91,7 @@ function sendCamera(s) {
   window.dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: s.momentCamera !== false, swoops: swoopsOn(s) } }));
 }
 
-export function createSettings({ layer, controls, sfx, getState = null, toast = null, whatsNew = null, classicShown = () => false }) {
+export function createSettings({ layer, controls, sfx, getState = null, toast = null, whatsNew = null }) {
   const settings = loadSettings();
   applySettings(controls, settings);
 
@@ -213,8 +213,6 @@ export function createSettings({ layer, controls, sfx, getState = null, toast = 
         row('Advisors', 'Quiet keeps them to the lightbulb and its dot; Off hides the lightbulb.',
           seg(ADVISOR_LEVELS, advisorLevel(), (v) => setAdvisorLevel(v))),
         row('Default speed', 'Speed the game starts at.', seg([{ v: 1, label: '1x' }, { v: 2, label: '2x' }, { v: 4, label: '4x' }], settings.speed, (v) => set('speed', v))),
-        row('Classic interface', 'The old screens. Switching saves your company and reloads the page; Continue picks it up.',
-          toggle('Classic interface', () => classicShown(), () => switchInterface(!classicShown()))),
         fullscreenAvailable() ? fullscreenRow(row) : null,
         whatsNew?.has() ? row("What's new", 'What changed in this version.', h('button.btn.small.wn-open', { onclick: () => { close(); whatsNew.open(); } }, 'Show')) : null,
         window.__HITL_OFFLINE && window.__HITL_OFFLINE.state.state !== 'unsupported' ? h('h3.sethead', { text: 'Offline' }) : null,
@@ -281,16 +279,6 @@ export function createSettings({ layer, controls, sfx, getState = null, toast = 
     }
     return [row('Back to title', 'Saves this company, then shows the title screen.', ask), confirm];
   }
-  // The interface is built once, so switching saves a running company and loads the page again.
-  function switchInterface(classic) {
-    if (canLeave() && controls.save() === false) { toast?.('Could not save: this browser is not saving, so the interface stays as it is', 'warn'); sfx('error'); return; }
-    saveSetting('classicUi', classic);
-    // A ?ui= in the address would win over the choice just made.
-    const url = new URL(location.href);
-    url.searchParams.delete('ui');
-    if (url.href === location.href) location.reload();
-    else location.replace(url.href);
-  }
   function exportNow() {
     controls.save();
     const s = getState();
@@ -305,12 +293,7 @@ export function createSettings({ layer, controls, sfx, getState = null, toast = 
   function close() { if (back.style.display === 'none') return false; back.style.display = 'none'; offlineUnsub?.(); offlineUnsub = null; fsUnsub?.(); fsUnsub = null; sfx('close'); return true; }
 
   // Tab goes round the dialog's own controls, never out to the game behind it.
-  function tab(backwards) {
-    const all = [...back.querySelectorAll('button, input, select')].filter((x) => !x.disabled && x.getClientRects().length);
-    if (!all.length) return;
-    const at = all.indexOf(document.activeElement);
-    all[at < 0 ? (backwards ? all.length - 1 : 0) : (at + (backwards ? -1 : 1) + all.length) % all.length].focus();
-  }
+  const tab = (backwards) => tabWithin(back, backwards);
 
   // The HUD's quick mute: muted, or master volume at zero, counts as muted; unmuting from zero
   // brings the volume back to its default so the button always makes sound audible again.

@@ -1,18 +1,17 @@
 import { pnow, pAfter, pClear } from './pclock.js';
-import { phoneLayout } from './media.js';
+import { phoneLayout, phoneMedia } from './media.js';
 import { h } from './dom.js';
 import { icon } from './icons.js';
 import { portrait } from './widgets.js';
 
 const MAX_VISIBLE = 5;
-// Phones (narrow, or short in landscape) keep at most two, docked in one line above the bottom row.
-const maxVisible = () => (phoneLayout() ? 2 : MAX_VISIBLE);
 const LIFE = { info: 6500, good: 6500, warn: 9000, bad: 9000 };
 const RETRY_MS = 700; // how soon a queue that may not show yet looks again
 const PLAYER_MS = 1500; // how long after a tap or key press a toast still counts as its answer
 
 // Toasts stack top-right when no panel is open. While a panel is open they show one at a
-// time in a strip reserved at the bottom of the panel, so they never cover its controls.
+// time in a strip reserved at the bottom of the panel, so they never cover its controls. Phones
+// (narrow, or short in landscape) have room for one at a time there too, so none covers a key.
 const ANSWER_MS = 4000;
 const TONE_RANK = { bad: 3, warn: 2, good: 1, info: 0 };
 // A sim notice that can go out of date while it waits: the condition under which it still holds.
@@ -68,10 +67,14 @@ export function createToasts(root, { canShow = () => true, news = () => false, p
     t.idle = false;
     t.timer = frozen ? 0 : pAfter(ms, () => remove(t));
   }
-  // In a patient dock only the toast on screen runs out its time; the rest hold until their turn.
+  // Where toasts take turns: a panel's strip, or a phone's corner. Null for the stack.
+  const strip = () => dock ?? (phoneLayout() ? el : null);
+  const takesTurns = () => (dock ? patient() : phoneLayout());
+
+  // Where they take turns only the toast on screen runs out its time; the rest hold until their turn.
   function holdBehind(top) {
     for (const t of live) {
-      if (t === top || !patient()) { if (t.idle) arm(t, LIFE[t.tone]); }
+      if (t === top || !takesTurns()) { if (t.idle) arm(t, LIFE[t.tone]); }
       else if (!t.idle) { pClear(t.timer); t.timer = 0; t.idle = true; }
     }
   }
@@ -103,21 +106,22 @@ export function createToasts(root, { canShow = () => true, news = () => false, p
     return el;
   }
 
-  // The dock shows the most severe live toast (newest among equals) and how many others wait.
+  // Shows the most severe live toast (newest among equals) and how many others wait.
   const RANK = { bad: 3, warn: 2, good: 1, info: 0 };
   function renderDock() {
-    if (!dock) return;
-    if (!live.length) { dock.replaceChildren(h('span.dockidle')); return; }
+    const to = strip();
+    if (!to) return;
+    if (!live.length) { to.replaceChildren(...(dock ? [h('span.dockidle')] : [])); return; }
     // A toast that answers the player's own tap (a refusal's reason) outranks a severe one for a few seconds.
     const top = dockTop(live, pnow());
     holdBehind(top);
     const key = `${top.id}:${live.length}`;
-    if (dock.firstChild?.dataset?.key === key) return;
-    const n = node(top, 'dtoast', live.length - 1);
+    if (to.firstChild?.dataset?.key === key) return;
+    const n = node(top, dock ? 'dtoast' : 'toast', live.length - 1);
     n.dataset.key = key;
-    if (dock.firstChild?.dataset?.tid === String(top.id)) n.classList.add('still');
+    if (to.firstChild?.dataset?.tid === String(top.id)) n.classList.add('still');
     n.dataset.tid = String(top.id);
-    dock.replaceChildren(n);
+    to.replaceChildren(n);
     markCut(n);
   }
 
@@ -151,6 +155,7 @@ export function createToasts(root, { canShow = () => true, news = () => false, p
     setDock(null);
     for (const t of [...live]) { pClear(t.timer); t.node?.remove(); }
     live = [];
+    el.replaceChildren();
   }
 
   // Called with the game week; a new week has the dock pick its toast again.
@@ -180,7 +185,8 @@ export function createToasts(root, { canShow = () => true, news = () => false, p
     if (TONE_RANK[t0] > TONE_RANK[t.tone]) t.tone = t0;
     const tt = t.node?.querySelector('.tt');
     if (tt) tt.textContent = text;
-    if (dock?.firstChild) dock.firstChild.dataset.key = '';
+    const shown = strip()?.firstChild;
+    if (shown) shown.dataset.key = '';
     arm(t, LIFE[t.tone]);
     renderDock();
     return true;
@@ -247,7 +253,7 @@ export function createToasts(root, { canShow = () => true, news = () => false, p
     const now = pnow();
     const due = waiting.filter((w) => w.tone === 'warn' || w.tone === 'bad' || now - w.at < STALE_MS);
     waiting = [];
-    // Least important first, so the most important are the last trimmed to the phone's two.
+    // Least important first, so the most important are the last trimmed from a full stack.
     due.sort((a, b) => (RANK[a.tone] - RANK[b.tone]) || (a.at - b.at));
     // Each of these was already cleared to show, so it comes back at once rather than joining the queue,
     // where canShow() or the spacing could drop it unread.
@@ -292,9 +298,9 @@ export function createToasts(root, { canShow = () => true, news = () => false, p
     t.tag = curTag;
     live.push(t);
     arm(t, LIFE[t.tone]);
-    if (dock) renderDock();
+    if (strip()) renderDock();
     else { t.node = node(t, 'toast'); place(t); markCut(t.node); }
-    const cap = dock && patient() ? MAX_WAITING : maxVisible();
+    const cap = strip() && takesTurns() ? MAX_WAITING : MAX_VISIBLE;
     while (live.length > cap) remove(leastWorth(live, pnow()));
   }
 
@@ -303,9 +309,12 @@ export function createToasts(root, { canShow = () => true, news = () => false, p
     if (dock && dock !== d) dock.replaceChildren(h('span.dockidle'));
     dock = d;
     for (const t of live) if (t.node) { t.node.remove(); t.node = null; }
-    if (dock) renderDock();
+    el.replaceChildren();
+    if (strip()) renderDock();
     else for (const t of live) { if (t.idle) arm(t, LIFE[t.tone]); t.node = node(t, 'toast'); t.node.classList.add('still'); place(t); markCut(t.node); }
   }
+  // A window that becomes a phone's, or stops being one, lays its toasts out again.
+  phoneMedia().addEventListener?.('change', () => setDock(dock));
 
   return { push, setDock, setWeek, setHidden, prune, freeze, clear, el };
 }

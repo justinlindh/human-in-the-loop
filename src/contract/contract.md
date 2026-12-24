@@ -62,10 +62,11 @@ State = {
 Staff = {
   id, name, role /*engineer|designer|marketer|support|security|sales*/,
   seniority /*junior|mid|senior*/, level /*1..20*/, xp,
-  skills: { features, polish, reliability, novelty } /*1..100*/, speed /*0.8..1.2*/,
-  meaning /*0..100*/, knowledge /*0..100*/, traits: [traitIds],
+  skills: { features, polish, reliability, novelty } /*1..100*/,
+  meaning /*0..100*/, traits: [traitIds],
   assignment: { type, targetId /*or null*/ },
-  // type: project|maintenance|oversight|mentor|hardProblem|support|sales|security|marketing|idle|sabbatical
+  // type: project|maintenance|oversight|hardProblem|support|sales|security|marketing|idle|sabbatical
+  menteeId /*staff id of the junior they mentor beside their job, or null (#2572)*/,
   mood /*ok|coasting|burnout|away*/, burnoutWeeks, sabbaticalWeeksLeft,
   salary, hiredWeek, founder /*bool*/,
   trainedWeek /*week they last started a training program, or null if never*/,
@@ -89,7 +90,7 @@ Product = {
   reviewBase,    // noise-free review base (1..10) of the last version shipped; an update moves score by the change in it; a save without it, and an acquired product, start it at score
   reviews: [{ outlet, score, quote }],
   customers, mrr, hype /*0..100*/, novelty /*0..10*/, health /*0..100*/, baseHealth, uptime /*0..1*/,
-  launchedWeek, copyAtWeek, copied, wrapperHit, ownerId /*or null*/, migrationDueWeek /*or null*/, killed,
+  launchedWeek, copyAtWeek, copied, wrapperHit, ownerId /*or null, see "Product owners"*/, migrationDueWeek /*or null*/, killed,
   causeOrder,    // [key], saved; the last order of productCauses, set by tick for products that have causes, so they don't swap places every week; [] when a save lacks it
   releaseFreshness,   // saved; the novelty at its last release (launch or update), or null in a save without it; null shows no age cause until the next release; an acquired product starts it at its novelty
   userTest,      // null, or { problem, fixed }, copied from its project at launch (see "The first user test")
@@ -103,7 +104,7 @@ Product = {
 
 ```js
 { type: 'bubble', staffId, text, tone }   // tone: features|polish|reliability|novelty|good|bad
-{ type: 'toast', text, tone, trendId, topic, subjectId, short }    // short: on a toast with a topic, the bubble text, at most 32 characters ("Trend: AI agents", "75% done"); absent otherwise; tone: info|good|warn|bad; trendId: set when the toast announces a market trend, else absent; topic: set on status news only, one of 'progress'|'timeoff'|'back'|'mood'|'trend'|'blocked'|'reward'|'pet'|'rival'|'replyall'|'shared' (ui may show it ambiently; 'replyall' marks the start of a reply-all storm while `B.pacing.letterMail` is on; 'shared' is the water cooler's knowledge lift; minor incidents reach the ambient layer from the `incident` event with severity below 3, not from a toast); subjectId: the staff or product id the news is about, or null. Money, staff changes, goals and player-caused feedback carry no topic and always stay toasts
+{ type: 'toast', text, tone, trendId, topic, subjectId, short }    // short: on a toast with a topic, the bubble text, at most 32 characters ("Trend: AI agents", "75% done"); absent otherwise; tone: info|good|warn|bad; trendId: set when the toast announces a market trend, else absent; topic: set on status news only, one of 'progress'|'timeoff'|'back'|'mood'|'trend'|'blocked'|'reward'|'pet'|'rival'|'replyall'|'shared' (ui may show it ambiently; 'replyall' marks the start of a reply-all storm while `B.pacing.letterMail` is on; 'shared' is somebody learning at the water cooler; minor incidents reach the ambient layer from the `incident` event with severity below 3, not from a toast); subjectId: the staff or product id the news is about, or null. Money, staff changes, goals and player-caused feedback carry no topic and always stay toasts
 { type: 'chat', id, week, channel, from, fromId, text, replyTo, reactions, mailId? }   // mailId: a mail this post points at (#17)
                                           // channel: general|incidents|wins|random|standup; from: staff name or a bot handle like '@pagerbot'
                                           // fromId: staff id or null for bots; replyTo: chat id or null; reactions: { [emoji]: count }
@@ -154,7 +155,6 @@ Product = {
 { type: 'setAutomation', fn, level, model }
 { type: 'setPolicy', id, on }
 { type: 'runCampaign', channel, productId, projectId }   // exactly one of productId / projectId
-{ type: 'setOwner', productId, staffId }
 { type: 'dismissLaunchNote', productId }   // see "Which launches get a card"
 { type: 'killProduct', productId }
 { type: 'upgradeOffice' }
@@ -471,6 +471,37 @@ p.growth = [{ week, kind, detail }]   // newest last
 - Candidates start with `[]`. The history leaves with the person.
 - It draws no randomness. Old saves load a missing `growth` as `[]`.
 
+### Level, skills and mentoring (#2572)
+
+A person has a level, four skills, Meaning and Energy. How fast they work and how well they know the systems both come from the level.
+
+```js
+personKnowHow(p) -> 0..100          // pure export from src/sim/index.js: how well this person knows the systems, worked out from the level; read wherever a rule or a panel ranks or weighs people by it
+{ type: 'setMentee', staffId, menteeId }   // -> { ok: true }; staffId: the mentor; menteeId: the junior, or null to stop
+customerPrice(state, category) -> { base, pays, sizeOff, salesAdd }   // pure export from src/sim/index.js: what a customer of a new product in this category pays a month
+// base: the category's price; pays: what a customer really pays now, in dollars with cents
+// sizeOff: 0..1, the share the company's size takes off; salesAdd: 0..1, the share its salespeople add
+forSaleIncome(state, targetId) -> number | null   // pure export from src/sim/index.js: what a company in state.market.forSale would really bring in a year at yours, in dollars, after the price rule at your size with this deal added; null when there is no such company
+flags.sizeEaseWeek: number   // saved; the week a save from before the size rule was loaded; absent in every other company
+```
+
+- **The price a customer pays is always shown.** Prices slip as monthly revenue grows, and good salespeople win part of that back. Wherever UI shows a category's price, it shows `pays`, with a reason for each of `sizeOff` and `salesAdd` that is 1% or more. It never works a price out itself. A boxed product keeps its fixed price and has no such reason.
+- **Support matters more to a bigger company.** Over the same range of monthly revenue as the price (`B.companySize`), customers whose tickets go unanswered leave up to twice as fast. Where UI warns that support can't keep up, it says that customers are leaving because of it.
+- **A save from before the size rule eases into it.** The first load of one without the rule sets `flags.sizeEaseWeek`, once. Over the next 13 weeks, the company's size grows from nothing to its full value, for the price and for unanswered support alike. In the first of those weeks, one important Yak message says that customers have started to haggle and by how much at most, unless that is under 1%. A new company never has the flag, and nothing changes for it.
+- **A company for sale promises what it brings in.** UI shows "Revenue a year" and "Pays back in" from `forSaleIncome`, not from the listed revenue. The asking price and the customers are as listed.
+
+- **Level:** each level means more work done and better know-how (`B.levelOutput`, `B.knowHow`). Nobody has a speed or a know-how number of their own, so no screen shows one: not on a person, a candidate, in Compare or on the training card. A person's page says what a level does. The company's Know-how meter (`institutionalKnowledge`) stays.
+- **The main skill counts in every job.** Support uses `polish`, sales uses `features`, marketing uses `novelty`, and security and checking the agents use `reliability`. Project work uses the skills as before.
+- **Mentoring is not an assignment.** The mentor keeps their job and does all of it, and `menteeId` says who they mentor.
+  - A mid or senior can mentor one junior, and a junior has one mentor.
+  - It ends when the junior is promoted or either of them leaves the company: the sim sets `menteeId` to null.
+  - While either of them is away it pauses, and `menteeId` stays.
+  - Setting a different `menteeId` replaces the old one.
+- **Refusals of `setMentee`:** 'No such staff member' | 'Only mids and seniors can mentor' | 'Mentors need a junior to mentor' | 'Already has a mentor' | 'They are on sabbatical'. Stopping is never refused, and it's fine when there is nothing to stop.
+- **`assign` with the type 'mentor'** is refused with 'Unknown assignment'. An event choice that pairs a junior with a mentor sets `menteeId` and moves nobody.
+- **What used to give a person know-how gives xp** or faster learning instead, items, policies and choices alike.
+- **Saves:** `speed` and `knowledge` are dropped on load, and the level stays. Someone on the old `mentor` assignment keeps their junior in `menteeId` and goes to their role's usual job. No SAVE_VERSION change.
+
 ### How often someone can train (#2301)
 
 ```js
@@ -493,12 +524,12 @@ p.training = null | { program, focus, startWeek, landsWeek }   // the training a
 
 trainOffer(state, staffId, program, focus?) -> null | {        // pure export from src/sim/index.js: what the program can give this person, for the card before paying
   skills: [{ skill, min, max }],                               // 1 or 2; the range each can rise by, capped at 100. skill is null for a conference's second one when the role uses several others: it is picked on the return, and the card says "one other skill"
-  xp, knowledge: { min, max }, meaning: { min, max }, brand, awayWeeks, cost,
+  xp, meaning: { min, max }, brand, awayWeeks, cost,
 }
 
 { type: 'trainingLanded', staffId, program, focus,
   first,                               // bool: the company's first landing of this program
-  stats: [{ key, from, to }],          // in reveal order; key: a skill name | 'knowledge' | 'meaning'
+  stats: [{ key, from, to }],          // in reveal order; key: a skill name | 'meaning'
   level: { from, to }, promoted: null | 'mid' | 'senior', salary: { from, to }, legend /*bool: this landing made them one*/,
   breakthrough: null | { traitId } | { skill, gain },
   idea: null | { category, angle } }
@@ -508,8 +539,8 @@ state.comboIdeas = { ['cat:angle']: { staffId, name, week } }   // ideas brought
 ```
 
 - **Going:** `train` takes the cost, sets `trainedWeek` and `training`, and sends the person away for a conference or a course. It gives nothing yet and no longer emits `skillTrained`.
-- **Landing:** in the tick of `landsWeek`. That is the week the person is back from a conference or a course, and the next week for a workshop, whose person never leaves: time off that falls due while `training` is set starts after the landing. `training` goes back to null and everything lands in that tick: skills, xp, knowledge, meaning and brand.
-- **Reveal order of `stats`:** know-how, then meaning, for those that moved; then the skills, smallest rise first and biggest last, and on a tie the role's main skill last. A skill that rolled 0 is listed with `from === to`. Brand is left out.
+- **Landing:** in the tick of `landsWeek`. That is the week the person is back from a conference or a course, and the next week for a workshop, whose person never leaves: time off that falls due while `training` is set starts after the landing. `training` goes back to null and everything lands in that tick: skills, xp, meaning and brand.
+- **Reveal order of `stats`:** meaning, when it moved; then the skills, smallest rise first and biggest last, and on a tie the role's main skill last. A skill that rolled 0 is listed with `from === to`. Brand is left out.
 - **Which skills:** a workshop raises the chosen one and always gives something. A course raises the two skills the person's role uses most, and a conference their main one and one other the role uses, picked on the return. A role that uses one skill gets both rolls on it. If every roll is 0, the main skill gets 1.
 - **Results vary** within the ranges in `B.training`. The rolls come from a random stream of their own, so a game in which nobody trains is unchanged.
 - **Level-ups and a promotion from the training's xp happen in the same tick.** Their own events still follow (`levelUp`, `promoted`), and `trainingLanded` comes first, with `stats`, `level` and `salary` already covering them, so a scene shows one old and one new value for each. `skillTrained` is emitted for each skill that rose, and its `gain` is the training's part only, without what a level-up added.
@@ -541,10 +572,11 @@ Advice = {
   since          // the game week this topic's current episode began: when its key started applying. A key that stops applying and later returns starts a new episode; a tier change within an episode keeps since
   options        // [{ text, target }]: two or three things the player could do about it, each a real action available now
                  // text: short, a suggestion not an order ('Put someone on sales', 'Send Priya on time off'); no menu name in it, the target names the place
-                 // target: { panel, arg?, assign?, tab?, focus?, note? }: the menu where it's done, as in Advice.target, plus optional landing hints for ui:
+                 // target: { panel, arg?, assign?, tab?, focus?, menteeId?, note? }: the menu where it's done, as in Advice.target, plus optional landing hints for ui:
                  //   assign: { type, targetId|null }, with panel 'staff' and a staffId arg: the assignment ui preselects and highlights in that person's work picker
                  //   tab: 'hire', with panel 'staff' and no arg: open the Hire tab
-                 //   focus: 'training'|'timeOff', with panel 'staff' and a staffId arg: highlight that control on the person's screen
+                 //   focus: 'training'|'timeOff'|'mentor', with panel 'staff' and a staffId arg: highlight that control on the person's screen
+                 //   menteeId: with focus 'mentor', whose arg is the mentor: the junior ui preselects there; it takes effect only when the player confirms
                  //   note: one line ui shows beside the control saying why ('Working next to Priya on Ledgerly v2 spreads what she knows.')
 }
 ```
@@ -607,7 +639,7 @@ state.needsLeft: { [key]: { week, level } }   // default {}; week: when it was l
 
 ## Squads (#938)
 
-Named groups the player staffs and posts as a unit. A layer over per-person assignments: posting a squad dispatches the ordinary assignment for each member, so output, maintenance, oversight and knowledge work as before. People outside any squad are unaffected.
+Named groups the player staffs and posts as a unit. A layer over per-person assignments: posting a squad dispatches the ordinary assignment for each member, so output, maintenance and oversight work as before. People outside any squad are unaffected.
 
 ```
 state.squads = [{ id, name, memberIds: [staffId], leadId: staffId | null,
@@ -618,8 +650,8 @@ state.squads = [{ id, name, memberIds: [staffId], leadId: staffId | null,
 - At most 6 squads. A person is in at most one squad; membership lives only on the squad, and ui looks it up there.
 - A member whose assignment doesn't match the squad's posting is "on loan". That is derived, never stored. A plain `assign` of a member leaves them in the squad, on loan.
 - Unlock: squads unlock the first week the company reaches the Office Floor or 8 staff, recorded as `unlocks.squads = week`. Actions check that key, not the current headcount, so squads stay unlocked if headcount drops.
-- Postings are `project`, `maintenance` or `support`, plus `idle` for a benched squad. Other assignments (sales, marketing, security, oversight, mentoring) stay per person; a member on one of those is on loan.
-- After a squad's project ships a new product with `afterLaunch: 'upkeep'`: the crew is the squad's engineers ranked by knowledge (the sim tracks general knowledge, not per product), taken in order until their maintenance capacity covers the new product's maintenance need under the ordinary maintenance rule, and at least one. The crew goes to maintenance. The rest are benched: posting `{ type: 'idle', targetId: null }`, `benchUntil = week + B.squadBenchWeeks` (2). When that week arrives, benched members go back to their default work and the squad's posting becomes `maintenance`. With `afterLaunch: 'maintenance'` everyone goes to maintenance, as for people outside squads. Under `'upkeep'`, an update, migration or other project that makes no new product gets no crew: the whole squad is benched.
+- Postings are `project`, `maintenance` or `support`, plus `idle` for a benched squad. Other assignments (sales, marketing, security, oversight) stay per person; a member on one of those is on loan.
+- After a squad's project ships a new product with `afterLaunch: 'upkeep'`: the crew is the squad's engineers ranked by `personKnowHow` (general, not per product), taken in order until their maintenance capacity covers the new product's maintenance need under the ordinary maintenance rule, and at least one. The crew goes to maintenance. The rest are benched: posting `{ type: 'idle', targetId: null }`, `benchUntil = week + B.squadBenchWeeks` (2). When that week arrives, benched members go back to their default work and the squad's posting becomes `maintenance`. With `afterLaunch: 'maintenance'` everyone goes to maintenance, as for people outside squads. Under `'upkeep'`, an update, migration or other project that makes no new product gets no crew: the whole squad is benched.
 - If a squad's posted project is cancelled, the squad is benched the same way, with no crew.
 - `crewIds` are members left on a product's maintenance after a launch. `postSquad` skips them (reason 'On maintenance crew'), and they count as working the squad's posting for cohesion. A member leaves the crew when assigned elsewhere by hand, when the squad is posted to maintenance, when their product is retired, when they're removed from the squad or it's disbanded, or when they leave the company. A crew member is shown as "on upkeep", never "on loan": the on-loan rule applies only to members outside `crewIds`. Old saves load `crewIds: []`.
 - Cohesion starts at 0 when a squad forms and rises by `1 / B.squadCohesionWeeks` (12) each week that at least half its members work its posting, up to 1. Anyone joining or leaving halves it.
@@ -676,7 +708,7 @@ state.outage = null | { productId, kind, severity, weeks, unrecoverable,
 - The postmortem, by kind:
   - Agent kinds: the SEV decision (same eventIds, `INCIDENT_EVENT[kind]`) is raised from `incidentResolved` instead of at the alarm, with `vars` carrying `incidentKind`, `incidentSeverity`, `incidentDown`, `incidentWeeks`, `incidentCost`, `incidentResponders`, `incidentHelped` and `incidentHurt` (the event's kind, severity, wentDown, weeks, cost, responderIds, helped and hurt; a decision saved without the first three shows neither the severity nor "back up"), so the summary and the write-up's responders survive a save and reload while the decision is pending. It keeps its first two choices, drops "Publish a public postmortem", and adds the two below.
   - Security kinds: the decision stays at the alarm, since its choices respond to the attack (pay the ransom, restore from backups). The resolution card offers only the two below, as a small follow-up decision (`incident_postmortem`), whose `vars` carry the same keys.
-  - "Write it up properly": responders respond `B.postmortemWeeks` (1) more week, tech debt -`B.postmortemDebt` (5), responders' knowledge +`B.postmortemKnowledge` (3), and each responder loses `B.postmortemMeaning` meaning unless Blameless Postmortems is on.
+  - "Write it up properly": responders respond `B.postmortemWeeks` (1) more week, tech debt -`B.postmortemDebt` (5), each responder gains `B.postmortemXp` xp, and each loses `B.postmortemMeaning` meaning unless Blameless Postmortems is on.
   - "Patch and move on": tech debt +`B.patchDebt` (3).
 
 ## NOC (#342)
@@ -821,12 +853,22 @@ person.taste                    // a STATIONS id
 
 ## Water cooler (#1640)
 
-Where people trade what they know. The Espresso Machine is the Energy item; the cooler spreads knowledge.
+Where people trade what they know. The Espresso Machine is the Energy item; the cooler helps people learn from the most experienced person nearby.
 
 - Item `water_cooler` replaces `coffee_corner`: furniture, 2x1, price `B.cooler.price`. It inherits the corner's placement data (outdoor permission and the clear row in front), so migrated offices stay legal. Effect: adjacency `{ radius: B.cooler.radius, key: 'knowledgeShare', value: B.cooler.share }`.
 - Saves: `normalize()` turns a placed `coffee_corner` into a `water_cooler` on load, keeping position, rotation and level, with no SAVE_VERSION change. The id `coffee_corner` no longer exists after load.
-- `knowledgeShare`, applied weekly by the knowledge system: each placed cooler has its own crowd, the human staff whose desks are within its radius, excluding agents, remote staff and anyone away. A crowd of 2 or more lifts each member by `share × (the crowd's highest knowledge − their own)`, at most `B.cooler.maxGain` a week. A desk in reach of two coolers counts once, in the crowd with the higher top. The effect sits outside `B.itemBonusCap` and pays nothing while the cooler is broken.
+- `knowledgeShare`, applied weekly: each placed cooler has its own crowd, the human staff whose desks are within its radius, excluding agents, remote staff and anyone away. A crowd of 2 or more gives each member xp, `share × (the crowd's highest level − their own)`, at most `B.cooler.maxGain` a week. A desk in reach of two coolers counts once, in the crowd with the higher top. The effect sits outside `B.itemBonusCap` and pays nothing while the cooler is broken.
 - When a cooler lifts someone by at least `B.cooler.notifyGain` in a week, at most once per cooler per `B.cooler.notifyWeeks`, the sim emits a toast with topic `'shared'`: `subjectId` is the person in that crowd with the largest gain that week (on a tie, whoever comes first in `state.staff`), `short` is 'Context shared', tone `good`, and the text names them and the crowd's top expert. ui shows it as a desk bubble, or a toast if no bubble claims it.
+
+## Office fridge (#3018)
+
+Dinner for whoever stays late. It only matters while Crunch Mode is on; without it, the fridge is there for its looks and its jokes.
+
+- Item `fridge`: furniture, 1x1, `unique` (a second one is refused with 'You already have one'), from the first office on, sold in every era, `frontFrom: 1`, price `B.fridge.price`, one level.
+- Effect `crunchStrain`, through itemBonus: Crunch Mode's extra tiredness (`B.crunchStrain`) is multiplied by 1 + its value, for the whole company. `B.fridge.crunchStrain` is negative. Ordinary work, outages and the Meaning that Crunch Mode costs don't change.
+- The sign on the door follows `state.flags.talk.jokes.joke_fridge_sign.step`: 0 before the first part (the door is bare), 1 put up, 2 has a footnote, 3 has a changelog, 4 taken down. When a company doesn't carry the joke, the entry is missing and the door shows the first sign all the time. Render reads it and keeps no copy.
+- Jokes and small talk that mention the fridge play only while the company owns one. If it's sold halfway through the sign's story, the step stays where it is and the next part waits for a new fridge. Without one, people can talk about not having one.
+- Saves: nothing to migrate.
 
 ## AI job interviews (#670)
 
@@ -893,7 +935,7 @@ state.asks: [{ id, kind, priority, week, expiresWeek, defaultChoice, ref, attack
 
 - The default is the event's own `defaultChoice`, else its entry in `src/data/ask-defaults.js`, else its choice with no effect. It applies only to something the player was shown and didn't answer; a prompt or letter takes its ignore outcome then, and the Yak line names what the team picked. It never costs more than answering cautiously.
 - With `B.pacing.askExpiry` on, at most `B.attention.queueCap` everyday asks wait; emergencies, must-answer asks and dated questions don't count. When another arrives, the least pressing, oldest everyday one expires at once and emits `askExpired`. With it off, nothing expires: `expireAsk` refuses with 'Expiry is off', and the queue has no cap.
-- An event the player must answer never expires by `expireAsk`, the cap, going stale or the bots' expiry, and does not count toward `queueCap`: its ask has `expiresWeek: null`, and `expireAsk` refuses it with 'This one needs an answer'. These are the era decisions, the CD-ROM choice of a 1990 start (`pre_cd_rom`), the VC offer, the acquisition offer, the mission tests, the company's mission, the moonshot pitch, the founders' last bet, the work policy, the moonshot's unveiling, the review of a four-day week (`four_day_week_review`) and, with `B.pacing.firstTest` on, the first user test (`first_user_test`). They wait behind emergencies and follow-ups and ahead of every other ask, at every speed, in the order they were raised. Above 1x, the ones with `opensEarly` go before the rest of them.
+- An event the player must answer never expires by `expireAsk`, the cap, going stale or the bots' expiry, and does not count toward `queueCap`: its ask has `expiresWeek: null`, and `expireAsk` refuses it with 'This one needs an answer'. These are the era decisions, the CD-ROM choice of a 1990 start (`pre_cd_rom`), the VC offer, the acquisition offer, the mission tests, the company's mission, the moonshot pitch, the founders' last bet, the work policy, the moonshot's unveiling, the review of a four-day week (`four_day_week_review`) and, with `B.pacing.firstTest` on, the first user test (`first_user_test`), and an event with `firstAsk: 'untilSeen'` until the player has seen it once (see "A question the first time"). They wait behind emergencies and follow-ups and ahead of every other ask, at every speed, in the order they were raised. Above 1x, the ones with `opensEarly` go before the rest of them.
 
 ```js
 opensEarly(ask) -> boolean   // pure export from src/sim/index.js: true for the must-answer asks that may open early above 1x (era decisions, the CD-ROM choice, the VC and acquisition offers, mission tests, the mission, the moonshot pitch and its unveiling, the last bet, the four-day-week review, and the first user test with `B.pacing.firstTest` on), false for the work policy and every other ask
@@ -930,15 +972,16 @@ isDated(ask) -> boolean   // pure export from src/sim/index.js: true for an ask 
 - **A question the first time:** an event with `firstAsk` in its data goes to the player until they have seen it once in this company. After that the office settles it like any other event.
 
 ```js
-firstAsk: 'always' | 'whenQuiet'   // on an event in src/data
+firstAsk: 'always' | 'whenQuiet' | 'untilSeen'   // on an event in src/data
 state.firstAsksSeen: [eventId]     // the marked events this company's player has seen, each once; "seen" as defined above
 ```
 
   - `'always'`: every roll is a question while the event is not in `firstAsksSeen`. `B.askRates.cardChance` doesn't settle it. If the same event is already waiting in `state.asks`, the roll does nothing.
   - `'whenQuiet'`: a question only when `state.asks` is empty and no decision is open. Otherwise that roll is settled as if the event had no mark, and the event stays unseen.
-  - It waits in the queue like any everyday ask and can run out. Unseen, it changes nothing, and it may be rolled again after `B.askRates.firstAskRetryWeeks`, or after its own cooldown if that is shorter. That holds for events that otherwise happen once a game, too.
-  - Saves without `firstAsksSeen` load with `[]`, so each marked event is asked once more.
-- **The office never takes anyone off a job.** When the office picks, in a `quietEvent` or as the default of a question left unanswered, it never picks a choice that changes the assignment of someone who isn't `idle`; mentoring and hard problems count as jobs. An idle person may be moved, so the office can still pair a junior with an idle senior. When no such choice is left, it picks one that moves nobody. The player's own answer has no such limit. Time off isn't an assignment: a no-show or a sabbatical still happens, and the person goes back to what they were doing.
+  - `'untilSeen'`: rolled like `'always'`, and the ask is a must-answer ask until the player has seen the event once: it has `expiresWeek: null`, nothing makes it run out, and it doesn't count toward `queueCap`. `opensEarly` is false for it, so above 1x it waits for the normal gap plus any time owed, and the watching-stretch hold applies to it. It opens even when its subject has left the company, as every ordinary question does. Once the event is in `firstAsksSeen`, its later asks are everyday ones. The marked events are the first question from whoever paid: `family_dinner` and `investor_growth_push`.
+  - An `'always'` or `'whenQuiet'` ask waits in the queue like any everyday ask and can run out. An unseen marked event changes nothing, and it may be rolled again after `B.askRates.firstAskRetryWeeks`, or after its own cooldown if that is shorter. That holds for events that otherwise happen once a game, too.
+  - Saves without `firstAsksSeen` load with `[]`, so each marked event is asked once more. In any save, a waiting ask for an `'untilSeen'` event the player hasn't seen loads with `expiresWeek: null`.
+- **The office never takes anyone off a job.** When the office picks, in a `quietEvent` or as the default of a question left unanswered, it never picks a choice that changes the assignment of someone who isn't `idle`; hard problems count as jobs. An idle person may be moved. Pairing a junior with a mentor moves nobody, so the office can always pick it. When no such choice is left, it picks one that moves nobody. The player's own answer has no such limit. Time off isn't an assignment: a no-show or a sabbatical still happens, and the person goes back to what they were doing.
 - **Always told:** three outcomes post an important Yak line: the result of an enterprise bid (`enterprise_rfp`), whoever chose to bid, with the reason when it is lost; a moonshot lab that carries on after its first check-in without the player's answer, with its weekly cost; and, in a 1990 start, ops reordering a product that sold out, with what it cost.
 - Old saves: a waiting must-answer ask stops running out, a waiting notice plays as one, and a mission or work policy that was raised but never answered is raised again. A save with `flags.nocBetAsked` set and `ops.noc` null loads with `ops.noc` 'humans', so the switch works.
 - Until they are answered, the company has no mission, and everyone works from the office.
@@ -1104,7 +1147,7 @@ costlyChoices(state, decision) -> [boolean]   // pure export from src/sim/index.
 - Opened from the queue, `askPresented` reports a small decision as `kind: 'prompt'` with its `promptId`, though `askQueued` said 'decision'.
 - A decision with more than three choices is never small, because a prompt holds two or three. Neither is one where a choice moves more than 10% of the cash in hand, in or out: nobody should win or lose that much by not answering.
 - `size` in the event's data overrides the rule, except for a price over half the cash in hand (below), which always wins. `agree` is false on every choice unless the event is 'company' by its data or by the rule. An event whose data sets 'company' also marks in data which of its choices ask.
-- The new interface asks for the second press on every choice of a 'company' card, so one press always means the same thing on one card. `agree` still says which choices change the company: UI marks those. Today's popup never asks twice.
+- UI asks for the second press on every choice of a 'company' card, so one press always means the same thing on one card. `agree` still says which choices change the company: UI marks those.
 - A choice changes the company when the company is still different a few years later and the player can't simply undo it. A choice that leaves things as they are never has `agree`.
 - A choice whose certain cost is over half the cash in hand makes `size` 'company' too, without setting `agree`: a stray press must not spend half the cash, and nothing is marked.
 - Both are saved with the open card or prompt. A save without them loads an open decision as `size: 'ordinary'` with `agree: false` on each choice, and a prompt with `size: null`.
@@ -1127,7 +1170,7 @@ brokenTime(state, product, health = product.health) -> { days, amount, often, wo
 ```js
 productCauses(state, productId) -> [{ key, label, detail, urgent, cost, fix, helpers }]   // pure export from src/sim/index.js; at most 3, biggest first. When the biggest three would all be fixed by an update, the last place goes to the biggest other cause that can be fixed now
 // detail: facts the game already shows ("Broken 3 days a week", "An update makes it feel newer", "Down for 2 weeks, 3 people on it"). urgent: an outage or an empty shelf, always first
-// cost: { amount, per, kind } | null; what the cause costs the product now. null for an outage, whose cost so far is on state.outage, and for an empty shelf that turned no buyer away this week
+// cost: { amount, per, kind } | null; what the cause costs the product now. null for an outage, whose cost so far is on state.outage, for an empty shelf that turned no buyer away this week, and for a boxed product's 'upTo' cause that would cost nothing in the next 52 weeks
 //   amount: whole dollars above 0, rounded to two digits that count (850, 1200, 13000)
 //   per: 'month' | 'week'
 //   kind: 'upTo', an estimate | 'missed', the sales an empty shelf missed this week, counting only the buyers it turned away, always per week
@@ -1145,7 +1188,8 @@ productCauses(state, productId) -> [{ key, label, detail, urgent, cost, fix, hel
 - Causes are ranked by the revenue each one costs. Nothing here draws game randomness.
 - `cost` says what a cause costs, never what fixing it brings in: "costs up to $13K a month" for 'upTo', "missed about $900 of sales this week" for 'missed', and "under $100" below 100. UI never writes it as a gain.
 - `per` matches the unit the product's income is shown in, so an amount can be read against it.
-- An 'upTo' amount is never more than that of an 'upTo' cause above it. The order holds until a lower cause is clearly bigger, so sim sends the amount of the one above until then.
+- For a boxed product, an 'upTo' amount is the average a week over the next 52 weeks, after the retailer's share: from the copies in use today, with and without the cause, as if the shelf stays stocked. UI says so: "costs up to $3.4K a week over the next year". A 'missed' amount is this week's alone.
+- An 'upTo' amount is never more than that of an 'upTo' cause above it that has one. The order holds until a lower cause is clearly bigger, so sim sends the amount of the one above until then.
 - The amounts overlap and add up to more than the product could earn. UI shows no total and marks no cause as the best to fix, and when two or more causes have an amount, a line under the list says "These overlap, so don't add them up."
 - A boxed product that is worn and short of upkeep has two causes, one per fix: its health ('patch') and its upkeep ('staff').
 - Everything a player reads calls this job maintenance. `upkeep` is only its name in ids and in this text.
@@ -1155,6 +1199,18 @@ productCauses(state, productId) -> [{ key, label, detail, urgent, cost, fix, hel
 - On a boxed product, short upkeep can be listed even at full health, because it is what wears the product down. An online product's upkeep cause goes away once its health is back.
 - A burnt-out person (`Staff.mood` 'burnout') is offered only when nobody else can do the job, and UI writes "burnt out" on that row, because someone who burnt out on low Meaning can still have full Energy.
 - The founder rival's pull is a cause of its own, named after it ("<rival> is taking customers"), with `fix: 'update'`. "Bigger rivals" covers only the big company in that market.
+
+### Product owners (#2572)
+
+The game picks a product's owner; no action sets it.
+
+- At a launch and at each finished update, `ownerId` becomes the highest-level person on that project's team. On a tie, whoever joined the company first.
+- An update that finishes with nobody left on its team keeps the owner it had.
+- A won moonshot and an acquired product start with `ownerId: null`, until their first update.
+- When the owner leaves the company, or the product is shut down, `ownerId` is null.
+- An owner in a save from before this rule stays until that product's next update.
+- Owning a product changes no numbers. When a product is shut down, the people who built it still lose Meaning.
+- Render uses `ownerId` to pick who reacts to the product's news. UI shows the owner's name as text, and nothing where it is null.
 
 ### Why a launch scored what it did (#2814)
 
@@ -1185,7 +1241,6 @@ product.launchNote: boolean                       // saved; true from a new prod
 - **The note stays until the player dismisses it,** at any speed and through a save and a load. It doesn't stop the clock and holds no question back. It goes when the product is shut down or sold.
 - UI shows one note at a time, the newest by `launchedWeek`, with the number of others waiting. Pressing it opens the full card.
 - **The quiet after it:** a new product's launch with `card` false starts the attention clock's quiet run, as the closing of a card does.
-- The classic interface shows a card for every new product and no notes.
 
 ### The first $1M month (#2817)
 
@@ -1279,7 +1334,7 @@ restOptions(state, staffId) -> [{ kind, action, label, change, worse, cost }]   
 jobAfterLeave(state, person) -> { type, targetId } | null   // pure export from src/sim/index.js; works while paused; null for someone who is here
 ```
 
-- After a vacation, time off, sick leave, a conference or a course, people go back to the job they had, mentoring included. When that job is gone, and always after a sabbatical, they go to their role's usual one.
+- After a vacation, time off, sick leave, a conference or a course, people go back to the job they had, and mentoring goes on. When that job is gone, and always after a sabbatical, they go to their role's usual one.
 - UI may say where someone away will be: "Back in 2 weeks, on Legalese".
 
 ### Sick leave (#2572)

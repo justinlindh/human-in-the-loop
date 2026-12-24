@@ -39,6 +39,11 @@
 .hitl.nxt .nx-pp > section { display: flex; flex-direction: column; gap: 0.35em; }
 .hitl.nxt .nx-pp h3 { display: flex; justify-content: space-between; gap: 0.6em; margin: 0; font-size: 0.85em; }
 .hitl.nxt .nx-pp-aside { font-weight: 400; }
+.hitl.nxt .nx-pp-levelwhat { margin: 0 0 0.5em; font-size: 0.9em; }
+/* The skill the job goes by. */
+.hitl.nxt .nx-counts { background: var(--held); border-radius: 6px; box-shadow: 0 0 0 2px var(--ink); padding: 0.1em 0.35em 0.25em; }
+.hitl.nxt .nx-counts > .nx-countsline { grid-column: 1 / -1; }
+.hitl.nxt .nx-countsline { font-size: 0.85em; font-weight: 800; }
 .hitl.nxt .nx-pp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3em 0.6em; }
 .hitl.nxt .nx-pp-head h2 { margin: 0; min-width: 0; font-size: 1.25em; }
 .hitl.nxt .nx-pp-head .pager { display: flex; gap: 0.4em; margin-left: auto; }
@@ -105,7 +110,7 @@
 /* The button is the touch target, so the heading takes none of its own. */
 .hitl.nxt .nx-cmp th::after { content: none; }
 .hitl.nxt .nx-cmp th .btn { width: 100%; min-height: 40px; display: inline-flex; align-items: center; justify-content: flex-start; gap: 3px; padding-inline: 0.5em; font-size: inherit; white-space: nowrap; }
-.hitl.nxt .nx-cmp th.num .btn, .hitl.nxt .nx-cmp :is(th, td):is(.nx-c-level, .nx-c-pay, .nx-c-energy, .nx-c-meaning, .nx-c-knowledge, .nx-c-features, .nx-c-polish, .nx-c-reliability, .nx-c-novelty) .btn { justify-content: flex-end; }
+.hitl.nxt .nx-cmp th.num .btn, .hitl.nxt .nx-cmp :is(th, td):is(.nx-c-level, .nx-c-pay, .nx-c-energy, .nx-c-meaning, .nx-c-features, .nx-c-polish, .nx-c-reliability, .nx-c-novelty) .btn { justify-content: flex-end; }
 .hitl.nxt .nx-cmp th.on .btn { background: var(--turn); }
 .hitl.nxt .nx-cmp td { background: var(--row); padding: 0.25em 0.5em; height: 40px; white-space: nowrap; }
 .hitl.nxt .nx-cmp td.num { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }

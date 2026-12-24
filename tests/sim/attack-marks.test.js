@@ -11,18 +11,18 @@ import { game, addStaff, addProduct } from './helpers.js';
 const RESCUE = 'outage_unfixable';
 const waiting = (s, id) => (s.asks ?? []).filter((a) => a.ref.eventId === id);
 
-// A company nobody can debug: one product, and staff who know none of it.
+// A company nobody can debug: one product, a pile of debt, and staff who know as little of it as anyone can.
 function lost(seed) {
   const s = game(seed);
   s.cash = 1e6;
   s.asks = [];
   s.comprehensionDebt = 100;
-  for (const p of s.staff) { p.knowledge = 0; p.skills.reliability = 1; }
+  for (const p of s.staff) { p.level = 1; p.skills.reliability = 1; }
   return { s, product: addProduct(s) };
 }
 const learn = (s) => {
   s.comprehensionDebt = 0;
-  for (let i = 0; i < 4; i++) addStaff(s, 'engineer', 'senior', { knowledge: 100, assignment: { type: 'maintenance', targetId: null } });
+  for (let i = 0; i < 4; i++) addStaff(s, 'engineer', 'senior', { level: 15, assignment: { type: 'maintenance', targetId: null } });
 };
 const attack = (s, more) => { const ctx = makeCtx(s); landIncident(ctx, { kind: 'supply_chain', severity: 5, caught: false, model: null, ...more }); return ctx; };
 

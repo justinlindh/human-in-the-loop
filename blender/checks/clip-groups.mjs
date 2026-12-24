@@ -1,6 +1,6 @@
 // Which clip groups run where, so a group can never be skipped without a word (used by clip.mjs and
 // scripts/studio/clip.mjs).
-import { OWN_PAGES, ERA_SEATS, CUTAWAYS, LAUNCH_ERAS, GOODBYES, ENDINGS } from './clip-pages.js';
+import { OWN_PAGES, ERA_SEATS, CUTAWAYS, LAUNCH_ERAS, GOODBYES, ALARMS, ENDINGS } from './clip-pages.js';
 
 // Each group of checks and the names of its cases (the fixed part; desk, head and use cases add ids).
 export const GROUPS = {
@@ -22,6 +22,7 @@ export const GROUPS = {
   respond: ['moment:respond:rack', 'moment:respond:desk', 'moment:respond:stuck', 'moment:respond:through', 'moment:respond:caught'],
   training: ['moment:training:'],
   launch: ['moment:launch:'],
+  fridge: ['moment:fridge:'],
   million: ['moment:million:'],
   'million-hq': ['hq:moment:million:'],
   growth_scene: ['moment:growth_scene:'],
@@ -29,6 +30,7 @@ export const GROUPS = {
   'growth_scene-dotcom': ['dotcom:moment:growth_scene:'],
   ...Object.fromEntries(LAUNCH_ERAS.map(([id]) => [`launch-${id}`, [`${id}:moment:launch:`]])),
   ...Object.fromEntries(GOODBYES.map((id) => [`goodbye-${id}`, [`${id}:moment:goodbye:`]])),
+  ...Object.fromEntries(ALARMS.map((id) => [`first_alarm-${id}`, [`${id}:moment:first_alarm:`]])),
   ...Object.fromEntries(ENDINGS.map((id) => [`ending-${id}`, [`${id}:moment:ending:`]])),
   control: ['control:head-through-slab'],
   ...Object.fromEntries(CUTAWAYS.map(([id]) => [`cutaway-${id}`, [`${id}:cutaway:`]])),

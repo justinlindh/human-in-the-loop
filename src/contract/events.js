@@ -5,12 +5,12 @@ export const EVENT_TYPES = [
 
 export const ACTION_TYPES = [
   'hire', 'fire', 'assign', 'train', 'choosePath', 'placeItem', 'moveItem', 'upgradeItem', 'sellItem', 'retire', 'startProject', 'setAutomation', 'setPolicy',
-  'runCampaign', 'setOwner', 'killProduct', 'upgradeOffice', 'buyAudit', 'setTooling',
+  'runCampaign', 'killProduct', 'upgradeOffice', 'buyAudit', 'setTooling',
   'callConsultants', 'resolveDecision', 'ipo',
 ];
 
 export const ASSIGNMENT_TYPES = [
-  'project', 'maintenance', 'oversight', 'mentor', 'hardProblem', 'support',
+  'project', 'maintenance', 'oversight', 'hardProblem', 'support',
   'sales', 'security', 'marketing', 'idle', 'sabbatical',
 ];
 

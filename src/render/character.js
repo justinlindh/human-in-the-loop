@@ -12,9 +12,9 @@ import { emoteBob, emoteMaterial, emotePop } from './emotes.js';
 import { bakedMaterial, bakeParts } from './bake.js';
 import { createTrail, hairTrail, SCARF_TRAIL } from './trail.js';
 import { rigClips, rigEnabled } from './rig.js';
-import { createFaceGeometry, faceWeights, closeEyes, EYE_SHAPES, bakeFace, poseFace, EXPRESSIONS, MORPHS, OWN_GAZE } from './face.js';
+import { createFaceGeometry, eyeColors, faceWeights, closeEyes, EYE_SHAPES, bakeFace, poseFace, EXPRESSIONS, MORPHS, OWN_GAZE } from './face.js';
 import { draw } from './rand.js';
-import { tiredPose } from './tired.js';
+import { rousedPose, tiredPose, tiredTurn } from './tired.js';
 
 // Chibi assembly from the named parts in chibi.glb, animated with plain transforms.
 // Pivots: neck (head parts), waist (torso parts), shoulder (arm), wrist (hand), hip (leg), ankle (shoe).
@@ -38,7 +38,7 @@ export const SLAP_AT = 0.5;
 
 const ANIMS = ['idle', 'typing', 'walk', 'run', 'slumped', 'burnout', 'celebrate', 'sip', 'cupsip', 'eat', 'recoil', 'peer', 'shoulder', 'swing', 'sigh', 'fan', 'despair', 'readpaper', 'readpapersit', 'slump', 'fanfrantic', 'carryhold', 'shoulderwalk', 'batswing', 'hide', 'flinch', 'pointscreen', 'wave', 'carry',
   'lie', 'sit', 'sprawl', 'play', 'paddle', 'browse', 'water', 'groan', 'playsit', 'read', 'study', 'nap', 'tired', 'desknap', 'point', 'press', 'whisper', 'shake', 'facepalm', 'facepalmsit', 'pet', 'fidget', 'dilemma',
-  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare', 'reachbag', 'studyup', 'showplate', 'putplate', 'holdcheck', 'holdcheckwalk', 'bouncecheck', 'headshake', 'gotit', 'shrug', 'nodsit'];
+  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare', 'reachbag', 'studyup', 'showplate', 'putplate', 'holdcheck', 'holdcheckwalk', 'bouncecheck', 'headshake', 'gotit', 'shrug', 'nodsit', 'fridgepull', 'fridgepush', 'fridgestare', 'fridgetake', 'suspect'];
 // Dances always play their authored clips (rig on or off); the procedural pose is a stand-in bounce
 // for the moment before the rig model has loaded.
 const ALWAYS_CLIP = /^dance_/;
@@ -86,18 +86,19 @@ const BALD = 17;
 const BEARD_PARTS =new Set(['moustache', 'goatee', 'short', 'full']);   // stubble is drawn on the face
 const BLUSH = new THREE.Color(PALETTE.blush);
 function faceFor(look, skin, hair, ink, shine, head) {
-  const f = look.face, key = [f.eyes, f.brow, f.age, f.marks, f.iris, f.beard === 'stubble', f.side, look.skin, look.hairColor, head?.geometry.id].join('|');
+  const f = look.face, light = !!getTemplate('chibi').userData.light, key = [f.eyes, f.brow, f.age, f.marks, f.iris, f.beard === 'stubble', f.side, look.skin, look.hairColor, head?.geometry.id, light].join('|');
   let g = FACES.get(key);
   if (!g) {
     const s = skin.clone().convertLinearToSRGB(), dark = 0.2126 * s.r + 0.7152 * s.g + 0.0722 * s.b < DARK_SKIN_LUMA;
     const on = (color, tint = false) => ({ ...ink, color, tint, roughness: tint ? 0.75 : ink.roughness });
+    const eye = eyeColors(skin, mat(f.iris).color);
     g = createFaceGeometry({
-      ink, shine, iris: on(mat(f.iris).color), mouth: dark ? on(FACE_MOUTH_DARK) : ink,
+      ink, shine, iris: on(eye.iris), ring: eye.ring && on(eye.ring), white: on(eye.white), mouth: dark ? on(FACE_MOUTH_DARK) : ink,
       // Brows follow the hair, darkened enough to read on any skin.
       brow: on(hair.clone().lerp(ink.color, 0.5)),
       skin: on(skin, true), mark: on(skin.clone().multiplyScalar(dark ? 0.42 : 0.6), true), mole: on(skin.clone().multiplyScalar(0.22), true),
       blush: on(skin.clone().lerp(BLUSH, dark ? 0.3 : 0.55), true), stubble: on(skin.clone().lerp(hair.clone().lerp(ink.color, 0.6), dark ? 0.7 : 0.6), true),
-    }, head, f);
+    }, head, { ...f, light });
   }
   FACES.delete(key);
   FACES.set(key, g);
@@ -601,6 +602,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
 
   // Animation state
   let anim = 'idle';
+  let rouseTo = false, roused = false, armsClear = false;   // a tired person sat up for somebody (rouse)
   let t = rand() * 10;
   let animT = 0;
   let blinkIn = 2 + rand() * 3;
@@ -1192,7 +1194,10 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         break;
       }
       case 'tired':
-        tiredPose(tgt, t, phase, TYPE_REACH);
+        // Slumping again waits for the turn on one elbow, which is the shortest way down from there.
+        if (rouseTo) roused = true; else if (roused && tiredTurn(t, phase).turn === 'prop') roused = false;
+        armsClear = roused && rousedPose(tgt, cur, TYPE_REACH);
+        if (!roused) tiredPose(tgt, t, phase, TYPE_REACH);
         break;
       case 'desknap': {
         // A short nap on folded arms, gently breathing: sat back like burnout so the head rests on
@@ -1359,6 +1364,42 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         tgt.headZ = s(t * 0.4) * 0.12;
         break;
       }
+      // At the fridge (fridge.js): a hand on the handle, weight back; the same hand pushing it shut; the
+      // long look, one hand up on the door, the head going from shelf to shelf; and a hand going in.
+      case 'fridgepull':
+        tgt.armRX = -1.45; tgt.armRZ = -0.1;
+        tgt.lean = -0.1;
+        tgt.headX = 0.05;
+        break;
+      case 'fridgepush':
+        tgt.armLX = -1.5; tgt.armLZ = -0.25;
+        tgt.lean = 0.1;
+        break;
+      case 'fridgestare': {
+        const shelf = Math.tanh(2.5 * s(t * 0.9 + phase));
+        tgt.armRX = -0.95; tgt.armRZ = -0.7;     // a hand to the chin, thinking about it
+        tgt.armLX = 0.1; tgt.armLZ = 0.25;
+        tgt.headX = 0.06 + shelf * 0.16;
+        tgt.headY = s(t * 0.6 + phase) * 0.14;
+        tgt.headZ = s(t * 0.45 + phase) * 0.14;
+        tgt.lean = 0.1;
+        tgt.bodyY = s(t * 1.6 + phase) * 0.006;
+        break;
+      }
+      case 'fridgetake':
+        tgt.armRX = -1.6; tgt.armRZ = -0.05;
+        tgt.armLX = -1.2; tgt.armLZ = -0.75;
+        tgt.lean = 0.24;
+        tgt.headX = 0.05;
+        break;
+      // Which of them was it: arms down, leaning in a little, the head going slowly along the room.
+      case 'suspect':
+        tgt.headY = s(t * 1.5) * 0.55;
+        tgt.headZ = 0.1;
+        tgt.lean = 0.12;
+        tgt.armLX = tgt.armRX = 0.15;
+        tgt.armLZ = 0.35; tgt.armRZ = -0.35;
+        break;
       case 'water':
         tgt.lean = 0.2;
         tgt.headX = 0.25;
@@ -1733,6 +1774,11 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
     // there is room for: beside a shelf the shoulders still turn, but the head stays over the feet.
     setPass(side, ahead = 0, lean = 1) { passTo = tighten(side); passBowTo = tighten(ahead); passLeanTo = lean; },
     get pass() { return { side: pass, ahead: passBow }; },
+    // Somebody has a tired person's attention: they sit up from the desk, and slump again some seconds after.
+    // `leaning` is whether their arms are still on it.
+    rouse(on) { rouseTo = on; },
+    get roused() { return anim === 'tired' && roused; },
+    get leaning() { return anim === 'tired' && !(roused && armsClear); },
     // While on, a strong reaction shows on the face only: the head keeps facing what a scene set it to.
     setHeadSteady(on) { headSteady = !!on; },
     // Mouth opening for speech, 0..1 (a voice take's loudness envelope).

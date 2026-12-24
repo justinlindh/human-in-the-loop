@@ -46,7 +46,19 @@ export function tiredPose(out, t, phase, reach) {
   return out;
 }
 
-const CUP_H = 0.15, CUP_R = 0.06;   // a cup's height, and its widest at the foot
+// Sat up for somebody, hands over the keys, from the pose `cur` they were in. The arms come up over the
+// desk before they close, as a yawn's do, so the hands never pass through it. Returns whether they are
+// clear of the desk, so the chair can turn.
+const CLOSED = 0.18, NEARLY = 0.1;   // radians the arms point inwards at the keys, and near enough to that
+export function rousedPose(out, cur, reach) {
+  const closed = Math.abs(cur.armLZ - CLOSED) < NEARLY && Math.abs(cur.armRZ + CLOSED) < NEARLY;
+  const high = reach - 0.45, up = cur.armLX < high + 0.25 && cur.armRX < high + 0.25;
+  const armX = closed ? reach - 0.18 : high;
+  Object.assign(out, { lean: 0.1, headX: 0, armLX: armX, armRX: armX, armLZ: closed || up ? CLOSED : cur.armLZ, armRZ: closed || up ? -CLOSED : cur.armRZ });
+  return closed;
+}
+
+const CUP_H = 0.15, CUP_R = 0.06;  // a cup's height, and its widest at the foot
 const FOOT_R = 0.05, RIM_R = 0.066;   // a cup's foot, and the rim the next one stands on
 const CUPS_MIN = 4, CUPS_MAX = 7;
 // The less Energy, the taller the stack: from four cups at the limit to seven at `least`, where they burn out.

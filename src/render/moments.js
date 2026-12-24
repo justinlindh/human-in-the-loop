@@ -50,7 +50,7 @@ const IDLE_W = { idle: 4, maintenance: 1, support: 0.8, sales: 0.8, marketing: 0
 const BODY_R = 0.22;
 const HEAD_ROOM_M = 0.3;     // room off furniture and walls a stander needs for the head to lean in
 // The moments this module plays, for checks that need to know what exists (blender/checks/stage.mjs).
-const KINDS = ['pet', 'robot', 'pizza', 'screen', 'hammer', 'carrier', 'printer', 'visitor', 'letter', 'fumes', 'growth', 'company_party', 'respond', 'y2k', 'deal', 'fired', 'farewell', 'game', 'click', 'music', 'ai_interview', 'training', 'growth_scene', 'million', 'launch', 'ending', 'goodbye'];
+const KINDS = ['pet', 'robot', 'pizza', 'screen', 'hammer', 'carrier', 'printer', 'visitor', 'letter', 'fumes', 'growth', 'company_party', 'respond', 'y2k', 'deal', 'fired', 'farewell', 'game', 'click', 'music', 'ai_interview', 'training', 'growth_scene', 'million', 'launch', 'ending', 'goodbye', 'fridge', 'first_alarm'];
 const READ_S = 2.2, SLUMP_S = 2.0;   // the letter moment: reading it, then the reaction
 const CHAIR_ROLL = 0.64;     // how far a chair rolls back when someone gets up from it
 const RIDE_BACK = 0.11;      // how far they ride back on it first: the longest legs out from under the desk, clear of the chair

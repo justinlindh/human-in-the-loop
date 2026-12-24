@@ -65,8 +65,10 @@ describe('era takeover', () => {
     expect(first.flags).not.toHaveProperty('botStandup');
     const { founding, flags, ...company } = first;
     const { founding: oldFounding, flags: oldFlags, ...oldCompany } = original;
-    const { botDecorFull, botStandup, ...playerFlags } = oldFlags;
-    // The predecessor's launches don't count for the player (launch-note.test.js).
+    const { botDecorFull, botStandup, longestServedLeft, ...playerFlags } = oldFlags;
+    expect(first.flags).not.toHaveProperty('longestServedLeft');
+    // The predecessor's launches don't count for the player (launch-note.test.js), nor do the people who
+    // left it (longest-served.test.js).
     expect(flags).toEqual({ ...playerFlags, launchedIn: {} });
     expect(company).toEqual({ ...oldCompany, products: oldCompany.products.map((p) => ({ ...p, launchNote: false })) });
     expect(founding).toEqual({ ...oldFounding, startMode: 'takeover', takeoverEra: startEra,

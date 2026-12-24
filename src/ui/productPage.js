@@ -4,7 +4,8 @@
 import { h, fmtMoney } from './dom.js';
 import { B } from '../sim/balance.js';
 import { roleName } from './content.js';
-import { portrait } from './widgets.js';
+import { portrait, confirmButton } from './widgets.js';
+import { ownerLine, productMoney, productTrend, weekMoney } from './panels/yourProducts.js';
 import { assignmentText, projectLabel } from './panels/common.js';
 import { STRAIN_WARN, strainOf } from './v2content.js';
 import { customerChange, productCauses, CAUSE_JOBS } from '../sim/causes.js';
@@ -36,11 +37,19 @@ const num = (n) => Math.round(n).toLocaleString('en-US');
 // Which way the count is going in the week ahead.
 const trend = (net) => (net < 0 ? `losing ${num(-net)} a week` : net > 0 ? `gaining ${num(net)} a week` : 'holding steady');
 
-// What a cause costs the product now, from the sim's estimate; never worded as something a fix would bring in.
+// What a cause costs the product, from the sim's estimate; never worded as something a fix would bring in. A
+// weekly estimate is a boxed product's, averaged over the coming year.
 export function costWords({ amount, per, kind }) {
   const sum = amount < 100 ? 'under $100' : null;
   if (kind === 'missed') return `missed ${sum ?? `about ${fmtMoney(amount)}`} of sales this week`;
-  return `costs ${sum ?? `up to ${fmtMoney(amount)}`} a ${per}`;
+  return `costs ${sum ?? `up to ${fmtMoney(amount)}`} a ${per}${per === 'week' ? ' over the next year' : ''}`;
+}
+
+// The line under a cause. A boxed product's cause with no amount and nothing urgent about it would lose no
+// sales this year, and says so, or its row would look broken.
+export function causeCost(p, c) {
+  if (c.cost) return costWords(c.cost);
+  return p.boxed && !c.urgent ? 'loses no sales this year: everyone who wants it has a copy' : null;
 }
 
 // What an outage is holding up for someone on it: the game puts them there, whatever they were doing.
@@ -89,6 +98,30 @@ function outage(ctx, s, p, o) {
           : [h('p', { text: 'Nobody is free to respond.' })]),
         h('div.nx-consult', null, h('span', { text: 'Or have consultants fix it right away.' }), call('btn'))),
   ];
+}
+
+// The week's sum for this product, line by line.
+function week(s, p) {
+  const m = productMoney(s, p);
+  const row = (label, amount, cls = '') => h(`div${cls}`, null, h('span', { text: label }), h('b.num', { text: weekMoney(amount) }));
+  return h('section.nx-causes', null,
+    h('div.nx-sechead', null, h('b', { text: 'What it brings in a week' }), h('span', { text: productTrend(s, p).word })),
+    h('div.yp-week', null,
+      m.monthly || !p.boxed ? row(p.boxed ? 'Service income' : 'Subscriptions', m.monthly) : null,
+      p.boxed ? row('Box sales', m.boxes) : null,
+      m.model ? row('AI model for its customers', -m.model) : null,
+      row('Brings in', m.net, '.yp-net')),
+    h('p.small.muted', { text: 'Salaries and rent are the company\'s, not split over products.' }));
+}
+
+function actions(ctx, s, p, leave) {
+  const updating = s.projects.some((j) => j.kind === 'update' && j.productId === p.id);
+  return h('div.yp-acts', null,
+    updating ? h('span.pill.good', { text: 'Updating...' })
+      : h('button.btn.blue', { type: 'button', onclick: () => { if (ctx.act({ type: 'startProject', kind: 'update', productId: p.id }).ok) ctx.sfx?.('confirm'); } }, 'Update'),
+    !s.unlocks || s.unlocks.marketing != null ? h('button.btn', { type: 'button', text: 'Promote', onclick: () => leave('marketing', { productId: p.id }) }) : null,
+    h('span.spacer'),
+    confirmButton('Kill', 'Really kill?', 'danger', () => ctx.act({ type: 'killProduct', productId: p.id })));
 }
 
 // The buttons for a cause that no person fixes.
@@ -144,22 +177,24 @@ export function createProductPage(ctx) {
       h('div.nx-sechead', null, h('b', { text: o ? 'What else is costing it' : 'What is costing it' }), rest.length ? h('span', { text: 'biggest first' }) : null),
       ...(rest.length ? rest.flatMap((c) => [h(`div.nx-cause${c.urgent ? '.nx-urgent' : ''}`, { dataset: { cause: c.key } },
         h('div.nx-who', null, h('b', { text: c.label }), h('span', { text: c.detail }),
-          c.cost ? h('span.nx-cost', { text: costWords(c.cost) }) : null,
+          causeCost(p, c) ? h('span.nx-cost', { text: causeCost(p, c) }) : null,
           !o && c.fix === 'staff' && c.helpers.length ? h('span.nx-above', { text: 'The people above can help' }) : null),
         o && staffed.includes(c) ? choose(c) : fixButton({ act: ctx.act, open: leave }, p, c)),
       o && staffed.includes(c) && chosen.has(c.key) ? helpers(s, c, redraw) : null])
         : [h('p', { text: 'Nothing is costing it customers right now.' })]),
       rest.filter((c) => c.cost).length > 1 ? h('p.nx-overlap', { text: 'These overlap, so don\'t add them up.' }) : null) : null;
     return [
-      ...(o ? [...outage(ctx, s, p, o), list] : [
+      ...(o ? [...outage(ctx, s, p, o), week(s, p), list] : [
         h('div.nx-pstate', null,
           h('span', null, `${p.boxed ? 'Copies out' : 'Customers'}: ${num(p.boxed?.installed ?? p.customers)}, `,
             h(`span.nx-trend${net < 0 ? '.nx-losing' : ''}`, { text: trend(net) })),
           h('span', { text: down[0].toUpperCase() + down.slice(1) })),
-        ...staffed.map((c) => helpers(s, c, redraw)), list]).filter(Boolean),
+        week(s, p), ...staffed.map((c) => helpers(s, c, redraw)), list]).filter(Boolean),
       p.scoreReason ? h('p.scorereason', { text: `v${p.version} scored ${p.score.toFixed(1)}. ${p.scoreReason.text}.` }) : null,
+      ownerLine(s, p),
+      actions(ctx, s, p, leave),
       h('button.btn.nx-pmore',{ type: 'button', text: 'More about this product', onclick: () => leave('reports', { productId: p.id }) }),
-    ];
+    ].filter(Boolean);
   }
 
   function draw(s, force = false) {
@@ -168,7 +203,9 @@ export function createProductPage(ctx) {
     const causes = productCauses(s, p.id);
     const sig = JSON.stringify([causes, s.outage, customerChange(s, p.id).net, p.customers, p.boxed?.installed, brokenTime(s, p).words, causes.flatMap((c) => c.helpers.map((x) => helperCost(s, x))),
       causes.map((c) => (c.fix === 'staff' && !c.helpers.length ? runwayAfterHire(s, { job: CAUSE_JOBS[c.key] }) : null)),
-      p.version, p.scoreReason?.text,
+      p.version, p.scoreReason?.text, p.ownerId,
+      Object.values(productMoney(s, p)).map(weekMoney), productTrend(s, p).word,
+      s.projects.some((j) => j.kind === 'update' && j.productId === p.id), s.unlocks?.marketing,
       // What each responder's row says moves with their job, which the outage itself does not record.
       (s.outage?.responderIds ?? []).map((id) => { const q = s.staff.find((x) => x.id === id); return q ? `${q.mood}${held(s, q)}` : ''; })]);
     if (!force && sig === page.sig) return;

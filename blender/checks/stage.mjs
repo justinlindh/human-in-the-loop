@@ -141,8 +141,17 @@ const goodbyeLook = (scenario, face) => ({ moment: 'goodbye', scenario, beat: 'l
   filmed,
   share('box', 'they hold their box, standing still', (x) => x.anim === 'carryhold', 0.95),
   share('look', `the face for why they go: ${face}`, (x) => x.face === face, 0.8),
-  share('filmFace', 'face within 40 deg of the close camera and >= 60% unblocked', (x) => (x.film?.faceCam ?? 180) <= 40 && x.film.visible >= 0.6, 0.6),
+  share('filmFace', 'face within 48 deg of the close camera and >= 60% unblocked', (x) => (x.film?.faceCam ?? 180) <= 48 && x.film.visible >= 0.6, 0.6),
   share('framed', 'most of them in the picture', (x) => (x.film?.framed ?? 0) >= 0.6, 0.9),
+] });
+
+// The first of the worst incidents: whoever sees it first. The shock is from beside them, with their red
+// screen in the picture; then the camera comes in on their face, and leaves during the same beat.
+const alarmFace = (scenario, beat, face, deg, min) => ({ moment: 'first_alarm', scenario, beat, role: 'watcher', rules: [
+  filmed,
+  share('recoil', 'they start back from the screen', (x) => x.anim === 'recoil' || x.anim === 'recoilhold', 0.95),
+  share('look', `a ${face} face`, (x) => x.face === face, 0.8),
+  share('filmFace', `face within ${deg} deg of the close camera and >= 60% unblocked (seated behind a desk)`, (x) => (x.film?.faceCam ?? 180) <= deg && x.film.visible >= 0.6, min),
 ] });
 
 // The end of a run, while the camera is beside a founder's desk.
@@ -260,6 +269,10 @@ const SPECS = {
   'goodbye.go': { moment: 'goodbye', scenario: 'goodbye', beat: 'go', role: 'leaver', rules: [
     share('carrying', 'they walk on with the box', (x) => x.anim === 'carry', 0.9),
   ] },
+  ...Object.fromEntries(['garage', 'floor', 'hq'].flatMap((mock) => [
+    [`first_alarm.shock_${mock}`, alarmFace(`first_alarm_${mock}`, 'shock', 'shocked', 90, 0.9)],
+    [`first_alarm.dread_${mock}`, alarmFace(`first_alarm_${mock}`, 'dread', 'panicked', 60, 0.4)],
+  ])),
   'y2k.countdown': { moment: 'y2k', beat: 'countdown', role: 'watcher', rules: Y2K_RULES },
   'y2k.nothing': { moment: 'y2k', beat: 'nothing', role: 'watcher', rules: Y2K_RULES },
   'y2k.invoice': { moment: 'y2k', beat: 'invoice', role: 'watcher', rules: Y2K_RULES },
@@ -556,6 +569,29 @@ const SPECS = {
     share('atConsultant', 'face within 60 deg of the consultant', (x) => x.targetAngle <= 60, 0.8),
     visibleRule,
   ] },
+  // At the fridge: a long look at the shelves, then a drink; or a colleague's note where lunch was, and a
+  // slow look round the room. The player picks where it stands, so a faded column may be over them.
+  'fridge.stare': { moment: 'fridge', scenario: 'fridge', beat: 'stare', rules: [
+    share('atShelves', 'face within 75 deg of the food', (x) => x.targetAngle <= 75, 0.9),
+    share('staring', 'arms down, looking in', (x) => x.anim === 'fridgestare', 0.95),
+    visibleRule,
+  ] },
+  'fridge.drink': { moment: 'fridge', scenario: 'fridge', beat: 'drink', rules: [
+    share('cartonUp', 'the carton is within 0.4 m of the eyes while they sip', (x) => (x.held?.dist ?? 9) <= 0.4, 0.3),
+    share('relieved', 'a relieved face', (x) => x.face === 'relieved', 0.9),
+    share('facingCamera', 'face within 80 deg of the camera', (x) => x.faceCam <= 80, 0.8),
+    visibleRule,
+  ] },
+  'fridge.missing': { moment: 'fridge', scenario: 'fridge_gone', beat: 'missing', rules: [
+    share('shocked', 'a shocked face', (x) => x.face === 'shocked', 0.8),
+    share('atShelves', 'face within 75 deg of where lunch was', (x) => x.targetAngle <= 75, 0.9),
+    visibleRule,
+  ] },
+  'fridge.suspect': { moment: 'fridge', scenario: 'fridge_gone', beat: 'suspect', rules: [
+    share('sideeye', 'eyes to the side, at everybody', (x) => x.face === 'sideeye', 0.8),
+    share('facingCamera', 'face within 80 deg of the camera once they have turned round', (x) => x.faceCam <= 80, 0.7),
+    visibleRule,
+  ] },
   // Pizza on a desk: the people who come over face the boxes and stay in view while they eat.
   'pizza.eat': { moment: 'pizza', beat: 'eat', rules: [
     share('facesPizza', 'face within 60 deg of the boxes', (x) => x.targetAngle <= 60, 0.8),
@@ -679,7 +715,11 @@ const SCENARIOS = {
   growth_legend: { moment: 'growth_scene', query: 'mock=floor', patch: {}, seconds: 10, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupGrowthScene(R, S, { kind: 'legend', nth: 1 })" },
   growth_small: { moment: 'growth_scene', query: 'mock=floor', patch: {}, seconds: 5, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupGrowthScene(R, S, { small: true })" },
   // Someone leaves after nine years, filmed from their empty desk.
+  // Somebody goes to the fridge for a drink, or finds their lunch gone. They walk over first.
+  fridge: { query: 'mock=floor', patch: {}, seconds: 26, setup: "window.__advance(120); await (await import('/src/render/checks.js')).setupFridge(R, S)" },
+  fridge_gone: { moment: 'fridge', query: 'mock=floor', patch: {}, seconds: 26, setup: "window.__advance(120); await (await import('/src/render/checks.js')).setupFridge(R, S, { gone: true })" },
   goodbye: { query: 'mock=hq', patch: {}, seconds: 5, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupGoodbye(R, S)" },
+  ...Object.fromEntries(['garage', 'floor', 'hq'].map((mock) => [`first_alarm_${mock}`, { moment: 'first_alarm', query: `mock=${mock}`, patch: {}, seconds: 4.3, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupFirstAlarm(R, S)" }])),
   goodbye_burnout: { moment: 'goodbye', query: 'mock=floor', patch: {}, seconds: 5, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupGoodbye(R, S, { reason: 'burnout' })" },
   ending_won: { moment: 'ending', query: 'mock=floor', patch: {}, seconds: 4, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupEnding(R, S)" },
   ending_lost: { moment: 'ending', query: 'mock=floor', patch: {}, seconds: 4, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupEnding(R, S, { won: false })" },

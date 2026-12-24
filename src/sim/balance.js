@@ -61,12 +61,18 @@ export const B = {
   // breakthroughTrait is how often it is a trait instead of a rise of breakthroughSkill. idea: how often a return
   // brings a product idea, at most one per ideaGapWeeks, from the pairs with a fit of ideaFit or more.
   training: {
-    rolls: [1, 2, 4, 2, 1], knowledge: { course: [10, 20] }, meaning: { conference: [7, 13] },
+    rolls: [1, 2, 4, 2, 1], meaning: { conference: [7, 13] },
     breakthrough: 0.08, breakthroughGapWeeks: 52, breakthroughSure: 15, breakthroughTrait: 0.5, breakthroughSkill: 8,
     idea: { conference: 0.15, course: 0.1 }, ideaGapWeeks: 26, ideaFit: 1.2,
   },
   xpPerLevel: 60, xpPerWeekWorking: 8, promoteMidLevel: 5, promoteSeniorLevel: 10, maxLevel: 20,
-  juniorXpAutomationPenalty: 0.7, mentorXpMult: 2.2, mentorOutputMult: 0.6,
+  juniorXpAutomationPenalty: 0.7, mentorXpMult: 2.2,
+  // A person's level: the work they get done is 1 at level `par`, and `perLevel` more for each level above it.
+  // Know-how, 0 to 100, is `base` and `perLevel` for each level.
+  levelOutput: { par: 10, perLevel: 0.01 }, knowHow: { base: 40, perLevel: 4 },
+  // A job's main skill multiplies what someone gets done in it: 1 at skill `par`, `slope` percent for each point away
+  // from it, `least` at the bottom. What good people add on top of that starts at skill goodSkillFrom.
+  jobSkill: { par: 70, slope: 2, least: 0.2 }, goodSkillFrom: 30,
   basePoints: 4, pointsPerLevel: 1.1,
   roleWeights: {
     engineer: { features: 0.45, reliability: 0.35, novelty: 0.1, polish: 0.1 },
@@ -84,15 +90,20 @@ export const B = {
   oversightHoursPerLevel: { engineering: 20, support: 14, sales: 8, marketing: 6, qa: 10, ops: 24 },
   oversightHoursPerPerson: 20,
   supportHoursPerCustomer: 1 / 150, supportHoursPerPerson: 40, autoSupportHours: 400,
-  salesCloseBoostPerPerson: 0.006, autoSalesBoost: 0.008,
+  // Sales: what each full-strength seller adds to the share of possible customers who join, and to what every online
+  // product earns when they are as good as it gets. Only teamCounted sellers' worth counts, and the same for marketers.
+  salesCloseBoostPerPerson: 0.012, autoSalesBoost: 0.008, salesPriceLift: 0.01, teamCounted: 5,
+  // A bigger company earns less from each online customer, and unanswered support costs it more of them: `price` off
+  // what they pay and `support` on supportShortfallChurn, from nothing at `from` monthly revenue to all of it `span` later.
+  // A company saved before this rule grows into it over easeWeeks, and hears about it when the price cut is noticePrice or more.
+  companySize: { from: 50000, span: 450000, price: 0.15, support: 1, easeWeeks: 13, noticePrice: 0.01 },
   meaningDrain: { junior: 0.6, mid: 1.1, senior: 1.8 }, meaningBaseRecovery: 0.35,
-  meaningRecovery: { mentor: 1.2, mentee: 0.6, hardProblem: 1.6, craft: 1.1, sabbatical: 4, oversight: 0.4, craftFridays: 0.5, owner: 0.4 },
+  meaningRecovery: { mentor: 1.2, mentee: 0.6, hardProblem: 1.6, craft: 1.1, sabbatical: 4, oversight: 0.4, craftFridays: 0.5 },
   meaningGrind: 0.22, meaningGrindPerHead: 0.02, meaningCeilingBand: 50,
   yearlyRaise: 0.04, modelCostMult: 2, autoCostMult: 0.6, overheadFreeHeadcount: 12, overheadPerHead: 300, staleChurn: 0.012,
   meaningCatchBonus: 12, meaningAwardBonus: 8, meaningLaunchBonus: 4,
   coastingBelow: 35, burnoutBelow: 15, coastingOutput: 0.6, burnoutOutput: 0.2,
   resignChance: { coasting: 0.01, burnout: 0.07 }, burnoutWeeksBeforeResign: 3, sabbaticalWeeks: 4,
-  knowledgeGainWorking: 0.5, knowledgeGainMentee: 1.0, newHireKnowledge: 10,
   ikBaseline: 1.35, ikPerProduct: 0.68,
   debtFromEngAuto: 0.8, debtFromQaAuto: 0.35, debtFromOpsAuto: 0.3, debtPerProduct: 0.04,
   // Project work adds debt per builder-week, weighted by seniority; paydowns are shares of the current debt
@@ -122,6 +133,9 @@ export const B = {
   maintenancePerProduct: 3, maintenancePerCustomer: 1 / 4000, healthDecay: 6, healthRecovery: 1, uptimeFloor: 0.5,
   noveltyDecay: 0.08, updateFreshness: 3, enterpriseComplianceMult: 0.75,
   hypeDecay: 0.08, brandDecay: 0.03, brandDecayRate: 0.012, marketerHypePerWeek: 1.2, autoMarketingHype: 0.4,
+  // A campaign brings `base` of its hype and brand with nobody on marketing, `perMarketer` more for each full-strength
+  // marketer, `most` at best. marketingAppeal: how much more appealing a marketer as good as it gets makes every product.
+  campaignTeam: { base: 0.7, perMarketer: 0.3, most: 2.5 }, marketingAppeal: 0.03,
   autoMarketingBrandPenalty: 0.6, wrapperGap: 2.5, wrapperBrandHit: 4,
   showHnEveryWeeks: 6, cloneChanceBase: 0.012, cloneChanceYearGrowth: 0.35, cloneDecay: 0.01,
   copyDelayWeeks: [26, 52], copyNoveltyMult: 0.5, copyIncumbentMult: 1.08,
@@ -132,9 +146,9 @@ export const B = {
   // an incident, and the weeks between switching modes.
   nocCrew: 3, nocAgentCatch: 1.5, nocMisreadChance: 0.15, nocSwitchWeeks: 26,
   // The water cooler (#1640): staff in the office whose seats are within `radius` tiles form its crowd; with two
-  // or more, each gains `share` of the gap to the crowd's most knowledgeable member a week, at most `maxGain`.
-  // A gain of `notifyGain` or more says "Context shared", at most once per cooler per `notifyWeeks`.
-  cooler: { price: 1500, radius: 3, share: 0.02, maxGain: 1, notifyGain: 0.5, notifyWeeks: 8 },
+  // or more, each gains `share` xp a week for every level the crowd's most experienced member is above them, at most
+  // `maxGain`. A gain of `notifyGain` or more says "Context shared", at most once per cooler per `notifyWeeks`.
+  cooler: { price: 1500, radius: 3, share: 0.2, maxGain: 2, notifyGain: 1, notifyWeeks: 8 },
   // The office robot (#178). Item effects live in items.js; these are its moods.
   //   plantBoost: Potted Plant adjacency multiplier from level 2. breakChance: a week, x l3BreakMult at level 3.
   //   grumbleFrom / sabotageFrom: automation share where grumbling and sabotage start; refuseExposure: how automated
@@ -153,13 +167,13 @@ export const B = {
   // raises none.
   cyberCalmWeeks: 52, cyberCalmSeverity: 3,
   incidentCashPerSeverity: 4000, incidentCashYearGrowth: 0.3, outageMinSeverity: 3,
-  postureSecurityPerSkill: 3.2, postureAudit: 20, postureAuditDecay: 0.4, postureTooling: 12, postureDebtPenalty: 0.5,
+  posturePerPerson: 10.88, postureAudit: 20, postureAuditDecay: 0.4, postureTooling: 12, postureDebtPenalty: 0.5,
   auditCost: 15000, toolingWeekly: 900, consultantCost: 45000, founderFixMult: 1.5, bridgeOfferCooldownWeeks: 26,
   outageComplexityPerProduct: 0.2, fixersCounted: 3,
-  postmortemWeeks: 1, postmortemQueueMax: 6, postmortemSeverity: 4, postmortemDebt: 5, postmortemKnowledge: 3, postmortemMeaning: 2, patchDebt: 3, incidentDebtLineMult: 1.3, incidentSprawlLine: 4,
+  postmortemWeeks: 1, postmortemQueueMax: 6, postmortemSeverity: 4, postmortemDebt: 5, postmortemXp: 15, postmortemMeaning: 2, patchDebt: 3, incidentDebtLineMult: 1.3, incidentSprawlLine: 4,
   outageCollapseWeeks: 6, collapseMrrShare: 0.5, collapseIkBelow: 20,
   gpuWeeklySelfHost: 1200, randomEventChance: 0.22, heldRollsMax: 2, deskStageWaitWeeks: 4,
-  standupDailyOutput: -0.03, standupDailyMeaning: 0.3, standupIkBonus: 0.1, meetingTableKnowledge: 0.3,
+  standupDailyOutput: -0.03, standupDailyMeaning: 0.3, standupIkBonus: 0.1, meetingTableXp: 0.5,
   // Emoji reactions by a post's weight: routine chatter and replies rarely get any (one or two when they do),
   // and a trivial post now and then gets a pile of one emoji as a joke. Big posts use reactionMax.
   reactions: { routineChance: 0.3, routineSecond: 0.25, replyChance: 0.12, pileOnChance: 0.012, pileOnMin: 6, pileOnMax: 10 },
@@ -172,8 +186,8 @@ export const B = {
   // Why a product is failing (#2248): a cause is named when it costs minShare or more of the product's steady
   // revenue, `shown` at most, and moves up only when moveUp times the one above it; `helpers` people at most. A
   // product feels old once it has lost staleLoss freshness since its last release. Thin upkeep on a boxed product
-  // costs what wearWeeks of wear would.
-  causes: { minShare: 0.05, staleLoss: 2, wearWeeks: 13, shown: 3, moveUp: 1.2, helpers: 4 },
+  // costs what wearWeeks of wear would. A boxed product's cause shows its average weekly cost over costWeeks.
+  causes: { minShare: 0.05, staleLoss: 2, wearWeeks: 13, costWeeks: 52, shown: 3, moveUp: 1.2, helpers: 4 },
   // Hiring for a failing product (#2248) carries a warning when it would leave fewer weeks of cash than this.
   hireWarnWeeks: 26,
   // A choice changes the company (#2248) when a modifier it brings lasts modifierWeeks or more: two years, so that a
@@ -193,7 +207,7 @@ export const B = {
   rest: { shown: 3, jobSaves: 1, forecastWeeks: 8 },
   advisorsEnabled: true,
   advisor: {
-    runwayWeeks: [12, 8, 4], burnoutShareUrgent: 1 / 3, debt: [30, 50, 70], busFactorMinHolders: 3, busFactorShare: [0.4, 0.55],
+    runwayWeeks: [12, 8, 4], burnoutShareUrgent: 1 / 3, debt: [30, 50, 70], busFactorMinHolders: 3, busFactorShare: [0.4, 0.5],
     unusedPolicyWeeks: 26, unusedPolicyWindowWeeks: 26, eraWeeks: 8, oneProductPct: 75, migrationWarnWeeks: 8, unmentoredJuniors: 2,
     cooldownWeeks: 26, pushGapWeeks: 12,
   },
@@ -209,8 +223,9 @@ export const B = {
   // The longest key a one-time tip may have.
   tipKeyLength: 80,
   launchbotVersionStep: 5,
-  // Apprenticeship Program: skill added to each junior candidate; Blameless Postmortems: knowledge each engineer gains when an outage clears.
-  apprenticeSkillBonus: 10, blamelessKnowledge: 5,
+  // Apprenticeship Program: skill added to each junior candidate; Blameless Postmortems: xp each engineer gains when an outage clears.
+  // refactorXp: what The Big Refactor teaches everyone who worked on it.
+  apprenticeSkillBonus: 10, blamelessXp: 20, refactorXp: 40,
   // A GPU shortage multiplies automation's weekly cost while it lasts.
   gpuShortageMult: 1.5,
   // Once the Incentives Program's ladder is climbed, music night comes back every this many awards.
@@ -247,8 +262,8 @@ export const B = {
     dotcom: { cash: 140000, officeStage: 0, desks: 4, scoreMult: 0.61, scoreShare: 0.9, exitMrrMult: 1.35 },
     classic: { cash: 0, officeStage: 0, desks: 2, scoreMult: 1, scoreShare: 1, exitMrrMult: 1 },
     chatgbt: { cash: 90000, officeStage: 0, desks: 3, scoreMult: 0.93, scoreShare: 0.7, exitMrrMult: 0.84 },
-    agents: { cash: 240000, officeStage: 0, desks: 4, scoreMult: 0.55, scoreShare: 0.4, exitMrrMult: 0.82, incidentGraceWeeks: 260, incidentSeverityCap: 2 },
-    consolidation: { cash: 390000, officeStage: 0, desks: 4, scoreMult: 0.54, scoreShare: 0.35, exitMrrMult: 0.74 },
+    agents: { cash: 240000, officeStage: 0, desks: 4, scoreMult: 0.55, scoreShare: 0.4, exitMrrMult: 0.76, incidentGraceWeeks: 260, incidentSeverityCap: 2 },
+    consolidation: { cash: 390000, officeStage: 0, desks: 4, scoreMult: 0.54, scoreShare: 0.35, exitMrrMult: 0.68 },
     plateau: { cash: 540000, officeStage: 0, desks: 4, scoreMult: 0.52, scoreShare: 0.3, exitMrrMult: 0.65 },
   },
   // Takeover scoreShare targets use the same ratio of means, including the inherited career.
@@ -262,7 +277,7 @@ export const B = {
   lockdownWeek: 62, lockdownWeeks: 10, hybridRemoteShare: 0.4, remoteFirstShare: 0.65, remoteLearningMult: 0.6,
   remoteRentMult: 0.75, remoteExtraCandidates: 1, remoteMeaningGrind: 0.12, remotePatternWeeks: [8, 13],
   callWeekChance: 0.2, callMutedChance: 0.25, callFrozenChance: 0.1, callBadCameraChance: 0.12, callMomentChance: 0.6,
-  remoteKnowledgeMult: 0.8, remoteNoveltyMult: 0.7, remoteFixPenalty: 0.3,
+  remoteNoveltyMult: 0.7, remoteFixPenalty: 0.3,
   rivalFromWeek: 104, rivalStartStrength: 20, rivalGrowth: 0.3, rivalStallChance: 0.004, rivalFateAfterWeeks: 30,
   rivalStrengthScale: 3, rivalMergeCustomers: 0.25, petMeaningRecovery: 0.04, petMaxCount: 2,
   // When the rival makes news by taking customers: the least share of them and the fewest people, how many weeks
@@ -312,6 +327,8 @@ export const B = {
   // most one taste remark per tasteGapWeeks (tasteChance a week once the gap has passed), and a swapChance a
   // week that someone changes the station to theirs.
   boombox: { enabled: true, cost: 350, radius: 3, meaning: 0.05, tasteGapWeeks: 6, tasteChance: 0.5, argueChance: 0.35, swapChance: 0.012 },
+  // The office fridge: its price, and its change to the extra strain of Crunch Mode (crunchStrain), as a fraction.
+  fridge: { price: 1200, crunchStrain: -1 / 3 },
   // Pacing on the wall clock (#1639): one switch per part. false plays the game without that part.
   pacing: {
     askQueue: true, askExpiry: true, askRates: true, letterMail: true, quietEvents: true,

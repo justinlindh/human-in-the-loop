@@ -33,7 +33,7 @@ function startWithFounders(s, over) {
 describe('personPoints', () => {
   it('rises with level and skill', () => {
     const s = game();
-    const p = addStaff(s, 'engineer', 'mid', { traits: [], speed: 1, level: 5 });
+    const p = addStaff(s, 'engineer', 'mid', { traits: [], level: 5 });
     const base = total(personPoints(s, p));
     p.level = 10;
     const higher = total(personPoints(s, p));
@@ -44,7 +44,7 @@ describe('personPoints', () => {
 
   it('burnout is far below ok and away is zero', () => {
     const s = game();
-    const p = addStaff(s, 'engineer', 'mid', { traits: [], speed: 1 });
+    const p = addStaff(s, 'engineer', 'mid', { traits: [] });
     const ok = total(personPoints(s, p));
     p.mood = 'burnout';
     expect(total(personPoints(s, p))).toBeLessThan(ok * 0.3);

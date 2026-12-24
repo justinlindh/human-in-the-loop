@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { needRows } from './next/model.js';
-import { needsYou } from './hud.js';
 import { game, addProduct } from '../../tests/sim/helpers.js';
 import { B } from '../sim/balance.js';
 
@@ -32,10 +31,9 @@ describe('the first hire suggestion', () => {
     expect(row(s)).toBeUndefined();
   });
 
-  it('never shows after a hire, with nothing listed, once left, or on the old screen', () => {
+  it('never shows after a hire, with nothing listed, or once left', () => {
     const s = ready();
     expect(row(s, (key) => key === 'firstHire')).toBeUndefined();
-    expect(needsYou(s).map((n) => n.key)).not.toContain('firstHire');
     s.stats.hires = 1;
     expect(row(s)).toBeUndefined();
     s.stats.hires = 0;

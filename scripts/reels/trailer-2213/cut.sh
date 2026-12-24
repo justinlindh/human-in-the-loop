@@ -27,23 +27,25 @@ beat() {
 end_card() { kit_end "$P/end.mp4" humanintheloopgame.com "$1"; parts+=("$P/end.mp4"); }
 
 if [ "$which" = a ]; then
-  # Human Resources: beats start at 0 7 10 13 21 30 36 44 54 60 67 74 80.
-  beat 1-3-garage-opening 2 7
-  beat trail-hire 0 3
-  beat trail-build 1 3
-  beat moment-user-test 4 8
-  beat 5-1-first-launch 8 9
-  beat site-loop-move 1 6
-  beat site-loop-incident 7.8 8
+  # Human Resources: beats start at 0 6 11.5 18.5 26.5 33 41 51 57 63 69 75. The office only grows:
+  # garage to the incident's floor to the headquarters.
+  beat 1-3-garage-opening 2 6
+  beat hire-garage 2.5 5.5
+  beat moment-user-test-clean 4 7
+  beat 5-1-first-launch 8 8
+  beat site-loop-move 1 6.5
+  beat site-loop-incident-clean 7.8 8
   beat share-printer 22.5 10
-  beat million "${MILLION_FROM:-3}" 6
-  beat agents-arrive 5 7
-  beat goodbye 1.5 7
+  beat million-hq 6.9 6
+  beat agents-arrive 5 6
+  beat goodbye-hq 1.5 6
   beat hq-pull 1.5 6
   end_card 6
-  lines=(1 8 14 22 37 55 61 75 81)
+  lines=(1 6 12.5 18.5 34 52 58 70 76)
   voice="$AU/A_human_resources" bed="$AU/A_human_resources/music_resources_s42102.wav"
-  quiet='between(t,44,54)'
+  quiet=41.2:50.8
+  # The line that lands on busy office sound, and the loud burst at 61.5.
+  under=(1:3.24:8:2.5 61.5:62.1:4:0)
 else
   # One Desk: a year on screen at each desk, always in the same framing.
   beat d1990 1.5 6.5 1990
@@ -63,24 +65,49 @@ else
   end_card 6
   lines=(2 21 36 59.5 71.5 78)
   voice="$AU/B_one_desk" bed="$AU/B_one_desk/music_1_onedesk_s42000.wav"
-  quiet='between(t,43,53)'
+  quiet=43:53
+  under=()
 fi
 
 kit_cut "$P/picture.mp4" "${parts[@]}"
 
-# The bed sits under the voice at full level and drops out while the printer track runs; the game's
-# own sounds sit a little under both.
+# The bed ramps down under each of the narrator's lines and drops out while the printer track runs.
+# The game's own sounds sit under the voice, and lower still in the dips a cut names.
+# ramp <from> <to> <in> <out>: an envelope rising over <in> s before <from> and falling over <out> s after <to>.
+ramp() { echo "clip(min((t-($1)+$3)/$3,(($2)+$4-t)/$4),0,1)"; }
 inputs=(-i "$P/picture.mp4" -i "$bed")
-fc="[0:a]volume=0.6[g];[1:a]volume=0:enable='${quiet}'[m];"
-mix="[g][m]"
+duck=0
+voices=""
+lc=""
 i=2
 for at in "${lines[@]}"; do
-  inputs+=(-i "$voice/line_$(printf %02d $((i - 1))).wav")
+  wav="$voice/line_$(printf %02d $((i - 1))).wav"
+  inputs+=(-i "$wav")
   ms=$(awk -v a="$at" 'BEGIN{printf "%d", a*1000}')
-  fc+="[$i:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${ms}|${ms}[l$i];"
-  mix+="[l$i]"
+  duck="max($duck,$(ramp "$at" "$at+$(_kit_dur "$wav")" 0.25 0.8))"
+  lc+="[$i:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${ms}|${ms}[l$i];"
+  voices+="[l$i]"
   i=$((i + 1))
 done
-fc+="${mix}amix=inputs=${i}:normalize=0:duration=first,volume=2,alimiter=limit=0.89:level=false[a]"
+# under: <from>:<to>:<dB off the game>:<dB more off the bed>
+gdb=0
+mdb=0
+for u in "${under[@]}"; do
+  IFS=: read -r from to g m <<<"$u"
+  gdb="max($gdb,$g*$(ramp "$from" "$to" 0.3 0.5))"
+  mdb="max($mdb,$m*$(ramp "$from" "$to" 0.3 0.5))"
+done
+# The game's sound dips for an instant at every cut, so one shot's room never steps into the next.
+seam=0
+at=0
+for part in "${parts[@]:0:${#parts[@]}-1}"; do
+  at=$(awk -v a="$at" -v d="$(_kit_dur "$part")" 'BEGIN{print a+d}')
+  seam="max($seam,clip(1-abs(t-$at)/0.12,0,1))"
+done
+hush=$(ramp "${quiet%:*}" "${quiet#*:}" 0.5 0.5)
+fc="[0:a]asetnsamples=256,volume='0.6*pow(10,-($gdb)/20)*(1-0.7*$seam)':eval=frame[g];"
+fc+="[1:a]aresample=48000,aformat=channel_layouts=stereo,asetnsamples=256,volume='(1-0.6*$duck)*pow(10,-($mdb)/20)*(1-$hush)':eval=frame[m];"
+fc+="${lc}${voices}amix=inputs=$((i - 2)):normalize=0:duration=longest,apad[v];"
+fc+="[g][m][v]amix=inputs=3:normalize=0:duration=first,volume=2.87,alimiter=limit=0.7:level=false[a]"
 _kit_ff "${inputs[@]}" -filter_complex "$fc" -map 0:v -map "[a]" -c:v copy $(_kit_aenc) -movflags +faststart "$OUT"
 echo "$OUT $(_kit_dur "$OUT")"

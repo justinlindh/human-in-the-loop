@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lookYaw, standYaw } from './turn.js';
+import { lookYaw, standYaw, turnedAway } from './turn.js';
 import { LYING } from './character.js';
 
 const person = (anim, extra = {}) => ({ char: { anim }, pos: { x: 0, z: 0 }, path: [], temp: null, goal: null, ...extra });
@@ -15,6 +15,10 @@ describe('lookYaw', () => {
     expect(lookYaw(person('lie', { goal: { seated: true, yaw: 0 } }), east, 0.9)).toBeNull();
   });
 
+  it('leaves someone asleep on their arms at the desk facing it', () => {
+    expect(lookYaw(person('desknap', { goal: { seated: true, yaw: 0 } }), east, 0.9)).toBeNull();
+  });
+
   it('leaves a facepalmer facing the camera', () => {
     expect(lookYaw(person('facepalm'), east, 0.9)).toBeNull();
     expect(lookYaw(person('facepalmsit'), east, 0.9)).toBeNull();
@@ -22,6 +26,14 @@ describe('lookYaw', () => {
 
   it('only swivels someone seated', () => {
     expect(lookYaw(person('sit', { goal: { seated: true, yaw: 0 } }), east, 0.9)).toBeCloseTo(0.9);
+  });
+});
+
+describe('turnedAway', () => {
+  it('is over once the chair faces the desk again, whichever way round it is counted', () => {
+    expect(turnedAway({ yaw: 2.5 }, { yaw: 3.1 })).toBe(true);
+    expect(turnedAway({ yaw: 3.1 }, { yaw: 3.1 })).toBe(false);
+    expect(turnedAway({ yaw: 3.1 - 2 * Math.PI }, { yaw: 3.1 })).toBe(false);
   });
 });
 

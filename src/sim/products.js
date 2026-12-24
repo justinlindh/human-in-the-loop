@@ -4,7 +4,7 @@ import { clamp, sum, calendarDate, marketWeek, marketYear } from './util.js';
 import { dotcomAcquisition } from './dotcom.js';
 import { itemBonus } from './bonus.js';
 import { registerAction, registerSystem } from './registry.js';
-import { outputMult, findStaff, defaultAssignment } from './staff.js';
+import { outputMult, defaultAssignment, jobSkill, goodSkill } from './staff.js';
 import { trendMods, liveProducts, findProduct } from './projects.js';
 import { comboFit } from '../data/combos.js';
 import { CATEGORIES } from '../data/categories.js';
@@ -34,7 +34,8 @@ export function productAppeal(state, product) {
   let appeal = Math.max(0, product.score) ** B.appealExp
     * comboFit(product.category, product.angle) * trendMods(state, product.category, product.angle)
     * (1 + state.brand / 100) * (1 + product.novelty * B.noveltyAppealPer) * (0.7 + 0.3 * trust) * product.uptime
-    * B.appealScale * (B.sizeAppeal[product.size] ?? 1);
+    * B.appealScale * (B.sizeAppeal[product.size] ?? 1)
+    * (1 + B.marketingAppeal * Math.min(B.teamCounted, sum(onAssignment(state, 'marketing'), (p) => outputMult(state, p) * goodSkill(p, 'novelty'))));
   if (cat.compliance && model && !model.complianceOk) appeal *= B.enterpriseComplianceMult;
   // In the Plateau everyone has the same AI, so polish and a trusted brand are what set a product apart.
   if (eraAtLeast(state, 'plateau')) {
@@ -72,7 +73,7 @@ const onAssignment = (state, type) => state.staff.filter((p) => p.mood !== 'away
 export const shortOf = (have, need) => (need > 0 ? clamp(1 - have / need, 0, 1) : 0);
 
 // The support hours someone would put in a week on that job.
-export const supportHours = (state, p) => B.supportHoursPerPerson * outputMult(state, p) * staffMods(p).supportHours;
+export const supportHours = (state, p) => B.supportHoursPerPerson * jobSkill(p, 'polish') * outputMult(state, p) * staffMods(p).supportHours;
 
 // Support hours the customers need a week, the hours each person on support puts in, and everything available.
 export function supportLoad(state) {
@@ -86,16 +87,41 @@ export function supportLoad(state) {
 export const maintenanceNeed = (state) => sum(liveProducts(state), (p) => B.maintenancePerProduct + installedCustomers(p) * B.maintenancePerCustomer)
   * Math.max(0, 1 + perk(state, 'maintenanceNeed'));
 
-// Who is selling, and what they and the support team do for every product: the boost to the join rate, and the
-// career paths' multipliers on joining and leaving.
-export function salesForce(state) {
+// How much someone closes: the seller's strength this week, by how well they build a case.
+const closing = (state, p) => staffMods(p).salesBoost * outputMult(state, p) * jobSkill(p, 'features');
+
+// How big the company is by its monthly revenue, 0 to 1, for what size costs it (B.companySize). `added` is monthly
+// revenue it doesn't have yet.
+export const fullSize = (state, added = 0) => clamp((totalMrr(state) + added - B.companySize.from) / B.companySize.span, 0, 1);
+
+// The part of that size that counts now. A company saved before size cost anything grows into the rule from the week it
+// was loaded, flags.sizeEaseWeek; one founded with the rule has no such week.
+const companySize = (state) => fullSize(state)
+  * ('sizeEaseWeek' in state.flags ? clamp((state.week - state.flags.sizeEaseWeek) / B.companySize.easeWeeks, 0, 1) : 1);
+
+// Who is selling, and what they, the support team and the company's size do for every product: the boost to the join
+// rate, what an online product's price and the loss to unanswered support are multiplied by, and the career paths'
+// multipliers on joining and leaving.
+export function salesForce(state, size = companySize(state)) {
   const sellers = onAssignment(state, 'sales');
-  const peopleBoost = B.salesCloseBoostPerPerson * Math.min(sum(sellers, (p) => staffMods(p).salesBoost), 5);
+  const peopleBoost = B.salesCloseBoostPerPerson * Math.min(B.teamCounted, sum(sellers, (p) => closing(state, p)));
+  const sizeOff = B.companySize.price * size;
+  const salesAdd = B.salesPriceLift * Math.min(B.teamCounted, sum(sellers, (p) => staffMods(p).salesBoost * outputMult(state, p) * goodSkill(p, 'features')));
   return {
-    sellers, peopleBoost, salesBoost: peopleBoost + B.autoSalesBoost * state.automation.sales.level,
+    sellers, peopleBoost, sizeOff, salesAdd, priceLift: (1 - sizeOff) * (1 + salesAdd), supportLoss: 1 + B.companySize.support * size, salesBoost: peopleBoost + B.autoSalesBoost * state.automation.sales.level,
     pathAcquisition: Math.max(1, ...sellers.map((p) => staffMods(p).acquisition)),
     pathChurn: Math.min(1, ...onAssignment(state, 'support').map((p) => staffMods(p).churn)),
   };
+}
+
+// What one customer of an online product pays a month at this company, with these salespeople behind it.
+export const customerPays = (p, force) => CATEGORIES[p.category].price * force.priceLift;
+
+// The same for any category, for the player: { base, pays, sizeOff, salesAdd }. base is the category's price, pays what
+// a customer pays now, sizeOff the share a big company's size takes off and salesAdd the share good salespeople add.
+export function customerPrice(state, category) {
+  const { sizeOff, salesAdd, priceLift } = salesForce(state), base = CATEGORIES[category].price;
+  return { base, pays: base * priceLift, sizeOff, salesAdd };
 }
 
 // The customers a product would hold if everyone who prefers it had already come.
@@ -119,7 +145,7 @@ export const boxDemand = (state, p, target, rate) => Math.max(0, target - p.boxe
 // The share of a product's customers that leave in a week, with its service down or up.
 export const churnRate = (state, p, force, down = false) => Math.max(B.minChurn, B.baseChurn - B.churnBrandRelief * state.brand
   + (p.hype / 10 > p.score + B.wrapperGap ? B.wrapperChurn : 0)
-  + state.ops.supportShortfall * B.supportShortfallChurn
+  + state.ops.supportShortfall * B.supportShortfallChurn * force.supportLoss
   + (1 - Math.min(10, p.novelty) / 10) * B.staleChurn
   + (down ? B.outageChurn : 0)) * Math.max(0, 1 + modifierBonus(state, 'churn')) * force.pathChurn
   * (1 - B.fameChurnRelief * (state.fame ?? 0) / 100);
@@ -192,8 +218,8 @@ export function productsSystem(ctx) {
       const share = rate > 0 ? (peopleBoost * (1 + state.brand / 200)) / ((B.acquisitionRate + B.hypeAcquisition * p.hype + salesBoost) * (1 + state.brand / 200)) : 0;
       const won = (p.customers - before) * share;
       soldCustomers += won;
-      soldMrr += won * CATEGORIES[p.category].price;
-      addDeal(ctx, p, won, won * CATEGORIES[p.category].price, sellers);
+      soldMrr += won * customerPays(p, force);
+      addDeal(ctx, p, won, won * customerPays(p, force), sellers);
     }
     const inOutage = state.outage?.productId === p.id;
     if (inOutage && state.outage.cost) state.outage.cost.customers += Math.max(0, Math.floor(p.customers * (1 - churnRate(state, p, force))) - kept);
@@ -206,12 +232,12 @@ export function productsSystem(ctx) {
     p.uptime = inOutage ? 0 : uptimeAt(state, p.health);
 
     p.novelty = Math.max(0, p.novelty - B.noveltyDecay);
-    p.mrr = p.customers * CATEGORIES[p.category].price;
+    p.mrr = p.customers * customerPays(p, force);
   });
-  const weight = sum(sellers, (p) => staffMods(p).salesBoost);
+  const weight = sum(sellers, (p) => closing(state, p));
   for (const p of sellers) {
     if (weight <= 0) break;
-    const part = staffMods(p).salesBoost / weight;
+    const part = closing(state, p) / weight;
     addToRecord(state, p, 'salesMrr', soldMrr * part);
     addToRecord(state, p, 'deals', (soldCustomers * part) / B.recordCustomersPerDeal);
   }
@@ -238,7 +264,7 @@ export function sunsetProduct(ctx, p, { quiet = false } = {}) {
   }
   for (const s of state.staff) {
     const builder = (s.role === 'engineer' || s.role === 'designer') && s.hiredWeek <= p.launchedWeek;
-    if (builder || s.id === p.ownerId) s.meaning = Math.max(0, s.meaning - 10);
+    if (builder) s.meaning = Math.max(0, s.meaning - 10);
   }
   if (state.outage?.productId === p.id) outageProductGone(ctx);
   p.ownerId = null;
@@ -253,15 +279,6 @@ export function sunsetProduct(ctx, p, { quiet = false } = {}) {
   if (cancelled.length) ctx.emit({ type: 'toast', text: `Cancelled work on ${p.name}: ${cancelled.map((j) => j.name).join(', ')}.`, tone: 'info' });
   return cancelled;
 }
-
-registerAction('setOwner', (ctx, { productId, staffId }) => {
-  const { state } = ctx;
-  const p = findProduct(state, productId);
-  if (!p || p.killed) return { ok: false, reason: 'No such product' };
-  if (staffId !== null && staffId !== undefined && !findStaff(state, staffId)) return { ok: false, reason: 'No such staff member' };
-  p.ownerId = staffId ?? null;
-  return { ok: true };
-});
 
 // Why the company cannot move into a stage yet, or null. Stage gates spread the office across the run.
 // stage is an office stage index or one of OFFICE_STAGES.

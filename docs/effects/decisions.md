@@ -196,7 +196,7 @@ staff · weight 2 · cooldown 26 weeks · about a junior · staged: sticky_notes
 |---|---|
 | Pair them with a mentor | their meaning +5; a free senior starts mentoring them; requires a mentor is free for them |
 | Give them a smaller task | their meaning +3 |
-| Sink or swim | their meaning -8; their knowledge +5 |
+| Sink or swim | their meaning -8; their XP +25 |
 
 ## [name] has an idea `ceo_replace_support`
 
@@ -485,7 +485,7 @@ incident · raised by a rule
 |---|---|
 | Roll back and eat the cost | cash -$15,000 |
 | Blame the vendor | if the last incident was on a trusted vendor: nothing; otherwise brand -3 |
-| Write it up properly | responders off their work 1 more week(s); tech debt -5; responders' knowledge +3; responders' meaning -2 unless Blameless Postmortems |
+| Write it up properly | responders off their work 1 more week(s); tech debt -5; responders' XP +15; responders' meaning -2 unless Blameless Postmortems |
 | Patch and move on | tech debt +3 |
 
 ## The cloud bill has feelings `agent_runaway_spend`
@@ -496,7 +496,7 @@ incident · raised by a rule · staged: rack_hot
 |---|---|
 | Pay it and apologize to finance | cash -$25,000 |
 | Beg the cloud provider for credits | 50% chance of cash -$30,000; otherwise nothing |
-| Write it up properly | responders off their work 1 more week(s); tech debt -5; responders' knowledge +3; responders' meaning -2 unless Blameless Postmortems |
+| Write it up properly | responders off their work 1 more week(s); tech debt -5; responders' XP +15; responders' meaning -2 unless Blameless Postmortems |
 | Patch and move on | tech debt +3 |
 
 ## Every customer got an email `agent_mass_email`
@@ -507,7 +507,7 @@ incident · raised by a rule
 |---|---|
 | Send an apology email | brand -1; customers -3% |
 | Blame the vendor | if the last incident was on a trusted vendor: nothing; otherwise brand -3 |
-| Write it up properly | responders off their work 1 more week(s); tech debt -5; responders' knowledge +3; responders' meaning -2 unless Blameless Postmortems |
+| Write it up properly | responders off their work 1 more week(s); tech debt -5; responders' XP +15; responders' meaning -2 unless Blameless Postmortems |
 | Patch and move on | tech debt +3 |
 
 ## The agent followed the wrong instructions `agent_prompt_injection_leak`
@@ -518,7 +518,7 @@ incident · raised by a rule
 |---|---|
 | Rotate every secret tonight | cash -$12,000; team meaning -2 |
 | Blame the vendor | if the last incident was on a trusted vendor: nothing; otherwise brand -3 |
-| Write it up properly | responders off their work 1 more week(s); tech debt -5; responders' knowledge +3; responders' meaning -2 unless Blameless Postmortems |
+| Write it up properly | responders off their work 1 more week(s); tech debt -5; responders' XP +15; responders' meaning -2 unless Blameless Postmortems |
 | Patch and move on | tech debt +3 |
 
 ## The agent fixed pricing `agent_pricing_rewrite`
@@ -529,7 +529,7 @@ incident · raised by a rule
 |---|---|
 | Honor the deals | cash -$18,000; brand +2 |
 | Cancel the free plans | customers -6% |
-| Write it up properly | responders off their work 1 more week(s); tech debt -5; responders' knowledge +3; responders' meaning -2 unless Blameless Postmortems |
+| Write it up properly | responders off their work 1 more week(s); tech debt -5; responders' XP +15; responders' meaning -2 unless Blameless Postmortems |
 | Patch and move on | tech debt +3 |
 
 ## The support bot promised refunds `support_refund_hallucination`
@@ -540,7 +540,7 @@ incident · raised by a rule
 |---|---|
 | Pay the refunds | cash -$15,000 |
 | Blame the vendor | customers -4%; if the last incident was on a trusted vendor: nothing; otherwise brand -3 |
-| Write it up properly | responders off their work 1 more week(s); tech debt -5; responders' knowledge +3; responders' meaning -2 unless Blameless Postmortems |
+| Write it up properly | responders off their work 1 more week(s); tech debt -5; responders' XP +15; responders' meaning -2 unless Blameless Postmortems |
 | Patch and move on | tech debt +3 |
 
 ## Nobody here can debug this `outage_unfixable`
@@ -604,7 +604,7 @@ cyber · raised by a rule
 
 | Choice | Effects |
 |---|---|
-| Write it up properly | responders off their work 1 more week(s); tech debt -5; responders' knowledge +3; responders' meaning -2 unless Blameless Postmortems |
+| Write it up properly | responders off their work 1 more week(s); tech debt -5; responders' XP +15; responders' meaning -2 unless Blameless Postmortems |
 | Patch and move on | tech debt +3 |
 
 ## Who watches the NOC? `noc_bet`

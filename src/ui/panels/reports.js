@@ -10,11 +10,12 @@ import { lineChart, stackedChart, sample } from '../charts.js';
 import { wrapperRisk } from './marketing.js';
 import { hypeJab } from '../../sim/marketing.js';
 import { retireOptions, retireBanner, ipoRows, ipoChecklist } from '../retire.js';
+import * as sim from '../../sim/index.js';
 import { B } from '../../sim/balance.js';
 import { PURPOSE_INFO } from '../../data/purpose.js';
 import { deskCapacity } from '../../sim/office.js';
 import { brokenTime } from '../../sim/products.js';
-import { picker, personOption } from '../picker.js';
+import { ownerLine } from './yourProducts.js';
 import { debtReadout, fmtRate } from '../debtFlow.js';
 import { inventoryView, hasInventory } from './inventory.js';
 import { stockLine } from './boxedOrder.js';
@@ -124,8 +125,8 @@ export function reportsPanel(ctx, arg) {
   const chartW = () => {
     const body = host.closest('.panel-body');
     const w = (body?.clientWidth ?? 900) - 32;
-    // The new screen's drawer stacks the charts, so each takes the whole width.
-    return Math.max(260, (host.closest('.nxt') ? w : Math.floor((w - 16) / 2)) - 24);
+    // The drawer stacks the charts, so each takes the whole width.
+    return Math.max(260, w - 24);
   };
   const chartH = () => Math.round(chartW() * 0.36);
 
@@ -203,8 +204,8 @@ export function reportsPanel(ctx, arg) {
         const broken = h('span.num.small'); const brokenNote = h('div.small.brokennote'); const newer = h('div.small.muted', { text: 'An update makes it feel newer.' });
         const stock = p.boxed ? h('div.stockline.num') : null;
         const copiedTag = p.copied ? h('span.pill.warn', { title: 'An incumbent copied your features; it feels half as new' }, 'Copied by incumbent') : null;
-        // The new interface says on the card what a copy cost, for as long as an update would help.
-        const copiedNote = p.copied && ctx.closeDrawer ? h('div.small.warn-t.copiednote', { text: `The biggest rival in ${categoryName(p.category)} copied it: it lost half its new ideas, and they got stronger. An update wins some ideas back.` }) : null;
+        // Says on the card what a copy cost, for as long as an update would help.
+        const copiedNote = p.copied ? h('div.small.warn-t.copiednote', { text: `The biggest rival in ${categoryName(p.category)} copied it: it lost half its new ideas, and they got stronger. An update wins some ideas back.` }) : null;
         bind((st) => {
           const cur = st.products.find((x) => x.id === p.id);
           if (!cur) return;
@@ -231,11 +232,6 @@ export function reportsPanel(ctx, arg) {
           p.migrationDueWeek != null ? h('span.pill.warn', null, icon('migrate', { size: 12 }), ` Migrate by ${p.migrationDueWeek <= s.week ? 'NOW' : `${p.migrationDueWeek - s.week}w`}`) : null,
           s.outage?.productId === p.id ? h('span.pill.bad', null, icon('tray.outage', { size: 12 }), ' DOWN') : null,
         );
-        const ownerSel = picker({
-          key: `owner:${p.id}`, className: 'ownersel', value: p.ownerId ?? '', title: 'Who owns this product',
-          options: [{ value: '', label: 'No owner', sub: 'Nobody answers for it' }, ...s.staff.map((x) => personOption(x, { busy: null, free: false }))],
-          onChange: (v) => ctx.act({ type: 'setOwner', productId: p.id, staffId: v || null }),
-        }).el;
         return h('div.card.prodcard', { dataset: { product: p.id } },
           h('div.row', null,
             h(`div.score.${scoreClass(p.score)}`, { title: 'Review average' }, p.score.toFixed(1)),
@@ -258,7 +254,7 @@ export function reportsPanel(ctx, arg) {
           tags,
           p.boxed ? h('button.btn.inventory-link', { onclick: () => { tab = 'inventory'; t.set(tab); render(); } }, 'Inventory: order batches and mail patches') : null,
           h('div.row.pacts', null,
-            h('span.small.muted', { text: 'Owner' }), ownerSel, h('span.spacer'),
+            ownerLine(s, p), h('span.spacer'),
             h('button.btn.small.newonly.whatshurts', { type: 'button', onclick: () => ctx.productPage?.open(p.id) }, 'What is costing it'),
             !s.unlocks || s.unlocks.marketing != null ? h('button.btn.small.promote.newonly', { type: 'button', onclick: () => ctx.open('marketing', { productId: p.id }) }, 'Promote') : null,
             updating.has(p.id) ? h('span.pill.good', { text: 'Updating...' })
@@ -373,7 +369,13 @@ function acquisitionsView(ctx, s, bind) {
       if (ctx.act({ type: 'acquire', targetId: c.id }).ok) ctx.sfx('confirm');
     });
     const why = h('span.why.small');
+    const revenue = h('b.num');
+    const back = h('b.num');
     bind((st) => {
+      // What it would really bring in here, at the joint size; the listed figure without the sim's function.
+      const income = sim.forSaleIncome?.(st, c.id) ?? c.arr;
+      setText(revenue, money(income));
+      setText(back, income > 0 ? `${(c.price / income).toFixed(1)} yr` : '-');
       const need = c.staff ?? 0;
       const free = Math.max(0, deskCapacity(st) - st.staff.length);
       const r = st.cash < c.price ? 'Not enough cash' : free < need ? `Needs ${need} free desk${need === 1 ? '' : 's'} (${free} free)` : '';
@@ -385,10 +387,10 @@ function acquisitionsView(ctx, s, bind) {
         h('div', { style: { minWidth: 0, flex: 1 } }, h('b.aname', { text: c.name }), h('div.small.muted', { text: categoryName(c.categoryId) })),
         h('span', { class: left <= 4 ? 'pill expiring' : 'pill', title: 'The offer ends then' }, icon('hourglass', { size: 12 }), ` ${left} wk left`)),
       h('div.row.wrap.acqstats', null,
-        h('div.acqstat', null, h('span.small.muted', { text: 'Revenue a year' }), h('b.num', { text: money(c.arr) })),
+        h('div.acqstat', null, h('span.small.muted', { text: 'Revenue a year' }), revenue),
         h('div.acqstat', null, h('span.small.muted', { text: 'Price' }), h('b.num', { text: money(c.price) })),
         h('div.acqstat', null, h('span.small.muted', { text: 'People joining' }), h('b.num', { text: String(c.staff ?? 0) })),
-        h('div.acqstat', null, h('span.small.muted', { text: 'Pays back in' }), h('b.num', { text: c.arr > 0 ? `${(c.price / c.arr).toFixed(1)} yr` : '-' }))),
+        h('div.acqstat', null, h('span.small.muted', { text: 'Pays back in' }), back)),
       h('div.row', null, h('span.small.muted', { text: `Each person needs a free desk.` }), h('span.spacer'), why, acq));
   }));
 }

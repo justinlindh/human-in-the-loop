@@ -257,6 +257,9 @@ function launchNew(ctx, j, team) {
   return product;
 }
 
+// A product's owner: the highest level on the team that shipped it, and whoever joined first on a tie.
+const ownerFrom = (team) => [...team].sort((a, b) => b.level - a.level || a.hiredWeek - b.hiredWeek)[0]?.id ?? null;
+
 function complete(ctx, j) {
   const { state } = ctx;
   const team = state.staff.filter((p) => p.assignment.type === 'project' && p.assignment.targetId === j.id);
@@ -266,6 +269,7 @@ function complete(ctx, j) {
   let launched = null;
   if (j.kind === 'new') {
     launched = launchNew(ctx, j, team);
+    launched.ownerId = ownerFrom(team);
     credit();
     for (const p of team) p.meaning = Math.min(100, p.meaning + B.meaningLaunchBonus);
   } else if (j.kind === 'update' && pr && !pr.killed) {
@@ -285,6 +289,7 @@ function complete(ctx, j) {
     const reviews = pressReviews(state, target, { update: true, centered: true, rng: shown, remember: true });
     Object.assign(pr, { score: meanScore(reviews), reviews, version: pr.version + 1, novelty: Math.min(10, pr.novelty + B.updateFreshness), wrapperHit: false });
     pr.releaseFreshness = pr.novelty;
+    pr.ownerId = ownerFrom(team) ?? pr.ownerId;
     noteRelease(state, pr);
     const made = scoreParts(state, j, team, review);
     Object.assign(pr, { scoreReason: updateReason(pr.score, prevScore, made, pr.scoreParts ?? null, pr.version), scoreParts: made });
@@ -300,7 +305,7 @@ function complete(ctx, j) {
     ctx.emit({ type: 'toast', text: `${pr.name} migrated. Nothing broke. Probably.`, tone: 'good' });
   } else if (j.kind === 'refactor') {
     bumpDebt(state, -state.comprehensionDebt * B.debtRefactorShare);
-    for (const p of team) p.knowledge = Math.min(100, p.knowledge + 10);
+    for (const p of team) p.xp += B.refactorXp;
     ctx.emit({ type: 'toast', text: 'The Big Refactor is done. People understand things again.', tone: 'good' });
   } else if (j.kind === 'research' && RESEARCH[j.researchId] && !state.research.done.includes(j.researchId)) {
     const r = periodCopy(state, 'research', RESEARCH[j.researchId]);

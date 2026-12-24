@@ -952,6 +952,20 @@
    "duration": 1.387,
    "candidate": true
   },
+  "fridge_open": {
+   "file": "sfx/office/fridge_open.ogg",
+   "duration": 0.588
+  },
+  "fridge_close": {
+   "file": "sfx/office/fridge_close.ogg",
+   "duration": 0.466
+  },
+  "fridge_hum": {
+   "file": "sfx/office/fridge_hum.ogg",
+   "duration": 4,
+   "loopStart": 0,
+   "loopEnd": 192000
+  },
   "printer_beep": {
    "file": "sfx/office/printer_beep.ogg",
    "duration": 2.4,

@@ -37,7 +37,7 @@ build() { # script, model name
 for s in "${scripts[@]}"; do
   name="$(basename "$s" .py)"
   build "$s" "$name"
-  case "$name" in chibi|era_attire) build "$s" "${name}_low" ;; esac   # the lighter kits Low quality loads
+  case "$name" in chibi|era_attire|chair) build "$s" "${name}_low" ;; esac   # the lighter models Low quality loads
 done
 echo "built ${models} models from ${#scripts[@]} scripts, kept ${kept} unchanged"
 if [ -s "$zlog" ]; then echo "z-fighting report ($(wc -l <"$zlog") pairs):"; sed 's/^/  /' "$zlog"; else echo "z-fighting report: clean"; fi

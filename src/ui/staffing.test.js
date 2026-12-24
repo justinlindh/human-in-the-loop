@@ -12,7 +12,7 @@ const company = (role, customers, job = 'maintenance') => {
   s.ops.maintenanceShortfall = 1;
   return s;
 };
-const upkeepRow = (s) => needList(s, { full: true }).find((r) => r.key.startsWith('upkeep'));
+const upkeepRow = (s) => needList(s).find((r) => r.key.startsWith('upkeep'));
 
 describe('how many are on it and how many it needs', () => {
   it('counts maintenance, and says when it is enough', () => {
@@ -26,8 +26,8 @@ describe('how many are on it and how many it needs', () => {
     expect(staffingNote(s, 'maintenance')).toMatch(/^1 of \d+$/);
     expect(upkeepRow(s)).toBeUndefined();
   });
-  it('counts support with the share covered', () => {
-    expect(staffingNote(company('engineer', 400000, 'support'), 'support')).toMatch(/^1 of \d+, \d+% covered$/);
+  it('counts support with the share covered, and says customers are leaving while it is short', () => {
+    expect(staffingNote(company('engineer', 400000, 'support'), 'support')).toMatch(/^1 of \d+, \d+% covered, customers are leaving$/);
     expect(staffingNote(company('engineer', 0, 'support'), 'support')).toBe('');
   });
   it('is under the job where work is given out', () => {

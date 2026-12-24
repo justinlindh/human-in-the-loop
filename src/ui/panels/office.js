@@ -3,7 +3,7 @@ import { OFFICE_STAGES } from '../content.js';
 import { liveView } from '../widgets.js';
 import { icon } from '../icons.js';
 import { CATALOG, isDesk, beforeEra } from '../v2content.js';
-import { placedOf, stageOf } from '../placement.js';
+import { placedOf, stageOf, crunchWords, ownsAll } from '../placement.js';
 import { EVENTS } from '../../data/events.js';
 import { weeklyCosts } from '../../sim/economy.js';
 import { deskCap, nextExpansion, failingHours } from '../../sim/office.js';
@@ -16,15 +16,15 @@ import { B } from '../content.js';
 const EFFECT_LABEL = {
   batchRelief: 'duplication cost relief', retailDemand: 'retail demand',
   staminaRecovery: 'energy recovery', meaningRecovery: 'meaning recovery', burnoutResign: 'burnout resignations',
-  output: 'output', staminaDrain: 'energy drain', novelty: 'new ideas', knowledgeGain: 'knowledge gain',
+  output: 'output', staminaDrain: 'energy drain', novelty: 'new ideas', knowledgeGain: 'learning speed',
   oversight: 'checking per person', maintenanceNeed: 'maintenance need', brandDecay: 'brand decay',
-  crunchStrain: 'extra tiredness from Crunch Mode',
 };
 
 // Plain words for an effects map, for example "+15% stamina recovery, -2% output".
 export function effectWords(effects) {
   return Object.entries(effects ?? {}).map(([k, v]) => {
     if (k === 'uptimeFloor') return failingHours(v);
+    if (k === 'crunchStrain') return crunchWords(v);
     const label = EFFECT_LABEL[k] ?? k.replace(/([A-Z])/g, ' $1').toLowerCase();
     const n = Math.round(v * 100);
     return `${n > 0 ? '+' : ''}${n}% ${label}`;
@@ -86,13 +86,13 @@ const WORK_POLICY = (() => {
   return out;
 })();
 
-const ADJ_WORDS = { novelty: 'new ideas', staminaRecovery: 'energy recovery', meaningRecovery: 'meaning recovery', knowledgeGain: 'knowledge gain', knowledgeShare: 'shared know-how' };
+const ADJ_WORDS = { novelty: 'new ideas', staminaRecovery: 'energy recovery', meaningRecovery: 'meaning recovery', knowledgeGain: 'learning speed' };
 
 function adjacencyLine(it) {
   const a = it.adjacency;
   if (!a) return null;
-  // The cooler is not a flat bonus: each week a person nearby closes a share of the gap to the group's expert.
-  if (a.key === 'knowledgeShare') return `Weekly: closes ${Math.round(a.value * 100)}% of the gap to the group's expert (2+ people within ${a.radius} tiles)`;
+  // The cooler is not a flat bonus: each week people nearby get experience from the one who knows most.
+  if (a.key === 'knowledgeShare') return `Weekly: a little experience from the group's expert (2+ people within ${a.radius} tiles)`;
   const gain = a.key === 'uptimeFloor' ? failingHours(a.value).replace(/^A/, 'a') : `+${Math.round(a.value * 100)}% ${ADJ_WORDS[a.key] ?? a.key}`;
   const name = a.to ? CATALOG[a.to]?.name ?? a.to : null;
   const to = name ? (/s$/i.test(name) ? name : `${name}s`) : 'desks';
@@ -156,7 +156,12 @@ export function officePanel(ctx, arg) {
         const f = it.footprint ?? { w: 1, h: 1 };
         const btn = h('button.btn.small.primary', { onclick: () => { ctx.sfx('click'); ctx.build?.enter(it.id); } }, icon('menu.build', { size: 14 }), ` Place · ${fmtMoney(price)}`);
         const why = h('span.why.small');
-        if (!locked) bind((st) => {
+        // With every copy owned, the row says so and offers the one you have (a shop item's copies are numbered below).
+        const full = !locked && ownsAll(s, it.id);
+        const owned = full ? h('div.row.wrap.ownedrow', null,
+          h('span.pill.good', null, icon('check', { size: 12 }), mine.length === 1 ? ' You own one' : ` You own ${mine.length}`),
+          it.unique ? h('button.btn.small', { onclick: () => ctx.build?.openItemCard(mine[0].id) }, (mine[0].level ?? 1) < (it.costs?.length ?? 1) ? 'Upgrade, move or sell' : 'Move or sell') : null) : null;
+        if (!locked && !full) bind((st) => {
           const atCap = isDesk(it.id) && placedOf(st).filter((p) => isDesk(p.itemId)).length >= deskCap(st);
           const r = atCap ? 'Desk limit reached' : st.cash < price ? 'Not enough cash' : '';
           btn.disabled = !!r; setText(why, r);
@@ -170,11 +175,11 @@ export function officePanel(ctx, arg) {
               h('div.small.muted', { text: it.desc ?? '' }), kindTag(it))),
           eff ? h('div.small', null, h('b', { text: it.costs?.length > 1 ? 'Level 1: ' : 'Effect: ' }), eff) : null,
           adj ? h('div.small.adj', null, icon('team', { size: 12 }), ` ${adj}`) : null,
-          mine.length ? h('div.row.wrap.placedrow', null,
-            h('span.small.muted', { text: `Placed: ${mine.length}` }),
+          mine.length && !(full && (it.unique || it.kind === 'furniture')) ? h('div.row.wrap.placedrow', null,
+            full ? null : h('span.small.muted', { text: `Placed: ${mine.length}` }),
             ...(it.kind === 'furniture' ? [] : mine.slice(0, 6)).map((p, i) => h('button.btn.small', { title: 'Move, upgrade, or sell', onclick: () => ctx.build?.openItemCard(p.id) },
               it.costs?.length > 1 ? `#${i + 1} Lv ${p.level ?? 1}` : `#${i + 1}`))) : null,
-          h('div.row', null, locked ? h('span.pill.warn', null, icon('lock', { size: 12 }), ` ${locked}`) : btn, h('span.spacer'), locked ? null : why));
+          h('div.row', null, locked ? h('span.pill.warn', null, icon('lock', { size: 12 }), ` ${locked}`) : owned ?? btn, h('span.spacer'), locked || full ? null : why));
         toggleClass(c, 'locked', !!locked);
         return c;
       };

@@ -58,26 +58,25 @@ describe('issue #2025: the water cooler preview says what the cooler does', () =
     const [x, y] = seatTile(desksOf(s.office.placed)[0]);
     return { s, at: { itemId: 'water_cooler', x, y: y + 1, rot: 0 } };
   }
-  const share = () => `${Math.round(B.cooler.share * 100)}%`;
 
-  it('with two or more people in reach: the weekly share of the gap, the same words as the item card', () => {
+  it('with two or more people in reach: what they gain each week, the same words as the item card', () => {
     const { s, at } = office(3);
     const p = adjacencyPreview(s, at);
-    expect(p.text).toBe(`Weekly: closes ${share()} of the gap to the group's expert for 3 people nearby`);
+    expect(p.text).toBe("Weekly: a little experience from the group's expert for 3 people nearby");
     expect(p.effects).toEqual([expect.objectContaining({ key: 'knowledgeShare', delta: B.cooler.share })]);
   });
 
   it('with one person in reach: says it needs two', () => {
     const { s, at } = office(1);
     expect(adjacencyPreview(s, at).text)
-      .toBe(`Weekly: closes ${share()} of the gap to the group's expert once 2+ people sit within ${B.cooler.radius} tiles (1 nearby, 2 empty desks)`);
+      .toBe(`Weekly: a little experience from the group's expert once 2+ people sit within ${B.cooler.radius} tiles (1 nearby, 2 empty desks)`);
   });
 
-  it('per-desk links say the weekly share too, not a percent bonus', () => {
+  it('per-desk links say it too, not a percent bonus', () => {
     const { s, at } = office(3);
     const links = adjacencyPreview(s, at).links;
     expect(links.length).toBeGreaterThan(0);
-    for (const l of links) expect(l.text).toBe(`closes ${share()} of the gap to the group's expert each week`);
+    for (const l of links) expect(l.text).toBe("a little experience from the group's expert each week");
   });
 });
 
@@ -92,7 +91,7 @@ describe('issue #2025: a desk placed by a water cooler', () => {
     s.office.placed.push({ id: 'wc1', itemId: 'water_cooler', level: 1, x, y: y + 1, rot: 0 });
     const p = adjacencyPreview(s, { itemId: 'desk', x: x + 2, y, rot: 0 });
     expect(p.links.some((l) => l.key === 'knowledgeShare')).toBe(true);
-    expect(p.text).toContain(`Water cooler in reach: closes ${Math.round(B.cooler.share * 100)}% of the gap to the group's expert each week`);
+    expect(p.text).toContain("Water cooler in reach: a little experience from the group's expert each week");
     expect(p.text).not.toMatch(/knowledgeShare|shared know-how/);
   });
 });

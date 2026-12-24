@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { mergeStatic } from './prims.js';
-import { LEVELS } from './assemble-levels.js';
+import { LEVELS, LOUNGE } from './assemble-levels.js';
+import { PLANT_KIT, PLANT_WALLS } from './assemble-plants.js';
+import { GOODS } from './assemble-goods.js';
+import { FRIDGE_KIT } from './fridge.js';
 
 // Bought furniture puts itself together. A desk's legs land, the drawers slide under, the top drops on,
 // then the screen, the keys and the chair; a bookshelf fills up shelf by shelf; a whiteboard is hung on
@@ -11,6 +14,7 @@ import { LEVELS } from './assemble-levels.js';
 
 const TOP_Y = 0.5;               // metres: everything of a desk below this holds the top up
 const LAND_S = 0.13;             // seconds a part gives as it lands
+const GROW_PAST = 1.7;           // how far a growing part goes past its size: about a tenth
 const HIDDEN = 0.001;            // the real piece's scale meanwhile
 const MAX = 3;                  // stand-ins at once; a piece bought past that drops in whole
 const LOT = 2000;                // vertices cut in one frame while getting ready, or one geometry if it has more
@@ -18,7 +22,8 @@ export const BUILD_S = 1.3;      // seconds from the first part to the real piec
 
 // Per part: when it sets off, how long it takes, where it comes from (metres, in the piece's frame, its
 // front toward +z) and how far it is turned on the way. `rolls`: along the floor or a shelf, slowing down;
-// `spreads`: out from its middle; the rest speed up and stop dead.
+// `spreads`: out from its middle; `grows`: up and out from its foot, a little past its size and back; the
+// rest speed up and stop dead.
 const DESK_STEPS = {
   mat: { at: 0, s: 0.22, from: [0, 0, 0], spreads: true, rolls: true },
   divider: { at: 0, s: 0.24, from: [0, 0.5, 0] },
@@ -120,25 +125,32 @@ function foosballPart(o, box) {
 
 // By kind of furniture (office.js kindOf), or by model for what comes in levels: its steps, which part a
 // loose shell belongs to (box: in the piece's frame), the part whose landing raises dust, and how much of it.
+// They are made ready in this order once an office is up.
 export const KITS = {
   desk: { steps: DESK_STEPS, part: deskPart, lands: 'legs', dust: 0.7 },
   bookshelf: { steps: BOOKSHELF_STEPS, part: bookshelfPart, lands: 'frame', dust: 0.6 },
   whiteboard: { steps: WHITEBOARD_STEPS, part: whiteboardPart, lands: 'legs', dust: 0.6 },
   foosball: { steps: FOOSBALL_STEPS, part: foosballPart, lands: 'legs', dust: 0.6 },
+  fridge: FRIDGE_KIT,
   ...LEVELS,
+  plant: PLANT_KIT,
+  ...PLANT_WALLS,
+  ...LOUNGE,
+  ...GOODS,
 };
-const kitFor = (kind, model) => KITS[kind] ?? KITS[model];
+// The cooler has a model for each stretch of the timeline and one kit for them all.
+const kitFor = (kind, model) => (kind === 'cooler' ? KITS.water_cooler : KITS[kind] ?? KITS[model]);
 // What a piece lights up with that changes while it goes up, as the real one has it.
 export const LIVE = { screen: (u) => u.screen, rug: (u) => u.rug, glow: (u) => u.noc?.glow };
 
 const ownName = (o, model) => Object.keys(LIVE).find((k) => o === LIVE[k](model.userData));
 // Each mesh a piece shows. The operations center's alarm light is left out: the real one shows it only
 // while something is wrong.
-const eachShown = (model, use) => model.traverse((o) => { if (o.isMesh && o.visible && o !== model.userData.noc?.beacon) use(o); });
+const eachShown = (model, use) => { for (const part of model.children) part.traverseVisible((o) => { if (o.isMesh && o !== model.userData.noc?.beacon) use(o); }); };
 
-// Kits by the shape of the piece they were made from: { key, held, parts: { name: { foot, meshes } } }. Two
+// Kits by the shape of the piece they were made from: { key, of, held, parts: { name: { foot, meshes } } }. Two
 // pieces share one when they have the same meshes in the same places, and the same ones share a material;
-// which materials those are is up to each piece. held: how many stand-ins are drawn from it.
+// which materials those are is up to each piece. of: its entry in KITS. held: how many stand-ins are drawn from it.
 const made = new Map();
 export const madeKits = () => made.size;
 // The merged geometries of all kits, by what each is made of: key -> { geometry, users }. Desks that differ
@@ -169,12 +181,14 @@ function mergeOnce(list) {
   return { shared, geometry: m.geometry };
 }
 
+// A screen shows one of a few pictures (screen_game:2), which doesn't make its piece another shape.
+const madeOf = (material) => material.name.replace(/:\d+$/, '');
 function shapeOf(model) {
   model.updateMatrixWorld(true);
   const materials = [], rows = [model.userData.kind, model.userData.model];
   eachShown(model, (o) => {
     if (!materials.includes(o.material)) materials.push(o.material);
-    rows.push([o.geometry.uuid, materials.indexOf(o.material), o.material.name, ownName(o, model), o.castShadow, o.receiveShadow, o.renderOrder,
+    rows.push([o.geometry.uuid, materials.indexOf(o.material), madeOf(o.material), ownName(o, model), o.castShadow, o.receiveShadow, o.renderOrder,
       rounded(o.matrixWorld)].join());
   });
   return { key: rows.join('|'), materials };
@@ -182,7 +196,7 @@ function shapeOf(model) {
 
 // Sorts a piece's shells into parts, then merges one part between each stop.
 function* make(model, { key, materials }) {
-  const { part: partOf } = kitFor(model.userData.kind, model.userData.model);
+  const of = kitFor(model.userData.kind, model.userData.model), partOf = of.part;
   const parts = {}, box = new THREE.Box3(), all = new THREE.Box3();
   eachShown(model, (o) => {
     const own = ownName(o, model);
@@ -212,7 +226,7 @@ function* make(model, { key, materials }) {
       })),
     };
   }
-  const kit = { key, parts, held: 0 };
+  const kit = { key, of, parts, held: 0 };
   if (made.has(key)) forget(kit); else made.set(key, kit);
 }
 
@@ -267,17 +281,17 @@ export const ready = (sample, done = () => {}) => () => {
 export function stepAt(step, t) {
   const k = (t - step.at) / step.s;
   if (k <= 0) return null;
-  if (k < 1) return { k: step.rolls ? 1 - (1 - k) ** 3 : k * k, give: 0 };
+  if (k < 1) return { k: step.grows ? 1 + (k - 1) ** 2 * ((GROW_PAST + 1) * (k - 1) + GROW_PAST) : step.rolls ? 1 - (1 - k) ** 3 : k * k, give: 0 };
   const after = (t - step.at - step.s) / LAND_S;
-  return { k: 1, give: after < 1 && !step.rolls ? Math.sin(after * Math.PI) * 0.07 : 0 };
+  return { k: 1, give: after < 1 && !step.rolls && !step.grows ? Math.sin(after * Math.PI) * 0.07 : 0 };
 }
 
 // Puts a part (anything with a position, rotation and scale) where stepAt says it is.
 export function putPart(part, step, at, foot) {
   const left = 1 - at.k;
   part.rotation.set(0, (step.turn ?? 0) * left, (step.tilt ?? 0) * left);
-  const wide = step.spreads ? at.k : 1 + at.give * 0.3;
-  part.scale.set(wide, 1 - at.give, wide);
+  const wide = step.spreads || step.grows ? at.k : 1 + at.give * 0.3;
+  part.scale.set(wide, step.grows ? at.k : 1 - at.give, wide);
   // Turned and squashed about the middle of its own underside, not the whole piece's.
   part.position.copy(foot).multiply(part.scale).applyEuler(part.rotation).negate().add(foot);
   part.position.x += step.from[0] * left; part.position.y += step.from[1] * left; part.position.z += step.from[2] * left;
@@ -287,6 +301,8 @@ export function putPart(part, step, at, foot) {
 export function createAssembly({ parent, puff }) {
   const live = [];
   let ahead = [];   // what is left to do before anyone buys the furniture
+  const able = new Set();   // the entries of KITS that are ready
+  const readied = (model) => ready(model, (kit) => able.add(kit.of));
 
   function pose(a) {
     for (const [name, part] of Object.entries(a.parts)) {
@@ -310,15 +326,17 @@ export function createAssembly({ parent, puff }) {
     prepare(models) {
       for (const kit of made.values()) if (!kit.held) forget(kit);
       made.clear();
-      ahead = models.map((m) => ready(m));
+      able.clear();
+      ahead = models.map(readied);
     },
     // More of them, to be made ready after the rest.
-    add(models) { ahead.push(...models.map((m) => ready(m))); },
+    add(models) { ahead.push(...models.map(readied)); },
     // obj: the placed piece, already standing; kind: what it is (office.js kindOf); model(): the same one
-    // with its pieces apart. False when there are no steps for it, or too many are going up already.
+    // with its pieces apart. False when there are no steps for it, when it isn't ready yet, since cutting it
+    // now would hold up the frame it is bought in, or when too many are going up already.
     start(obj, kind, model) {
       const kit = kitFor(kind, obj.userData.model);
-      if (!kit || live.length >= MAX) return false;
+      if (!kit || !able.has(kit) || live.length >= MAX) return false;
       const { parts, follow, kit: from } = kitOf(model()), group = new THREE.Group();
       group.name = 'assembly';
       group.add(...Object.values(parts));

@@ -9,6 +9,8 @@ import { modelCostPerCustomer } from '../../sim/economy.js';
 import { compatibilityMult } from '../../sim/web2.js';
 import { startPreview, nameList } from './startPreview.js';
 import { moreBelow } from '../moreBelow.js';
+import { priceOf } from '../price.js';
+import { leavesNoMaintenance, NO_MAINTENANCE_NOTE } from './bulkAssign.js';
 
 const SIZE_NAME = { small: 'Small', medium: 'Medium', large: 'Large' };
 const FACES = 3;
@@ -65,7 +67,7 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
     if (!unlocked) { later.push(`${c.name} (${/^\d{4}$/.test(arrives) ? arrives : arrives?.toLowerCase()})`); continue; }
     const fit = form.angle ? s.discoveredCombos?.[`${id}:${form.angle}`] : undefined;
     const mine = s.products.find((p) => !p.killed && p.category === id);
-    const price = fmtMoney(boxed ? B.preinternet.price : c.price);
+    const price = boxed ? fmtMoney(B.preinternet.price) : priceOf(s, id).text;
     const said = [
       boxed ? `${price} a box` : `${price} a month`,
       c.compliance ? 'has rules to meet' : null,
@@ -143,11 +145,27 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
   const costs = h('b.num', { text: fmtMoney(B.sizes[form.size].cost) });
   const takes = h('b.num');
   const after = h('b.num');
-  foot = h('div.nx-startfoot', null,
-    ...warnings.map((w) => h('div.nx-warning', { text: w })), leaving, maintNote,
+  const risks = h('div.nx-risks', null, ...warnings.map((w) => h('div.nx-warning', { text: w })), leaving, maintNote);
+  // Where the screen is too short to hold every warning at the foot, one line there counts them and opens them.
+  const riskLine = h('span.nx-riskline');
+  const riskMore = h('b.nx-riskmore');
+  const riskKey = h('button.nx-riskkey', {
+    type: 'button',
+    onclick: () => { form.risksOpen = !form.risksOpen; showRisks(); },
+  }, icon('warn', { size: 14 }), riskLine, riskMore);
+  let riskCount = 0;
+  const showRisks = () => {
+    toggleClass(risks, 'open', !!form.risksOpen);
+    riskKey.setAttribute('aria-expanded', String(!!form.risksOpen));
+    riskKey.dataset.count = String(riskCount);
+    riskKey.setAttribute('aria-label', `Warnings: ${riskCount}`);
+    setText(riskMore, form.risksOpen ? 'Less \u25B4' : riskCount > 1 ? `+${riskCount - 1} more \u25BE` : '\u25BE');
+  };
+  const bar = h('div.nx-bar', null, risks, riskKey,
     h('div.nx-figures', null,
       h('span', null, 'Costs', costs), h('span', null, 'Takes', takes), h('span', null, 'Cash after', after), startBtn),
     note);
+  foot = h('div.nx-startfoot', null, bar);
 
   let seen = '', faces = null;
   bind((st) => {
@@ -177,10 +195,19 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
     setText(takes, p?.weeks ? `${p.weeks} wk` : '?');
     leaving.replaceChildren(...(p?.leaving ?? []).map((w) => h('div', { text: w })));
     setHidden(leaving, !p?.leaving.length);
+    // Maintenance first: it is the one that lets the code get messy.
+    const gone = [...(p?.leaving ?? [])].sort((a, b) => /maintenance/.test(b) - /maintenance/.test(a));
+    const all = [...gone, ...warnings, ...(leavesNoMaintenance(st, form.team) ? [NO_MAINTENANCE_NOTE] : [])];
+    riskCount = all.length;
+    setText(riskLine, all[0] ?? '');
+    setHidden(riskKey, !all.length);
+    showRisks();
   });
 
   const el = h('div.nx-start.nx-pictures', null, row, pair,
     group('category', 'What kind of app?', boxed ? 'price of a box' : 'a month, each customer', detail('category'), h('div.nx-tiles', null, ...kinds),
+      // Why prices are not the category's own, the same for every kind. A box keeps its fixed price.
+      ...(boxed || !form.category ? [] : priceOf(s, form.category).why.map((text) => h('div.nx-later.nx-pricewhy', { text }))),
       later.length ? h('div.nx-later', { text: `Later: ${later.join(', ')}` }) : null),
     group('angle', 'Made how?', null, detail('angle'), h('div.nx-tiles', null, ...made),
       madeLater.length ? h('div.nx-later', { text: `Later: ${madeLater.join(', ')}` }) : null),
@@ -194,7 +221,8 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
   // The foot stays over the foot of the drawer, so it carries the mark for what it covers.
   requestAnimationFrame(() => {
     box = foot.closest('.panel-body');
-    if (box) foot.append(moreBelow(box));
+    // In the figures' row, before Start: a short phone draws it as an arrow there.
+    if (box) startBtn.before(moreBelow(box));
   });
   return el;
 }

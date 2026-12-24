@@ -411,6 +411,27 @@ describe('audio director', () => {
     expect(Math.abs(loops - Math.round(loops))).toBeLessThan(1e-6);
   });
 
+  it('sounds the fridge door once each way, and hums only while it is open and the game runs', () => {
+    const d = createDirector();
+    const s = { eraId: 'classic', office: { props: [], placed: [] }, staff: [] };
+    const hum = (t, running = true) => d.update(s, t, { speed: running ? 1 : 0, running }).filter((c) => c.op === 'loop' && c.id === 'sfx/fridge_hum').map((c) => c.gain);
+    expect(hum(1)).toEqual([]);
+    expect(d.fridge({ open: true }, 2).map((c) => c.cue)).toEqual(['sfx.fridgeOpen']);
+    expect(d.fridge({ open: true }, 2.1)).toEqual([]);
+    expect(hum(3)).toEqual([0.3]);
+    expect(hum(4, false)).toEqual([0]);
+    expect(hum(5)).toEqual([0.3]);
+    expect(d.fridge({ open: false }, 6).map((c) => c.cue)).toEqual(['sfx.fridgeClose']);
+    expect(hum(7)).toEqual([0]);
+    expect(d.fridge({ open: false }, 8)).toEqual([]);
+    // A new company while the door is open: its fridge starts shut.
+    d.fridge({ open: true }, 9);
+    expect(hum(10)).toEqual([0.3]);
+    const next = { ...s };
+    expect(d.update(next, 11, { speed: 1, running: true }).filter((c) => c.id === 'sfx/fridge_hum').map((c) => c.gain)).toEqual([0]);
+    expect(d.fridge({ open: true }, 12).map((c) => c.cue)).toEqual(['sfx.fridgeOpen']);
+  });
+
   it('scores the sledgehammer parody: a looping drone, a sting on the run, a shatter on the screen hit', () => {
     const key = 'open_plan_office', id = 'm1';
     const plays = (cmds) => cmds.filter((c) => c.op === 'play').map((c) => c.cue);
@@ -856,6 +877,47 @@ describe('audio director', () => {
     const live = createDirector();
     live.update(phase('boom'), 1);
     expect(plays(live.update(phase('bust'), 50))).toEqual(['stinger.dotcom_bust']);
+  });
+});
+
+describe('filmed first alarm', () => {
+  const state = { eraId: 'classic', office: { props: [], placed: [] }, staff: [{ id: 's1', voice: ASSETS.voiceVariants?.fem?.[0] ?? 'fem' }] };
+  const incident = [{ type: 'incident', caught: false }];
+  const sounds = (cmds) => cmds.filter((c) => c.op === 'play' || c.op === 'voice').map((c) => c.cue ?? c.op);
+
+  it('holds the alarm and the grumble until a screen turns red', () => {
+    const today = sounds(createDirector().events(incident, state, 10));
+    expect(today).toContain('sfx.incident');
+    expect(today.length).toBeGreaterThan(1);
+    const d = createDirector();
+    d.firstAlarm({ phase: 'start' }, 10);
+    expect(sounds(d.events(incident, state, 10))).toEqual([]);
+    expect(sounds(d.firstAlarm({ phase: 'red' }, 11.35))).toHaveLength(today.length);
+    expect(d.firstAlarm({ phase: 'red' }, 20)).toEqual([]);
+  });
+
+  it('plays both while the close-up holds the spotlight', () => {
+    const today = sounds(createDirector().events(incident, state, 10));
+    const d = createDirector();
+    d.firstAlarm({ phase: 'start' }, 10);
+    d.events(incident, state, 10);
+    d.update(state, 11, { running: true, title: false, spotlight: { kind: 'first_alarm' } });
+    expect(sounds(d.firstAlarm({ phase: 'red' }, 11.35))).toEqual(today);
+  });
+
+  it('leaves every other incident as it was', () => {
+    const d = createDirector();
+    d.firstAlarm({ phase: 'start' }, 10);
+    d.events(incident, state, 10);
+    d.firstAlarm({ phase: 'red' }, 11);
+    expect(sounds(d.events(incident, state, 30))).toContain('sfx.incident');
+  });
+
+  it('plays as usual when the screen is already red before the event arrives', () => {
+    const d = createDirector();
+    d.firstAlarm({ phase: 'start' }, 10);
+    expect(d.firstAlarm({ phase: 'red' }, 10)).toEqual([]);
+    expect(sounds(d.events(incident, state, 10))).toContain('sfx.incident');
   });
 });
 

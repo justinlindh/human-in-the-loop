@@ -57,7 +57,7 @@ describe('Energy is what is left before burnout (100 minus strain)', () => {
 
   it('output is full down to 70 Energy, then falls evenly by up to 30%', () => {
     const s = game(5);
-    const at = (energy) => outputMult(s, worker(s, { speed: 1, strain: 100 - energy }));
+    const at = (energy) => outputMult(s, worker(s, { level: B.levelOutput.par, strain: 100 - energy }));
     expect(at(100)).toBeCloseTo(1);
     expect(at(70)).toBeCloseTo(1);
     expect(at(35)).toBeCloseTo(0.85);

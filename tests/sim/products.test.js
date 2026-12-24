@@ -78,7 +78,7 @@ describe('customers and churn', () => {
     addProduct(s, { customers: 30000 });
     runProducts(s, 1);
     expect(s.ops.supportShortfall).toBeGreaterThan(0.9);
-    for (let i = 0; i < 3; i++) addStaff(s, 'support', 'mid', { traits: [], speed: 1 });
+    for (let i = 0; i < 3; i++) addStaff(s, 'support', 'mid', { traits: [] });
     runProducts(s, 1);
     expect(s.ops.supportShortfall).toBeLessThan(0.7);
     s.automation.support.level = 1;
@@ -237,16 +237,5 @@ describe('actions', () => {
     expect(s.staff[0].assignment.type).toBe('maintenance');
     expect(p.ownerId).toBe(null);
     expect(res.events.some((e) => e.type === 'toast' && /cancel/i.test(e.text))).toBe(true);
-  });
-
-  it('setOwner validates both ids and can clear ownership', () => {
-    const s = game();
-    const p = addProduct(s);
-    expectFail(expect, dispatch, s, { type: 'setOwner', productId: 'x', staffId: s.staff[0].id }, 'No such product');
-    expectFail(expect, dispatch, s, { type: 'setOwner', productId: p.id, staffId: 'x' }, 'No such staff member');
-    expect(dispatch(s, { type: 'setOwner', productId: p.id, staffId: s.staff[0].id }).ok).toBe(true);
-    expect(p.ownerId).toBe(s.staff[0].id);
-    expect(dispatch(s, { type: 'setOwner', productId: p.id, staffId: null }).ok).toBe(true);
-    expect(p.ownerId).toBe(null);
   });
 });

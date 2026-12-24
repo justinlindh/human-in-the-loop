@@ -180,8 +180,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     office = createOffice({ parent: scene, screens, lighting, low: () => q === 'low', onLanded: announceLanded });
     props = createProps(office, screens);
     surroundings = createSurroundings({ parent: scene, low: () => q === 'low', lighting });
-    agents = createAgents({ office, parent: scene, screens, low: () => q === 'low', on: params.get('agents') === '1', puff: (x, z) => fx.puff(x, z, 0.45) });
-    staff = createStaffSync({ office, parent: scene, labels: floating, fx, loose, rig, agentScreen: (id) => agents.deskScreen(id), caricature: (p) => portraits.caricature(p), setDim: (k) => { partyDim = k; }, setAccent: (p, i, c) => lighting.setAccent(p, i, c), setPictureLight: (a, b, i) => lighting.setPictureLight(a, b, i), getProps: () => props, low: () => q === 'low' });
+    agents = createAgents({ office, parent: scene, screens, low: () => q === 'low', puff: (x, z) => fx.puff(x, z, 0.45) });
+    staff = createStaffSync({ office, parent: scene, labels: floating, fx, loose, rig, agentScreen: (id) => agents.deskScreen(id), caricature: (p) => portraits.caricature(p), setDim: (k) => { partyDim = k; }, setAccent: (...a) => lighting.setAccent(...a), setPictureLight: (a, b, i) => lighting.setPictureLight(a, b, i), getProps: () => props, low: () => q === 'low' });
     build = createBuild({ office, getCamera: () => rig.camera, canvas, hint: (q) => staff?.perks.playHint(q) ?? null, markers: () => staff?.perks.markers ?? [] });
     rival = createRival({ office, wallProps: () => office.hungSpans() });
     Promise.all([loadModels(), loadSurfaces(), loadEmotes(), rigLoaded]).then(() => { ready = true; });
@@ -225,8 +225,11 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   const swoops = createSwoops({
     rig, getOffice: () => office, getStaff: () => staff, getSurroundings: () => surroundings,
     // closing: asked from the call that ends a stop, when whatever stopped the game still counts as open.
-    busy: (closing = false) => fp.mode !== 'off' || fly.active || !!build?.mode || (!closing && (decisionOpen || menuOpen || (menuPaused && !speedZero))),
+    // cardWaits: for a shot that an open question's card waits for (alarmHold).
+    busy: (closing = false, cardWaits = false) => fp.mode !== 'off' || fly.active || !!build?.mode
+      || (!closing && (menuOpen || (decisionOpen ? !cardWaits : menuPaused && !speedZero))),
   });
+  const alarmHold = () => swoops.kind === 'first_alarm';
   let swoopDrawn = false;
   const moveWave = createMoveWave({ getOffice: () => office, playing: () => swoops.kind === 'office_move' && !plain() });
   // First-person views (firstperson.js). The overhead view is saved on entry and put back on exit.
@@ -378,7 +381,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     else if (!whole && changed.some((c) => c.isNew && kindOf(c.obj.userData.itemId) === 'desk')) assembly.add(office.samples(['desk']));
     if (!stageJustBuilt) for (const c of changed) if (whole || !assembly.start(c.obj, kindOf(c.obj.userData.itemId), () => office.unmerged(c.id))) fx.pop(c.obj);
     if (swoopIn && swoops.move()) moveWave.begin(rig.yaw, new Set(state.staff.map((s) => s.deskId)));
-    props?.sync(state);
+    // What a question puts on stage goes up with its card (ransomware takes over every screen).
+    props?.sync(alarmHold() ? { ...state, pendingDecision: null } : state);
     // Placement validity depends on cash, the week, and what is placed; recheck when any changes.
     const sig = `${state.week}|${state.cash}|${changed.length}|${state.office?.placed?.length ?? 0}`;
     if (sig !== buildSig) { buildSig = sig; build?.invalidate(); }
@@ -562,12 +566,16 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     // True while the open question's card stays closed: the scene before it is still playing (the first
     // user test's, user-test.js). It lets go by itself, and at once when the player skips.
     cardHold() { return staff?.cardHold() ?? false; },
+    // The same for any question that comes with an incident, while its close-up plays (first-alarm.js).
+    alarmHold,
     // Checks: the spotlight registry itself, to start a scene without staging its moment.
     get spotlights() { return staff?.spotlights ?? null; },
     // Checks: a launch being filmed (launch.js), its debug.
     get launches() { return staff?.launches ?? null; },
     // Checks: a goodbye being filmed (goodbye.js), its debug, and why the last one was not.
     get goodbyes() { return staff?.goodbyes ?? null; },
+    // Checks: the first worst incident being filmed (first-alarm.js), and why the last one was not.
+    get firstAlarm() { return staff?.firstAlarm ?? null; },
     endSpotlight() { const cut = staff?.endSpotlight() ?? false; if (cut && swoops.kind !== 'ending') swoops.cancel(); return cut; },
     // Where the camera looks now, and its zoom.
     // officeScale: how much wider a zoom-1 view is than the Office Floor's, so a close shot asks for
@@ -611,7 +619,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       lighting.setViewYaw(rig.yaw);
       debugRoot.userData.update?.(dt);
       // A run can end with the game paused: whoever the camera goes to still turns to it.
-      const paused = (speedZero || menuPaused) && swoops.kind !== 'ending';
+      // And a question that waits for a close-up doesn't hold the office still yet.
+      const paused = (speedZero || (menuPaused && !alarmHold())) && swoops.kind !== 'ending';
       const simDt = paused ? 0 : dt;
       held.tick(dt, paused);
       moveWave.update(dt);
@@ -633,13 +642,14 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       // A screen takeover is a staged moment: it plays on behind a decision card.
       screens.update(screens.overlay && !speedZero ? dt : simDt, lighting.env);
       agents?.update(dt, simDt);
+      // Before the lights on the racks, which are drawn where the finished piece stands in this frame.
+      assembly.update(dt);
       // A decision holds the office still, except the moment it stages (unless the game is paused).
       staff?.update(dt, { paused, moments: paused && !speedZero });
       // After people's step: a launch is filmed only at someone already sat down.
       held.release(company, { decisionOpen, menuOpen, frozen: menuPaused, speedZero });
       floating.update(simDt, decisionOpen && !speedZero ? dt : simDt);
       fx.update(simDt, dt);
-      assembly.update(dt);
       loose.update(speedZero ? 0 : dt);   // what a staged moment throws lands behind a decision card too
       props?.update(dt, simDt);
       build?.update(dt, scene);

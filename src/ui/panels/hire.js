@@ -1,9 +1,9 @@
 import { setTip } from '../tooltip.js';
 import { h, setText, toggleClass, fmtMoney } from '../dom.js';
 import { B, capacityOf, OFFICE_STAGES, roleName, traitInfo } from '../content.js';
-import { portrait, roleChip, seniorityChip, traitChips, liveView } from '../widgets.js';
+import { portrait, liveView } from '../widgets.js';
 import { icon } from '../icons.js';
-import { STATS, STAT, roleSkills, bestSkill, strengthChip, skillRow } from '../stats.js';
+import { STATS, STAT, roleSkills, bestSkill } from '../stats.js';
 import { CATALOG } from '../v2content.js';
 import { firstFit } from '../placement.js';
 import { hireFeeMult } from '../../sim/ai-interviews.js';
@@ -11,6 +11,8 @@ import { canTake } from '../../sim/hire-runway.js';
 import { occupiedDesks, assignSeats } from '../../sim/office.js';
 import { runwayLine } from '../hireRunway.js';
 import { createWire } from '../next/beads.js';
+import { countsMostIn } from './common.js';
+import { ROLES } from '../../data/roles.js';
 
 export const DESK_ITEM = 'desk';
 export const deskCost = () => CATALOG[DESK_ITEM]?.costs?.[0] ?? 0;
@@ -106,13 +108,13 @@ const titleOf = (c) => `${c.seniority === 'senior' ? 'Senior ' : c.seniority ===
 export function hireView(ctx) {
   // The work nobody here could take on, when the list was opened to hire for it.
   let job = null;
-  // Opened from an empty desk in the office (new screen).
+  // Opened from an empty desk in the office.
   let fromDesk = false;
-  // The new screen opens one candidate and lists the rest as rows, one of them until asked for all.
+  // One candidate is open and the rest are rows, one of them until asked for all.
   let openId = null;
   let all = false;
   const view = liveView(
-    (s) => `${job ?? ''}|${s.candidates.map((c) => c.id).join()}|${s.staff.length}|${s.officeStage}|${capacityOf(s)}|${s.office?.placed?.length ?? ''}|${s.office?.expansion ?? ''}|${s.policies?.ai_interviews ? s.candidates.map((c) => (c.watched ? 1 : 0)).join('') : ''}${ctx.next ? `|${openId}|${all}|${fromDesk}|${refreshIn(s)}` : ''}`,
+    (s) => `${job ?? ''}|${s.candidates.map((c) => c.id).join()}|${s.staff.length}|${s.officeStage}|${capacityOf(s)}|${s.office?.placed?.length ?? ''}|${s.office?.expansion ?? ''}|${s.policies?.ai_interviews ? s.candidates.map((c) => (c.watched ? 1 : 0)).join('') : ''}|${openId}|${all}|${fromDesk}|${refreshIn(s)}`,
     (s, bind) => {
       const cap = capacityOf(s);
       const room = needsDesk(s) ? deskFits(s) : true;
@@ -125,47 +127,19 @@ export function hireView(ctx) {
         : s.staff.length >= cap && (s.office?.placed || s.officeStage < OFFICE_STAGES.length - 1)
           ? h('button.btn.small.primary', { onclick: () => ctx.open('office') }, icon('office'), ' Need more seats? Office') : null;
       const none = () => h('div.empty', { text: 'No candidates right now. Check back soon.' });
-      if (ctx.next) {
-        const header = h('div.nx-h-head', null,
-          fromDesk && emptyDesk(s) ? h('b', { text: 'For the empty desk' }) : seats,
-          seatButton,
-          h('span.nx-h-when', { text: nextIn > 0 ? `new people in ${nextIn} wk` : 'new people soon' }));
-        if (!s.candidates.length) return [header, none()];
-        // Opened for a job, the people who can take it come first.
-        const listed = job ? [...s.candidates].sort((a, b) => canTake(b, job) - canTake(a, job)) : s.candidates;
-        const open = listed.find((c) => c.id === openId) ?? listed[0];
-        const others = listed.filter((c) => c !== open);
-        const shown = all || others.length <= 2 ? others : others.slice(0, 1);
-        const rest = others.length - shown.length;
-        return [header, openCard(open, s, bind, room), ...shown.map((c) => row(c, s)),
-          rest ? h('button.btn.nx-h-more', { type: 'button', text: `${rest} more people`, onclick: () => { settle(); all = true; view.invalidate(); } }) : null];
-      }
-      const header = h('div.row.wrap.summaryline', null, seats,
-        h('span.pill', null, icon('refresh'), nextIn > 0 ? ` New candidates in ${nextIn}w` : ' New candidates soon'),
+      const header = h('div.nx-h-head', null,
+        fromDesk && emptyDesk(s) ? h('b', { text: 'For the empty desk' }) : seats,
         seatButton,
-        h('span.spacer'),
-        h('span.small.muted', { text: `Hiring fee is ${B.hireFeeWeeks ?? 2} weeks of salary.` }));
+        h('span.nx-h-when', { text: nextIn > 0 ? `new people in ${nextIn} wk` : 'new people soon' }));
       if (!s.candidates.length) return [header, none()];
-      const grid = h('div.cands');
-      for (const c of s.candidates) {
-        const { btn, why, watch, runway } = parts(c, s, bind, room, 'Hire');
-        const feeEl = h('div.small.muted.num');
-        bind((st) => setText(feeEl, `fee ${fmtMoney(hireFee(c, st))}`));
-        grid.append(h('div.card.cand', null,
-          h('div.row', null, portrait(c, 64), h('div', null,
-            h('b.cname', { text: c.name }),
-            watch ? h('div.small.muted.iv-tag', { text: 'Interviewed by our bot' }) : null,
-            h('div.row.wrap', null, roleChip(c.role), seniorityChip(c.seniority), h('span.num.small', { text: `Level ${c.level}` })))),
-          h('div.row.wrap', null, strengthChip(c)),
-          skillsBlock(c),
-          h('div.row.wrap.traits', null, ...(c.traits.length ? traitChips(c.traits, s) : [h('span.faint.small', { text: 'No notable traits' })])),
-          watch ? h('div.row', null, watch) : null,
-          runway,
-          h('div.row.money', null,
-            h('div', null, h('div.num.sal', { text: `${fmtMoney(c.salary)}/wk` }), feeEl),
-            h('span.spacer'), h('div.col.right', null, btn, why))));
-      }
-      return [header, grid];
+      // Opened for a job, the people who can take it come first.
+      const listed = job ? [...s.candidates].sort((a, b) => canTake(b, job) - canTake(a, job)) : s.candidates;
+      const open = listed.find((c) => c.id === openId) ?? listed[0];
+      const others = listed.filter((c) => c !== open);
+      const shown = all || others.length <= 2 ? others : others.slice(0, 1);
+      const rest = others.length - shown.length;
+      return [header, openCard(open, s, bind, room), ...shown.map((c) => row(c, s)),
+        rest ? h('button.btn.nx-h-more', { type: 'button', text: `${rest} more people`, onclick: () => { settle(); all = true; view.invalidate(); } }) : null];
     });
 
   // Hire, why it can't, the interview tape and what the hire means for the job asked for.
@@ -234,7 +208,10 @@ export function hireView(ctx) {
         const wire = createWire('know');
         wire.tint(STAT[id].color);
         wire.set(value, { jump: true });
-        return h('div.nx-h-skill', null, h('span', { text: STAT[id].skill }), h('b.num', { text: String(value) }), wire.el);
+        // The job their role starts in.
+        const counts = countsMostIn(s, ROLES[c.role]?.defaultAssignment, id);
+        return h(`div.nx-h-skill${counts ? '.nx-counts' : ''}`, null, h('span', { text: STAT[id].skill }), h('b.num', { text: String(value) }), wire.el,
+          counts ? h('span.nx-countsline', { text: counts }) : null);
       })),
       watch, runway,
       h('div.nx-h-money', null,
@@ -262,18 +239,4 @@ export function hireView(ctx) {
     view.invalidate();
   };
   return view;
-}
-
-// The role's top two skills, with a tap-to-expand button for all four.
-function skillsBlock(c) {
-  const box = h('div.skills2');
-  let all = false;
-  const render = () => {
-    // The headline skill always shows, then the role's key skills, two rows in all.
-    const ids = all ? STATS.map((x) => x.id) : [...new Set([bestSkill(c).id, ...roleSkills(c.role)])].slice(0, 2);
-    box.replaceChildren(...ids.map((id) => skillRow(id, c.skills[id] ?? 0)),
-      h('button.btn.small.skmore', { onclick: () => { all = !all; render(); } }, all ? 'Fewer skills' : 'All skills'));
-  };
-  render();
-  return box;
 }

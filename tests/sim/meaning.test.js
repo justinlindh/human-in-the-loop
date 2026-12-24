@@ -4,10 +4,10 @@ import { automationExposure } from '../../src/sim/automation.js';
 import { meaningSystem } from '../../src/sim/meaning.js';
 import { makeCtx } from '../../src/sim/registry.js';
 import { B } from '../../src/sim/balance.js';
-import { game, addStaff, addProduct, expectFail, withoutGrind } from './helpers.js';
+import { game, addStaff, expectFail, withoutGrind } from './helpers.js';
 
 const runMeaning = (s, n = 1) => { const ev = []; for (let i = 0; i < n; i++) { const c = makeCtx(s); meaningSystem(c); ev.push(...c.events); s.week++; } return ev; };
-const plain = (s, role, seniority, over = {}) => addStaff(s, role, seniority, { traits: [], speed: 1, meaning: 60, ...over });
+const plain = (s, role, seniority, over = {}) => addStaff(s, role, seniority, { traits: [], level: B.levelOutput.par, meaning: 60, ...over });
 
 describe('automation exposure', () => {
   it('maps roles to functions', () => {
@@ -49,7 +49,7 @@ describe('meaning drain and recovery', () => {
     const base = drainOver('senior');
     const mentoring = drainOver('senior', (s, p) => {
       const j = plain(s, 'engineer', 'junior');
-      p.assignment = { type: 'mentor', targetId: j.id };
+      p.menteeId = j.id;
     });
     expect(mentoring).toBeLessThan(base / 2);
   });
@@ -59,16 +59,6 @@ describe('meaning drain and recovery', () => {
     const p = plain(s, 'designer', 'mid', { assignment: { type: 'idle', targetId: null } });
     runMeaning(s, 10);
     expect(p.meaning).toBeGreaterThan(60);
-  });
-
-  it('owning a good product and craft fridays add recovery', () => {
-    const s = game();
-    s.automation.engineering.level = 1;
-    const a = plain(s, 'engineer', 'mid', { assignment: { type: 'maintenance', targetId: null } });
-    const b = plain(s, 'engineer', 'mid', { assignment: { type: 'maintenance', targetId: null } });
-    addProduct(s, { score: 7, ownerId: b.id });
-    runMeaning(s, 5);
-    expect(b.meaning).toBeGreaterThan(a.meaning);
   });
 
   it('sabbatical restores meaning fast', () => {
@@ -159,10 +149,10 @@ describe('moods and resignations', () => {
     s.automation.engineering.level = 1;
     const j = plain(s, 'engineer', 'junior', { meaning: 0, traits: ['job_hopper'] });
     const m = s.staff[0];
-    m.assignment = { type: 'mentor', targetId: j.id };
+    m.menteeId = j.id;
     for (let i = 0; i < 200 && s.staff.includes(j); i++) { j.meaning = 0; runMeaning(s, 1); }
     expect(s.staff.includes(j)).toBe(false);
-    expect(m.assignment.type).not.toBe('mentor');
+    expect(m.menteeId).toBeNull();
   });
 
 });
@@ -183,6 +173,7 @@ describe('oversight', () => {
   it('provided counts overseers and is written to ops weekly', () => {
     const s = game();
     const p = plain(s, 'engineer', 'mid', { assignment: { type: 'oversight', targetId: null } });
+    p.skills.reliability = B.jobSkill.par;
     expect(oversightProvided(s)).toBeCloseTo(B.oversightHoursPerPerson);
     p.traits = ['paranoid'];
     expect(oversightProvided(s)).toBeCloseTo(B.oversightHoursPerPerson * 1.4);

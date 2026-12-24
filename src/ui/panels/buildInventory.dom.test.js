@@ -16,7 +16,7 @@ function link(options) {
   style.textContent = css;
   document.head.append(style);
   const state = createGame({ seed: 11, ...options });
-  const panel = buildPanel({ getState: () => state, act: vi.fn(() => ({ ok: true })), toast: vi.fn(), sfx: vi.fn(), open: vi.fn() });
+  const panel = buildPanel({ getState: () => state, act: vi.fn(() => ({ ok: true })), toast: vi.fn(), sfx: vi.fn(), open: vi.fn() }, { projectId: 'none' });
   const root = document.createElement('div');
   root.className = 'hitl';
   root.append(panel.el);

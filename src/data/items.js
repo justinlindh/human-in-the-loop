@@ -10,11 +10,11 @@ const FURNITURE = [
   ['meeting_table', 'Meeting Table', 'Standups and arguments happen here. Mostly arguments.', [3000], { w: 3, h: 2 }, null],
   ['whiteboard', 'Whiteboard', 'Nearby desks get a little more inventive. The markers are always dry.', [400], { w: 2, h: 1 },
     { radius: 2, key: 'novelty', value: 0.04 }],
-  ['water_cooler', 'Water Cooler', 'Where the team trades what the code actually does. People near it pick up each other\'s context.', [B.cooler.price], { w: 2, h: 1 },
+  ['water_cooler', 'Water Cooler', 'Where the team trades what the code actually does. People near it learn a little from whoever knows the most.', [B.cooler.price], { w: 2, h: 1 },
     { radius: B.cooler.radius, key: 'knowledgeShare', value: B.cooler.share }],
   ['plant', 'Potted Plant', 'Green and quietly judgmental. People nearby recover a little faster.', [150], { w: 1, h: 1 },
     { radius: 2, key: 'meaningRecovery', value: 0.04 }],
-  ['bookshelf', 'Bookshelf', 'Old manuals, one good novel. People nearby learn the systems faster.', [500], { w: 2, h: 1 },
+  ['bookshelf', 'Bookshelf', 'Old manuals, one good novel. People nearby learn a little faster.', [500], { w: 2, h: 1 },
     { radius: 2, key: 'knowledgeGain', value: 0.05 }],
   ['couch', 'Couch', 'Somewhere to collapse that is not the floor. A little faster recovery for everyone.', [600], { w: 2, h: 1 },
     null, { meaningRecovery: 0.03, staminaRecovery: 0.05 }],
@@ -22,6 +22,8 @@ const FURNITURE = [
     null, { meaningRecovery: 0.04, output: -0.01 }],
   ['ping_pong_table', 'Ping Pong Table', 'The official conflict resolution tool of the software industry.', [1500], { w: 2, h: 1 },
     null, { meaningRecovery: 0.06, output: -0.015 }, 1],
+  ['fridge', 'Office Fridge', 'Dinner for whoever stays late. Crunch Mode tires people a third less. Please label your food.', [B.fridge.price], { w: 1, h: 1 },
+    null, { crunchStrain: B.fridge.crunchStrain }],
 ];
 
 const SHOP_SHAPE = {
@@ -37,7 +39,7 @@ const SHOP_ERA = { monitoring_wall: 'agents', office_robot: 'agents' };
 // Items that grow with the office: level N needs officeStage >= levelStage[N - 1].
 const LEVEL_STAGE = { noc: [0, 1, 2] };
 // Items an office has only one of.
-const UNIQUE = new Set(['noc', 'office_robot']);
+const UNIQUE = new Set(['noc', 'office_robot', 'fridge']);
 
 const rows = [
   ['espresso', 'Espresso Machine', 'Proper coffee, for the whole office. Everyone\'s energy comes back faster.', 0, [3000, 9000, 27000],
@@ -52,8 +54,8 @@ const rows = [
     [{ staminaDrain: -0.1 }, { staminaDrain: -0.2 }, { staminaDrain: -0.3 }], null],
   ['whiteboard_wall', 'Whiteboard Wall', 'Floor-to-ceiling whiteboards. Ideas get weirder, in a good way.', 0, [3500, 10000, 30000],
     [{ novelty: 0.05 }, { novelty: 0.1 }, { novelty: 0.15 }], null],
-  ['library', 'Library Nook', 'Books, a lamp, a comfy chair. People learn the systems faster.', 1, [6000, 18000, 54000],
-    [{ knowledgeGain: 0.15 }, { knowledgeGain: 0.3 }, { knowledgeGain: 0.45 }], null],
+  ['library', 'Library Nook', 'Books, a lamp, a comfy chair. Everyone learns a little faster.', 1, [6000, 18000, 54000],
+    [{ knowledgeGain: 0.05 }, { knowledgeGain: 0.1 }, { knowledgeGain: 0.15 }], null],
   ['monitoring_wall', 'Monitoring Wall', 'Big screens full of agent logs. People checking the agents cover more ground.', 1, [7000, 21000, 60000],
     [{ oversight: 0.15 }, { oversight: 0.3 }, { oversight: 0.45 }], null],
   ['server_rack', 'Server Racks', 'Your own hardware. Less to maintain, fewer bad days.', 0, [5000, 15000, 45000],
@@ -69,7 +71,7 @@ const rows = [
 
 // Items with a front zone, keyed to the level it starts at: a use spot people stand at, or stools, a mat or a
 // grate in front. The tile row in front of the footprint stays clear of other items (see frontCells).
-const FRONT_FROM = { noc: 2, espresso: 1, water_cooler: 1, plant_wall: 1, bookshelf: 1, library: 1, arcade: 1, standing_desk: 2, server_rack: 3 };
+const FRONT_FROM = { noc: 2, espresso: 1, water_cooler: 1, plant_wall: 1, bookshelf: 1, library: 1, arcade: 1, standing_desk: 2, server_rack: 3, fridge: 1 };
 // Items whose front zone is deeper than one row: the NOC's chairs fill the first row, and the crew stands in
 // the second.
 export const FRONT_ROWS = { noc: 2 };
@@ -88,7 +90,7 @@ export const ITEMS = Object.fromEntries([
     minStage: 0, costs: B.dotcom.bannerCosts, effects: B.dotcom.bannerAcquisition.map((bannerAcquisition) => ({ bannerAcquisition })),
     requires: null, footprint: { w: 2, h: 1 }, adjacency: null, era: 'dotcom', onlyEras: ['dotcom'], outdoor: false, frontFrom: null, levelStage: null, unique: true }],
   ...FURNITURE.map(([id, name, desc, costs, footprint, adjacency, effect = {}, minStage = 0]) => [
-    id, { id, name, desc, kind: 'furniture', minStage, costs, effects: [effect], requires: null, footprint, adjacency, era: null, outdoor: OUTDOOR.has(id), frontFrom: FRONT_FROM[id] ?? null, levelStage: null, unique: false },
+    id, { id, name, desc, kind: 'furniture', minStage, costs, effects: [effect], requires: null, footprint, adjacency, era: null, outdoor: OUTDOOR.has(id), frontFrom: FRONT_FROM[id] ?? null, levelStage: null, unique: UNIQUE.has(id) },
   ]),
   ...rows.map(([id, name, desc, minStage, costs, effects, requires]) => [
     id, { id, name, desc, kind: 'shop', minStage, costs, effects, requires, footprint: SHOP_SHAPE[id][0], adjacency: SHOP_SHAPE[id][1], era: SHOP_ERA[id] ?? null, outdoor: OUTDOOR.has(id), frontFrom: FRONT_FROM[id] ?? null,
