@@ -501,7 +501,7 @@ export async function runCutawayChecks(R, S) {
 
 // People at work at a wall-sized board out in the room. In every view nothing solid of the board stands
 // between the camera and their hands or faces; it gives way in the views from behind only, never in build
-// mode, and is whole again once they have gone.
+// mode, and is whole again once they have gone. A camera shot being planned counts it as solid throughout.
 function boardChecks(R, S, { step }) {
   const results = [], ray = new THREE.Raycaster(), dir = new THREE.Vector3(), keep = { staff: S.staff, placed: S.office.placed };
   S.office.props = [];
@@ -520,8 +520,12 @@ function boardChecks(R, S, { step }) {
     for (const m of solid) m.visible = true;
     at.forEach((p, i) => { for (const h of [0.6, 0.95, 1.15]) { ray.set(new THREE.Vector3(p.x, h, p.z), dir); if (ray.intersectObjects(solid, false).length) hidden.push(`${i}@${h}`); } });
     solid.forEach((m, k) => { m.visible = was[k]; });
-    const out = { behind, whole: whole(), at: at.length, hidden };
-    results.push({ name: `cutaway:board-${turn}`, pass: at.length >= 3 && !hidden.length && out.whole === !behind, ...out });
+    // A shot being planned counts the board as solid in either state.
+    const { targets, drawn } = R.office.sightBlockers({ shell: true }), middle = e.obj.localToWorld(e.panel.box.getCenter(new THREE.Vector3()));
+    ray.set(middle.addScaledVector(front, 0.6), front.clone().negate());
+    const blocks = solidHits(ray, targets).some((h) => h.distance < 1.2 && drawn(h.object) && e.panel.meshes.includes(h.object));
+    const out = { behind, whole: whole(), at: at.length, hidden, blocks };
+    results.push({ name: `cutaway:board-${turn}`, pass: at.length >= 3 && !hidden.length && blocks && out.whole === !behind, ...out });
     if (behind && !results.some((r) => r.name === 'cutaway:board-build')) {
       R.setBuildMode({ select: true }); step(3);
       const inBuild = whole();
