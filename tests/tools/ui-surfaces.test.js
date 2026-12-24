@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { checkSteps } from '../../scripts/tools/drive.mjs';
-import { NEXT_MENUS, SURFACES } from '../../scripts/tools/ui-surfaces.mjs';
+import { MENUS, NEXT_MENUS, SURFACES } from '../../scripts/tools/ui-surfaces.mjs';
 
 const source = (f) => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8');
 
@@ -18,5 +18,11 @@ describe('the surfaces both interfaces offer a driving tool', () => {
     expect(() => checkSteps([{ menu: 'staff' }, { answer: 0 }])).not.toThrow();
     expect(() => checkSteps([{ answer: 'yes' }])).toThrow(/choice number/);
     expect(() => checkSteps([{ menu: '' }])).toThrow(/has none of/);
+    expect(() => checkSteps([{ menu: 'nonsense' }])).toThrow(/unknown menu "nonsense"; one of build/);
+  });
+
+  it('lists the menus of the bar', () => {
+    const ids = [...source('src/ui/menu.js').matchAll(/\{ id: '([a-z]+)', label:/g)].map((m) => m[1]);
+    expect(MENUS).toEqual(ids);
   });
 });
