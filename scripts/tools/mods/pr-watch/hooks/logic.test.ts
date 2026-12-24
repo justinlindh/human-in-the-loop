@@ -21,6 +21,11 @@ describe('parseLook', () => {
     const l = parseLook(2, say('#9 at abcd1234: failing: test=failure local-ci=failure'), 9)
     expect(l).toEqual({ kind: 'failed', head: 'abcd1234', failing: ['test=failure', 'local-ci=failure'] })
   })
+  test('a changes-requested verdict is a failed review, in either wording', () => {
+    const want = { kind: 'failed', head: 'abcd1234', failing: ['review=failure'] }
+    expect(parseLook(2, say('#9 at abcd1234: changes requested (review=failure) by r: https://x'), 9)).toEqual(want)
+    expect(parseLook(2, say('#9 at abcd1234: changes were requested on 0123abcd by r and only main was merged since, so no fresh verdict yet: https://x'), 9)).toEqual(want)
+  })
   test('a quiet look is the timeout with the waiting line', () => {
     const out = `${say('#9 at abcd1234: waiting on: test local-ci, review none, running: test tools')}\n${say('timed out waiting on #9')}`
     expect(parseLook(124, out, 9)).toEqual({ kind: 'waiting', head: 'abcd1234', review: 'none', waiting: ['test', 'local-ci'], running: ['test', 'tools'], allPassed: false })

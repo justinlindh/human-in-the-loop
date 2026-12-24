@@ -29,7 +29,7 @@ export type Decision = {
 // What an exit that is not a verdict on the PR means, for the error line.
 const EXITS: Record<number, string> = {
   [-1]: 'the look could not be run',
-  2: 'a check failed, unnamed',
+  2: 'a check or the review failed, in words not recognised',
   8: 'pushing the merge of main failed',
   64: 'bad usage of wait-for.sh',
   124: 'the look ran out of time',
@@ -51,6 +51,9 @@ export function parseLook(exitCode: number, stdout: string, pr: number): Look {
   if (exitCode === 2) {
     const m = at(new RegExp(`#${pr} at (\\w+): failing: (.*)$`))
     if (m) return { kind: 'failed', head: m[1], failing: m[2].trim().split(/\s+/) }
+    // A changes-requested verdict leaves through the same exit, on a line of its own.
+    const c = at(new RegExp(`#${pr} at (\\w+): changes (?:were )?requested`))
+    if (c) return { kind: 'failed', head: c[1], failing: ['review=failure'] }
   }
   if (exitCode === 3 || exitCode === 4) return { kind: 'conflict', detail: last }
   if (exitCode === 5) return { kind: 'tests-failed', detail: lines.slice(-6).join('\n') }
