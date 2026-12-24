@@ -35,6 +35,7 @@ import { MISREAD_GREEN } from './screens.js';
 import { matchSpots, pickSpot, spotDebug, spotRing } from './spots.js';
 import { createCrowd } from './crowd.js';
 import { createLaunches } from './launch.js';
+import { createGoodbyes } from './goodbye.js';
 import { createLaunchSigns } from './launch-sign.js';
 import { createIncidentScene } from './incident-scene.js';
 import { between, draw, fixed } from './rand.js';
@@ -748,6 +749,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     if (standup) endStandup();
     dropScenes();
     launchSigns.reset();
+    goodbyes.forget();
     interview.reset();
     loose?.clear();
     for (const r of [...recs.values(), ...leavers]) disposeRec(r);
@@ -800,8 +802,11 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       r.mode = 'leave';
       r.leaveT = 0;
       r.fired = !!info?.fired;
-      r.char.setAnim('wave');
-      emote(r, r.fired ? 'storm' : 'heart', 2.2);
+      // Someone being filmed on their way out keeps the scene's own timing (goodbye.js).
+      if (!goodbyes.drives(r)) {
+        r.char.setAnim('wave');
+        emote(r, r.fired ? 'storm' : 'heart', 2.2);
+      }
       r.char.setRingScale(1);
       leavers.push(r);
     }
@@ -920,7 +925,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       const s = occupied.get(d.id);
       const away = s && (s.mood === 'away' || s.assignment?.type === 'sabbatical');
       office.setDeskSign(d.id, !!away);
-      if (d.id !== launches.deskId && d.id !== moments.testDeskId) office.setDeskScreen(d.id, !deskOutage && s && !away && game.playing(s.id) ? 'factory' : deskKind(d.id));
+      if (d.id !== launches.deskId && d.id !== goodbyes.deskId && d.id !== moments.testDeskId) office.setDeskScreen(d.id, !deskOutage && s && !away && game.playing(s.id) ? 'factory' : deskKind(d.id));
       office.setDeskRole(d.id, s && !away ? s.role : null);
     }
   }
@@ -972,7 +977,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
           }
           break;
         }
-        case 'resign': leaving.set(e.staffId, { fired: !!e.fired }); break;
+        case 'resign': leaving.set(e.staffId, { fired: !!e.fired }); if (state) goodbyes.start(state, e); break;
         case 'bubble': {
           const r = recs.get(e.staffId);
           if (!r || r.hidden) break;
@@ -2190,12 +2195,13 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   const launchSigns = createLaunchSigns({ labels, recs, office, filming: () => launches.active, speed: () => speed });
   let heldParty = null;
   const launches = createLaunches({ office, recs, spotlights, low, fx, speed: () => speed, parent: group });
+  const goodbyes = createGoodbyes({ office, recs, spotlights, walkTo, stepWalker, speed: () => speed });
   const radio = createRadio({ office, parent: group, low });
   const game = createMonitorGame({ office, recs, emote, deskKind, forced: gameSwitch, getCamera: () => rig?.camera ?? null, busy: () => moments.active.some(([, k]) => k !== 'game') || alarmed() || !!standup || !!incentives.party || !!incentives.dance });
   const incentives = createIncentives({ office, recs, walkTo, emote, parent: group, caricature, setDim, setAccent, setPictureLight, getYaw: () => rig?.yaw ?? Math.PI / 4, rig, fx, spotlights, robot });
   // Ambient moments wait out a standup or party; a decision's own moment does not (the game holds
   // still behind its card, so a standup or party under way would never end).
-  const moments = createMoments({ office, recs, walkTo, emote, getProps, low, fx, loose, parent: group, note: (id, what, detail) => traceLine(id, what, detail), getYaw: () => rig?.yaw ?? Math.PI / 4, getCamera: () => rig?.camera ?? null, spotlights, keepOff: labels.keepOff, busyWith: (r) => training.keeps(r.staff), isBusy: () => !lastState?.pendingDecision && !lastState?.chatPrompts?.some((c) => !c.resolved && c.stage) && (!!standup || !!incentives.party || !!incentives.dance) });
+  const moments = createMoments({ office, recs, walkTo, emote, getProps, low, fx, loose, parent: group, note: (id, what, detail) => traceLine(id, what, detail), getYaw: () => rig?.yaw ?? Math.PI / 4, getCamera: () => rig?.camera ?? null, spotlights, keepOff: labels.keepOff, goer: () => goodbyes.goer, busyWith: (r) => training.keeps(r.staff), isBusy: () => !lastState?.pendingDecision && !lastState?.chatPrompts?.some((c) => !c.resolved && c.stage) && (!!standup || !!incentives.party || !!incentives.dance) });
 
   // The last time anything staged held the floor, for training returns (they leave it five minutes).
   let stagedAt = -Infinity;
@@ -2626,9 +2632,9 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       r.wait = { kind: 'stepIn', timer: r.temp?.inWait ?? 0 };
       c.setMoveSpeed(0);
       c.setAnim('idle');
-    // Nobody walks between the camera and someone back from training, or people showing how an incident
-    // went, or anywhere at the end of the run.
-    } else if (r.path.length && (holdWalkers > 0 || training.keepsOut(r) || keepsClear(r))) {
+    // Nobody walks between the camera and someone back from training or saying goodbye, or people showing
+    // how an incident went, or anywhere at the end of the run.
+    } else if (r.path.length && (holdWalkers > 0 || training.keepsOut(r) || goodbyes.keepsOut(r) || keepsClear(r))) {
       r.wait = { kind: 'scene' };
       c.setMoveSpeed(0);
       c.setAnim('idle');
@@ -2735,7 +2741,9 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     r.leaveT += dt;
     const c = r.char;
     if (r.emoteT > 0) { r.emoteT -= dt; if (r.emoteT <= 0) c.setEmote(null); }
-    if (r.leaveT >= WAVE_S && !r.exitPath) {
+    const filmed = goodbyes.drives(r);
+    if (filmed) goodbyes.drive(r, dt);
+    else if (r.leaveT >= WAVE_S && !r.exitPath) {
       const d = office.current.zones.door;
       r.exitPath = true;
       walkTo(r, { x: d.x, z: d.z });
@@ -3250,6 +3258,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     incentives.update(dt);
     interview.update(dt);
     launches.update(dt);
+    goodbyes.update(dt);
     launchSigns.update(dt);
     moments.update(dt, lastState);
     training.update(dt);
@@ -3397,7 +3406,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     cardHold: () => moments.cardHold(lastState),
     // The player's own view at once, whatever moment the camera is on.
     giveViewBack() { momentCam.giveBack(); },
-    officeGrowth, sync, handleEvents, update, pick, positionOf, dispose, setSpeed, perks, pets, robot, incentives, moments, training, spotlights, launches, setCharacterShadows,
+    officeGrowth, sync, handleEvents, update, pick, positionOf, dispose, setSpeed, perks, pets, robot, incentives, moments, training, spotlights, launches, goodbyes, setCharacterShadows,
     get playTime() { return playTime; },
     // Test hook: stand a person at a floor point, idle, with no errand.
     standAt(id, x, z) {

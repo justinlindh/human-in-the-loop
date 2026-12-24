@@ -135,6 +135,16 @@ const launchCheer = (scenario, min) => ({ moment: 'launch', scenario, beat: 'che
   share('filmFace', 'face within 35 deg of the close camera and >= 60% unblocked (seated behind a desk)', (x) => (x.film?.faceCam ?? 180) <= 35 && x.film.visible >= 0.6, min),
 ] });
 
+// Someone leaves after years at the company: they stop on the way out and look back across their desk,
+// where the camera is. They turn round during the first part of the look.
+const goodbyeLook = (scenario, face) => ({ moment: 'goodbye', scenario, beat: 'look', role: 'leaver', rules: [
+  filmed,
+  share('box', 'they hold their box, standing still', (x) => x.anim === 'carryhold', 0.95),
+  share('look', `the face for why they go: ${face}`, (x) => x.face === face, 0.8),
+  share('filmFace', 'face within 40 deg of the close camera and >= 60% unblocked', (x) => (x.film?.faceCam ?? 180) <= 40 && x.film.visible >= 0.6, 0.6),
+  share('framed', 'most of them in the picture', (x) => (x.film?.framed ?? 0) >= 0.6, 0.9),
+] });
+
 // The end of a run, while the camera is beside a founder's desk.
 const endingFace = (scenario, face) => ({ moment: 'ending', scenario, beat: 'face', role: 'star', rules: [
   filmed,
@@ -188,6 +198,11 @@ const SPECS = {
   ] },
   'launch.press_again': launchPress('launch_again'),
   'launch.cheer_again': launchCheer('launch_again', 0.35),
+  'goodbye.look': goodbyeLook('goodbye', 'ok'),
+  'goodbye.look_burnout': goodbyeLook('goodbye_burnout', 'sad'),
+  'goodbye.go': { moment: 'goodbye', scenario: 'goodbye', beat: 'go', role: 'leaver', rules: [
+    share('carrying', 'they walk on with the box', (x) => x.anim === 'carry', 0.9),
+  ] },
   'y2k.countdown': { moment: 'y2k', beat: 'countdown', role: 'watcher', rules: Y2K_RULES },
   'y2k.nothing': { moment: 'y2k', beat: 'nothing', role: 'watcher', rules: Y2K_RULES },
   'y2k.invoice': { moment: 'y2k', beat: 'invoice', role: 'watcher', rules: Y2K_RULES },
@@ -598,6 +613,9 @@ const SCENARIOS = {
   // A new product goes out, with the camera in close: the company's first, and a later one's short scene.
   launch: { query: 'mock=floor', patch: {}, seconds: 7, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupLaunch(R, S, { first: true })" },
   launch_again: { moment: 'launch', query: 'mock=floor', patch: {}, seconds: 4, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupLaunch(R, S)" },
+  // Someone leaves after nine years, filmed from their empty desk.
+  goodbye: { query: 'mock=hq', patch: {}, seconds: 5, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupGoodbye(R, S)" },
+  goodbye_burnout: { moment: 'goodbye', query: 'mock=floor', patch: {}, seconds: 5, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupGoodbye(R, S, { reason: 'burnout' })" },
   ending_won: { moment: 'ending', query: 'mock=floor', patch: {}, seconds: 4, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupEnding(R, S)" },
   ending_lost: { moment: 'ending', query: 'mock=floor', patch: {}, seconds: 4, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupEnding(R, S, { won: false })" },
   ending_collapse: { moment: 'ending', query: 'mock=floor', patch: {}, seconds: 4, setup: "window.__advance(120); { const C = await import('/src/render/checks.js'); C.setupCollapse(R, S, () => { window.__advance(1); R.sync(S); }); C.endCollapse(R, S); }" },
