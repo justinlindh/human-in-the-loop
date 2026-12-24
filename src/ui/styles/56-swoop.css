@@ -5,3 +5,5 @@
 .hitl.swoop-back > :not(.trc, .gameover) { transition: opacity 0.3s; }
 /* With the menu and the panels away, the shot's line goes to the foot of the picture, clear of the person. */
 .hitl > .moment-cap.in-shot { left: 50% !important; bottom: calc(env(safe-area-inset-bottom, 0px) + 1.2em) !important; max-width: calc(100% - 2em) !important; }
+/* It is read off a filmed shot, so it is larger than a caption over the game, and its lines come out even. */
+.hitl > .moment-cap.in-shot { width: max-content; font-size: 1.3em; text-wrap: balance; }

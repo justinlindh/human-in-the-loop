@@ -3368,6 +3368,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     shown(id) { const r = recs.get(id); return !!r && !r.hidden && r.mode === 'placed'; },
     // Floor positions of everyone visible, for effects that react to where people are.
     positions() { const out = []; for (const r of recs.values()) if (!r.hidden) out.push(r.pos); return out; },
+    // The same, of those on their feet and not on their way somewhere.
+    standing() { const out = []; for (const r of recs.values()) if (!r.hidden && !r.char.seated && !r.path.length) out.push(r.pos); return out; },
     // Everyone drawn within r of (x, z) on the floor, but `except`: [{ char, d, x, z }] with d their distance
     // and (x, z) where they stand.
     charsNear(x, z, r, except = null) {
