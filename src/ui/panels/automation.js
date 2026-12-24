@@ -13,7 +13,8 @@ function exclusiveWith(p) {
 }
 import { liveView } from '../widgets.js';
 import { oversightRequired, oversightProvided, automationCap } from '../../sim/automation.js';
-import { automationWeeklyCost, policyCost } from '../../sim/economy.js';
+import { automationWeeklyCost, policyCost, checkingCost } from '../../sim/economy.js';
+import { STAT } from '../stats.js';
 import { icon } from '../icons.js';
 import { switchEl } from '../switch.js';
 import { picker } from '../picker.js';
@@ -56,6 +57,22 @@ export function fnCost(s, fn) {
   return automationWeeklyCost(s, fn);
 }
 
+const rigorOf = (p) => p.skills?.reliability ?? 0;
+
+// What checking the agents adds to or takes off their bill, and why, or null when it changes nothing.
+export function checkingLine(s) {
+  const cost = Math.round(checkingCost(s));
+  if (!cost) return null;
+  if (cost < 0) return { text: `Good checking saves ${fmtMoney(-cost)} a week.`, good: true };
+  const eyes = s.staff.filter((p) => p.mood !== 'away' && p.assignment.type === 'oversight');
+  const adds = `${fmtMoney(cost)} a week`;
+  if (!eyes.length) return { text: `Nobody is checking: that adds ${adds}.`, good: false };
+  const short = oversightProvided(s) < oversightRequired(s);
+  const weak = eyes.reduce((a, p) => a + rigorOf(p), 0) / eyes.length < B.checkingCost.evenRigor;
+  const why = short && weak ? `Unchecked hours and low ${STAT.reliability.skill} add` : short ? 'Unchecked hours add' : `Low ${STAT.reliability.skill} on checking adds`;
+  return { text: `${why} ${adds}.`, good: false };
+}
+
 function outputText(s, fn) {
   const a = s.automation[fn];
   const lvl = a.level;
@@ -95,7 +112,12 @@ function panelOf(ctx, tab) {
       const ovNote = h('span.small');
       const costEl = h('b.num');
       const debtEl = h('b.num');
+      const checkNote = h('div.small.checkcost');
       bind((st) => {
+        const line = checkingLine(st);
+        checkNote.hidden = !line;
+        setText(checkNote, line?.text ?? '');
+        setClass(checkNote, `small checkcost ${line?.good ? 'good-t' : 'bad-t'}`);
         const req = oversightRequired(st);
         const prov = oversightProvided(st);
         setText(whatEl, agentsHere(st) ? 'Checking the agents:' : 'Checking the work:');
@@ -140,7 +162,7 @@ function panelOf(ctx, tab) {
         }
       }
       bind((st) => {
-        const sig = st.staff.map((p) => `${p.id}${p.mood}${p.assignment.type}${p.assignment.targetId ?? ''}`).join();
+        const sig = st.staff.map((p) => `${p.id}${p.mood}${p.assignment.type}${p.assignment.targetId ?? ''}${Math.round(rigorOf(p))}`).join();
         if (sig === pickSig) return;
         pickSig = sig;
         const rows = overseerCandidates(st);
@@ -148,6 +170,7 @@ function panelOf(ctx, tab) {
           h('b.ovname', { text: p.name }),
           h('span.small.muted', { text: `${roleName(p.role)} · ${on ? jobLabel(st, 'oversight').toLowerCase() : jobLabel(st, p.assignment.type)}` }),
           h('span.spacer'),
+          h('span.num.small.ovrigor', { text: `${STAT.reliability.skill} ${Math.round(rigorOf(p))}` }),
           h('span.num.small.ovhrs', { text: `${on ? '' : '+'}${hours.toFixed(0)}h` }),
           on ? h('button.btn.small', { onclick: () => relieve(p) }, 'Relieve')
             : h('button.btn.small.go', { onclick: () => {
@@ -165,7 +188,8 @@ function panelOf(ctx, tab) {
         h('div.row.wrap.autometa', null,
           h('span.pill', null, icon('money'), ' Automation cost ', costEl),
           h('span.pill.warn', null, icon('debt'), ' Messy code ', debtEl),
-          s.policies.pair ? h('span.pill.good', null, icon('pair'), ' AI as Pair: less output, far less meaning drain') : null));
+          s.policies.pair ? h('span.pill.good', null, icon('pair'), ' AI as Pair: less output, far less meaning drain') : null),
+        checkNote);
 
       const rows = h('div.autorows');
       for (const fn of FUNCTIONS) {
@@ -197,6 +221,9 @@ function panelOf(ctx, tab) {
           setClass(meanEl, `num ${avg < 35 && ppl.length ? 'bad-t' : avg < 55 && ppl.length ? 'warn-t' : ''}`);
           setText(whoEl, ppl.length ? `${ppl.length} affected, meaning ` : 'Nobody affected');
         });
+        const priceEl = h('span.ro');
+        // The price follows who is checking, which changes without the rows being drawn again.
+        bind((st) => setText(priceEl, st.automation[fn]?.level > 0 ? `${fmtMoney(fnCost(st, fn))}/wk` : ''));
         const ov = fnOversight(s, fn);
         const debt = (DEBT[fn] ?? 0) * a.level;
         rows.append(h('div.autorow', { class: `${a.level > 0 ? 'lit' : ''}${cap <= 0 ? ' capped' : ''}` },
@@ -206,7 +233,7 @@ function panelOf(ctx, tab) {
           h('div.readouts', null,
             cap < 1 ? h('span.ro.warn-t', null, icon('lock', { size: 12 }), ` ${capWhy}`) : null,
             cap > 0 ? h('span.ro.good-t', { text: outputText(s, fn) }) : null,
-            h('span.ro', { text: a.level > 0 ? `${fmtMoney(fnCost(s, fn))}/wk` : '' }),
+            priceEl,
             ov > 0 ? h('span.ro.warn-t', null, icon('oversight', { size: 12 }), ` ${hoursOfChecking(ov)}`) : null,
             debt > 0 ? h('span.ro.bad-t', null, icon('debt', { size: 12 }), debt < 0.05 ? ' a little messy code' : ` +${debt.toFixed(1)} messy code a week`) : null),
           h('div.whoaff', { title: who.map((p) => p.name).join(', ') }, whoEl, meanEl)));
