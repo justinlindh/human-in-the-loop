@@ -1,6 +1,6 @@
 /* The list of your products, and one product's week on its page. */
 .yp { display: flex; flex-direction: column; gap: 0.6em; }
-.yp-head { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; flex-wrap: wrap; }
+.yp > .yp-head { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; flex-wrap: wrap; }
 .yp-total { font-size: 1.4em; }
 .yp-new { min-height: 44px; }
 .yp-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.2em 0.6em; width: 100%; min-height: 56px; text-align: left; font: inherit; color: inherit; cursor: pointer; }
