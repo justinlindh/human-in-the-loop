@@ -28,7 +28,7 @@ import { chatApp } from '../../data/early-eras.js';
 import { createOffice } from './office.js';
 import { nextDesk, needsDesk, hireBlocker } from '../panels/hire.js';
 import { createMeter } from './beads.js';
-import { companySheet, lowNumbers } from './companySheet.js';
+import { companySheet, fallenNumbers } from './companySheet.js';
 import { icon } from '../icons.js';
 import { BOT_ICON } from '../chat.js';
 import { countsAsNew } from '../yakCount.js';
@@ -420,14 +420,14 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
         calendar.replaceChildren(...(waiting ? [h('span.nx-now', { text: 'Time starts with your first product' })]
           : [h('span.nx-now', { text: 'Now' }), ...(waits ? [about] : []), ...list.map((x) => h(`span.nx-date-mark.nx-t-${x.tone}`, { text: `${x.text} in ${x.in} wk` }))]));
       }
-      const low = lowNumbers(s, seen);
+      const low = fallenNumbers(s, seen);
       const note = [effects && `${effects} effect${effects === 1 ? '' : 's'}`, signals.committed.length && `${signals.committed.length} to pay or get`].filter(Boolean).join(', ');
       if (`${low}|${note}` !== moreSig) {
         moreSig = `${low}|${note}`;
         toggleClass(more, 'nx-low', !!low.length);
-        more.replaceChildren(...(low.length ? low.map((t) => h('b', { text: t })) : [h('b', { text: 'More' })]),
+        more.replaceChildren(...(low.length ? low.map((t) => h('b', { text: t })) : [h('b', { text: 'Numbers' })]),
           ...(note && !low.length ? [h('span', { text: note })] : []));
-        more.setAttribute('aria-label', `Company numbers. ${[...low.map((t) => `${t}, low`), note].filter(Boolean).join('. ')}`);
+        more.setAttribute('aria-label', `Company numbers. ${[...low.map((t) => t.replace('▼', 'down ')), note].filter(Boolean).join('. ')}`);
       }
 
       // A small question is already on screen in the chat, so it has no row.

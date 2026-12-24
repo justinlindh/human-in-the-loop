@@ -1,17 +1,20 @@
 // @vitest-environment happy-dom
 import { expect, it } from 'vitest';
 import { createGame } from '../../sim/state.js';
-import { companySheet, lowNumbers } from './companySheet.js';
+import { companySheet, fallenNumbers } from './companySheet.js';
 
-it('names what is low, once it has been shown', () => {
+it('names what has fallen lately, once it has been shown, and stays quiet over a low but steady number', () => {
   const s = createGame({ seed: 11 });
+  const seen = new Set(['brand', 'ik']);
+  s.week = 20;
+  s.history = [{ week: 16, brand: 3, ik: 40 }];
   s.brand = 3;
-  s.institutionalKnowledge = 31;
-  expect(lowNumbers(s, new Set())).toEqual([]);
-  expect(lowNumbers(s, new Set(['brand', 'ik']))).toEqual(['Brand 3', 'Know-how 31']);
-  s.brand = 40;
-  s.institutionalKnowledge = 60;
-  expect(lowNumbers(s, new Set(['brand', 'ik']))).toEqual([]);
+  s.institutionalKnowledge = 36;
+  expect(fallenNumbers(s, seen)).toEqual([]);
+  s.history = [{ week: 16, brand: 12, ik: 44 }];
+  expect(fallenNumbers(s, new Set())).toEqual([]);
+  expect(fallenNumbers(s, seen)).toEqual(['Brand ▼9', 'Know-how ▼8']);
+  expect(companySheet(s).textContent).toContain('3 of 100, down 9 in 4 weeks');
 });
 
 it('carries the numbers, what each effect does and what is still to pay', () => {
@@ -19,7 +22,7 @@ it('carries the numbers, what each effect does and what is still to pay', () => 
   s.modifiers.push({ id: 'x1', key: 'churn', value: 0.2, untilWeek: s.week + 6, label: 'Offsite glow' });
   s.scheduled.push({ id: 'sch1', week: s.week + 4, kind: 'effects', payload: { note: 'Loan repayment', effects: { cash: -12000 } } });
   const text = companySheet(s).textContent;
-  for (const part of ['Brand', 'Know-how', 'Income', 'Team', 'Offsite glow', '6 weeks left', 'How many customers leave.', 'Loan repayment', '$12K due in 4 weeks']) expect(text).toContain(part);
+  for (const part of ['Brand', 'Know-how', 'Income', 'Team', 'Offsite glow', '6 weeks left', 'Customers leaving +20%','Loan repayment', '$12K due in 4 weeks']) expect(text).toContain(part);
   expect(text).not.toContain('None right now');
 });
 

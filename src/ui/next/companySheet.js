@@ -1,20 +1,30 @@
 // The company's numbers on one card, for whatever the bar has no room for: brand, know-how, income and team,
 // then every temporary effect with what it does and every payment still to come.
 import { h, fmtMoney } from '../dom.js';
-import { B } from '../../sim/balance.js';
 import { totalMrr, liveProducts, groupEffects, effectLine } from '../hud.js';
 import { boxRevenue } from '../../sim/boxed.js';
 import { committed } from '../../sim/needs.js';
 import { capacityOf } from '../content.js';
 
-// What is low enough to be said on a bar that has no room for its meter.
-export function lowNumbers(s, seen) {
-  const low = [];
-  if (seen.has('brand') && s.brand < B.startBrand) low.push(`Brand ${Math.round(s.brand)}`);
-  if (seen.has('ik') && s.institutionalKnowledge < B.debtLowIkThreshold) low.push(`Know-how ${Math.round(s.institutionalKnowledge)}`);
-  return low;
+const FALL = 5, FALL_WEEKS = 4;
+// How far brand and know-how have dropped lately, or 0 for a drop too small to act on.
+function fallen(s) {
+  const then = (s.history ?? []).findLast((w) => w.week <= s.week - FALL_WEEKS);
+  const by = (was, now) => { const n = then ? Math.round(was - now) : 0; return n >= FALL ? n : 0; };
+  return { brand: by(then?.brand, s.brand), ik: by(then?.ik, s.institutionalKnowledge) };
 }
 
+// What has fallen enough to be said on a bar that has no room for its meter.
+export function fallenNumbers(s, seen) {
+  const { brand, ik } = fallen(s);
+  const out = [];
+  if (seen.has('brand') && brand) out.push(`Brand ▼${brand}`);
+  if (seen.has('ik') && ik) out.push(`Know-how ▼${ik}`);
+  return out;
+}
+
+// Effects whose explanation says more than their name does.
+const EXPLAINED = new Set(['output', 'meaningRecovery', 'meaningDrain', 'staminaDrain']);
 const weeks = (n) => `${n} week${n === 1 ? '' : 's'}`;
 
 function income(s) {
@@ -47,15 +57,17 @@ export function companySheet(s) {
   const row = (name, value, bad = false) => h(`div.nx-cs-row${bad ? '.nx-bad' : ''}`, null, h('span', { text: name }), h('b', { text: value }));
   const effects = groupEffects(s, Infinity);
   const owed = committed(s);
+  const fall = fallen(s);
+  const outOf = (value, by) => `${Math.round(value)} of 100${by ? `, down ${by} in ${FALL_WEEKS} weeks` : ''}`;
   return h('div.nx-sheet', null,
-    figure('Brand', `${Math.round(s.brand)} of 100`, s.brand < B.startBrand),
-    figure('Know-how', `${Math.round(s.institutionalKnowledge)} of 100`, s.institutionalKnowledge < B.debtLowIkThreshold),
+    figure('Brand', outOf(s.brand, fall.brand), !!fall.brand),
+    figure('Know-how', outOf(s.institutionalKnowledge, fall.ik), !!fall.ik),
     figure('Income', income(s)),
     figure('Team', `${s.staff.length} of ${capacityOf(s)} desks`),
     h('h3', { text: 'Effects' }),
     effects.length ? effects.map((e) => h('div.nx-cs-effect', null,
       h('div.nx-cs-row', null, h('b', { text: e.label }), h('span', { text: `${weeks(e.untilWeek - s.week)} left` })),
-      ...e.parts.map((m) => { const { text, good, blurb } = effectLine(m); return h('div', null, h(`b.${good ? 'nx-good' : 'nx-bad'}`, { text }), blurb ? ` ${blurb}` : ''); })))
+      ...e.parts.map((m) => { const { text, good, blurb } = effectLine(m); return h('div', null, h(`b.${good ? 'nx-good' : 'nx-bad'}`, { text }), blurb && EXPLAINED.has(m.key) ? ` ${blurb}` : ''); })))
       : h('div.nx-cs-none', { text: 'None right now.' }),
     owed.length ? [h('h3', { text: 'Still to pay or get' }), ...owed.map((c) => {
       const n = Math.max(0, c.week - s.week);
