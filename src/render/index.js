@@ -555,6 +555,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     get spotlights() { return staff?.spotlights ?? null; },
     // Checks: a launch being filmed (launch.js), its debug.
     get launches() { return staff?.launches ?? null; },
+    // Checks: a goodbye being filmed (goodbye.js), its debug, and why the last one was not.
+    get goodbyes() { return staff?.goodbyes ?? null; },
     endSpotlight() { const cut = staff?.endSpotlight() ?? false; if (cut && swoops.kind !== 'ending') swoops.cancel(); return cut; },
     // Where the camera looks now, and its zoom.
     // officeScale: how much wider a zoom-1 view is than the Office Floor's, so a close shot asks for

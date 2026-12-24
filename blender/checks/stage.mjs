@@ -135,6 +135,16 @@ const launchCheer = (scenario, min) => ({ moment: 'launch', scenario, beat: 'che
   share('filmFace', 'face within 35 deg of the close camera and >= 60% unblocked (seated behind a desk)', (x) => (x.film?.faceCam ?? 180) <= 35 && x.film.visible >= 0.6, min),
 ] });
 
+// Someone leaves after years at the company: they stop on the way out and look back across their desk,
+// where the camera is. They turn round during the first part of the look.
+const goodbyeLook = (scenario, face) => ({ moment: 'goodbye', scenario, beat: 'look', role: 'leaver', rules: [
+  filmed,
+  share('box', 'they hold their box, standing still', (x) => x.anim === 'carryhold', 0.95),
+  share('look', `the face for why they go: ${face}`, (x) => x.face === face, 0.8),
+  share('filmFace', 'face within 40 deg of the close camera and >= 60% unblocked', (x) => (x.film?.faceCam ?? 180) <= 40 && x.film.visible >= 0.6, 0.6),
+  share('framed', 'most of them in the picture', (x) => (x.film?.framed ?? 0) >= 0.6, 0.9),
+] });
+
 // The end of a run, while the camera is beside a founder's desk.
 const endingFace = (scenario, face) => ({ moment: 'ending', scenario, beat: 'face', role: 'star', rules: [
   filmed,
@@ -234,6 +244,11 @@ const SPECS = {
     share('reads', 'face within 80 deg of the camera, or an emote over the head', (x) => x.faceCam <= 80 || !!x.emote, 0.8),
     share('visible', 'body >= 50% unblocked (seated behind a desk)', (x) => x.visible >= 0.5, 0.8),
   ] },
+  'goodbye.look':goodbyeLook('goodbye', 'ok'),
+  'goodbye.look_burnout': goodbyeLook('goodbye_burnout', 'sad'),
+  'goodbye.go': { moment: 'goodbye', scenario: 'goodbye', beat: 'go', role: 'leaver', rules: [
+    share('carrying', 'they walk on with the box', (x) => x.anim === 'carry', 0.9),
+  ] },
   'y2k.countdown': { moment: 'y2k', beat: 'countdown', role: 'watcher', rules: Y2K_RULES },
   'y2k.nothing': { moment: 'y2k', beat: 'nothing', role: 'watcher', rules: Y2K_RULES },
   'y2k.invoice': { moment: 'y2k', beat: 'invoice', role: 'watcher', rules: Y2K_RULES },
@@ -289,6 +304,7 @@ const SPECS = {
   'farewell.bystander': farewellSpec('farewell', ['sad'], 'moved on: bystanders look sad'),
   'farewell_poached.bystander': farewellSpec('farewell_poached', ['sideeye'], 'poached: bystanders side-eye them'),
   'farewell_exposed.bystander': farewellSpec('farewell_exposed', ['shocked', 'sideeye'], 'an AI found out: shocked, then side-eye'),
+  'farewell_burnout.bystander': farewellSpec('farewell_burnout', ['worried', 'sad'], 'burnt out: worried, then sad'),
   // Someone plays the factory game at their desk, then snaps back to work as a founder walks by.
   'game.play': { moment: 'game', scenario: 'game', beat: 'play', role: 'player', rules: [
     share('playing', 'leaning in over the desk in the game pose', (x) => x.anim === 'gamesit', 0.9),
@@ -648,6 +664,9 @@ const SCENARIOS = {
   growth_path: { moment: 'growth_scene', query: 'mock=floor', patch: {}, seconds: 9, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupGrowthScene(R, S)" },
   growth_legend: { moment: 'growth_scene', query: 'mock=floor', patch: {}, seconds: 10, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupGrowthScene(R, S, { kind: 'legend', nth: 1 })" },
   growth_small: { moment: 'growth_scene', query: 'mock=floor', patch: {}, seconds: 5, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupGrowthScene(R, S, { small: true })" },
+  // Someone leaves after nine years, filmed from their empty desk.
+  goodbye: { query: 'mock=hq', patch: {}, seconds: 5, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupGoodbye(R, S)" },
+  goodbye_burnout: { moment: 'goodbye', query: 'mock=floor', patch: {}, seconds: 5, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupGoodbye(R, S, { reason: 'burnout' })" },
   ending_won: { moment: 'ending', query: 'mock=floor', patch: {}, seconds: 4, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupEnding(R, S)" },
   ending_lost: { moment: 'ending', query: 'mock=floor', patch: {}, seconds: 4, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupEnding(R, S, { won: false })" },
   ending_collapse: { moment: 'ending', query: 'mock=floor', patch: {}, seconds: 4, setup: "window.__advance(120); { const C = await import('/src/render/checks.js'); C.setupCollapse(R, S, () => { window.__advance(1); R.sync(S); }); C.endCollapse(R, S); }" },
@@ -675,6 +694,8 @@ const SCENARIOS = {
     setup: "(await import('/src/render/checks.js')).setupFired(R, S, { reason: 'poached' })" },
   farewell_exposed: { moment: 'farewell', query: 'mock=floor', patch: {}, seconds: 3.5,
     setup: "(await import('/src/render/checks.js')).setupFired(R, S, { reason: 'exposed' })" },
+  farewell_burnout: { moment: 'farewell', query: 'mock=floor', patch: {}, seconds: 3.5,
+    setup: "(await import('/src/render/checks.js')).setupFired(R, S, { reason: 'burnout' })" },
   ai_interview: { query: 'mock=floor', patch: {}, seconds: 9,
     setup: "(await import('/src/render/checks.js')).setupAiInterview(R, S)" },
   click: { query: 'mock=floor', patch: {}, seconds: 2,

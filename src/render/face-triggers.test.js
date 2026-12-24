@@ -74,9 +74,11 @@ describe('reaction faces', () => {
     expect(one({ type: 'resign', staffId: 's3', reason: 'poached' })[0].key).toBe('poached');
     expect(one({ type: 'resign', staffId: 's3', reason: 'exposed' })[0].key).toBe('exposedSeen');
     expect(REACT.exposedSeen.then).toBe('exposedAfter');
-    // Firing has its own staged bystanders; burnout and retiring show none.
+    expect(one({ type: 'resign', staffId: 's3', reason: 'burnout' })).toEqual([{ who: { bystandersOf: 's3' }, key: 'burntOut' }]);
+    expect([REACT.burntOut.name, REACT[REACT.burntOut.then].name]).toEqual(['worried', 'sad']);
+    // Firing has its own staged bystanders; retiring shows none.
     expect(one({ type: 'resign', staffId: 's3', reason: 'fired', fired: true })).toEqual([]);
-    expect(one({ type: 'resign', staffId: 's3', reason: 'burnout' })).toEqual([]);
+    expect(one({ type: 'resign', staffId: 's3', reason: 'retired' })).toEqual([]);
   });
 
   it('moves the whole office for an era, an upgrade, an all-clear and the end', () => {

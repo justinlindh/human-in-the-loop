@@ -31,8 +31,11 @@ export function stateOf(s, p) {
 // brought Meaning in, so it can be spoken of.
 export function forecastText(p, ahead, named = true) {
   const why = ahead?.why !== 'meaning' ? '' : named ? ' The work has stopped meaning much to them, and rest alone won\'t fix that.' : ' Rest alone won\'t fix it.';
-  if (p.mood === 'burnout' || ahead?.weeks === 0) return `Still working, at a fraction of their usual pace, and they may quit.${why}`;
-  return ahead ? `Burns out in about ${weeks(ahead.weeks)} at this rate.${why}` : null;
+  // A founder never resigns.
+  const quits = (words) => (p.founder ? '' : words);
+  if (p.mood === 'burnout' || ahead?.weeks === 0) return `Still working, at a fraction of their usual pace${quits(', and they may quit')}.${why}`;
+  if (ahead) return `Burns out in about ${weeks(ahead.weeks)} at this rate${quits(', and after that they may quit')}.${why}`;
+  return wornOut(p) ? `Running on empty. Keep this up and they burn out${quits(', and after that they may quit')}.` : null;
 }
 
 export function costText({ cash, weeksAway, startsIn }) {

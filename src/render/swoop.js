@@ -141,14 +141,21 @@ export function createSwoop({ rig, onEnd = () => {}, onSettle = () => {} }) {
     return [look.x, look.y, look.z, yaw, pitch, log(dist), log(lens)];
   }
 
-  function aim(s) {
+  // Where the camera is at each of these seconds of a shot, and what it looks at.
+  function along(keys, at) {
     // The overhead view goes on easing under the swoop, so its keys are read afresh.
     let near = null;
-    const rows = shot.keys.map((k) => { const c = channels(k, near); near = c[3]; return c; });
-    const ts = shot.keys.map((k) => k.t);
-    const [x, y, z, yaw, pitch, ld, ll] = rows[0].map((_, j) => { const v = rows.map((r) => r[j]); return curve(ts, v, slopes(ts, v), s); });
-    const dist = exp(ld), lens = exp(ll);
-    camera.position.set(x + sin(yaw) * cos(pitch) * dist, y + sin(pitch) * dist, z + cos(yaw) * cos(pitch) * dist);
+    const rows = keys.map((k) => { const c = channels(k, near); near = c[3]; return c; });
+    const ts = keys.map((k) => k.t), all = rows[0].map((_, j) => { const v = rows.map((r) => r[j]); return [v, slopes(ts, v)]; });
+    return at.map((s) => {
+      const [x, y, z, yaw, pitch, ld, ll] = all.map(([v, m]) => curve(ts, v, m, s)), dist = exp(ld);
+      return { x, y, z, dist, lens: exp(ll), pos: [x + sin(yaw) * cos(pitch) * dist, y + sin(pitch) * dist, z + cos(yaw) * cos(pitch) * dist] };
+    });
+  }
+
+  function aim(s) {
+    const [{ x, y, z, dist, lens, pos }] = along(shot.keys, [s]);
+    camera.position.set(...pos);
     camera.position.y = Math.max(shot.floor, camera.position.y);
     camera.up.set(0, 1, 0);
     camera.lookAt(x, y, z);
@@ -213,7 +220,7 @@ export function createSwoop({ rig, onEnd = () => {}, onSettle = () => {} }) {
     return true;
   }
   return {
-    camera, play, step, cancel, home,
+    camera, play, step, cancel, home, along,
     get active() { return !!shot; }, get kind() { return shot?.kind ?? null; }, get t() { return t; }, get settled() { return !!shot?.settled; },
     // On its way in from the player's view, or on its way back to it.
     get travelling() { return !!shot && (t < shot.keys[1].t || t > shot.keys.at(-2).t); },
@@ -334,6 +341,71 @@ function deskFrame({ seat, screen, head, yaw, facing = atan2(screen.x - seat.x, 
     press: (t, side, pos, look, fov) => pressKey(t, pos, look, fov, [screen.x, screen.y + SCREEN_TOP, screen.z], buttonAt(seat, facing, side)),
     sides: [near, -near],
   };
+}
+// How far p is from the line a to b, on the floor.
+export function offLine(p, a, b) {
+  const x = b.x - a.x, z = b.z - a.z, k = Math.min(1, Math.max(0, ((p.x - a.x) * x + (p.z - a.z) * z) / (x * x + z * z || 1)));
+  return hypot(p.x - a.x - x * k, p.z - a.z - z * k);
+}
+
+// The goodbye: from across an empty desk at whoever has just got up from it, then down to the desk.
+// stop: they stand still and look back; go: they walk on; dark: their screen goes off; desk: the camera
+// has come down to the chair; leave: it starts back.
+export const GOODBYE = { over: 0.3, in: 1, stop: 1.7, go: 3, dark: 3.4, desk: 3.9, leave: 4.3, seconds: 5 };
+const GOODBYE_FOV = 42, HALF_HEAD = 0.24;   // degrees; metres
+const PASSING = 1.35;       // metres from the lens to them as they walk off: nearer, their head fills the picture
+// seat is their chair, screen the middle of their screen, marks where they may stop ({ x, z, pass }, with
+// where they are on the way there while the camera comes in), head a
+// standing person's eyes, yaw the overhead view's; ok(pos, target, slack) says whether the camera fits
+// there and sees the target, or to within `slack` metres of it, and fly(keys) whether it can get there
+// and back. -> { mark, lens, keys } or null: mark is the index of the one they stop at.
+export function goodbyeShot({ seat, screen, marks, head, yaw, ok = () => true, fly = () => true }) {
+  const nx = seat.x - screen.x, nz = seat.z - screen.z, nl = hypot(nx, nz) || 1;
+  const tries = [];
+  marks.forEach((m, mark) => {
+    const back = atan2(seat.x - m.x, seat.z - m.z);
+    for (const turn of [0.35, -0.35, 0.15, -0.15, 0.55, -0.55, 0.75, -0.75]) for (const r of [1.5, 1.75, 1.3]) for (const y of [1.5, 1.8]) {
+      const a = back + turn, pos = [seat.x + sin(a) * r, y, seat.z + cos(a) * r];
+      if (m.pass?.some((q) => hypot(q.x - pos[0], q.z - pos[2]) < PASSING)) continue;
+      const dx = pos[0] - screen.x, dz = pos[2] - screen.z;
+      // The lit side of their screen in the picture, the side toward the overhead view, not too high, and
+      // them near enough to read.
+      const lit = (dx * nx + dz * nz) / (hypot(dx, dz) * nl), open = cos(a - yaw), far = hypot(m.x - pos[0], m.z - pos[2]);
+      tries.push({ mark, m, a, r, y, pos, open, lit, score: Math.min(0.5, lit) * 1.6 + open * 0.5 - (y - 1.5) * 0.8 - Math.abs(far - 3.4) * 0.35 - Math.abs(Math.abs(turn) - 0.35) * 0.5 });
+    }
+  });
+  tries.sort((p, q) => q.score - p.score);
+  for (const { mark, m, a, r, y, pos, open, lit } of tries) {
+    const held = [seat.x + sin(a) * (r - 0.1), y - 0.03, seat.z + cos(a) * (r - 0.1)];
+    const down = [seat.x + sin(a) * (r - 0.15), y - 0.12, seat.z + cos(a) * (r - 0.15)];
+    const face = [m.x, head, m.z], chest = [m.x, 0.8, m.z], chair = [seat.x, 0.7, seat.z];
+    // Both sides of the face as well as its middle: a screen's edge would cut it in half.
+    const l = hypot(m.x - pos[0], m.z - pos[2]), wx = ((m.z - pos[2]) / l) * HALF_HEAD, wz = ((pos[0] - m.x) / l) * HALF_HEAD;
+    const sides = [[m.x + wx, head, m.z + wz], [m.x - wx, head, m.z - wz]];
+    if (!ok(pos, face, 0.2) || !sides.every((q) => ok(pos, q, 0.2)) || !ok(pos, chest, 0.25) || !ok(pos, chair, 0.45)) continue;
+    if (![face, ...sides].every((q) => ok(held, q, 0.2)) || !ok(down, chair, 0.45)) continue;
+    // Both in the picture: them above the middle of it and the back of their chair below.
+    const look = [0, 1, 2].map((i) => face[i] * 0.6 + chair[i] * 0.4);
+    // The chair and the dark screen; from behind the screen, the chair.
+    const k = lit > 0.1 ? 0.5 : 0;
+    const desk = [seat.x + (screen.x - seat.x) * k, 0.8, seat.z + (screen.z - seat.z) * k];
+    const top = { t: GOODBYE.in - GOODBYE.over, pos: [seat.x + sin(a) * r * 0.5, 3.3, seat.z + cos(a) * r * 0.5], look, fov: GOODBYE_FOV };
+    // From the walls' side, or with something in the straight way in, it goes over the top, both ways.
+    for (const over of open > 0.2 ? [[], [top]] : [[top]]) {
+      const keys = [
+        { t: 0, overhead: true },
+        ...over,
+        { t: GOODBYE.in, pos, look, fov: GOODBYE_FOV },
+        { t: GOODBYE.go, pos: held, look, fov: GOODBYE_FOV - 2 },
+        { t: GOODBYE.desk, pos: down, look: desk, fov: GOODBYE_FOV - 2 },
+        { t: GOODBYE.leave, pos: down, look: desk, fov: GOODBYE_FOV - 2 },
+        ...over.map((k) => ({ ...k, t: GOODBYE.leave + GOODBYE.over, look: desk })),
+        { t: GOODBYE.seconds, overhead: true },
+      ];
+      if (fly(keys)) return { mark, lens: { x: pos[0], z: pos[2] }, keys };
+    }
+  }
+  return null;
 }
 // Both: seat is where they sit, screen the middle of their screen, head the height of their eyes,
 // facing the way their body faces (some screens stand off to one side), yaw the overhead view's;
