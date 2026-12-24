@@ -108,8 +108,10 @@ function isCheckout(cwd) {
 }
 
 // Branch -> the worktree that has it checked out, else the one that last switched to it (from its HEAD
-// reflog), so a lane that has moved on to its next branch is still found.
+// reflog), so a lane that has moved on to its next branch is still found. A lane's worktree
+// (gamedev-*) outranks any other one, so a scratch checkout of its branch doesn't hide who wrote it.
 export function worktreeBranches(repo = REPO) {
+  const lane = (path) => /(?:^|\/)gamedev-[^/]+$/.test(path ?? '');
   const git = (dir, ...args) => spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', maxBuffer: 1 << 26 }).stdout ?? '';
   const out = new Map(), paths = [];
   for (const l of git(repo, 'worktree', 'list', '--porcelain').split('\n')) {
@@ -120,10 +122,12 @@ export function worktreeBranches(repo = REPO) {
   for (const path of paths) {
     for (const l of git(path, 'log', '-g', '--date=unix', '--format=%gd %gs', 'HEAD').split('\n')) {
       const m = /^HEAD@\{(\d+)\} checkout: moving from \S+ to (\S+)$/.exec(l);
-      if (m && !(past.get(m[2])?.at >= Number(m[1]))) past.set(m[2], { at: Number(m[1]), path });
+      if (!m) continue;
+      const had = past.get(m[2]), at = Number(m[1]);
+      if (!had || (lane(path) === lane(had.path) ? at > had.at : lane(path))) past.set(m[2], { at, path });
     }
   }
-  for (const [branch, { path }] of past) if (!out.has(branch)) out.set(branch, path);
+  for (const [branch, { path }] of past) if (!out.has(branch) || (lane(path) && !lane(out.get(branch)))) out.set(branch, path);
   return out;
 }
 

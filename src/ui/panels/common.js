@@ -41,8 +41,17 @@ export function doingText(state, p) {
   }
 }
 
-export function mentorOf(state, junior) {
-  return state.staff.find((p) => p.assignment?.type === 'mentor' && p.assignment.targetId === junior.id) ?? null;
+// Mentoring happens beside the mentor's own job: the mentor carries who they mentor.
+export const mentorOf = (state, junior) => state.staff.find((p) => p.menteeId === junior.id) ?? null;
+export const menteeOf = (state, p) => (p.menteeId ? state.staff.find((x) => x.id === p.menteeId) ?? null : null);
+
+// Mentoring stands still while either of the two is away.
+export function mentoringText(state, p) {
+  const first = (x) => x.name.split(' ')[0];
+  const junior = menteeOf(state, p), mentor = mentorOf(state, p);
+  const paused = (other) => (!isAvailable(p) ? ` (paused while ${first(p)} is away)` : !isAvailable(other) ? ` (paused while ${first(other)} is away)` : '');
+  if (junior) return `Mentoring ${first(junior)}${paused(junior)}`;
+  return mentor ? `Mentored by ${first(mentor)}${paused(mentor)}` : '';
 }
 
 // Engineering automation moves new, update and migration projects along with nobody assigned.
@@ -57,10 +66,6 @@ export function assignmentText(state, p) {
   if (a.type === 'project') {
     const j = state.projects.find((x) => x.id === a.targetId);
     return j ? projectLabel(state, j) : 'Project';
-  }
-  if (a.type === 'mentor') {
-    const t = state.staff.find((x) => x.id === a.targetId);
-    return `Mentoring ${t ? t.name.split(' ')[0] : ''}`.trim();
   }
   // The sim reuses the sabbatical assignment for vacations, time off and training trips, and names
   // the reason in flags.awayFor_<id>.
@@ -79,9 +84,6 @@ export function assignmentOptions(state, p) {
   const byRole = ROLE_JOBS[p.role] ?? ROLE_JOBS_FALLBACK;
   for (const t of byRole) add(t, null, jobLabel(state, t), 'Jobs');
   if (p.seniority === 'senior') add('hardProblem', null, 'Hard Problem', 'Growth');
-  if (p.seniority !== 'junior') {
-    for (const j of state.staff) if (j.seniority === 'junior' && j.id !== p.id) add('mentor', j.id, `Mentor ${j.name}`, 'Growth');
-  }
   // Someone away for another reason shows that reason (the current option below), not "Sabbatical".
   const awayFor = p.assignment?.type === 'sabbatical' ? state.flags?.[`awayFor_${p.id}`] : null;
   // While someone is away for another reason, "Sabbatical" is not offered: the current option shows the reason.

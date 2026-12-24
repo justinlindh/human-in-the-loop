@@ -1,4 +1,5 @@
-import { h, setText, fmtMoney, fmtNum, setClass, calendarDate } from '../dom.js';
+import { h, setText, setHidden, fmtMoney, fmtNum, setClass, calendarDate } from '../dom.js';
+import { officeLogOf, officeLogList, officeLogTitle } from './officeLog.js';
 import { calendarWeek } from '../../sim/util.js';
 import { ERA_STARTS } from '../../data/era-modes.js';
 import { categoryName, productSubtitle, CATEGORY, ANGLE } from '../content.js';
@@ -66,14 +67,33 @@ export function reportsPanel(ctx, arg) {
     { id: 'inventory', icon: 'item.retail_shelf', label: 'Inventory' },
     { id: 'combos', icon: 'star', label: 'Combos' },
     { id: 'acquire', icon: 'money', label: 'Acquisitions' },
-  ], tab, (id) => { tab = id; t.set(id); render(); });
+  ], tab, (id) => { tab = id; logOpen = false; t.set(id); render(); syncLog(ctx.getState()); });
   // Acquisitions appear once the sim offers companies for sale.
   t.setHidden('acquire', !Array.isArray(ctx.getState().market?.forSale));
   t.setHidden('inventory', !hasInventory(ctx.getState()));
   const host = h('div');
   const bannerHost = h('div');
   const ipoHost = h('div');
-  const root = h('div', null, bannerHost, ipoHost, host);
+  const logHost = h('div');
+  const root = h('div', null, bannerHost, ipoHost, logHost, host);
+  // The office's log opens over the Money report, from a row at its top once there is something in it.
+  let logOpen = false, logSig = null;
+  // Cards above the log can fill a small screen, so opening or closing it brings the log into view.
+  const showLog = (open) => { logOpen = open; syncLog(ctx.getState()); logHost.scrollIntoView?.({ block: 'start' }); };
+  const syncLog = (s) => {
+    const log = officeLogOf(s);
+    const open = logOpen && tab === 'overview' && log.length > 0;
+    const sig = tab === 'overview' ? `${open}|${log.length}|${log.at(-1)?.id}` : '';
+    if (sig === logSig) return;
+    logSig = sig;
+    setHidden(host, open);
+    if (tab !== 'overview' || !log.length) logHost.replaceChildren();
+    else if (open) logHost.replaceChildren(h('div.olog-head', null,
+      h('button.btn.small.olog-back', { type: 'button', onclick: () => showLog(false) }, '‹ Back to Money'),
+      h('b', { text: 'What the office decided' })), officeLogList(ctx, s));
+    else logHost.replaceChildren(h('button.btn.olog-open', { type: 'button', onclick: () => showLog(true) },
+      h('span', { text: officeLogTitle(log.length) }), h('span', { text: '›' })));
+  };
   let retireSig = null;
   let ipoList = null;
   // From the year retiring opens until the IPO is open, what it still needs.
@@ -221,6 +241,7 @@ export function reportsPanel(ctx, arg) {
             h(`div.score.${scoreClass(p.score)}`, { title: 'Review average' }, p.score.toFixed(1)),
             h('div', { style: { minWidth: 0 } }, h('b.pname', { text: `${p.name} v${p.version}` }),
               h('div.small.muted', { text: productSubtitle(p) }))),
+          p.scoreReason ? h('div.small.scorereason', { text: p.scoreReason.text }) : null,
           h('div.reviews', null, ...(p.reviews ?? []).slice(0, 4).map((r) => h('div.review', { title: r.quote },
             pressOutlet(r.outlet, { compact: true }), h(`b.num.${scoreClass(r.score)}`, { text: String(r.score) }), h('span.quote', { text: `"${r.quote}"` })))),
           h('div.pnums', null,
@@ -279,11 +300,16 @@ export function reportsPanel(ctx, arg) {
     views[tab].update(ctx.getState(), true);
   }
   // Charts need the panel's width, so the first render waits until the panel is in the DOM.
-  requestAnimationFrame(() => render());
+  requestAnimationFrame(() => {
+    render();
+    // Opened for one product, the panel starts at its card.
+    if (arg?.productId) [...host.querySelectorAll('[data-product]')].find((el) => el.dataset.product === String(arg.productId))?.scrollIntoView?.({ block: 'start' });
+  });
   let resizeTimer = 0;
   const onResize = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); };
   addEventListener('resize', onResize);
   syncBanner(ctx.getState());
+  syncLog(ctx.getState());
   return {
     el: root,
     tabs: t.el,
@@ -295,6 +321,7 @@ export function reportsPanel(ctx, arg) {
       t.setHidden('acquire', !Array.isArray(sale));
       if (Array.isArray(sale)) t.setLabel('acquire', `Acquisitions (${offersOpen(s).length})`);
       syncBanner(s);
+      syncLog(s);
       if (host.firstChild) views[tab].update(s);
     },
   };

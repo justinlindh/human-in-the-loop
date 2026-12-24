@@ -10,7 +10,7 @@ import { jobSuggestions } from '../../sim/jobs.js';
 import { supportLoad } from '../../sim/products.js';
 import { needsSignals } from '../../sim/needs.js';
 import { oversightRequired, oversightProvided } from '../../sim/automation.js';
-import { mentorOf, stalledProject, projectLabel, doingText, jobLabel } from './common.js';
+import { mentorOf, mentoringText,stalledProject, projectLabel, doingText, jobLabel } from './common.js';
 
 export const wornOut = (p) => p.mood !== 'away' && (p.mood === 'burnout' || strainOf(p) >= STRAIN_WARN);
 
@@ -59,7 +59,6 @@ export function groupsOf(s) {
     else if (wornOut(p)) g = groups.get('worn');
     else if (responders.includes(p.id)) g = groups.get('responding');
     else if (type === 'project') g = groups.get(`project:${p.assignment.targetId}`) ?? group('project', 'Project');
-    else if (type === 'mentor') g = group('mentor', 'Mentoring');
     else if (type === 'maintenance' || type === 'support' || type === 'oversight' || type === 'idle') g = groups.get(type);
     else g = group(type, jobLabel(s, type));
     g.people.push(p);
@@ -76,7 +75,7 @@ export function peopleList(ctx, { openCard, compare }) {
   let openFor = null;
   const view = liveView(
     (s) => [s.week, ctx.leftNeeds?.signature(s), openFor, s.outage?.responderIds?.join(), s.projects.map((j) => j.id).join(), upkeepShort(s), needsSignals(s).noMaintenance, coveredNote(supportCovered(s)), coveredNote(checkingCovered(s)), s.staff.length, capacityOf(s),
-      s.staff.map((p) => `${p.id}${p.assignment.type}${p.assignment.targetId}${p.mood}${p.remote ? 'r' : ''}${p.pathPending ? 'p' : ''}${wornOut(p) ? 'w' : ''}${ctx.growth?.hasUnseen(p.id) ? 'g' : ''}${p.salary}`).join()].join('|'),
+      s.staff.map((p) => `${p.id}${p.assignment.type}${p.assignment.targetId}${p.menteeId ?? ''}${p.mood}${p.remote ? 'r' : ''}${p.pathPending ? 'p' : ''}${wornOut(p) ? 'w' : ''}${ctx.growth?.hasUnseen(p.id) ? 'g' : ''}${p.salary}`).join()].join('|'),
     (s, bind) => render(s, bind));
   const redraw = () => view.update(ctx.getState(), true);
 
@@ -132,6 +131,7 @@ export function peopleList(ctx, { openCard, compare }) {
       p.pathPending ? ['Pick a path', 'do'] : null,
       p.remote ? ['At home', ''] : null,
       ctx.growth?.hasUnseen(p.id) ? ['Grew', 'do'] : null,
+      p.menteeId ? [mentoringText(s, p), ''] : null,
     ].filter(Boolean);
     return h('button.nx-p-row', { type: 'button', dataset: { staff: p.id }, onclick: () => openCard(p.id) },
       portrait(p, 32),

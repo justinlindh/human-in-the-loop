@@ -44,6 +44,9 @@ async function startConversation({ speed, path }) {
   const { makeCtx } = await import('/src/sim/registry.js');
   if (path === 'outage' || path === 'replacement') {
     S.outage = { productId: S.products.find(p => !p.killed).id, kind: 'bug', severity: path === 'outage' ? 0.01 : 100, weeks: 0, unrecoverable: false };
+    // The outage is filmed first, and no meeting gathers until its film is over.
+    H.setSpeed(speed);
+    for (let frame = 0; frame < 30 || window.__hitlRender.spotlight(); frame++) await new Promise(requestAnimationFrame);
   } else {
     S.flags.standupConversationRecent = [];
     for (const p of S.staff.slice(2)) {
@@ -79,9 +82,15 @@ async function startConversation({ speed, path }) {
     requestAnimationFrame(record);
   };
   requestAnimationFrame(record);
+  if (path === 'replacement') {
+    for (let frame = 0; frame < 30; frame++) await new Promise(requestAnimationFrame);
+    S.outage = { ...S.outage, weeks: 0, kind: 'replacement' };
+    window.__standupCheck.replaced = true;
+  }
 }
 
 async function assertConversation() {
+  if (window.__standupError) throw Error(window.__standupError);
   const c = window.__standupCheck;  const { holdSeconds } = await import('/src/render/reading.js');
   // At 4x and above standups are skipped: no sampled frame may show a staged meeting.
   if (c && c.speed >= 4) {
@@ -129,8 +138,8 @@ export const ITEMS = [
   query: 'seed=26&speed=0&time=day', warmup: 0, still: true, fps: 30, size: '1280x800', screenshots: [seconds(options)],
   setup: `(async()=>{await ${LOAD_GAME};setInterval(()=>{${CLEAR_CARDS};${IDLE};if(window.__HITL.state.pendingDecision)window.__HITL.dispatch({type:'resolveDecision',choice:0});},100);window.__HITL.setSpeed(1);})()`,
   actions: [
-    { at: 4, js: `(${startConversation.toString()})(${JSON.stringify(options)})` },
-    ...(options.path === 'replacement' ? [{ at: 6, js: "window.__HITL.state.outage={...window.__HITL.state.outage,weeks:0,kind:'replacement'};window.__standupCheck.replaced=true;" }] : []),
+    // Not awaited: it waits for frames, and the capture draws the next one only after this returns.
+    { at: 4, js: `void (${startConversation.toString()})(${JSON.stringify(options)}).catch((e) => { window.__standupError = String(e?.stack ?? e); })` },
     { at: seconds(options) - 0.1, js: `(${assertConversation.toString()})()` },
   ],
 }));

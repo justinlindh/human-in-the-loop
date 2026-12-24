@@ -381,6 +381,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   ui.incidentHidden = () => incidentCard.hidden;
   const next = nextWanted() ? createNextUI({
     layer, getState, controls, ui, chatPanel: chat, running: () => !title.isOpen,
+    resolutionFor: (d, s) => resolutions.forDecision(d, s),
     choose: (i) => { if (act({ type: 'resolveDecision', choice: i }).ok) sfx('confirm'); },
     // No card, film or placement has the screen, so a tip can be read.
     quiet: () => !(holdForMoment() || spotlightActive() || ctx.modal || buildMode.on || announcer.open || popups.open || popups.launchOpen || popups.letterOpen || settings.isOpen),
@@ -395,7 +396,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   decisionOpen = () => popups.open;
   const testHold = createCardHold(() => controls.renderer ?? controls.getRenderer?.() ?? null);
   let testResult = false; // the next toast is the user test's result, shown by the caption instead
-  const gameover = createGameOver({ layer, controls, sfx, act, onHold: () => swoopFade.hide() });
+  const gameover = createGameOver({ layer, controls, sfx, act, onHold: () => swoopFade.hide(), parts: () => !!next, putAway: () => toasts.clear() });
   endingHeld = () => gameover.holding;
   const trainingCard = createTrainingCard(layer, { getState, getRenderer: () => controls.renderer ?? controls.getRenderer?.() ?? null });
   const growthCard = createGrowthCard(layer, { getState, getRenderer: () => controls.renderer ?? controls.getRenderer?.() ?? null });

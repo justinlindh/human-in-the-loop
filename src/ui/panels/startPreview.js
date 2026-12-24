@@ -34,23 +34,18 @@ export function startPreview(state, action, team) {
   // Every other job somebody is taken off, each said once.
   const jobs = new Map();
   for (const p of moved) {
-    const { type, targetId } = p.assignment;
+    const { type } = p.assignment;
     if (type === 'idle' || type === 'project') continue;
-    const key = type === 'mentor' ? `mentor:${targetId}` : type;
-    if (!jobs.has(key)) jobs.set(key, []);
-    jobs.get(key).push(p);
+    if (!jobs.has(type)) jobs.set(type, []);
+    jobs.get(type).push(p);
   }
-  for (const [key, gone] of jobs) {
-    const [type, targetId] = key.split(':');
+  for (const [type, gone] of jobs) {
     const one = gone.length === 1;
     const who = nameList(gone.map(first));
     if (type === 'oversight') {
       const agents = agentsHere(state);
       const left = after.staff.some((p) => p.assignment.type === 'oversight');
       leaving.push(`${who} ${one ? 'stops' : 'stop'} checking the ${agents ? 'agents' : 'work'}.${left ? '' : ' Nobody is left checking.'}`);
-    } else if (type === 'mentor') {
-      const t = state.staff.find((p) => String(p.id) === targetId);
-      leaving.push(`${who} ${one ? 'stops' : 'stop'} mentoring${t ? ` ${first(t)}` : ''}.`);
     } else {
       const words = jobLabel(state, type);
       leaving.push(`${who} ${one ? 'leaves' : 'leave'} ${words[0].toLowerCase()}${words.slice(1)}.`);

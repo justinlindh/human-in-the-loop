@@ -79,8 +79,7 @@
   .hitl.nxt > .panel-wrap > .panel,
   .hitl.nxt > .modal-back.generic > .modal { animation-name: nx-sheet-in; }
   /* A phone's sheet is too narrow for both bars side by side. */
-  .hitl.nxt > .panel-wrap > .panel .stafftable tbody tr { grid-template-areas: "name name level" "role best pay" "energy energy energy" "mood mood mood" "know know know" "doing doing traits"; }
-  .hitl.nxt > .panel-wrap > .panel .stafftable td.kcol { justify-self: start; }
+  .hitl.nxt > .panel-wrap > .panel .stafftable tbody tr { grid-template-areas: "name name level" "role best pay" "energy energy energy" "mood mood mood" "doing doing traits"; }
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-menu { left: 5px; }
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-yak,
   .hitl.nxt:has(> .panel-wrap > .panel, > .modal-back.generic) .nx .nx-needs,

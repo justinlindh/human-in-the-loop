@@ -47,6 +47,19 @@ function injectStyle() {
   .hitl-stat.hitl-note .in { background: ${P.sign_green}; color: ${P.sign_ink}; border-color: ${P.sign_edge}; }
   .hitl-stat.hitl-banner .in { background: ${P.cheer_gold}; border-color: ${P.cheer_edge}; font: 700 clamp(17px, 5vw, 25px)/1.2 ${WORDS}; padding: 8px 22px 5px; border-width: 3px; border-radius: 14px;
     display: block; max-width: min(86vw, 560px); white-space: normal; text-align: center; }
+  .hitl-sign .in, .hitl-flat .hitl-sign .in { --face: ${P.say_paper}; --edge: ${P.say_rim}; display: block; pointer-events: auto; cursor: pointer; white-space: normal; text-align: center;
+    max-width: min(86vw, 520px); padding: 8px 20px 7px; border: 3px solid var(--edge); border-radius: 14px; background: var(--face);
+    box-shadow: 0 5px 0 var(--edge), 0 9px 12px rgba(43,42,51,.3); }
+  .hitl-flat .hitl-sign .in { box-shadow: 0 5px 0 var(--edge); }
+  .hitl-lbl.hitl-sign.flat .in { pointer-events: none; box-shadow: none; }
+  .hitl-sign .in:hover { filter: brightness(1.04); }
+  .hitl-sign .in:active { box-shadow: 0 1px 0 var(--edge); }
+  .hitl-lbl.hitl-sign.mood-good .in { --face: ${P.cheer_gold}; --edge: ${P.cheer_edge}; }
+  .hitl-lbl.hitl-sign.mood-poor .in { --face: color-mix(in srgb, ${P.fabric_slate} 38%, ${P.say_paper}); --edge: ${P.fabric_slate}; }
+  .hitl-sign b { display: block; font: 700 clamp(18px, 5vw, 25px)/1.2 ${WORDS}; }
+  .hitl-sign span.why { display: block; font: 600 clamp(14px, 4vw, 17px)/1.25 ${WORDS}; }
+  .hitl-sign.update b { font-size: clamp(17px, 4.6vw, 20px); }
+  .hitl-sign.update span.why { font-size: clamp(14px, 3.8vw, 15px); }
   .hitl-note .in { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
   .hitl-note .in img { width: 18px; height: 18px; flex: none; }
   .hitl-say.hitl-think .in { font-style: italic; border-radius: 20px; }
@@ -71,6 +84,11 @@ const GAP = 6;
 const TAIL_IN = 20;   // how far in from a bubble's side its tail stays
 const TAIL = 9;                 // the speech bubble's pointer below its box
 const LEAD_MIN = 10;            // lifted further than this (px), a bubble draws its leader line
+// Where a wide label may sit around the place it hangs over (px), how long it stays before it may move again,
+// and how many px of moving it is worth to clear one thing covered whole, or to leave a gap beside things.
+const REACH = 408, STEP = 24, PICK_S = 0.25, COVER_PX = 2000, GAP_PX = 60;
+const SPOTS = [];
+for (let x = -REACH; x <= REACH; x += STEP) for (let y = -REACH; y <= REACH; y += STEP) if (Math.hypot(x, y) <= REACH) SPOTS.push({ x, y });
 
 export function createLabels(parent) {
   injectStyle();
@@ -94,7 +112,9 @@ export function createLabels(parent) {
       l = { el, inner, obj, t: 0, life: 1, kind: '', follow: null, jit: new THREE.Vector3(), rise: 0, dx: 0, dy: 0 };
     }
     l.growthOwner = null;
-    l.retiring = l.over = false;
+    l.inner.onclick = null;
+    l.inner.removeAttribute?.('role');
+    l.retiring = l.over = l.wide = l.sign = false;
     l.dx = l.dy = 0;
     l.px = 0; l.hideK = 1;
     return l;
@@ -143,14 +163,39 @@ export function createLabels(parent) {
     return l;
   }
 
-  // A banner over a group for a few seconds (what a company party is celebrating). It lays out like
-  // a stat label but stays put and holds long enough to read.
+  // A banner over a group for a few seconds (what a company party is celebrating): it holds long enough
+  // to read, and moves only to stay off faces and other labels (layoutWide).
   function banner(text, follow, seconds = readSeconds(text) + 4, offsetY = 2.2) {
     const l = acquire();
     l.tone = null; l.num = null;
     l.kind = 'stat';
     l.el.className = 'hitl-lbl hitl-stat hitl-banner';
     l.inner.textContent = text;
+    l.w = null;
+    l.t = 0; l.life = seconds; l.rise = 0.12; l.follow = follow; l.offsetY = offsetY;
+    l.wide = true; l.spot = null;
+    l.jit.set(0, 0, 0);
+    parent.add(l.obj);
+    live.push(l);
+    place(l);
+    return l;
+  }
+
+  // A launch's sign: what it scored and why. Raised when it can be pressed (onPress), flat otherwise.
+  // It keeps to the window, off faces, panels and other labels, like a banner (layoutWide).
+  function sign({ title, reason, mood, kind, follow, seconds, offsetY, onPress }) {
+    const l = acquire();
+    l.tone = null; l.num = null;
+    l.kind = 'stat'; l.sign = l.wide = true; l.spot = null;
+    l.el.className = `hitl-lbl hitl-sign mood-${mood}${kind === 'update' ? ' update' : ''}${onPress ? '' : ' flat'}`;
+    const [top, why] = ['b', 'span'].map((tag) => document.createElement(tag));
+    top.textContent = title; why.textContent = reason; why.className = 'why';
+    l.inner.textContent = '';
+    l.inner.append(top, why);
+    if (onPress) {
+      l.inner.setAttribute?.('role', 'button');
+      l.inner.onclick = (e) => { e.stopPropagation?.(); onPress(); };
+    }
     l.w = null;
     l.t = 0; l.life = seconds; l.rise = 0.12; l.follow = follow; l.offsetY = offsetY;
     l.jit.set(0, 0, 0);
@@ -210,6 +255,7 @@ export function createLabels(parent) {
     l.w = null;
     l.t = 0; l.life = seconds; l.rise = float ? 0.25 : 0; l.follow = follow; l.offsetY = offsetY ?? (float ? 3 : 1.45);
     l.hold = null; l.holdT = 0; l.fresh = true; l.fadeT = null; l.fadeTo = null;
+    l.wide = float; l.spot = null;
     l.jit.set(0, 0, 0);
     parent.add(l.obj);
     live.push(l);
@@ -320,9 +366,10 @@ export function createLabels(parent) {
   const sigOf = () => { let n = 0; for (const g of homes) n += g.children.length; return n; };
   function findPeople(speakers, dt) {
     peopleT += dt;
-    if (peopleT < 0.5 && sigOf() === homeSig && speakers.every((r) => peopleSet.has(r))) return people;
+    if (people.length && peopleT < 0.5 && sigOf() === homeSig && speakers.every((r) => peopleSet.has(r))) return people;
     peopleT = 0;
-    let top = speakers[0];
+    // From the labels' own layer: a speaker who has just left is no longer in the scene to climb from.
+    let top = parent;
     while (top?.parent) top = top.parent;
     people = [];
     top?.traverse((o) => { if (o.name === 'character') people.push(o); });
@@ -334,8 +381,7 @@ export function createLabels(parent) {
   const shown = (o) => { for (let x = o; x; x = x.parent) if (!x.visible) return false; return true; };
   function obstacles(speakers, camera, w, h, dt) {
     const out = [];
-    const roots = speakers.length ? findPeople(speakers, dt) : [];
-    for (const root of roots) {
+    for (const root of findPeople(speakers, dt)) {
       if (!shown(root)) continue;
       const pr = parts(root);
       if (pr.head && pr.sphere) {
@@ -450,6 +496,46 @@ export function createLabels(parent) {
     l.hideK = (l.hideK ?? 1) + ((hidden ? 0 : 1) - (l.hideK ?? 1)) * k;
   }
 
+  // A wide label (a party's banner, company news) hangs over a place, so it may sit anywhere near it. It keeps
+  // its spot until that covers a face, an emote, a bubble, a panel or another wide label, then takes the
+  // nearest clear one; with none in reach, the one that covers least. `taken` grows with each label placed.
+  // Right after a game loads nobody is in the scene yet: a spot chosen then is chosen again, at once, when
+  // the first faces are.
+  function layoutWide(wide, taken, camera, w, h, dt, k) {
+    const faces = taken.some((q) => q.face);
+    for (const l of wide) {
+      if (!l.w) continue;
+      const rest = rectOf(l, camera, w, h);
+      const box = (d) => {
+        const at = { left: rest.left + d.x, right: rest.right + d.x, top: rest.top + d.y, bottom: rest.bottom + d.y };
+        const dx = onScreenDx(at, 0, w);
+        return { ...at, left: at.left + dx, right: at.right + dx, dx: d.x + dx, dy: d.y };
+      };
+      const covered = (at) => taken.reduce((sum, q) => { const c = coverage(at, q); return c > CLEAR_OVER ? sum + c : sum; }, 0);
+      const first = !l.spot || (faces && !l.sawFaces);
+      l.sawFaces = faces || (!!l.spot && l.sawFaces);
+      l.spot ??= { x: 0, y: 0 };
+      l.pickT = (l.pickT ?? 0) + dt;
+      let at = box(l.spot);
+      const above = l.sign && at.top < GAP;   // a sign that stands off the top of the window comes down into it
+      if ((first || l.pickT > PICK_S) && (above || covered(at) > 0)) {
+        l.pickT = 0;
+        let best = Infinity;
+        for (const s of SPOTS) {
+          const b = box(s);
+          if ((s.y || above) && (b.top < GAP || b.bottom > h - GAP)) continue;
+          const bare = taken.some((q) => hits(b, q)) ? covered(b) * COVER_PX + GAP_PX : 0;
+          const cost = bare + Math.hypot(s.x, s.y) + (first ? 0 : Math.hypot(s.x - l.spot.x, s.y - l.spot.y));
+          if (cost < best) { best = cost; at = b; l.next = s; }
+        }
+        l.spot = l.next;
+      }
+      l.dx += (at.dx - l.dx) * (first ? 1 : k);
+      l.dy += (at.dy - l.dy) * (first ? 1 : k);
+      taken.push(at);
+    }
+  }
+
   // Only growth moves to make room: the speech and ordinary-stat admission and positions stay theirs.
   function layoutGrowth(camera, w, h) {
     const badges = live.filter(l => l.growthOwner);
@@ -481,14 +567,23 @@ export function createLabels(parent) {
     const segs = [];
     const says = [];
     const stats = [];
+    const wide = [];
     for (const l of live) {
       if (l.el.style.display === 'none') continue;
       // A bubble retired to make room fades where it is and no longer takes a place in the stack.
       if (l.kind === 'say') { if (!l.retiring) says.push(l); }
-      else if (l.kind === 'stat') stats.push(l);
+      else if (l.kind === 'stat') (l.wide ? wide : stats).push(l);
     }
     const k = 1 - Math.exp(-dt * 14);
+    // A sign can be pressed, so it picks its place first and nothing is drawn over it.
+    wide.sort((a, b) => Number(b.sign) - Number(a.sign));
+    for (const l of wide) {
+      if (!l.w) { l.w = l.el.offsetWidth; l.h = l.el.offsetHeight; }
+      if (l.sign) l.el.style.zIndex = String(Number(l.el.style.zIndex || 0) + 2000);
+    }
+    const panels = [...occluders, ...[...kept].filter(shown).map((m) => meshRect(m, camera, w, h))];
     if (!says.length) {
+      if (wide.length) layoutWide(wide, [...panels,...obstacles([], camera, w, h, dt)], camera, w, h, dt, k);
       for (const l of stats) {
         if (!l.w) { l.w = l.el.offsetWidth; l.h = l.el.offsetHeight; }
         l.dx += (onScreenDx(rectOf(l, camera, w, h), 0, w) - l.dx) * k;
@@ -500,7 +595,6 @@ export function createLabels(parent) {
     for (const l of [...says, ...stats]) if (!l.w) { l.w = l.el.offsetWidth; l.h = l.el.offsetHeight; } // 0 until the element is in the page
     says.sort((a, b) => b.t - a.t);
     const placed = [];
-    const panels = [...occluders, ...[...kept].filter(shown).map((m) => meshRect(m, camera, w, h))];
     const faces = obstacles(says.map((l) => l.follow).filter(Boolean), camera, w, h, dt);
     for (const l of says) {
       l.el.style.zIndex = String(Number(l.el.style.zIndex || 0) + 1000);
@@ -565,6 +659,8 @@ export function createLabels(parent) {
       // From the lifted tail tip down to where the tail would point: the speaker.
       if (rest - l.dy > LEAD_MIN) segs.push({ x: anchor.x + l.dx + tail, y1: box.bottom + l.dy - 5, y2: box.bottom + rest, o: Number(l.el.style.opacity || 1) });
     }
+    // A bubble slides sideways only for the window's edge or a panel, so its box is moved by that here.
+    layoutWide(wide, [...panels, ...faces, ...placed.map((q, i) => ({ ...q, left: q.left + says[i].dx, right: q.right + says[i].dx }))], camera, w, h, dt, k);
     for (const l of stats) {
       const r = rectOf(l, camera, w, h);
       let dx = 0;
@@ -594,5 +690,5 @@ export function createLabels(parent) {
   // for, since a note replaces the bubble over the same person (speaking() lets chatter follow on in
   // the last 0.3 s).
   const lineUp = (follow) => live.some((l) => l.kind === 'say' && l.follow === follow && !l.retiring && l.t < l.life);
-  return { stat, banner, say, note, growth, update, layout, keepOff, clearFor, clearSpeech, speechCount, speaking, lineUp, get count() { return live.length; } };
+  return { stat, banner, sign, say, note, growth, update, layout, keepOff, clearFor, clearSpeech, speechCount, speaking, lineUp, get count() { return live.length; } };
 }

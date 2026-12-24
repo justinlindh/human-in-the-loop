@@ -11,7 +11,7 @@ import { restOptions, weeksToBurnout } from '../../sim/rest.js';
 import { trainOffer } from '../../sim/training.js';
 import { wornOut, jobTitle, changeText } from './peopleList.js';
 import { energyOf, meaningShown } from '../v2content.js';
-import { doingText } from './common.js';
+import { doingText, mentoringText } from './common.js';
 
 // A mock game (?mock=) keeps no pets list, which the sim's reads expect.
 const whole = (s) => ({ pets: [], ...s });
@@ -119,6 +119,7 @@ export function personPage(ctx, s, p, bind, parts) {
         // Coasting has no number of its own, so it is named.
         p.mood === 'coasting' ? h('span.nx-p-flag', { text: mood.name }) : null,
         forecast,
+        mentoringText(s, p) ? h('p.nx-pp-mentoring', { text: mentoringText(s, p) }) : null,
         h('div.nx-pp-meter', null, tube.el, h('span', { text: 'Energy' }), energy))),
     parts.path,
     help,
