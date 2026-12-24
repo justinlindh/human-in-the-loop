@@ -744,7 +744,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   // Ends every scene under way: a new office (moved), or another company's.
   function dropScenes(moved = false) {
     later.length = 0;
-    momentSpeech.clear(); perks.reset(); pets.reset(); robot.reset(); game.reset(); incentives.reset(); moments.reset(); training.reset({ moved }); growthScenes.reset(); million.reset(); spotlights.clear();
+    momentSpeech.clear(); perks.reset(); pets.reset(); robot.reset(); game.reset(); incentives.reset(); moments.reset(); training.reset({ moved }); growthScenes.reset(); million.reset({ moved }); spotlights.clear();
     // An outage that is still on goes on in the new office, with no second alarm.
     incidents.reset({ moved }); heldStats.clear(); crew = []; justLoaded = true; hub = null;
   }
@@ -2235,7 +2235,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     clear: () => !(spotlights.current() || standup || incentives.party || incentives.dance || incidents.active || launches.active || training.debug || growthScenes.active || askSwoop('filming')
       || lastState?.pendingDecision || lastState?.gameOver || lastState?.chatPrompts?.some((c) => !c.resolved && c.stage)),
     party: companyParty,
-    banner: (text, at, seconds, y) => { checkAt.position.set(at.x, 0, at.z); group.add(checkAt); labels.banner?.(text, checkAt, seconds, y); },
+    banner: (text, at, seconds, y, off) => { checkAt.position.set(at.x, 0, at.z); group.add(checkAt); labels.banner?.(text, checkAt, seconds, y, { off }); },
     burst: (p) => { if (!low()) fx.confetti(p.x, 1.2, p.z, { spread: 0.6, power: 0.8 }); },
   });
   const nameplates = createNameplates({ office, recs, parent: group });
