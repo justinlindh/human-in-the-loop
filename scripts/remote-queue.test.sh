@@ -74,6 +74,29 @@ said="$(node --input-type=module -e "
 [ "$said" = $'null 15\n7:3' ] || fail "the expected end of a run: $said"
 [ "$(node "$HERE/remote-queue.mjs")" = "" ] && [ "$(places)" = 0 ] || fail "a run whose process has gone is no longer playing: $(places) left"
 
+# A run holds only the shards it has still to finish.
+said="$(node --input-type=module -e "
+  const { shardsHeld } = await import('$HERE/remote-queue.mjs');
+  const play = (...s) => s.map((status, i) => ({ name: 'play (' + i + ')', status }));
+  const plan = { name: 'plan', status: 'completed' };
+  const held = async (title, jobs, status = 'in_progress') => shardsHeld(async (a) => {
+    if (a[1] === 'list') return JSON.stringify([{ databaseId: 1, status, displayTitle: title }]);
+    if (!jobs) throw new Error('HTTP 502');
+    return JSON.stringify({ jobs });
+  });
+  console.log([
+    await held('balance n3-a', [plan, ...play('completed', 'in_progress', 'queued')]),
+    await held('balance n3-a', [plan, ...play('completed', 'completed', 'completed'), { name: 'join', status: 'in_progress' }]),
+    await held('balance n3-a', [plan], 'queued'),
+    await held('balance n8-a', [plan, ...play('completed', 'completed')]),
+    await held('balance n14-a', [plan, ...play(...Array(6).fill('completed'), ...Array(14).fill('queued'))]),
+    await held('balance n3-a', null),
+    await held('balance', [plan]),
+    await held('balance n3-a', [], 'completed'),
+  ].join(' '));
+")"
+[ "$said" = "2 0 3 6 14 3 14 0" ] || fail "the shards a run still holds: $said"
+
 # Past its deadline a place is given up; an interrupted wait gives up its place too.
 reset 14; take k 7 '' 200; wait $!
 [ "$(order)" = gave-up ] && [ "$(places)" = 0 ] || fail "past its deadline the place is given up: $(order), $(places) left"

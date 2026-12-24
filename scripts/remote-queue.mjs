@@ -1,6 +1,6 @@
 // The line for GitHub's runners (scripts/remote-balance.mjs takes a turn before it starts a run). Runs
-// play side by side while their shards add up to SLOTS at most, which leaves runners free for ci and
-// release.yml. Places are served first come, first served. A run that does not fit is passed by smaller
+// play side by side while their shards still to finish add up to SLOTS at most, which leaves runners
+// free for ci and release.yml. Places are served first come, first served. A run that does not fit is passed by smaller
 // ones only until it has waited PASS, then nothing behind it starts. A front place is a release: it
 // starts at once, its jobs taking GitHub's runners as they come free, and while it is held (until its
 // run ends) no other run starts. A place in line is a file naming its process; a process that has gone
@@ -53,6 +53,29 @@ function line(dir) {
     try { said = JSON.parse(readFileSync(join(dir, name), 'utf8')); } catch { /* wants them all */ }
     return [{ name, front: Number(at) === 0, since: said.since ?? Number(at), need: said.need ?? SLOTS, going: said.going === true }];
   });
+}
+
+// The shards a run still holds: those of its `said` whose `play` job has not finished. A job GitHub
+// does not list yet counts as held.
+export function held(said, jobs) {
+  const play = jobs.filter((j) => j.name.startsWith('play'));
+  const left = play.filter((j) => j.status !== 'completed').length;
+  return Math.min(said, left + Math.max(0, said - play.length));
+}
+
+// The shards held by the balance runs GitHub has not finished, whoever started them. `gh(args)`
+// resolves to what gh printed. A run whose name does not say how many it wants counts as wanting them
+// all, and one whose jobs cannot be read as holding all it wants.
+export async function shardsHeld(gh) {
+  const runs = JSON.parse(await gh(['run', 'list', '--workflow', 'balance.yml', '--limit', '100', '--json', 'databaseId,status,displayTitle']));
+  let sum = 0;
+  for (const run of runs.filter((r) => r.status !== 'completed')) {
+    const said = Number(/^balance n(\d+)-/.exec(run.displayTitle)?.[1] ?? SLOTS);
+    let jobs = [];
+    try { jobs = JSON.parse(await gh(['run', 'view', String(run.databaseId), '--json', 'jobs'])).jobs; } catch { /* holds all it wants */ }
+    sum += held(said, jobs);
+  }
+  return sum;
 }
 
 // When a playing run expects to end (epoch ms), from its `play` jobs as `gh run view --json jobs` lists
