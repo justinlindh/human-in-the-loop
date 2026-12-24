@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect } from 'vitest';
 import { checkingLine } from './automation.js';
+import { fullFunctionCost } from './models.js';
 import { automationWeeklyCost } from '../../sim/economy.js';
 import { createMockSim } from '../../dev/mockSim.js';
 
@@ -31,6 +32,15 @@ describe('what checking the agents costs, in words', () => {
   it('counts good checking as a saving', () => {
     const s = company(100, 95);
     expect(checkingLine(s)).toMatchObject({ good: true, text: expect.stringMatching(/^Good checking saves \$/) });
+  });
+
+  it('prices a vendor with its checking while nothing is automated yet', () => {
+    const s = company(0, 90);
+    s.automation.engineering.level = 0;
+    const model = s.automation.support.model;
+    const quoted = fullFunctionCost(s, model);
+    s.automation.support.level = 1;
+    expect(quoted).toBeCloseTo(automationWeeklyCost(s, 'support'));
   });
 
   it('blames low Rigor when every hour is covered', () => {
