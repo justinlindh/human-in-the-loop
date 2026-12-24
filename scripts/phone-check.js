@@ -875,6 +875,8 @@ const CHECKS = {
     await shot('score');
     const stuck = await page.evaluate(() => {
       const c = document.querySelector('.go-card');
+      // A line still to fade in sits below its place, so bring them all in before measuring the bottom.
+      for (const e of c.querySelectorAll('.epi')) { e.style.transition = 'none'; e.classList.add('in'); }
       if (c.scrollHeight - c.clientHeight > 1 && !/auto|scroll/.test(getComputedStyle(c).overflowY)) return true;
       c.scrollTop = c.scrollHeight;
       return false;
@@ -955,8 +957,13 @@ const CHECKS = {
 
   async pinch({ page, touch, vp }) {
     const fails = [];
-    const cx = vp.width / 2, cy = vp.height * 0.55;
-    const pinch = async (x, y, from, to) => {
+    const cx = vp.width / 2;
+    // Both fingers have to start on the office, so take the first height where every start point is clear.
+    // A touch close to a button goes to the button, so a finger needs clear office around it too.
+    const cy = await page.evaluate((x) => [0.55, 0.6, 0.65, 0.5, 0.45, 0.4, 0.7].map((f) => innerHeight * f)
+      .find((y) => [-140, -60, -40, 40, 60, 140].every((d) => [-20, 0, 20].every((e) => document.elementFromPoint(x + d, y + e)?.tagName === 'CANVAS'))) ?? null, cx);
+    if (cy === null) return { fails: ['no clear strip of office to pinch on'] };
+    const pinch = async(x, y, from, to) => {
       await touch('touchStart', [[x - from, y], [x + from, y]]);
       for (let i = 1; i <= 12; i++) { const r = from + (to - from) * i / 12; await touch('touchMove', [[x - r, y], [x + r, y]]); await wait(page, 16); }
       await touch('touchEnd', []); await wait(page, 500);
@@ -968,7 +975,7 @@ const CHECKS = {
     if (c1.scale !== 1) fails.push(`pinch zoomed the page to ${c1.scale}`);
     await pinch(cx, cy, 140, 60);
     const c2 = await camera(page);
-    if (!(c2.h > c1.h)) fails.push('pinch in did not zoom out');
+    if (!(c2.h > c1.h)) fails.push(`pinch in did not zoom out (view height ${c1.h.toFixed(1)} to ${c2.h.toFixed(1)}, at y ${Math.round(cy)})`);
     await touch('touchStart', [[cx - 40, cy], [cx + 40, cy]]);
     for (let i = 1; i <= 10; i++) { await touch('touchMove', [[cx - 40 + 8 * i, cy + 6 * i], [cx + 40 + 8 * i, cy + 6 * i]]); await wait(page, 16); }
     await touch('touchEnd', []); await wait(page, 500);
