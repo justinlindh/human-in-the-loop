@@ -315,6 +315,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const low = size === 'phone' ? [top] : [top, time];
       const under = Math.round(Math.max(...low.map((el) => el.offsetTop + el.offsetHeight)));
       if (under && under !== barUnder) { barUnder = under; layer.style.setProperty('--topbar-h', `${under}px`); }
+      clearNews();
       // A filmed scene's caption and its Skip stand just above the menu.
       const up = Math.round(layer.clientHeight - menu.offsetTop);
       // A hidden menu has no place to measure from.
@@ -467,11 +468,11 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     yak.classList.add('nx-fresh');
   }
 
-  // On a small window or a phone the unfolded line rises into the needs list's room, so the list ends above it.
+  // On a small window or a phone the chat rises into the needs list's room, so the list ends above it.
   let needsCap = '';
-  function clearNews(fresh) {
+  function clearNews() {
     let cap = '';
-    if (fresh && root.dataset.size !== 'desktop' && yak.offsetHeight && !yak.classList.contains('nx-small-open')
+    if (root.dataset.size !== 'desktop' && yak.offsetHeight && !yak.classList.contains('nx-small-open')
       && yak.offsetLeft < needs.offsetLeft + needs.offsetWidth && needs.offsetLeft < yak.offsetLeft + yak.offsetWidth) {
       cap = `${Math.max(0, yak.offsetTop - needs.offsetTop - 8)}px`;
     }
@@ -485,7 +486,6 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   function readNews(now) {
     const el = newsLines.holding;
     toggleClass(yak, 'nx-fresh', !!el || now < freshUntil);
-    clearNews(!!el || now < freshUntil);
     const dt = Math.min(250, now - readAt);
     readAt = now;
     if (!el || !running() || question.open) return;
