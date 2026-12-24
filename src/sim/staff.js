@@ -319,6 +319,14 @@ export function removeStaff(state, person) {
   onDeparture(state, person);
 }
 
+// The same for someone who leaves by their own choice. Render reads the flag, so an old hand's goodbye scene plays
+// at most once a game.
+export function resignFrom(state, person) {
+  removeStaff(state, person);
+  if (person.founder) return;
+  state.flags.longestServedLeft = Math.max(state.flags.longestServedLeft ?? 0, state.week - person.hiredWeek);
+}
+
 // Famous companies hire for less: people apply instead of being recruited.
 export const hireFee = (state, c) => c.salary * B.hireFeeWeeks * (1 - B.fameHireRelief * (state.fame ?? 0) / 100) * hireFeeMult(state);
 

@@ -2,7 +2,7 @@ import { B } from './balance.js';
 import { clamp } from './util.js';
 import { chance, pick } from './rng.js';
 import { registerSystem } from './registry.js';
-import { staffMods, mentorOf, menteeOf, onSickLeave, removeStaff } from './staff.js';
+import { staffMods, mentorOf, menteeOf, onSickLeave, resignFrom } from './staff.js';
 import { automationExposure, oversightRequired, oversightProvided } from './automation.js';
 import { liveProducts } from './projects.js';
 import { CHATTER } from '../data/chatter.js';
@@ -108,7 +108,7 @@ export function meaningSystem(ctx) {
     emitChat(ctx, { person: p, text: line, kind: 'farewell' });
     ctx.emit({ type: 'resign', staffId: p.id, name: p.name, fired: false, reason: 'burnout' });
     ctx.emit({ type: 'toast', text: `${p.name} resigned.`, tone: 'bad' });
-    removeStaff(state, p);
+    resignFrom(state, p);
     state.stats.resignations++;
   }
 

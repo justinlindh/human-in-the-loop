@@ -7,7 +7,7 @@ import { answerFirstTest } from './first-test.js';
 import { chance, pick } from './rng.js';
 import { clamp, newId, marketYear, shortText } from './util.js';
 import { sunsetProduct } from './products.js';
-import { findStaff, tryAssign, removeStaff, makeCandidate, staffMods, goAway, mentorProblem } from './staff.js';
+import { findStaff, tryAssign, removeStaff, resignFrom, makeCandidate, staffMods, goAway, mentorProblem } from './staff.js';
 import { liveProducts, findProduct } from './projects.js';
 import { priceHike } from './vendors.js';
 import { retire } from './endgame.js';
@@ -245,7 +245,7 @@ export function applyEffects(ctx, fx, subjectId = null, source = null, vars = nu
   if (fx.cond) applyEffects(ctx, checkCondition(state, fx.cond.test, subjectId) ? fx.cond.then : fx.cond.else, subjectId, source, vars);
   if (fx.gamble) applyEffects(ctx, chance(ctx.rng, fx.gamble.p) ? fx.gamble.effects : fx.gamble.else, subjectId, source, vars);
   if (fx.resign && person && !person.founder) {
-    removeStaff(state, person);
+    resignFrom(state, person);
     state.stats.resignations++;
     // resign: true for someone who has had enough, or a reason string such as 'poached'.
     ctx.emit({ type: 'resign', staffId: person.id, name: person.name, fired: false, reason: typeof fx.resign === 'string' ? fx.resign : 'burnout' });
