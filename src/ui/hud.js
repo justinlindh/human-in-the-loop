@@ -5,7 +5,8 @@ import { sparkValues, sparkTone, sparkSig, drawCashSpark } from './cashSpark.js'
 import { progressBar, goalsDoneText } from './goalProgress.js';
 import { setTip } from './tooltip.js';
 import { h, setText, setWidth, toggleClass, setClass, fmtMoney, fmtNum, calendarDate, clear } from './dom.js';
-import { MODIFIER_KEYS } from '../data/modifiers.js';
+import { liveProducts, totalMrr, totalCustomers, weeklyNet } from './money.js';
+import { isGood, keyLabel, fmtValue, groupEffects } from './effects.js';
 import { B, trendName, trendText, trendEffects, trendPct, capacityOf } from './content.js';
 import { icon } from './icons.js';
 import { wire, setSwitch } from './switch.js';
@@ -13,7 +14,6 @@ import { debtReadout, fmtRate } from './debtFlow.js';
 import { projectLabel } from './panels/common.js';
 import { orderGoals } from './goalOrder.js';
 import { GOALS, ERA, incidentLabel } from './v2content.js';
-import { weeklyCosts, weeklyRevenue } from '../sim/economy.js';
 import { needsSignals } from '../sim/needs.js';
 import { clockHeld } from '../sim/clock.js';
 import { outageHeadline } from '../sim/incidents.js';
@@ -22,77 +22,7 @@ import { needList, goNeed } from './needs.js';
 import { boxRevenue } from '../sim/boxed.js';
 import { createMeter } from './next/beads.js';
 import { goalText } from '../sim/goals.js';
-import { EVENTS } from '../data/events.js';
 import { effectBlurb } from './effectInfo.js';
-
-export const liveProducts = (s) => s.products.filter((p) => !p.killed);
-export const totalMrr = (s) => liveProducts(s).reduce((a, p) => a + (Number.isFinite(p.mrr) ? p.mrr : 0), 0);
-export const totalCustomers = (s) => liveProducts(s).reduce((a, p) => a + (Number.isFinite(p.customers) ? p.customers : 0), 0);
-
-// Weekly cash change from the sim's own revenue and cost functions.
-export function weeklyNet(s) {
-  try {
-    const costs = Object.values(weeklyCosts(s)).reduce((a, v) => a + v, 0);
-    const net = weeklyRevenue(s) - costs;
-    if (Number.isFinite(net)) return net;
-  } catch {
-    // Fall through to the history estimate for states the economy module cannot read.
-  }
-  return historyNet(s);
-}
-
-function historyNet(s) {
-  const hist = s.history ?? [];
-  if (hist.length < 2) return null;
-  const k = Math.min(4, hist.length - 1);
-  const past = hist[hist.length - 1 - k];
-  const net = (s.cash - past.cash) / Math.max(1, s.week - past.week);
-  return Number.isFinite(net) ? net : null;
-}
-
-
-const isGood = (m) => {
-  const k = MODIFIER_KEYS[m.key];
-  if (k) return (m.value > 0) === (k.goodWhen === 'up');
-  return m.value > 0;
-};
-
-function keyLabel(k) {
-  return MODIFIER_KEYS[k]?.label ?? String(k).replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
-}
-
-function fmtValue(m) {
-  const pct = (MODIFIER_KEYS[m.key]?.format ?? (Math.abs(m.value) < 1 ? 'pct' : 'flat')) === 'pct';
-  const sign = m.value > 0 ? '+' : '';
-  return pct ? `${sign}${Math.round(m.value * 100)}%` : `${sign}${Math.round(m.value * 10) / 10}/wk`;
-}
-
-// An event's title with the placeholders state can answer filled in (company, rival); null when one is still
-// open, so a row never shows "{incumbent}" and shows its own name alone.
-export function sourceTitle(s, id) {
-  const raw = EVENTS[id]?.title;
-  if (!raw) return null;
-  const title = raw
-    .replaceAll('{company}', s.companyName ?? '')
-    .replaceAll('{rivalFounder}', s.rival?.founderName ?? '{rivalFounder}')
-    .replaceAll('{rival}', s.rival?.name ?? '{rival}');
-  return /[{}]/.test(title) ? null : title;
-}
-
-// Modifiers sharing a label and end week (one decision's effects) show as one row.
-export function groupEffects(s, most = 4) {
-  const out = new Map();
-  for (const m of s.modifiers ?? []) {
-    if (!(m.untilWeek > s.week)) continue;
-    const k = `${m.label}|${m.untilWeek}|${m.source ?? ''}`;
-    if (!out.has(k)) out.set(k, { label: m.label, untilWeek: m.untilWeek, from: sourceTitle(s, m.source), parts: [] });
-    out.get(k).parts.push(m);
-  }
-  return [...out.values()].slice(0, most);
-}
-
-// One part of an effect in the player's words: what it changes, by how much, and what that is.
-export const effectLine = (m) => ({ text: `${keyLabel(m.key)} ${fmtValue(m)}`, good: isGood(m), blurb: effectBlurb(m.key) });
 
 const weeks = (n) => `${n} ${n === 1 ? 'week' : 'weeks'}`;
 

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { cashLines } from './cashBreakdown.js';
-import { weeklyNet } from './hud.js';
+import { weeklyNet } from './money.js';
 import { effectBlurb } from './effectInfo.js';
 import { MODIFIER_KEYS } from '../data/modifiers.js';
 import { game, addProduct } from '../../tests/sim/helpers.js';
