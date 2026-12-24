@@ -252,18 +252,26 @@ function resetAt() {
 }
 const gh = (args) => throughLimit(() => ghNow(args), resetAt);
 
-async function dispatch(spec, workflowRef) {
+// `asked` is called once GitHub may hold the run, before its id is known.
+async function dispatch(spec, workflowRef, asked) {
   // The run's name says how many shards it holds, for the runs that wait behind it.
   const tag = `n${Math.min(spec.shards, SLOTS)}-${process.pid}-${Date.now().toString(36)}`;
   try {
     await gh(['workflow', 'run', 'balance.yml', '--ref', workflowRef ?? 'main', '-f', `spec=${JSON.stringify(spec)}`, '-f', `tag=${tag}`, '-f', `node=${process.versions.node}`]);
-  } catch (e) { fail(`GitHub would not start the run: ${String(e.stderr ?? e.message).trim()}`, 1); }
+  } catch (e) {
+    // A gh killed by a signal (Ctrl-C reaches it too) may have started the run already.
+    if (!e.signal) fail(`GitHub would not start the run: ${String(e.stderr ?? e.message).trim()}`, 1);
+  }
+  asked();
   for (let i = 0; i < 40; i++) {
     await sleep(3000);
-    const found = JSON.parse(await gh(['run', 'list', '--workflow', 'balance.yml', '--limit', '30', '--json', 'databaseId,displayTitle'])).find((r) => r.displayTitle === `balance ${tag}`);
+    // A list that fails is asked again: giving up here would leave the run playing with nobody to cancel it.
+    let runs = [];
+    try { runs = JSON.parse(await gh(['run', 'list', '--workflow', 'balance.yml', '--limit', '30', '--json', 'databaseId,displayTitle'])); } catch { /* next time round */ }
+    const found = runs.find((r) => r.displayTitle === `balance ${tag}`);
     if (found) return String(found.databaseId);
   }
-  fail('the run was started but never appeared in `gh run list`', 1);
+  fail(`the run was asked for but never appeared in \`gh run list\`; if it is there, cancel "balance ${tag}"`, 1);
 }
 
 // The shards held by balance runs GitHub has not finished, whoever started them. A run whose name does
@@ -315,6 +323,20 @@ async function local(argv) {
     return now() + seconds * 1000;
   };
   const startBy = within('start-within'), finishBy = within('finish-within');
+  // An interrupted run cancels what this process started; a fetched one is left alone. Before GitHub has
+  // been asked there is nothing to cancel; once it has, an interrupt waits for the run's id.
+  let asked = false, stop = null;
+  const cancel = (code) => {
+    try { ghNow(['run', 'cancel', id]); console.error(`remote-balance: cancelled run ${id}`); } catch { console.error(`remote-balance: could not cancel run ${id}`); }
+    process.exit(code);
+  };
+  if (!got.fetch) for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) {
+    process.on(sig, () => {
+      if (id) cancel(code);
+      else if (asked) stop = code;
+      else process.exit(code);
+    });
+  }
   if (!id) {
     const spec = await build(got);
     // The next in line sees this run on GitHub as soon as dispatch returns, so the place is given up there.
@@ -324,17 +346,11 @@ async function local(argv) {
     if (!leave) fail('not started in time: the shards it wants are still taken', 1);
     // A run over the line's size keeps its own count; only one given fewer is cut to them.
     if (leave.shards < Math.min(spec.shards, SLOTS)) spec.shards = leave.shards;
-    id = await dispatch(spec, got['workflow-ref']);
+    id = await dispatch(spec, got['workflow-ref'], () => { asked = true; });
+    if (stop !== null) cancel(stop);
     if (!got.front) leave();
     console.log(`remote-balance: run ${id}, ${spec.shards} shard(s); ${['a', 'b'].filter((s) => spec[s]).map((s) => `${s} ${spec[s].slice(0, 8)}`).join(', ')}`);
     if (got.start) { console.log(`remote-balance: bring it back with --fetch ${id}`); return; }
-  }
-  // An interrupted wait cancels a run this process started; a fetched one is left alone.
-  if (!got.fetch) for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) {
-    process.on(sig, () => {
-      try { ghNow(['run', 'cancel', id]); console.error(`remote-balance: cancelled run ${id}`); } catch { console.error(`remote-balance: could not cancel run ${id}`); }
-      process.exit(code);
-    });
   }
   const view = await wait(id, startBy, finishBy);
   if (view.conclusion !== 'success') {
