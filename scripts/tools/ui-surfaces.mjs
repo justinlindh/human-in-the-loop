@@ -4,7 +4,10 @@
 export const SURFACES = {
   // A question that stops the week. The company-sized one in ?ui=next needs a choice and then `agree`.
   question: '.modal.decision, .nx-card',
-  choice: '.modal.decision button.choice:not(.unavail), .nx-card button.nx-choice:not(.nx-off)',
+  // Every choice on the card, so a choice's place in the list is its number; `unavailable` marks the
+  // greyed-out ones among them.
+  choice: '.modal.decision button.choice, .nx-card button.nx-choice',
+  unavailable: '.unavail, .nx-off',
   agree: '.nx-card .nx-agree',
   // A small question asked in the chat while time runs, and its replies.
   smallQuestion: '.nx-small',
@@ -17,6 +20,9 @@ export const SURFACES = {
   openChat: 'button.ymark, .nx-yakhead button',
   mail: 'button.mailbtn, button.nx-mail',
 };
+
+// The menus of today's bar.
+export const MENUS = ['build', 'staff', 'office', 'reports', 'marketing', 'policies', 'ops', 'models', 'automation'];
 
 // ?ui=next's menu keys carry no id, only their word. The other menus of today's bar have no key there.
 export const NEXT_MENUS = { build: 'Products', staff: 'People', office: 'Office', reports: 'Company', models: 'AI' };
