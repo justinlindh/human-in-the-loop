@@ -1180,6 +1180,7 @@ product.launchNote: boolean                       // saved; true from a new prod
 ```
 
 - `card` is true for the company's first product, the first one it launches in a category, a score of 9 or more or under 5, and a boxed product that waits for its first order (`orderPending`). An update never gets a card: its `card` is false, and it leaves no note.
+- Only launches the player made count as "first": products that came with a company the player took over or bought don't, and they start without a note.
 - The sim decides, so UI, the attention clock and the pacing tools all follow the same rule. It draws no game randomness.
 - **The note stays until the player dismisses it,** at any speed and through a save and a load. It doesn't stop the clock and holds no question back. It goes when the product is shut down or sold.
 - UI shows one note at a time, the newest by `launchedWeek`, with the number of others waiting. Pressing it opens the full card.

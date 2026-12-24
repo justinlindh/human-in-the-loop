@@ -61,7 +61,7 @@ describe('the people list', () => {
     list.update(s, true);
     expect(list.el.querySelector('.nx-p-idle b').textContent).toContain(`${s.staff[0].name} is idle`);
     list.el.querySelector('.nx-p-else').click();
-    expect(openCard).toHaveBeenCalledWith(s.staff[0].id);
+    expect(openCard).toHaveBeenCalledWith(s.staff[0].id, { work: true });
     list.el.querySelector('.nx-p-leave').click();
     expect(left.has(`idle:${s.staff[0].id}`)).toBe(true);
     expect(list.el.querySelector('.nx-p-idle b')?.textContent ?? '').not.toContain(s.staff[0].name);

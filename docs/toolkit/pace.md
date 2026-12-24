@@ -48,7 +48,9 @@ Reports `spotlight.count`, `skipped`, `byKind`, and `addedSeconds`/`addedMinutes
 
 Only a new product gets a launch card; an update is logged as `(no popup)`. Launch results share one card that waits `launchGap` (`launchGapFast` above 1x) of running play after the last launch card closed, and an unlock gets a card of its own only for a whole new system (`PIP_SYSTEMS`), both as in the page.
 
-The summary counts decisions, the asks the attention clock put forward (decisions, letters and prompts), and interruptions (`asks` in JSON): an ask less than 20 s of running play after the one before belongs to the same interruption. Their rates are per minute of running play. `asks.over300sWithNothingOpen` counts stretches of 300 s of running play with no decision, letter or prompt open. It also counts quiet stretches (nothing new on screen) over 45 s and over 300 s, and `bigAsks` lists the weeks each question that waits for its answer spent in the queue.
+The summary counts decisions, the asks the attention clock put forward (decisions, letters and prompts), and interruptions (`asks` in JSON): an ask less than 20 s of running play after the one before belongs to the same interruption. Their rates are per minute of running play. `asks.byKind` counts the interruptions by what started each: the event's id, or the kind of the prompt or letter. `docs/toolkit/interruptions.md` checks the rate at each release. `asks.over300sWithNothingOpen` counts stretches of 300 s of running play with no decision, letter or prompt open. It also counts quiet stretches (nothing new on screen) over 45 s and over 300 s, and `bigAsks` lists the weeks each question that waits for its answer spent in the queue.
+
+From code, `simulatePacing({ startEra })` founds the modeled company in another era; the command line plays Classic.
 
 Tagged `say.moment` lines leave the weekly pacer immediately. Their reading order and scene timing belong to the renderer, which keeps them moving while a decision or spotlight holds the sim clock; use a real-game capture to judge those bubbles.
 

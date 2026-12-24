@@ -39,6 +39,11 @@ describe('drive storage seeding', () => {
       const file = join(dir, 'a.json');
       writeFileSync(file, '[1]');
       await expect(storageEntries({ storageFile: file })).rejects.toThrow(/JSON object/);
+      for (const flags of [['--mock', 'floor', '--json'], ['--out', '--clip'], ['--setup']]) {
+        const bare = drive(...flags);
+        expect(bare.status).toBe(2);
+        expect(bare.stderr).toContain('wants a value');
+      }
       const r = drive('--saves', '9');
       expect(r.status).toBe(2);
       expect(r.stderr + r.stdout).toContain('--saves wants');
