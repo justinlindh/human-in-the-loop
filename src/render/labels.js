@@ -40,7 +40,7 @@ function injectStyle() {
     margin-left: -6.5px; background: inherit; border: solid ${P.say_rim}; border-width: 0 1.5px 1.5px 0;
     border-bottom-right-radius: 3px; transform: rotate(45deg); }
   .hitl-leads { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
-  .hitl-leads i { position: absolute; width: 3px; margin-left: -1.5px; background: ${P.say_paper}; border-radius: 2px;
+  .hitl-leads i { position: absolute; width: 3px; margin-left: -1.5px; transform-origin: 50% 0; background: ${P.say_paper}; border-radius: 2px;
     box-shadow: 0 0 0 1px ${P.say_rim}; }
   .hitl-leads i::after { content: ''; position: absolute; left: 50%; bottom: -4px; width: 7px; height: 7px;
     margin-left: -3.5px; border-radius: 50%; background: ${P.say_paper}; box-shadow: 0 0 0 1px ${P.say_rim}; }
@@ -422,6 +422,12 @@ export function createLabels(parent) {
   const SETTLE = 0.5;
   const FADE = 0.09;
   const FAR = 120;         // px: a longer move that would cross the crowd fades instead
+  // Where a speech bubble goes when heads are in its way: every SIDE_STEP px aside is tried, up to ASIDE px
+  // further than its tail reaches back over the speaker. For each of those it should stand SLOPE px higher, so
+  // its line points down at them. Costs, in px of rising: SIDE_COST for a px aside, FLAT_COST for a px short of
+  // that slope, MOVE_COST for a px from where it stands, OUT_PX under a panel or off the top of the window.
+  // BETTER_PX is what a move must win, looked for every LOOK_S seconds.
+  const LOOK_S = 0.1, SIDE_STEP = 10, ASIDE = 120, SLOPE = 0.6, FLAT_COST = 1.5, SIDE_COST = 0.6, MOVE_COST = 0.5, OUT_PX = 2000, BETTER_PX = 24;
 
   // Leader lines for lifted bubbles, in a layer under every label so they never cross text.
   let leadLayer = null;
@@ -438,9 +444,10 @@ export function createLabels(parent) {
       const g = segs[n];
       if (!g) { if (i.style.display !== 'none') i.style.display = 'none'; return; }
       i.style.display = '';
-      i.style.left = `${g.x.toFixed(1)}px`;
+      i.style.left = `${g.x1.toFixed(1)}px`;
       i.style.top = `${g.y1.toFixed(1)}px`;
-      i.style.height = `${(g.y2 - g.y1).toFixed(1)}px`;
+      i.style.height = `${Math.hypot(g.x2 - g.x1, g.y2 - g.y1).toFixed(1)}px`;
+      i.style.transform = `rotate(${Math.atan2(g.x1 - g.x2, g.y2 - g.y1).toFixed(3)}rad)`;
       i.style.opacity = g.o.toFixed(2);
     });
   }
@@ -609,16 +616,22 @@ export function createLabels(parent) {
       l.el.style.zIndex = String(Number(l.el.style.zIndex || 0) + 1000);
       const box = rectOf(l, camera, w, h);
       box.bottom += TAIL;
-      const blocked = (d) => {
-        const at = { ...box, top: box.top + d, bottom: box.bottom + d };
+      const anchor = { x: (box.left + box.right) / 2, y: box.bottom + TAIL };
+      const off = anchor.x < 0 || anchor.y < 0 || anchor.x > w || anchor.y > h;
+      const moved = (x, y) => ({ left: box.left + x, right: box.right + x, top: box.top + y, bottom: box.bottom + y });
+      const blocked = (x, y) => {
+        const at = moved(x, y);
         return placed.some((q) => hits(at, q)) || faces.some((q) => (q.face || q.root !== l.follow) && coverage(at, q) > CLEAR_OVER);
       };
-      // The lowest clear spot at or above `from`: each pass jumps above the highest thing the bubble
-      // still overlaps.
-      const liftFrom = (from) => {
+      const rest = l.over ? -(l.h / 2 + TAIL) : 0;   // where the bubble sits with nothing in its way
+      const side = Math.max(0, (l.w || 0) / 2 - TAIL_IN);   // aside this far, its tail can still stand over the speaker (no width in the studio engine)
+      const slope = (x) => Math.max(0, Math.abs(x) - side) * SLOPE;
+      // The lowest clear spot at or above `from` with the bubble `x` aside: each pass jumps above the
+      // highest thing the bubble still overlaps.
+      const liftFrom = (x, from) => {
         let d = from;
         for (let pass = 0; pass < 12; pass++) {
-          const at = { ...box, top: box.top + d, bottom: box.bottom + d };
+          const at = moved(x, d);
           let top = Infinity;
           for (const q of placed) if (hits(at, q) && q.top < top) top = q.top;
           for (const q of faces) if ((q.face || q.root !== l.follow) && q.top < top && coverage(at, q) > CLEAR_OVER) top = q.top;
@@ -627,51 +640,67 @@ export function createLabels(parent) {
         }
         return d;
       };
-      const rest = l.over ? -(l.h / 2 + TAIL) : 0;   // where the bubble sits with nothing in its way
-      let dy = liftFrom(rest);
-      // Rise at once. A held spot that gets blocked moves up from where it is, never down; the bubble
-      // settles lower only after the lower spot has stayed clear for SETTLE seconds. So a crowd
-      // shifting around a bubble nudges it up instead of flipping it between two far spots.
-      if (l.hold == null || dy < l.hold - 0.5) { l.hold = dy; l.holdT = 0; }
-      else if (dy > l.hold + 0.5) {
-        // The settle clock keeps running while a blocked spot is nudged up, so a busy crowd can't
-        // keep a bubble climbing away from its speaker.
-        l.holdT += dt;
-        if (l.holdT > SETTLE) { l.hold = dy; l.holdT = 0; }
-        else if (blocked(l.hold)) l.hold = liftFrom(l.hold);
-      } else l.holdT = 0;
-      dy = l.hold;
+      const inWindow = (x) => (off ? x : onScreenDx(box, x, w));
+      const home = inWindow(0);
+      const costOf = (x, y) => {
+        const at = moved(x, y);
+        return rest - y + Math.abs(x - home) * SIDE_COST + Math.max(0, slope(x) - (rest - y)) * FLAT_COST + (!off && (at.top < 0 || panels.some((r) => hits(at, r))) ? OUT_PX : 0);
+      };
+      // The nearest clear spot; `from`, the spot it leaves, makes a near one worth more.
+      const nearest = (from) => {
+        let best = null;
+        for (let n = 0; n <= 2 * Math.floor((side + ASIDE) / SIDE_STEP); n++) {
+          const x = inWindow((n % 2 ? 1 : -1) * Math.ceil(n / 2) * SIDE_STEP);
+          const toll = from ? Math.abs(x - from.x) * MOVE_COST : 0;
+          if (best && Math.abs(x - home) * SIDE_COST + toll >= best.sum) continue;
+          for (const lift of slope(x) ? [slope(x), 0] : [0]) {
+            const y = liftFrom(x, rest - lift), cost = costOf(x, y), sum = cost + toll + (from ? Math.abs(y - from.y) * MOVE_COST : 0);
+            if (!best || sum < best.sum) best = { x, y, cost, sum };
+          }
+        }
+        return best;
+      };
+      // A blocked bubble moves at once. Otherwise it stays, and goes to a better spot only after that has
+      // stayed clearly better for SETTLE seconds, so a crowd shifting around it doesn't make it hop.
+      if (l.hold) l.hold.x = inWindow(l.hold.x);
+      if (!l.hold || blocked(l.hold.x, l.hold.y)) { l.hold = nearest(l.hold); l.holdT = l.lookT = 0; }
+      else if ((l.hold.x !== home || l.hold.y !== rest) && (l.lookT += dt) >= LOOK_S) {
+        const to = nearest(null), gain = costOf(l.hold.x, l.hold.y) - to.cost;
+        l.holdT = gain > (to.x === home && to.y === rest ? 0.5 : BETTER_PX) ? l.holdT + l.lookT : 0;
+        l.lookT = 0;
+        if (l.holdT > SETTLE) { l.hold = to; l.holdT = 0; }
+      }
+      const { x: sx, y: dy } = l.hold;
       // A new bubble appears where it will stay; later moves ease there. A long move whose way
       // crosses a face or another bubble fades out, jumps, and fades back in (FADE seconds each way)
       // instead of sweeping across the crowd.
-      if (l.fresh) { l.dy = dy; l.fresh = false; l.fadeT = null; }
+      if (l.fresh) { l.sx = sx; l.dy = dy; l.fresh = false; l.fadeT = null; }
       else if (l.fadeT != null) {
         l.fadeT += dt;
-        if (l.fadeT >= FADE && l.fadeTo != null) { l.dy = dy; l.fadeTo = null; }
+        if (l.fadeT >= FADE && l.fadeTo) { l.sx = sx; l.dy = dy; l.fadeTo = false; }
         if (l.fadeT >= FADE * 2) l.fadeT = null;
       } else {
-        const next = l.dy + (dy - l.dy) * k;
-        if (Math.abs(dy - l.dy) > FAR && blocked(next)) { l.fadeT = 0; l.fadeTo = dy; } else l.dy = next;
+        const nx = l.sx + (sx - l.sx) * k, ny = l.dy + (dy - l.dy) * k;
+        if (Math.hypot(sx - l.sx, dy - l.dy) > FAR && blocked(nx, ny)) { l.fadeT = 0; l.fadeTo = true; } else { l.sx = nx; l.dy = ny; }
       }
       if (l.fadeT != null) {
         const f = l.fadeT < FADE ? 1 - l.fadeT / FADE : (l.fadeT - FADE) / FADE;
         l.el.style.opacity = String(Number(l.el.style.opacity || 1) * Math.max(0, Math.min(1, f)));
       }
-      placed.push({ ...box, top: box.top + dy, bottom: box.bottom + dy });
-      const anchor = { x: (box.left + box.right) / 2, y: box.bottom + TAIL };
-      clearOfPanels(l, { ...box, top: box.top + dy, bottom: box.bottom + dy }, anchor, panels, w, h, k);
-      l.dx = l.px;
+      clearOfPanels(l, moved(sx, dy), anchor, panels, w, h, k);
+      placed.push(moved(sx + l.px, dy));
+      l.dx = l.sx + l.px;
       if (l.hideK < 0.999) l.el.style.opacity = String(Number(l.el.style.opacity || 1) * l.hideK);
       // A bubble that slid aside keeps its tail over its speaker, as near as its corner allows.
-      const side = Math.max(0, l.w / 2 - TAIL_IN), tail = Math.round(Math.max(-side, Math.min(side, -l.dx)));
+      const tail = Math.round(Math.max(-side, Math.min(side, -l.dx)));
       if (tail !== (l.tail ?? 0)) { l.tail = tail; l.inner.style.setProperty?.('--tail', `${tail}px`); }   // the studio engine's elements have no setProperty
       // From the lifted tail tip down to where the tail would point: the speaker. It shows only as much as its
       // bubble does: a bubble raised in a paused game has no size until the game runs on.
       const o = Number(l.el.style.opacity || 1) * l.pop;
-      if (rest - l.dy > LEAD_MIN && o > 0 && box.bottom + l.dy > 0) segs.push({ x: anchor.x + l.dx + tail, y1: box.bottom + l.dy - 5, y2: box.bottom + rest, o });
+      const tip = l.dx + tail;   // how far the tail stands beside the speaker
+      if (Math.hypot(rest - l.dy, tip) > LEAD_MIN && o > 0 && box.bottom + l.dy > 0) segs.push({ x1: anchor.x + tip, y1: box.bottom + l.dy - 5, x2: anchor.x, y2: box.bottom + rest, o });
     }
-    // A bubble slides sideways only for the window's edge or a panel, so its box is moved by that here.
-    layoutWide(wide, [...panels, ...faces, ...placed.map((q, i) => ({ ...q, left: q.left + says[i].dx, right: q.right + says[i].dx }))], camera, w, h, dt, k);
+    layoutWide(wide, [...panels, ...faces, ...placed], camera, w, h, dt, k);
     for (const l of stats) {
       const r = rectOf(l, camera, w, h);
       let dx = 0;

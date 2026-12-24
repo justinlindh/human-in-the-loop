@@ -254,10 +254,67 @@ describe('a wide label over a crowd', () => {
     });
 
     it('goes with a bubble lifted off the top of the window', () => {
+      for (let x = -4; x <= 4; x += 0.5) person(x, 4.25);
       const l = lifted(2.8);
       for (let i = 0; i < 20; i++) step();
       expect(box(l).bottom).toBeLessThan(0);
       expect(lines()).toHaveLength(0);
+    });
+  });
+
+  // A bubble with heads in its way takes the nearest free place, up or aside, and its line still ends at its speaker.
+  describe('a speech bubble with heads in its way', () => {
+    let overlay;
+    beforeEach(() => { overlay = document.createElement('div'); });
+    const steps = (n) => { for (let i = 0; i < n; i++) { labels.update(DT); scene.updateMatrixWorld(true); labels.layout(DT, camera, W, H, overlay); } };
+    const says = (p) => sized(labels.say('We skipped it.', p, 60), 120, 40);
+    // Where the line ends, against where its bubble would stand with nothing in the way.
+    const lineEnd = (l) => {
+      const s = overlay.querySelector('.hitl-leads i').style, a = Number(/-?[\d.]+/.exec(s.transform)[0]), len = parseFloat(s.height), p = l.obj.position;
+      return { x: parseFloat(s.left) - Math.sin(a) * len - (W / 2 + p.x * 80), y: parseFloat(s.top) + Math.cos(a) * len - (H / 2 - p.y * 80 + l.h / 2 + 9) };
+    };
+    const column = (x, from, n) => Array.from({ length: n }, (_, i) => person(x, from + i * 0.7));
+
+    it('steps aside from a column of heads instead of climbing over it', () => {
+      const heads = column(0, 1.2, 5), l = says(person(0, 0));
+      steps(20);
+      expect(Math.abs(l.dx)).toBeGreaterThan(20);
+      expect(l.dy).toBeGreaterThan(-60);
+      for (const p of heads) expect(over(box(l), face(p))).toBeLessThan(0.08 * 48 * 48);
+      const end = lineEnd(l);
+      expect(Math.abs(end.x)).toBeLessThan(1); expect(Math.abs(end.y)).toBeLessThan(1);
+    });
+
+    it('stays where it is while it is clear, and goes home soon after the way is free', () => {
+      const heads = column(0, 1.2, 5), l = says(person(0, 0));
+      steps(20);
+      const { dx, dy } = l;
+      steps(60);
+      expect(l.dx).toBeCloseTo(dx, 1); expect(l.dy).toBeCloseTo(dy, 1);
+      for (const p of heads) scene.remove(p);
+      steps(60);
+      expect(l.dx).toBeCloseTo(0, 0); expect(l.dy).toBeCloseTo(0, 0);
+    });
+
+    it('rises when that is nearer than going round', () => {
+      for (const x of [-2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2]) person(x, 1.45);
+      const l = says(person(0, 0));
+      steps(20);
+      expect(Math.abs(l.dx)).toBeLessThan(1);
+      expect(l.dy).toBeLessThan(-10);
+    });
+
+    it('keeps its line on its speaker when a panel pushes it further aside than its tail reaches', () => {
+      const panel = document.createElement('div');
+      panel.dataset.occludes = '';
+      panel.getBoundingClientRect = () => ({ left: 500, right: 684, top: 0, bottom: 270, width: 184, height: 270 });
+      document.body.append(panel);
+      const l = says(person(0.6, 0));
+      steps(40);
+      panel.remove();
+      const end = lineEnd(l);
+      expect(l.dx).toBeGreaterThan(40);
+      expect(Math.abs(end.x)).toBeLessThan(1);
     });
   });
 
