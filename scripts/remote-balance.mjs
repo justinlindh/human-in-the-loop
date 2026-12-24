@@ -252,7 +252,7 @@ function resetAt() {
 }
 const gh = (args) => throughLimit(() => ghNow(args), resetAt);
 
-// `asked` is called once GitHub may hold the run, before its id is known.
+// `asked` is called with the run's tag once GitHub may hold the run, before its id is known.
 async function dispatch(spec, workflowRef, asked) {
   // The run's name says how many shards it holds, for the runs that wait behind it.
   const tag = `n${Math.min(spec.shards, SLOTS)}-${process.pid}-${Date.now().toString(36)}`;
@@ -262,7 +262,7 @@ async function dispatch(spec, workflowRef, asked) {
     // A gh killed by a signal (Ctrl-C reaches it too) may have started the run already.
     if (!e.signal) fail(`GitHub would not start the run: ${String(e.stderr ?? e.message).trim()}`, 1);
   }
-  asked();
+  asked(tag);
   for (let i = 0; i < 40; i++) {
     await sleep(3000);
     // A list that fails is asked again: giving up here would leave the run playing with nobody to cancel it.
@@ -324,8 +324,9 @@ async function local(argv) {
   };
   const startBy = within('start-within'), finishBy = within('finish-within');
   // An interrupted run cancels what this process started; a fetched one is left alone. Before GitHub has
-  // been asked there is nothing to cancel; once it has, an interrupt waits for the run's id.
-  let asked = false, stop = null;
+  // been asked there is nothing to cancel; once it has, the first interrupt waits for the run's id and a
+  // second one gives up on it.
+  let asked = null, stop = null;
   const cancel = (code) => {
     try { ghNow(['run', 'cancel', id]); console.error(`remote-balance: cancelled run ${id}`); } catch { console.error(`remote-balance: could not cancel run ${id}`); }
     process.exit(code);
@@ -333,8 +334,11 @@ async function local(argv) {
   if (!got.fetch) for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) {
     process.on(sig, () => {
       if (id) cancel(code);
-      else if (asked) stop = code;
-      else process.exit(code);
+      else if (asked && stop === null) stop = code;
+      else {
+        if (asked) console.error(`remote-balance: not waiting for the run's id; if it is in \`gh run list\`, cancel "balance ${asked}"`);
+        process.exit(code);
+      }
     });
   }
   if (!id) {
@@ -346,7 +350,7 @@ async function local(argv) {
     if (!leave) fail('not started in time: the shards it wants are still taken', 1);
     // A run over the line's size keeps its own count; only one given fewer is cut to them.
     if (leave.shards < Math.min(spec.shards, SLOTS)) spec.shards = leave.shards;
-    id = await dispatch(spec, got['workflow-ref'], () => { asked = true; });
+    id = await dispatch(spec, got['workflow-ref'], (tag) => { asked = tag; });
     if (stop !== null) cancel(stop);
     if (!got.front) leave();
     console.log(`remote-balance: run ${id}, ${spec.shards} shard(s); ${['a', 'b'].filter((s) => spec[s]).map((s) => `${s} ${spec[s].slice(0, 8)}`).join(', ')}`);
