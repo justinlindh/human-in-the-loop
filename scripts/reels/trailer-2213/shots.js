@@ -73,6 +73,11 @@ const hq = (id, seconds, camera) => ({
   actions: [...CLEAR_EARLY],
 });
 
+// A classic company played, with its cash kept up, until it has been in the big office for a while.
+const BIG = PLAY({ weeks: 900, until: '(s.cash = Math.max(s.cash, 2e7), s.office.stage >= 2 && (window.__big ??= s.week) + 40 <= s.week)' });
+
+const NO_STANDUP = `(() => { const R = window.__hitlRender; const h = R.handleEvents.bind(R); R.handleEvents = (ev, s) => h((ev ?? []).filter((e) => e.type !== 'standup'), s); })()`;
+
 export const ITEMS = [
   hq('hq-desk', 7, [{ at: 0, target: { js: `(${DESK})()` }, zoom: 8 }, { at: 7, target: { js: `(${DESK})()` }, zoom: 8 }]),
   hq('hq-pull', 8, [{ at: 0, target: { js: `(${DESK})()` }, zoom: 8 }, { at: 1.5, target: { js: `(${DESK})()` }, zoom: 8 }, { at: 7, target: { js: `(${DESK})()` }, zoom: 1.3, ease: 'inOut' }]),
@@ -87,7 +92,13 @@ export const ITEMS = [
   { id: 'million', title: 'million', query: 'seed=1&speed=1&time=day', warmup: 2, seconds: 12,
     setup: `(async () => { await ${PLAY({ weeks: 20 })}; ${CAST}; ${FILM}; const C = await import('/src/render/checks.js'); window.__stage = () => C.setupMillion(window.__hitlRender, window.__HITL.state); })()`,
     actions: [...CLEAR_EARLY, { at: 2, js: 'window.__stage()' }] },
-  { id: 'goodbye', title: 'goodbye', query: 'seed=1&speed=1&time=day', warmup: 2, seconds: 10,
+  // The same two moments after the move, in the big office. A standup runs long there and one starting
+  // cancels the walk to the check's spot, so that shot drops the standup event.
+  ...[['million-hq', 'setupMillion', 16, FILM, NO_STANDUP], ['goodbye-hq', 'setupGoodbye', 10, PLAIN]].map(([id, stage, seconds, hide, quiet]) => ({
+    id, title: id, query: 'seed=1&speed=1&time=day', warmup: 2, seconds,
+    setup: `(async () => { await ${BIG}; ${CAST}; ${hide}; const C = await import('/src/render/checks.js'); window.__stage = () => C.${stage}(window.__hitlRender, window.__HITL.state); })()`,
+    actions: [...CLEAR_EARLY, ...(quiet ? [{ at: 0, js: quiet }] : []), { at: 2, js: 'window.__stage()' }] })),
+  { id: 'goodbye',title: 'goodbye', query: 'seed=1&speed=1&time=day', warmup: 2, seconds: 10,
     setup: `(async () => { await ${PLAY({ weeks: 60 })}; ${CAST}; ${PLAIN}; const C = await import('/src/render/checks.js'); window.__stage = () => C.setupGoodbye(window.__hitlRender, window.__HITL.state); })()`,
     actions: [...CLEAR_EARLY, { at: 2, js: 'window.__stage()' }] },
 ];
