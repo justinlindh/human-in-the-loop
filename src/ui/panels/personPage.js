@@ -86,9 +86,11 @@ export function personPage(ctx, s, p, bind, parts) {
   const energy = h('b.num.nx-pp-energy');
   const forecast = h('p.nx-pp-forecast');
   const title = h('b.nx-pp-state');
+  const pay = h('b.num');
   bind((now) => {
     const c = now.staff.find((x) => x.id === p.id);
     if (!c) return;
+    setText(pay, `${fmtMoney(c.salary ?? 0)}/wk`);
     wire.set(energyOf(c), { jump: true });
     wire.tint(wornOut(c) ? 'var(--debt)' : '');
     setText(energy, Math.round(energyOf(c)));
@@ -119,7 +121,8 @@ export function personPage(ctx, s, p, bind, parts) {
         // Coasting has no number of its own, so it is named.
         p.mood === 'coasting' ? h('span.nx-p-flag', { text: mood.name }) : null,
         forecast,
-        h('div.nx-pp-meter', null, h('span', { text: 'Energy' }), energy, wire.el))),
+        h('div.nx-pp-meter', null, h('span', { text: 'Energy' }), energy, wire.el),
+        h('div.nx-pp-pay', null, h('span', { text: 'Pay ' }), pay))),
     parts.path,
     help,
     h('section', null,

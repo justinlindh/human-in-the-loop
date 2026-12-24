@@ -218,7 +218,7 @@ export function outageProductGone(ctx) {
 function closeOutage(ctx, o, helped, hurt) {
   const { state } = ctx;
   dropRescue(state);
-  resolveIncident(ctx, { productId: o.productId, kind: o.kind, severity: o.severity, weeks: o.weeks, cost: o.cost ?? { cash: 0, brand: 0, customers: 0 },
+  resolveIncident(ctx, { productId: o.productId, kind: o.kind, severity: o.severity, wentDown: true, weeks: o.weeks, cost: o.cost ?? { cash: 0, brand: 0, customers: 0 },
     responderIds: o.responderIds ?? [], helped: [...fixHelped(state, o.responderIds ?? []), ...helped], hurt: [...fixHurt(state), ...hurt] });
 }
 
@@ -257,7 +257,7 @@ export const postmortemSeverity = () => B.postmortemSeverity;
 function resolveIncident(ctx, r) {
   const { state } = ctx;
   const cost = { cash: Math.round(r.cost.cash), brand: Math.round(r.cost.brand * 10) / 10, customers: r.cost.customers };
-  const event = { type: 'incidentResolved', productId: r.productId, kind: r.kind, severity: r.severity, weeks: r.weeks,
+  const event = { type: 'incidentResolved', productId: r.productId, kind: r.kind, severity: r.severity, wentDown: r.wentDown, weeks: r.weeks,
     cost, responderIds: [...r.responderIds], helped: r.helped, hurt: r.hurt };
   ctx.emit(event);
   const record = { week: state.week, kind: r.kind, productId: r.productId, severity: r.severity, weeks: r.weeks, cost, responderIds: [...r.responderIds] };
@@ -267,7 +267,7 @@ function resolveIncident(ctx, r) {
   const eventId = cyber ? 'incident_postmortem' : INCIDENT_EVENT[r.kind];
   // Each postmortem waits with its own incident, so the write-up teaches the right people.
   const waiting = (state.flags.postmortemQueue ??= []);
-  waiting.push({ eventId, ...record, label: KIND_LABEL[r.kind] ?? r.kind, helped: [...r.helped], hurt: [...r.hurt] });
+  waiting.push({ eventId, ...record, wentDown: r.wentDown, label: KIND_LABEL[r.kind] ?? r.kind, helped: [...r.helped], hurt: [...r.hurt] });
   if (waiting.length > B.postmortemQueueMax) waiting.splice(0, waiting.length - B.postmortemQueueMax);
   raiseDecision(ctx, eventId, r.productId, { queue: true });
 }
@@ -397,7 +397,7 @@ export function landIncident(ctx, { kind, severity, caught, model, fn = null }) 
   if (severity >= B.outageMinSeverity && OUTAGE_KINDS.has(kind) && !state.outage && product) {
     startOutage(ctx, { productId, kind, severity, cost, cause: why.cause, notes: { helped: why.helped, hurt: why.hurt }, misread, attackId });
   } else if (severity >= 4) {
-    resolveIncident(ctx, { productId, kind, severity, weeks: 0, cost: { ...cost, customers: 0 }, responderIds: responderIds(state), helped: why.helped, hurt: why.hurt });
+    resolveIncident(ctx, { productId, kind, severity, wentDown: false, weeks: 0, cost: { ...cost, customers: 0 }, responderIds: responderIds(state), helped: why.helped, hurt: why.hurt });
   }
 }
 

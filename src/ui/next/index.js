@@ -461,15 +461,15 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
     office.place(now);
   }
 
-  function say(e, s, keep = false) {
+  function say(e, s, { news = false, keep = false, urgent = false, soon = false, stillTrue } = {}) {
     // An open small question's own post is the question above the lines.
     if (openSmall(s).some((p) => p.chatId === e.id)) return;
     const who = s.staff.find((p) => p.id === e.fromId || p.name === e.from);
     const face = who ? portraitImg(who, 34) : h('div.nx-face', null, icon(e.from?.startsWith('@') ? (chatApp(s).id === 'yak' ? BOT_ICON[e.from] ?? 'bot.generic' : 'brand.desknet') : 'bot.news', { size: 24 }));
     // News that leads somewhere carries a button to go there.
-    newsLines.push(h(`div.nx-line${keep ? '.nx-kept' : ''}`, null, face,
+    newsLines.push(h(`div.nx-line${news ? '.nx-news' : ''}${keep ? '.nx-kept' : ''}`, null, face,
       h('div', null, h('b', { text: who ? firstName(who) : String(e.from ?? 'News') }), h('span', { text: e.text })),
-      e.action ? h('button.nx-btn.nx-show', { type: 'button', text: 'Show me', onclick: e.action }) : null), { keep, text: e.text });
+      e.action ? h('button.nx-btn.nx-show', { type: 'button', text: 'Show me', onclick: e.action }) : null), { keep, text: e.text, urgent, soon, stillTrue });
     yak.classList.remove('nx-quiet');
   }
 
@@ -554,8 +554,9 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       }
     },
     // The game's news, which today's interface toasts, is a line in the chat here.
-    // keep: news with no other home, which holds its place until it has been readable.
-    news(text, s, action, { keep = false } = {}) { seedChat(s); say({ from: 'News', text, action }, s, keep); freshen(); },
+    // urgent (a warning) and important (news with no other home: an unlock, a company moment) wait until they
+    // have been readable, under a panel or not. Routine news passes by as an ordinary line.
+    news(text, s, action, { urgent = false, important = false, soon = false, stillTrue } = {}) { seedChat(s); say({ from: 'News', text, action }, s, { news: true, keep: urgent || important || soon, urgent, soon, stillTrue }); freshen(); },
     // Whether the player can read this award in the chat: only a full screen shows the chat's lines.
     showsAward: (e) => root.dataset.size === 'desktop' && chatCarriesAward(e),
     // Today's decision card stays for the ones with their own furniture (an interview feed).
