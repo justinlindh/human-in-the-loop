@@ -10,7 +10,7 @@ export const ACTION_TYPES = [
 ];
 
 export const ASSIGNMENT_TYPES = [
-  'project', 'maintenance', 'oversight', 'mentor', 'hardProblem', 'support',
+  'project', 'maintenance', 'oversight', 'hardProblem', 'support',
   'sales', 'security', 'marketing', 'idle', 'sabbatical',
 ];
 

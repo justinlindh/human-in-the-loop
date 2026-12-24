@@ -56,7 +56,7 @@ export const EVENT_KINDS = ['staff', 'leadership', 'market', 'vendor', 'incident
 export const EFFECT_KEYS = [
   'preinternet', 'aiInterview',
   'legacyPolish',
-  'dotcom', 'cash', 'summit', 'musicNight', 'moonshot', 'lastBet', 'fame', 'agentAudit', 'agentCap', 'agentInvoice', 'rivalMerge', 'acquireBest', 'expandNow', 'brand', 'debt', 'ik', 'hype', 'customersPct', 'health', 'meaning', 'knowledge', 'teamMeaning',
+  'dotcom', 'cash', 'summit', 'musicNight', 'moonshot', 'lastBet', 'fame', 'agentAudit', 'agentCap', 'agentInvoice', 'rivalMerge', 'acquireBest', 'expandNow', 'brand', 'debt', 'ik', 'hype', 'customersPct', 'health', 'meaning', 'xp', 'teamMeaning',
   'resign', 'assign', 'candidates', 'flag', 'win', 'salaryPct', 'startCraft', 'gpuShortageWeeks',
   'clones', 'priceHike', 'vendorOutage', 'migrateOff', 'modelBoost', 'cond', 'gamble',
   'later', 'modifier', 'followUp', 'awayWeeks', 'setAutomation', 'automationBump', 'pivot', 'teamSalaryPct',
@@ -280,7 +280,7 @@ const list = [
     choices: [
       { label: 'Pair them with a mentor', hint: 'A mid or senior becomes their mentor', requires: 'mentorAvailable', effects: { assign: { type: 'mentor' }, meaning: 5 }, outcome: 'Thirteen tabs close. The one that matters stays open.' },
       { label: 'Give them a smaller task', hint: 'They like it', effects: { meaning: 3 }, outcome: 'A good first win. They ship it before lunch.' },
-      { label: 'Sink or swim', hint: 'They learn fast or hate it', effects: { knowledge: 5, meaning: -8 }, outcome: 'They swim. Barely. They remember who did not help.' },
+      { label: 'Sink or swim', hint: 'They learn fast or hate it', effects: { xp: 25, meaning: -8 }, outcome: 'They swim. Barely. They remember who did not help.' },
     ],
   },
 

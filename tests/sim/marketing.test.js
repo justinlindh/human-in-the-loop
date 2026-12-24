@@ -83,7 +83,7 @@ describe('hype and brand', () => {
     const s = game();
     const old = addProduct(s, { name: 'Old' });
     const fresh = addProduct(s, { name: 'Fresh' });
-    addStaff(s, 'marketer', 'mid', { traits: [], speed: 1 });
+    addStaff(s, 'marketer', 'mid', { traits: [] });
     runMarketing(s, 1);
     expect(fresh.hype).toBeGreaterThan(0);
     expect(old.hype).toBe(0);

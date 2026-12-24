@@ -63,7 +63,7 @@ export const ADVICE_LINES = {
       "If {name} wins the lottery, we win nothing.",
     ],
     2: [
-      "{name} holds almost all of it. Mentoring slows them down. Losing them stops us.",
+      "{name} holds almost all of it. Everyone else holds {name}'s calendar.",
       "{name} is the only one who knows why the scheduler works. {name} isn't sure either.",
     ],
   },
@@ -120,7 +120,7 @@ export const ADVICE_LINES = {
   },
   juniors: {
     1: [
-      "{count} juniors are teaching themselves. Mentoring costs a senior's time. Not mentoring costs a junior's first year.",
+      "{count} juniors are teaching themselves. A mentor costs us nothing. A self-taught deploy script might.",
       "{count} juniors, no mentors. They're learning. Mostly from each other, which is how rumours work.",
     ],
   },

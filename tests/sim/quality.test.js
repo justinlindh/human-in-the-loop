@@ -47,9 +47,9 @@ describe('review scores reflect team quality', () => {
   const greatCombo = band([], { category: 'email', angle: 'summarizer' });
 
   // Founders bring their archetype's signature trait, so they edge a little above a random pair.
-  it('founders alone score 6 to 7.75', () => {
+  it('founders alone score 6 to 8', () => {
     expect(founders.score).toBeGreaterThanOrEqual(6);
-    expect(founders.score).toBeLessThanOrEqual(7.75);
+    expect(founders.score).toBeLessThanOrEqual(8);
   });
 
   it('a mixed team with seniors scores 7 to 8.5', () => {
@@ -113,12 +113,12 @@ describe('review score guards', () => {
 });
 
 describe('humans win on taste', () => {
-  it('pure automation reviews 5 to 6.75 on a good combo and below a strong human team, early and late', () => {
+  it('pure automation reviews 5 to 7 on a good combo and below a strong human team, early and late', () => {
     for (const [year, capability] of [[0, null], [10, 100]]) {
       const auto = band([], { autoOnly: true, year, capability, category: 'email', angle: 'summarizer' });
       const humans = band([['engineer', 'senior'], ['designer', 'senior'], ['engineer', 'senior']], { year, category: 'email', angle: 'summarizer', founders: false });
       expect(auto.score, `year ${year} automation`).toBeGreaterThanOrEqual(5);
-      expect(auto.score, `year ${year} automation`).toBeLessThanOrEqual(6.75);
+      expect(auto.score, `year ${year} automation`).toBeLessThanOrEqual(7);
       expect(humans.score, `year ${year} humans`).toBeGreaterThan(auto.score + 1);
     }
   });

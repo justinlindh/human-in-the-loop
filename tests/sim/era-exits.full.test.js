@@ -6,15 +6,16 @@ import { Worker } from 'node:worker_threads';
 // 15 points either side of Classic's rate for the same bot: more than four standard deviations of the
 // difference between two 400-seed rates, and well inside the swing a step off the cliff causes.
 // WIDER_BELOW and WIDER_ABOVE give a start and bot more room on that one side of Classic. Their real gap is
-// close to the band, so with the band alone 400 seeds would pass or fail by chance: `sensible` exits
-// less often on Agents (#2500) and Consolidation (#2718) than on Classic, `balanced` more often on 1990 (#2718).
+// close to the band, so with the band alone 400 seeds would pass or fail by chance: `sensible` on Dotcom and
+// `balanced` on Plateau both exit less often than on Classic (#2572). A real gap wider than the band needs a
+// lower exitMrrMult instead of more room here.
 const SEEDS = Array.from({ length: 400 }, (_, i) => i + 1);
 const BOTS = ['balanced', 'sensible'];
 const STARTS = ['classic', 'preinternet', 'dotcom', 'web2', 'chatgbt', 'agents', 'consolidation', 'plateau'];
 // The bands are in points and compared as whole games, so a gap of exactly the band passes.
 const BAND = 15;
-const WIDER_BELOW = { 'agents:sensible': 20, 'consolidation:sensible': 20 };
-const WIDER_ABOVE = { 'preinternet:balanced': 20 };
+const WIDER_BELOW = { 'dotcom:sensible': 20, 'plateau:balanced': 20 };
+const WIDER_ABOVE = {};
 const gamesIn = (points) => (points * SEEDS.length) / 100;
 const exits = {};
 

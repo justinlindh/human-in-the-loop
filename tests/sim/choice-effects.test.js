@@ -24,7 +24,7 @@ function company() {
   addDesks(s, 6);
   const senior = addStaff(s, 'engineer', 'senior', { remote: false, hiredWeek: 0 });
   const junior = addStaff(s, 'engineer', 'junior', { remote: false, hiredWeek: 0 });
-  for (const p of s.staff) Object.assign(p, { meaning: 50, strain: 50, knowledge: 50 });
+  for (const p of s.staff) Object.assign(p, { meaning: 50, strain: 50 });
   const product = addProduct(s, { name: 'Ledgerly', customers: 1000, mrr: 6000, hype: 40, health: 60 });
   return { s, senior, junior, product };
 }
@@ -80,7 +80,7 @@ describe('choiceEffects', () => {
   // A product's health is told in words alone, so it isn't here.
   const read = (s) => {
     const out = { cash: s.cash, brand: s.brand, debt: s.comprehensionDebt, ik: s.institutionalKnowledge, fame: s.fame ?? 0, purpose: s.purpose.value };
-    for (const p of s.staff) Object.assign(out, { [`meaning ${p.id}`]: p.meaning, [`strain ${p.id}`]: -(p.strain ?? 0), [`knowledge ${p.id}`]: p.knowledge });
+    for (const p of s.staff) Object.assign(out, { [`meaning ${p.id}`]: p.meaning, [`strain ${p.id}`]: -(p.strain ?? 0), [`xp ${p.id}`]: p.xp });
     for (const p of s.products) Object.assign(out, { [`hype ${p.id}`]: p.hype, [`polish ${p.id}`]: p.stats.polish });
     return out;
   };
@@ -96,7 +96,7 @@ describe('choiceEffects', () => {
         const { s } = c;
         Object.assign(s, { brand: fill, comprehensionDebt: fill, institutionalKnowledge: fill, fame: fill, purpose: { mission: 'craft', value: fill, tests: [], ...s.purpose } });
         s.purpose.value = fill;
-        for (const p of s.staff) Object.assign(p, { meaning: fill, strain: fill, knowledge: fill });
+        for (const p of s.staff) Object.assign(p, { meaning: fill, strain: fill });
         Object.assign(c.product, { hype: fill, health: fill, legacyCompatible: true });
         const subjectId = subjectOf(ev, c);
         if (choice.grant || choice.effects?.mission || choiceBlocker(s, choice, subjectId)) return;
@@ -107,7 +107,8 @@ describe('choiceEffects', () => {
         applyEffects(makeCtx(s), choice.effects, subjectId, ev.id, vars);
         const now = read(s);
         const told = {};
-        for (const p of parts.filter((x) => !x.inWeeks && x.amount !== null)) {
+        // A learning speed that lasts some weeks shares its key with xp, and moves nothing at once.
+        for (const p of parts.filter((x) => !x.inWeeks && x.amount !== null && !(x.key === 'xp' && x.unit === 'pct'))) {
           for (const id of p.whoIds.length ? p.whoIds : [null]) {
             const k = [KEY[p.key] ?? p.key, id].filter(Boolean).join(' ');
             told[k] = (told[k] ?? 0) + p.amount;

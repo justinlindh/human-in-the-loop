@@ -16,7 +16,7 @@ pinPacing({ quietEvents: false });
 
 const step = (s, n = 1) => { const ev = []; for (let i = 0; i < n; i++) { const c = makeCtx(s); incidentsSystem(c); ev.push(...c.events); s.week++; } return ev; };
 const quiet = (s) => { for (const fn of Object.keys(s.automation)) s.automation[fn].level = 0; return s; };
-const team = (s, n = 4) => Array.from({ length: n }, (_, i) => addStaff(s, 'engineer', i === 0 ? 'senior' : 'mid', { knowledge: 90 - i * 10, traits: [] }));
+const team = (s, n = 4) => Array.from({ length: n }, (_, i) => addStaff(s, 'engineer', i === 0 ? 'senior' : 'mid', { level: 13 - i * 2, traits: [] }));
 const store = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
 
 describe('incidents explain themselves (#830)', () => {
@@ -42,7 +42,7 @@ describe('incidents explain themselves (#830)', () => {
     expect(s.outage.etaWeeks).toBe(need);
     if (need > 1) { step(s); expect(s.outage.etaWeeks).toBe(need - 1); }
     s.outage = null;
-    for (const f of s.staff) f.knowledge = 1;
+    for (const f of s.staff) f.level = 1;
     s.comprehensionDebt = 90;
     startOutage(makeCtx(s), { productId: p.id, kind: 'db_wipe', severity: 5 });
     expect(s.outage.unrecoverable).toBe(true);
@@ -52,7 +52,7 @@ describe('incidents explain themselves (#830)', () => {
   it('responders are refreshed weekly: someone away is replaced', () => {
     const s = quiet(game());
     const p = addProduct(s);
-    for (const f of s.staff) f.knowledge = 5;
+    for (const f of s.staff) f.level = 1;
     team(s, 5);
     s.comprehensionDebt = 95;
     startOutage(makeCtx(s), { productId: p.id, kind: 'db_wipe', severity: 5 });
@@ -66,13 +66,13 @@ describe('incidents explain themselves (#830)', () => {
   it("responders' project and maintenance output is skipped while they respond; their assignment stays", () => {
     const s = quiet(game());
     const p = addProduct(s);
-    for (const f of s.staff) f.knowledge = 0;
     const r = dispatch(s, { type: 'startProject', kind: 'refactor' });
+    s.staff = [];
     const [a, b, c, d] = team(s, 4);
     for (const x of [a, b]) x.assignment = { type: 'project', targetId: r.projectId };
     for (const x of [c, d]) x.assignment = { type: 'maintenance', targetId: null };
-    d.knowledge = 0;
-    c.knowledge = 95;
+    d.level = 1;
+    c.level = 14;
     const before = makeCtx(s);
     workSystem(before);
     const capBefore = s.ops.maintenanceCapacity;
@@ -81,7 +81,7 @@ describe('incidents explain themselves (#830)', () => {
     expect(responding(s, d.id)).toBe(false);
     const during = makeCtx(s);
     workSystem(during);
-    const names = (ctx) => ctx.contributors[r.projectId].map((x) => x.staffId);
+    const names = (ctx) => (ctx.contributors[r.projectId] ?? []).map((x) => x.staffId);
     expect(names(before)).toContain(a.id);
     expect(names(during)).not.toContain(a.id);
     expect(s.ops.maintenanceCapacity).toBeLessThan(capBefore);
@@ -127,7 +127,12 @@ describe('incidents explain themselves (#830)', () => {
       landIncident(makeCtx(s), { kind: 'db_wipe', severity: 3, caught: false, model: 'grokk', fn: 'engineering' });
       return { hurt: ev.events.find((e) => e.type === 'incidentResolved').hurt, cause: s.outage.cause };
     };
-    const checker = (s, over = {}) => addStaff(s, 'engineer', 'mid', { traits: [], speed: 1, assignment: { type: 'oversight', targetId: null }, ...over });
+    const checker = (s, over = {}) => addStaff(s, 'engineer', 'mid', { traits: [], assignment: { type: 'oversight', targetId: null }, ...over });
+    // One checker who gets through exactly this share of what the agents need.
+    const checkedShare = (share) => (s) => {
+      checker(s);
+      s.modifiers.push({ key: 'oversight', value: share * oversightRequired(s) / oversightProvided(s) - 1, untilWeek: s.week + 100, label: 'Test' });
+    };
 
     it.each([
       ['people work on other things', (s) => team(s, 3)],
@@ -141,17 +146,17 @@ describe('incidents explain themselves (#830)', () => {
     });
 
     it('keeps the share when someone checked part of it, however little', () => {
-      const some = review((s) => checker(s, { speed: 0.2 }));
-      expect(some.hurt.join(' ')).toMatch(/People checked only [1-9]\d?% of what the agents needed/);
-      expect(some.cause).toMatch(/got only [1-9]\d?% of the checking it needed$/);
-      const barely = review((s) => checker(s, { speed: 0.0001 }));
+      const some = review(checkedShare(0.4));
+      expect(some.hurt).toContain('People checked only 40% of what the agents needed');
+      expect(some.cause).toMatch(/got only 40% of the checking it needed$/);
+      const barely = review(checkedShare(0.0001));
       expect(barely.hurt).toContain('People checked only 1% of what the agents needed');
       expect(barely.hurt).not.toContain(NOBODY);
       expect(barely.cause).toMatch(/got only 1% of the checking it needed$/);
     });
 
     it('never rounds an unfinished check up to everything', () => {
-      const almost = review((s) => { const p = checker(s); p.speed *= 0.998 * oversightRequired(s) / oversightProvided(s); });
+      const almost = review(checkedShare(0.998));
       expect(almost.hurt).toContain('People checked only 99% of what the agents needed');
       expect(almost.cause).toMatch(/got only 99% of the checking it needed$/);
     });
@@ -282,7 +287,7 @@ describe('incidents close with a summary (#830)', () => {
   it('consultants end an outage with a resolution too', () => {
     const s = quiet(game());
     const p = addProduct(s);
-    for (const f of s.staff) f.knowledge = 1;
+    for (const f of s.staff) f.level = 1;
     s.comprehensionDebt = 90;
     startOutage(makeCtx(s), { productId: p.id, kind: 'db_wipe', severity: 5 });
     s.pendingDecision = null;
@@ -370,13 +375,13 @@ describe('the postmortem (#830)', () => {
     const { s } = resolved();
     const ids = s.flags.lastIncident.responderIds;
     const people = ids.map((id) => s.staff.find((x) => x.id === id));
-    const k = people.map((x) => x.knowledge);
+    const xp = people.map((x) => x.xp);
     const m = people.map((x) => x.meaning);
     const debt = s.comprehensionDebt;
     s.week++;
     expect(dispatch(s, { type: 'resolveDecision', choice: 2 }).ok).toBe(true);
     expect(s.comprehensionDebt).toBeCloseTo(debt - B.postmortemDebt);
-    people.forEach((x, i) => expect(x.knowledge).toBe(Math.min(100, k[i] + B.postmortemKnowledge)));
+    people.forEach((x, i) => expect(x.xp).toBe(xp[i] + B.postmortemXp));
     people.forEach((x, i) => expect(x.meaning).toBe(Math.max(0, m[i] - B.postmortemMeaning)));
     for (const id of ids) expect(responding(s, id)).toBe(true);
     tick(s);
@@ -386,14 +391,14 @@ describe('the postmortem (#830)', () => {
   it('a write-up teaches the responders of its own incident, even when another resolved first', () => {
     const { s } = resolved();
     const first = [...s.flags.lastIncident.responderIds];
-    const newcomer = addStaff(s, 'engineer', 'senior', { knowledge: 100, traits: [] });
+    const newcomer = addStaff(s, 'engineer', 'senior', { level: 15, traits: [] });
     landIncident(makeCtx(s), { kind: 'data_exfiltration', severity: 5, caught: false, model: null });
     expect(s.flags.lastIncident.responderIds).toContain(newcomer.id);
     expect(s.pendingDecision.eventId).toBe('agent_db_wipe');
-    const k = newcomer.knowledge;
+    const { xp } = newcomer;
     expect(dispatch(s, { type: 'resolveDecision', choice: 2 }).ok).toBe(true);
     expect(s.flags.postmortem.staffIds).toEqual(first.filter((id) => s.staff.some((p) => p.id === id)));
-    expect(newcomer.knowledge).toBe(k);
+    expect(newcomer.xp).toBe(xp);
   });
 
   it('under Blameless Postmortems the write-up costs no meaning', () => {

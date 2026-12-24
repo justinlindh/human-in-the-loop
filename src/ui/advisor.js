@@ -112,7 +112,7 @@ export function createAdvisors({ ctx, getRenderer = () => null, getSpeed = () =>
     if (!target || !panels[target]) return;
     if (target === 'staff') {
       const t = item.target ?? {};
-      ctx.open('staff', arg || t.tab ? { staffId: arg, tab: t.tab, assign: t.assign, focus: t.focus, note: t.note } : undefined);
+      ctx.open('staff', arg || t.tab ? { staffId: arg, tab: t.tab, assign: t.assign, focus: t.focus, menteeId: t.menteeId, note: t.note } : undefined);
       return;
     }
     if (target === 'office' && typeof arg === 'string' && arg) { startPlacing(ctx, arg); return; }

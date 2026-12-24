@@ -6,39 +6,14 @@ import { B } from '../../src/sim/balance.js';
 import { game, addStaff, addProduct } from './helpers.js';
 
 const run = (s, n = 1) => { for (let i = 0; i < n; i++) { knowledgeSystem(makeCtx(s)); s.week++; } };
-const eng = (s, seniority, knowledge, type = 'maintenance') => addStaff(s, 'engineer', seniority, { knowledge, traits: [], assignment: { type, targetId: null } });
-
-describe('staff knowledge', () => {
-  it('grows while working and slower under engineering automation', () => {
-    const a = game();
-    const b = game();
-    b.automation.engineering.level = 1;
-    const pa = eng(a, 'mid', 20);
-    const pb = eng(b, 'mid', 20);
-    run(a, 10);
-    run(b, 10);
-    expect(pa.knowledge).toBeCloseTo(20 + 10 * B.knowledgeGainWorking);
-    expect(pb.knowledge).toBeCloseTo(20 + 10 * B.knowledgeGainWorking * 0.3);
-  });
-
-  it('idle people learn nothing; mentored juniors learn extra; cap 100', () => {
-    const s = game();
-    const idle = eng(s, 'mid', 20, 'idle');
-    const j = eng(s, 'junior', 20);
-    s.staff[0].assignment = { type: 'mentor', targetId: j.id };
-    const top = eng(s, 'senior', 99.9);
-    run(s, 4);
-    expect(idle.knowledge).toBe(20);
-    expect(j.knowledge).toBeCloseTo(20 + 4 * (B.knowledgeGainWorking + B.knowledgeGainMentee));
-    expect(top.knowledge).toBe(100);
-  });
-});
+// Know-how comes from the level: 80 at level 10, and the full 100 from level 15 up.
+const eng = (s, seniority, level, type = 'maintenance') => addStaff(s, 'engineer', seniority, { level, traits: [], assignment: { type, targetId: null } });
 
 describe('institutional knowledge', () => {
-  it('drops when a high-knowledge senior leaves', () => {
+  it('drops when a senior who knows it all leaves', () => {
     const s = game();
-    addProduct(s);
-    const vet = eng(s, 'senior', 95);
+    for (let i = 0; i < 4; i++) addProduct(s);
+    const vet = eng(s, 'senior', 15);
     run(s, 1);
     const before = s.institutionalKnowledge;
     s.staff = s.staff.filter((p) => p !== vet);
@@ -49,7 +24,7 @@ describe('institutional knowledge', () => {
 
   it('fire triggers the departure debt', () => {
     const s = game();
-    const vet = eng(s, 'senior', 80);
+    const vet = eng(s, 'senior', 10);
     dispatch(s, { type: 'fire', staffId: vet.id });
     expect(s.comprehensionDebt).toBeCloseTo(80 * B.debtFromDeparturePerKnowledge);
   });
@@ -78,8 +53,8 @@ describe('comprehension debt', () => {
     const s = game();
     s.comprehensionDebt = 50;
     s.policies.comprehension_reviews = true;
-    eng(s, 'senior', 90);
-    eng(s, 'senior', 90);
+    eng(s, 'senior', 13);
+    eng(s, 'senior', 13);
     addProduct(s);
     run(s, 10);
     expect(s.comprehensionDebt).toBeLessThan(40);
@@ -95,7 +70,7 @@ describe('comprehension debt', () => {
     const t = game();
     t.comprehensionDebt = 1;
     t.policies.comprehension_reviews = true;
-    eng(t, 'senior', 100);
+    eng(t, 'senior', 15);
     run(t, 200);
     expect(t.comprehensionDebt).toBeGreaterThanOrEqual(0);
     expect(t.comprehensionDebt).toBeLessThan(0.1);
@@ -113,7 +88,7 @@ describe('comprehension debt', () => {
 
 describe('comprehension debt from project work (#936)', () => {
   const project = (s, kind = 'new') => { const j = { id: `j${s.nextId++}`, kind, progress: 0, pointsNeeded: 999 }; s.projects.push(j); return j; };
-  const builder = (s, seniority, j) => addStaff(s, 'engineer', seniority, { knowledge: 0, traits: [], assignment: { type: 'project', targetId: j.id } });
+  const builder = (s, seniority, j) => addStaff(s, 'engineer', seniority, { traits: [], assignment: { type: 'project', targetId: j.id } });
   const once = (setup) => { const s = game(); s.staff = []; setup(s); run(s, 1); return s; };
 
   it('each builder-week on a shipping project adds debt, weighted by seniority', () => {
@@ -138,7 +113,7 @@ describe('comprehension debt from project work (#936)', () => {
   it('reviews and seniors pay down a share of the debt, reviews the most', () => {
     const at = (debt, setup) => { const s = game(); s.staff = []; s.comprehensionDebt = debt; setup(s); run(s, 1); return s.debtFlow; };
     const reviews = at(40, (s) => { s.policies.comprehension_reviews = true; });
-    const senior = at(40, (s) => eng(s, 'senior', 100));
+    const senior = at(40, (s) => eng(s, 'senior', 15));
     expect(reviews.reviews).toBeCloseTo(-40 * B.debtPaydownReviews);
     expect(senior.seniors).toBeCloseTo(-40 * B.debtPaydownPerSeniorEng);
     expect(reviews.reviews).toBeLessThan(senior.seniors);
@@ -149,7 +124,7 @@ describe('comprehension debt from project work (#936)', () => {
     const s = game();
     run(s, 1);
     expect(Object.keys(s.debtFlow).sort()).toEqual(['automation', 'lowKnowledge', 'maintenance', 'net', 'oneOff', 'products', 'reviews', 'seniors', 'work']);
-    const vet = eng(s, 'senior', 80);
+    const vet = eng(s, 'senior', 10);
     dispatch(s, { type: 'fire', staffId: vet.id });
     run(s, 1);
     expect(s.debtFlow.oneOff).toBeCloseTo(80 * B.debtFromDeparturePerKnowledge);
@@ -161,7 +136,7 @@ describe('comprehension debt from project work (#936)', () => {
   it('net is the change after the clamp: paydown at zero debt reads zero net', () => {
     const s = game();
     s.policies.comprehension_reviews = true;
-    eng(s, 'senior', 100);
+    eng(s, 'senior', 15);
     run(s, 2);
     expect(s.comprehensionDebt).toBe(0);
     expect(s.debtFlow.net).toBe(0);
@@ -181,7 +156,7 @@ describe('comprehension debt from project work (#936)', () => {
     run(high, 1);
     high.comprehensionDebt = 100;
     high.flags.debtAfterKnowledge = 100;
-    const vet = eng(high, 'senior', 80);
+    const vet = eng(high, 'senior', 10);
     dispatch(high, { type: 'fire', staffId: vet.id });
     expect(high.comprehensionDebt).toBe(100);
     run(high, 1);
@@ -194,7 +169,7 @@ describe('comprehension debt from project work (#936)', () => {
     const s = game();
     s.staff = [];
     s.comprehensionDebt = 50;
-    eng(s, 'senior', 100, 'maintenance');
+    eng(s, 'senior', 15, 'maintenance');
     run(s, 1);
     expect(s.debtFlow.seniors).toBeCloseTo(-50 * B.debtPaydownPerSeniorEng);
     expect(s.debtFlow.maintenance).toBeCloseTo(-50 * B.debtPaydownMaintenance);
