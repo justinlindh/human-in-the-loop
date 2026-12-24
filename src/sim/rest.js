@@ -1,7 +1,7 @@
 // Someone who is worn out (#2262): how long until they burn out, and what the player could do about it now.
 import { B } from './balance.js';
 import { clamp, round } from './util.js';
-import { goAway, validateAssignment, weekAway } from './staff.js';
+import { goAway, leavingNow, validateAssignment, weekAway } from './staff.js';
 import { strainDelta, takeVacation } from './strain.js';
 import { moodOf, weeklyMeaning } from './meaning.js';
 import { trainReason, workshopDue } from './training.js';
@@ -28,17 +28,18 @@ const strainOf = (state, p) => strainDelta(state, p, colleaguesBurntOut(state, p
 // Plays a week of a rehearsal for one person, in the order the systems run. Nobody else changes, except that people
 // who are away come back.
 function playWeek(s, p) {
-  const leave = s.flags.leaveBooked[p.id];
-  if (leave && !p.training && p.mood !== 'away') {
-    delete s.flags.leaveBooked[p.id];
-    goAway(s, p, leave);
-  }
-  takeVacation(s, p, s.staff.filter((x) => x.mood === 'away').length);
+  const worked = p.mood !== 'away';
+  takeVacation(s, p, s.staff.filter((x) => x.mood === 'away' || leavingNow(s, x)).length);
   p.strain = clamp((p.strain ?? 0) + strainOf(s, p), 0, 100);
   p.meaning = clamp(p.meaning + (p.mood === 'away' ? B.meaningRecovery.sabbatical : weeklyMeaning(s, p)), 0, 100);
   if (p.mood !== 'away') p.mood = moodOf(p);
+  if (leavingNow(s, p)) {
+    const leave = s.flags.leaveBooked[p.id];
+    delete s.flags.leaveBooked[p.id];
+    goAway(s, p, leave);
+  }
   if (workshopDue(s, p)) p.training = null;
-  for (const x of s.staff) weekAway(s, x);
+  for (const x of s.staff) if (x !== p || !worked) weekAway(s, x);
   if (s.outage) s.outage.weeks++;
   s.week++;
 }
@@ -105,11 +106,12 @@ function waits(state, staffId, { startsIn, weeksAway }, job) {
   return worse;
 }
 
-// Time away of any kind, played until they are back. leave: as goAway takes it.
+// Time away of any kind, played until they are back. leave: as goAway takes it. Behind a workshop it starts after the
+// week that follows the landing.
 function timeAway(state, now, kind, label, action, leave, cash = 0) {
   const { s, p } = rehearsal(state, now.id);
   goAway(s, p, leave);
-  const cost = { cash, weeksAway: leave.weeks, startsIn: p.training ? Math.max(1, p.training.landsWeek - state.week) : 0 };
+  const cost = { cash, weeksAway: leave.weeks, startsIn: p.training ? Math.max(1, p.training.landsWeek - state.week) + 1 : 0 };
   for (let n = 0; n < cost.startsIn + cost.weeksAway; n++) playWeek(s, p);
   const change = [points('Energy', 100 - (now.strain ?? 0), 100 - p.strain), points('Meaning', now.meaning, p.meaning)];
   return { kind, action, label, change: change.filter((c, i) => i === 0 || moved(c)), worse: waits(state, now.id, cost, p.assignment), cost };

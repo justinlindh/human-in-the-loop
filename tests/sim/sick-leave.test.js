@@ -9,7 +9,7 @@ const { after, weeks } = B.sickLeave;
 // Steady people in a quiet job, who never quit in the middle of a test.
 const worker = (s, over = {}) => addStaff(s, 'marketer', 'mid', { traits: [], strain: 100, meaning: 80, founder: true, assignment: { type: 'marketing', targetId: null }, ...over });
 // One week of everything that touches Energy, mood and time away, in the order tick() runs it.
-const MOVES = ['sick-leave', 'strain', 'meaning', 'staff-upkeep'];
+const MOVES = ['work', 'sick-leave', 'strain', 'meaning', 'staff-upkeep'];
 function week(s) {
   const ctx = makeCtx(s);
   for (const sys of getSystems()) if (MOVES.includes(sys.name)) sys.fn(ctx);
