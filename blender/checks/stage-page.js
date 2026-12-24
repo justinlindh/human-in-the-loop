@@ -11,7 +11,7 @@ export async function playStage({ moment, patch, steps, setup, seconds, turns, a
   // The probe raycasts every actor every frame; a tree per mesh makes that cheap (harness.mjs).
   await window.__fastRaycast();
   // The held-prop module allocates three.js objects, so loading it affects the seeded scene.
-  const measureHeld = moment === 'hammer' ? (await import('/blender/checks/pose-scene.js')).measureHeld : null;
+  const measureHeld = moment === 'hammer' || moment === 'million' ? (await import('/blender/checks/pose-scene.js')).measureHeld : null;
   if (!R.moments?.kinds?.includes(moment)) return { skip: `the ${moment} moment is not in this build` };
   R.perks.hold = true;
   R.moments.full = true;
@@ -53,6 +53,7 @@ export async function playStage({ moment, patch, steps, setup, seconds, turns, a
         Object.assign(m, measureHeld(R, actor, undefined, undefined, m));
         if (R.moments.hammer?.phase === 'carry') m.beat = 'carry';
       }
+      if (moment === 'million' && m.held) Object.assign(m, measureHeld(R, actor, undefined, undefined, m));
       if (m.held) {
         const c = new THREE.Box3().setFromObject(st.held).getCenter(new THREE.Vector3());
         m.heldHand = Math.min(...m.hands.map((h) => Math.hypot(h[0] - c.x, h[1] - c.y, h[2] - c.z)));
