@@ -426,7 +426,7 @@ export const ITEMS = [
     camera: [{ at: 0, target: EASED(`${RESPONDERS_AT.js} ?? ${DENSE_AT().js}`), zoom: 2.3 }],
     // The loop starts once the follow camera has settled on the responders, so both ends of the join
     // show the same view.
-    out: [LOOP('incident', 13.5, 7)],
+    out: [LOOP('incident', 13.5, 7, undefined, 27)],
   },
   {
     // A real seed grown to the Office Floor, where there is room for one: bots never buy a meeting
