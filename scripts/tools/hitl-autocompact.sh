@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Compacts a teammate that just reported "handoff ready", but only at a safe boundary: its inbox is
 # empty (nobody is mid-conversation with it) and none of its PRs waits on its fix (the latest verdict
-# asks for changes and only merges of main have been pushed since). The gates run again right before /compact is typed, with a look at the lane's
+# asks for changes, only merges of main have been pushed since, and its handoff doesn't name that PR as
+# the next work). The gates run again right before /compact is typed, with a look at the lane's
 # transcript for a message that arrived since and was already read. After the compact it types a prompt
 # asking the lane to restate its paths, open work and open threads, so the lead can check nothing dropped.
 # Usage: hitl-autocompact.sh [--memory <dir>] [--teams <dir>] <name> [--check]
@@ -14,7 +15,8 @@
 # in <memory>/handoffs) is --memory, else $HITL_MEMORY_DIR, else the Claude project's memory folder for
 # this checkout. The compact is scripts/team/reset-teammate.sh, logged to <memory>/reset-trial.log.
 # A PR is a lane's when the PR watch service would message that lane about it (branch prefix, then the
-# worktree for lanes that share one). HITL_LANE_REPO names another repository to read worktrees from.
+# worktree for lanes that share one; when no worktree says which of those wrote it, it holds none and a
+# `note:` line says so). HITL_LANE_REPO names another repository to read worktrees from.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=hitl-lane-paths.sh
@@ -62,25 +64,44 @@ unanswered() {
   case $? in 0) return 0 ;; 1) return 1 ;; *) return 2 ;; esac
 }
 
+# True when the handoff's first "Next" block (a heading or line starting "Next", down to the blank line or
+# heading after its text) names PR <n>: the fix is what the lane does after the compact.
+named_next() {
+  local file; file="$(lane_memory_dir)/handoffs/$name.md"
+  [ -f "$file" ] || return 1
+  awk 'found && (/^#/ || (body && /^[[:space:]]*$/)) { exit }
+       !found && /^[#* ]*Next([^a-z]|$)/ { found = 1; print; if (!/^#/) body = 1; next }
+       found { print; if (NF) body = 1 }' "$file" | grep -E "(#|PR |pr view |pr checks |pull/)$1([^0-9]|\$)" >/dev/null
+}
+
 # The gates: an empty inbox (nobody is mid-conversation with the lane) and no PR waiting on the lane's fix:
-# its latest verdict is changes requested and nothing has answered it. Verdicts are reviews whose body starts
+# its latest verdict is changes requested, nothing has answered it, and the handoff doesn't name it as the
+# next work. A PR whose writer can't be told among the lanes sharing its prefix holds none of them. Verdicts are reviews whose body starts
 # `**Verdict: pass**` or `**Verdict: changes requested**` (the reviews are COMMENTED, so reviewDecision stays
 # empty); the latest one decides. Exits 3 with the reason when one holds, and when gh can't answer.
 gates() {
   if [ -s "$inbox" ] && [ "$(jq 'length' "$inbox" 2>/dev/null || echo 0)" -gt 0 ]; then
     echo "held: $name has unread messages"; exit 3
   fi
-  local asked n oid rc
+  local asked n oid who rc
   asked="$(cd "$repo" && gh pr list --limit 100 --json number,headRefName,reviews --jq ".[] | .number as \$n | .headRefName as \$b | [.reviews[] | select(.body | test(\"^\\\\s*\\\\*\\\\*Verdict: (pass|changes requested)\\\\*\\\\*\"))] | last | select(. != null) | select(.body | test(\"^\\\\s*\\\\*\\\\*Verdict: changes requested\")) | \"\\(\$n) \\(.commit.oid // \"-\") \\(\$b)\"" 2>/dev/null)" || { echo "held: couldn't read $name's PRs from GitHub"; exit 3; }
   # Lanes can share a branch prefix, so the author is worked out, not read off the prefix.
   if [ -n "$asked" ]; then
     asked="$(node "$HERE/lane-prs.mjs" "$name" "$team/config.json" "${HITL_LANE_REPO:-$repo}" <<<"$asked")" || { echo "held: couldn't tell which PRs are $name's"; exit 3; }
   fi
-  while read -r n oid; do
+  while read -r n oid who; do
     [ -n "$n" ] || continue
+    [ "$oid" != - ] || oid=""
     unanswered "$n" "$oid"; rc=$?
     [ "$rc" -ne 2 ] || { echo "held: couldn't read $name's PRs from GitHub"; exit 3; }
-    [ "$rc" -ne 0 ] || { echo "held: $name has a PR with changes requested"; exit 3; }
+    [ "$rc" -eq 0 ] || continue
+    if [ -n "$who" ]; then
+      echo "note: #$n waits on a fix and no worktree says which of ${who//,/, } wrote it: not held for it"
+    elif named_next "$n"; then
+      echo "note: #$n waits on a fix that $name's handoff names as its next work: not held for it"
+    else
+      echo "held: $name has PR #$n with changes requested"; exit 3
+    fi
   done <<<"$asked"
 }
 
