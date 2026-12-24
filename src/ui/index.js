@@ -589,7 +589,8 @@ export function createUI({ root, getState, dispatch, controls }) {
     buildMode.update(state);
     const covered = !!(menu.current || ctx.modal || announcer.open || popups.open || settings.isOpen || chat.maximized);
     incidentCard.update(state, covered || buildMode.on || gameover.open);
-    camRot.update(covered || (incidentCard.open && PHONE.matches));
+    // Upright in the new interface the pad stands below the card, so it stays.
+    camRot.update(covered || (incidentCard.open && PHONE.matches && !(next && innerWidth <= 480)));
     firstPerson.update(covered || buildMode.on || gameover.open || firstPerson.active, popups.open || announcer.open || gameover.open);
     syncMenus(state);
     callGrid.update(state, !!(menu.current || ctx.modal || buildMode.on || announcer.open || popups.open || gameover.open));

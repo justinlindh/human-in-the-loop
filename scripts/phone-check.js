@@ -639,6 +639,7 @@ const CHECKS = {
     await reach('advisors', '.nx-keys .advbtn');
     await reach('needs list', '.nx-needhead');
     await reach('outage card', '.inccard .incfoot button');
+    if (page.viewportSize().width <= 480) await reach('turn buttons under the outage card', '.camrot-b', 2);
     await reach('menu after the card', '.nx-item', 4);
     if (await page.$('.nx[data-size="phone"]')) await reach('chat button', '.nx-yakkey');
     // What a phone's bar has no room for is one press away.
@@ -669,6 +670,8 @@ const CHECKS = {
     await wait(page, 800);
     await shot('next-needs');
     await reach('needs list buttons', '.nx-needs .nx-acts .nx-btn');
+    // Upright, these are the only way to turn the view by touch, and the list and outage card hang above them.
+    if (page.viewportSize().width <= 480) await reach('turn buttons under the list', '.camrot-b', 2);
     const asked = await page.evaluate(async () => {
       const { raiseDecision } = await import('/src/sim/events.js');
       const s = window.__HITL.state;

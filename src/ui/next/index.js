@@ -263,7 +263,7 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   let partyUntil = 0;
   let measured = -Infinity;
   let barUnder = 0;
-  let phoneClear = 0;
+  let phoneClear = 0, turnUnder = 0;
   let keysUnder = 0;
   let keysWide = 0;
   let menuUp = 0;
@@ -373,6 +373,13 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
       const bare = innerWidth > 480 ? barUnder + 6 : time.offsetTop + time.offsetHeight + (builds.el.hidden ? 0 : builds.el.offsetHeight + 6);
       const clear = head ? needs.offsetTop + head.offsetHeight + 8 : bare;
       if (size === 'phone' && clear !== phoneClear) { phoneClear = clear; layer.style.setProperty('--nx-clear', `${clear}px`); }
+      // Upright, the turn and Walk buttons are the only way to turn the view by touch, so they stand under
+      // whatever hangs from the top.
+      if (size === 'phone' && innerWidth <= 480) {
+        const hung = [time, builds.el, needs, layer.querySelector('.inccard')].filter((el) => el?.offsetHeight);
+        const turn = Math.round(Math.max(...hung.map((el) => el.offsetTop + el.offsetHeight)) + 6);
+        if (hung.length && turn !== turnUnder) { turnUnder = turn; layer.style.setProperty('--nx-turn', `${turn}px`); }
+      }
     }
     // A menu holding a panel the player hasn't opened yet carries a dot.
     const fresh = [...(ui.newMenus ?? [])].map(menuFor);
@@ -523,10 +530,23 @@ export function createNextUI({ layer, getState, controls, ui, chatPanel, running
   // On a small window or a phone the chat rises into the needs list's room, so the list ends above it.
   let needsCap = '';
   function clearNews() {
+    // Upright, the outage card stops above the news and scrolls. It gives the turn buttons a row too when
+    // that costs it no more than padding: its costs stay in view.
+    const card = layer.querySelector('.inccard');
+    if (card) {
+      let room = '';
+      if (innerWidth <= 480 && yak.offsetHeight) {
+        const down = yak.offsetTop - card.offsetTop;
+        const whole = card.scrollHeight + card.offsetHeight - card.clientHeight;
+        room = `${Math.max(0, whole - (down - 56) <= 20 ? down - 56 : down - 8)}px`;
+      }
+      if (room !== card.style.maxHeight) card.style.maxHeight = room;
+    }
     let cap = '';
     if (root.dataset.size !== 'desktop' && yak.offsetHeight && !yak.classList.contains('nx-small-open')
       && yak.offsetLeft < needs.offsetLeft + needs.offsetWidth && needs.offsetLeft < yak.offsetLeft + yak.offsetWidth) {
-      cap = `${Math.max(0, yak.offsetTop - needs.offsetTop - 8)}px`;
+      // Upright, the turn buttons need a row between the list and the news.
+      cap = `${Math.max(0, yak.offsetTop - needs.offsetTop - 8 - (innerWidth <= 480 ? 56 : 0))}px`;
     }
     if (cap === needsCap) return;
     needsCap = cap;
