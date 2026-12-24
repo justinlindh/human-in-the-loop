@@ -205,6 +205,62 @@ describe('a wide label over a crowd', () => {
     expect(over(box(l), face(p))).toBe(0);
   });
 
+  // Somebody talking with a head right where the bubble would be, so it is lifted and has a line down to them.
+  describe('the line down from a lifted bubble', () => {
+    let overlay;
+    beforeEach(() => { overlay = document.createElement('div'); });
+    const step = (dt = DT) => { labels.update(dt); scene.updateMatrixWorld(true); labels.layout(DT, camera, W, H, overlay); };
+    const lines = () => [...overlay.querySelectorAll('.hitl-leads i')].filter((i) => i.style.display !== 'none' && Number(i.style.opacity) > 0);
+    const size = (l) => Number(/scale\(([\d.]+)/.exec(l.inner.style.transform)[1]);
+    const lifted = (y = 0, seconds = 60) => { const p = person(0, y); person(0, y + 1.45); return sized(labels.say('We skipped it.', p, seconds), 120, 40); };
+    const strength = () => Number(lines()[0]?.style.opacity ?? 0);
+
+    it('stands under a bubble that shows', () => {
+      const l = lifted();
+      for (let i = 0; i < 20; i++) step();
+      expect(lines()).toHaveLength(1);
+      expect(strength()).toBe(1);
+      expect(Math.abs(parseFloat(lines()[0].style.top) - box(l).bottom)).toBeLessThan(10);
+    });
+
+    it('waits with a bubble raised while the game is paused, and comes up with it after', () => {
+      const l = lifted();
+      for (let i = 0; i < 30; i++) step(0);
+      expect(size(l)).toBe(0);
+      expect(lines()).toHaveLength(0);
+      for (let i = 0; i < 20; i++) step();
+      expect(size(l)).toBe(1);
+      expect(strength()).toBe(1);
+    });
+
+    it('is never stronger than its bubble, as that pops in and as it fades', () => {
+      const l = lifted(0, 2);
+      for (let i = 0; i < 59; i++) { step(); expect(strength()).toBeLessThanOrEqual(Math.min(size(l), Number(l.el.style.opacity)) + 0.01); }
+      expect(strength()).toBeGreaterThan(0);
+      for (let i = 0; i < 5; i++) step();
+      expect(lines()).toHaveLength(0);
+    });
+
+    it('goes with a bubble that a panel hides', () => {
+      const panel = document.createElement('div');
+      panel.dataset.occludes = '';
+      panel.getBoundingClientRect = () => ({ left: 0, right: W, top: 0, bottom: 260, width: W, height: 260 });
+      document.body.append(panel);
+      const l = lifted();
+      for (let i = 0; i < 60; i++) step();
+      panel.remove();
+      expect(Number(l.el.style.opacity)).toBeLessThan(0.01);
+      expect(lines()).toHaveLength(0);
+    });
+
+    it('goes with a bubble lifted off the top of the window', () => {
+      const l = lifted(2.8);
+      for (let i = 0; i < 20; i++) step();
+      expect(box(l).bottom).toBeLessThan(0);
+      expect(lines()).toHaveLength(0);
+    });
+  });
+
   it('covers as little as it can in a crowd with no gap, without hopping about', () => {
     for (let x = -8; x <= 8; x += 0.6) for (let y = -4.4; y <= 4.4; y += 0.6) person(x, y);
     const l = banner();

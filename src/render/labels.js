@@ -116,7 +116,7 @@ export function createLabels(parent) {
     l.inner.removeAttribute?.('role');
     l.retiring = l.over = l.wide = l.sign = false;
     l.dx = l.dy = 0;
-    l.px = 0; l.hideK = 1;
+    l.px = 0; l.hideK = 1; l.pop = 0;
     l.off = null; l.out = false;
     return l;
   }
@@ -317,6 +317,7 @@ export function createLabels(parent) {
       const p = Math.min(1, l.t / 0.2);
       const s = p < 0.7 ? (p / 0.7) * 1.15 : 1.15 - ((p - 0.7) / 0.3) * 0.15;
       const sy = s * (p < 0.5 ? 1.1 : 1), sx = s * (p < 0.5 ? 0.92 : 1);
+      l.pop = Math.min(1, sx);
       l.inner.style.transform = `translate(${l.dx.toFixed(1)}px, ${l.dy.toFixed(1)}px) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
       const fade = l.kind === 'stat' ? 0.5 : 0.35;
       l.el.style.opacity = String(Math.min(1, (l.life - l.t) / fade));
@@ -664,8 +665,10 @@ export function createLabels(parent) {
       // A bubble that slid aside keeps its tail over its speaker, as near as its corner allows.
       const side = Math.max(0, l.w / 2 - TAIL_IN), tail = Math.round(Math.max(-side, Math.min(side, -l.dx)));
       if (tail !== (l.tail ?? 0)) { l.tail = tail; l.inner.style.setProperty?.('--tail', `${tail}px`); }   // the studio engine's elements have no setProperty
-      // From the lifted tail tip down to where the tail would point: the speaker.
-      if (rest - l.dy > LEAD_MIN) segs.push({ x: anchor.x + l.dx + tail, y1: box.bottom + l.dy - 5, y2: box.bottom + rest, o: Number(l.el.style.opacity || 1) });
+      // From the lifted tail tip down to where the tail would point: the speaker. It shows only as much as its
+      // bubble does: a bubble raised in a paused game has no size until the game runs on.
+      const o = Number(l.el.style.opacity || 1) * l.pop;
+      if (rest - l.dy > LEAD_MIN && o > 0 && box.bottom + l.dy > 0) segs.push({ x: anchor.x + l.dx + tail, y1: box.bottom + l.dy - 5, y2: box.bottom + rest, o });
     }
     // A bubble slides sideways only for the window's edge or a panel, so its box is moved by that here.
     layoutWide(wide, [...panels, ...faces, ...placed.map((q, i) => ({ ...q, left: q.left + says[i].dx, right: q.right + says[i].dx }))], camera, w, h, dt, k);
