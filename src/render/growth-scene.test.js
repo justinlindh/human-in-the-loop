@@ -208,7 +208,8 @@ function play() {
   const e = S.staff.map((p) => p.id).find((id) => ![a, b, c, d, 's6'].includes(id) && R.walkOf(id).anim === 'typing');
   const job = person(e).assignment, lines = S.staff.map((p) => ({ staffId: p.id, text: 'Today I look at a thing.' }));
   // A week back counts as a loaded game, so this standup is held in person however recent the last one was.
-  const standup = () => { S.week -= 1; R.handleEvents([{ type: 'standup', mode: 'daily', lines }], S); };
+  const present = (l) => person(l.staffId) && person(l.staffId).mood !== 'away';
+  const standup = () => { S.week -= 1; R.handleEvents([{ type: 'standup', mode: 'daily', lines: lines.filter(present) }], S); };
   const meeting = () => S.staff.filter((p) => R.walkOf(p.id)?.temp?.standup).map((p) => p.id);
   person(e).assignment = { type: 'oversight' };
   run(20);
@@ -231,6 +232,38 @@ function play() {
   run(9);
   person(e).assignment = job;
   run(20);
+  take();
+
+  // One who goes off sick while waiting, and is back before two minutes are up. Then one who leaves for good.
+  const [f, g] = S.staff.map((p) => p.id).filter((id) => ![a, b, c, d, e, 's6'].includes(id) && R.walkOf(id).anim === 'typing');
+  const crown = (id) => {
+    person(id).legend = true;
+    person(id).growth = [...(person(id).growth ?? []), { week: S.week, kind: 'legend', detail: {} }];
+    R.handleEvents([{ type: 'celebrate', staffId: id }], S);
+  };
+  const mood = person(f).mood;
+  crown(f);
+  run(2);
+  out.waitsFor = G.wanted;
+  person(f).mood = 'away';
+  run(2);
+  standup();
+  out.metWithout = { people: meeting().length, them: meeting().includes(f) };
+  for (let i = 0; i < 60 && meeting().length; i++) run(1);
+  person(f).mood = mood;
+  for (let i = 0; i < 30 && R.walkOf(f).anim !== 'typing'; i++) run(1);
+  out.waitsAgain = G.wanted;
+  later(600);
+  tell('hitl:stopOver');
+  out.whenBack = G.debug && { id: G.debug.id === f, size: G.debug.size };
+  run(12);
+  crown(g);
+  run(2);
+  S.staff = S.staff.filter((p) => p.id !== g);
+  run(1);
+  standup();
+  out.metAfter = meeting().length;
+  for (let i = 0; i < 60 && meeting().length; i++) run(1);
   take();
 
   // Camera scenes switched off: the event comes seconds after the growth entry, and there is still one card.
@@ -339,6 +372,16 @@ describe('a new legend', () => {
     expect(out.backAt).toBe('typing');
     expect(out.metAgain).toBe(0);
     expect(out.fromDesk).toEqual({ id: true, size: 'full' });
+  });
+  it('holds up no standup while they are off sick, and has the scene once they are back', () => {
+    expect(out.waitsFor).toBe(true);
+    expect(out.metWithout.people).toBeGreaterThan(1);
+    expect(out.metWithout.them).toBe(false);
+    expect(out.waitsAgain).toBe(true);
+    expect(out.whenBack).toEqual({ id: true, size: 'full' });
+  });
+  it('holds up no standup once they have left the company', () => {
+    expect(out.metAfter).toBeGreaterThan(1);
   });
   it('has one small card with camera scenes off, though it is told of twice', () => {
     expect(out.once.filter((h) => h.what === 'open')).toHaveLength(1);
