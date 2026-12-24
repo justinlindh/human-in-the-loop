@@ -12,7 +12,7 @@ import { emoteBob, emoteMaterial, emotePop } from './emotes.js';
 import { bakedMaterial, bakeParts } from './bake.js';
 import { createTrail, hairTrail, SCARF_TRAIL } from './trail.js';
 import { rigClips, rigEnabled } from './rig.js';
-import { createFaceGeometry, faceWeights, closeEyes, EYE_SHAPES, bakeFace, poseFace, EXPRESSIONS, MORPHS, OWN_GAZE } from './face.js';
+import { createFaceGeometry, eyeColors, faceWeights, closeEyes, EYE_SHAPES, bakeFace, poseFace, EXPRESSIONS, MORPHS, OWN_GAZE } from './face.js';
 import { draw } from './rand.js';
 import { tiredPose } from './tired.js';
 
@@ -86,18 +86,19 @@ const BALD = 17;
 const BEARD_PARTS =new Set(['moustache', 'goatee', 'short', 'full']);   // stubble is drawn on the face
 const BLUSH = new THREE.Color(PALETTE.blush);
 function faceFor(look, skin, hair, ink, shine, head) {
-  const f = look.face, key = [f.eyes, f.brow, f.age, f.marks, f.iris, f.beard === 'stubble', f.side, look.skin, look.hairColor, head?.geometry.id].join('|');
+  const f = look.face, light = !!getTemplate('chibi').userData.light, key = [f.eyes, f.brow, f.age, f.marks, f.iris, f.beard === 'stubble', f.side, look.skin, look.hairColor, head?.geometry.id, light].join('|');
   let g = FACES.get(key);
   if (!g) {
     const s = skin.clone().convertLinearToSRGB(), dark = 0.2126 * s.r + 0.7152 * s.g + 0.0722 * s.b < DARK_SKIN_LUMA;
     const on = (color, tint = false) => ({ ...ink, color, tint, roughness: tint ? 0.75 : ink.roughness });
+    const eye = eyeColors(skin, mat(f.iris).color);
     g = createFaceGeometry({
-      ink, shine, iris: on(mat(f.iris).color), mouth: dark ? on(FACE_MOUTH_DARK) : ink,
+      ink, shine, iris: on(eye.iris), ring: eye.ring && on(eye.ring), white: on(eye.white), mouth: dark ? on(FACE_MOUTH_DARK) : ink,
       // Brows follow the hair, darkened enough to read on any skin.
       brow: on(hair.clone().lerp(ink.color, 0.5)),
       skin: on(skin, true), mark: on(skin.clone().multiplyScalar(dark ? 0.42 : 0.6), true), mole: on(skin.clone().multiplyScalar(0.22), true),
       blush: on(skin.clone().lerp(BLUSH, dark ? 0.3 : 0.55), true), stubble: on(skin.clone().lerp(hair.clone().lerp(ink.color, 0.6), dark ? 0.7 : 0.6), true),
-    }, head, f);
+    }, head, { ...f, light });
   }
   FACES.delete(key);
   FACES.set(key, g);
