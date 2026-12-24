@@ -156,17 +156,20 @@ function play(sha, { shards, script }) {
 }
 
 // Keeps a passed part's output where `release-remote.sh start` looks, once its own `collect` passes it.
+// Returns `collect`'s exit code and what it said.
 function keepPass(part, sha, out) {
   const passed = join(stateDir(), 'passed'), tmp = makeTemp('idle-pass-');
   try {
     writeFileSync(join(tmp, `${part}.out`), out);
     writeFileSync(join(tmp, `${part}.rc`), '0\n');
     const r = run('bash', ['scripts/release-remote.sh', 'collect', tmp, sha, part], { env: { ...process.env, HITL_RELEASE_NOTES: '0' } });
-    if (r.status !== 0) return;
+    const said = { status: r.status, said: r.stdout };
+    if (r.status !== 0) return said;
     mkdirSync(passed, { recursive: true });
     for (const name of readdirSync(passed)) if (Date.now() - statSync(join(passed, name)).mtimeMs > 7 * 86400000) rmSync(join(passed, name), { force: true });
     writeFileSync(join(passed, `.${sha}.${part}`), out);
     renameSync(join(passed, `.${sha}.${part}`), join(passed, `${sha}.${part}.out`));
+    return said;
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
@@ -230,9 +233,14 @@ export async function main(argv) {
     const command = shardCommand(part);
     if (dry) { say(`would play ${part} on ${sha.slice(0, 8)} in ${command.shards} shard(s)`); continue; }
     say(`playing ${part} on ${sha.slice(0, 8)} in ${command.shards} shard(s)`);
-    const out = await play(sha, command);
+    let out = await play(sha, command);
     if (out === null) break;
-    const result = judge(out, sha, command.shards, command.first);
+    let result = judge(out, sha, command.shards, command.first);
+    // `collect` has the last word: a part may be judged on what its shards reported together.
+    if (result === 'pass') {
+      const kept = keepPass(part, sha, out);
+      if (kept.status !== 0) { result = kept.status === 1 ? 'red' : null; out += `\n${kept.said}`; }
+    }
     if (!result) {
       say(`${part} was not judged:\n${out.split('\n').slice(-15).join('\n')}`);
       unjudged = 1;
@@ -241,7 +249,6 @@ export async function main(argv) {
     say(`${part} ${result === 'pass' ? 'passed' : 'is red'} on ${sha.slice(0, 8)}`);
     if (result === 'red' && !await tellLead(part, sha, out, state)) { unjudged = 1; continue; }
     if (result === 'pass') {
-      keepPass(part, sha, out);
       for (const [cause, told] of Object.entries(state.causes)) if (told.part === part) delete state.causes[cause];
       if (part === 'balance' && hash) {
         mkdirSync(join(cache, 'balance'), { recursive: true });
