@@ -26,6 +26,7 @@ import { createGrowth, growthToast, growthToastCarded } from './growth.js';
 import { createAdvisors } from './advisor.js';
 import { createOfficePrompt } from './officePrompt.js';
 import { createNewMarks, openedMarks } from './newMarks.js';
+import { newNotes } from './newNotes.js';
 import { createLeftNeeds } from './leftNeeds.js';
 import { createPickPeople } from './pickPeople.js';
 import { createProductPage } from './productPage.js';
@@ -39,7 +40,6 @@ import { createAmbient, routeAmbient } from './ambient.js';
 import { createTitle, BUILD_VERSION } from './title.js';
 import { createWhatsNew } from './whatsNew.js';
 import { createGameOver } from './gameover.js';
-import { createTutorial, tutorialDone } from './tutorial.js';
 import { createBuildMode } from './buildmode.js';
 import { createCamRotate } from './camrot.js';
 import { createFirstPerson } from './firstPerson.js';
@@ -98,7 +98,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   const spotlightActive = () => (controls.spotlightHeld ? controls.spotlightHeld() : !!(controls.renderer ?? controls.getRenderer?.())?.spotlight?.());
   // What the player opened (a panel, a modal, build mode, Settings, the big Yak), not the game's own cards.
   const playerMenuOpen = () => !!(menu.current || ctx.modal || buildMode.on || settings.isOpen || chat.maximized);
-  // Cards, launch results, the tutorial and the game's toasts wait while a spotlight holds the clock,
+  // Cards, launch results and the game's toasts wait while a spotlight holds the clock,
   // and while a scene the player let go by opening a menu still plays behind that menu.
   // The score screen is waiting for the end of the run to be filmed: everything else waits behind it.
   let endingHeld = () => false;
@@ -248,7 +248,7 @@ export function createUI({ root, getState, dispatch, controls }) {
         });
         // The new screen says at the top of the panel what the mark was about.
         const body = nextWanted() && notes.length ? layer.querySelector(':scope > .panel-wrap > .panel .panel-body') : null;
-        body?.prepend(...notes.map((text) => h('div.nx-newnote', { text })));
+        body?.prepend(...newNotes(notes, { phone: phoneLayout() }));
       }
       sfx(id ? 'open' : 'close');
       if (!popups.open) toasts.setDock(id ? menu.dockEl : null);
@@ -415,9 +415,9 @@ export function createUI({ root, getState, dispatch, controls }) {
   const stopWatch = createStopWatch({ getState, getSpeed: () => controls.getSpeed?.() ?? 1 });
   ctx.pathPicked = stopWatch.pathPicked;
   const swoopFade = createSwoopFade(layer, () => !!(popups.open || announcer.open || getState()?.pendingDecision || getState()?.gameOver) && !gameover.veiled, () => gameover.veiled);
-  const tutorial = createTutorial({ layer, sfx, controls, ui, getState });
-  const whatsNew = createWhatsNew({ layer, sfx, version: BUILD_VERSION });
-  const settings = createSettings({ layer, controls, sfx, getState, toast: (text, tone) => toasts.push(text, tone), whatsNew });
+  const whatsNew = createWhatsNew({ layer, sfx, version: BUILD_VERSION,
+    note: next ? { id: 'new-interface', text: 'The game has a new interface. To get the old screens back, turn on Classic interface in Settings.' } : null });
+  const settings = createSettings({ layer, controls, sfx, getState, toast: (text, tone) => toasts.push(text, tone), whatsNew, classicShown: () => !next });
   watchFullscreen(layer);
   ui.openSettings = () => settings.open();
   ui.isMuted = () => settings.isMuted();
@@ -429,23 +429,19 @@ export function createUI({ root, getState, dispatch, controls }) {
     leftNeeds: ui.leftNeeds,
     toast: (text, tone) => toasts.push(text, tone),
     openSettings: () => settings.open(),
-    onStart: ({ fresh }) => {
+    // Continue goes straight back to the game: the title card already said what waits.
+    onStart: () => {
       title.hide();
-      const speed = settings.values.speed ?? 1;
-      // A first game waits, paused, while the coach marks are up.
-      if (fresh && !next && !tutorialDone()) {controls.setSpeed(0); setTimeout(() => tutorial.start(false, speed), 600); }
-      // Continue goes straight back to the game: the title card already said what waits.
-      else controls.setSpeed(speed);
+      controls.setSpeed(settings.values.speed ?? 1);
     },
   });
 
-  // Overlays take keys in stacking order: settings, title, tutorial, popups, game over.
+  // Overlays take keys in stacking order: settings, title, popups, game over.
   ui.modalKey = (e) => {
     if (ctx.modal) { if (e.key === 'Escape') ctx.modal.close(); if (!pressesControl(e)) e.preventDefault(); return true; }
     if (settings.isOpen) { if (e.key === 'Escape') settings.close(); if (e.key === 'Tab') settings.tab(e.shiftKey); if (!pressesControl(e)) e.preventDefault(); return true; }
     if (title.isOpen) return true;
     if (chat.onKey(e)) return true;
-    if (tutorial.onKey(e)) return true;
     if (popups.onKey(e)) return true;
     if (gameover.open || gameover.holding) { e.preventDefault(); return true; }
     return false;
@@ -587,7 +583,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     // A question from the week the run ended comes up once the score has.
     // The first user test's card waits while the player watches the stranger.
     const asked = testHold.holds(state) ? { ...state, pendingDecision: null } : state;
-    if (!gameover.holding) popups.update(asked, { holdLaunch: holdForMoment() });
+    if (!gameover.holding) popups.update(asked, { holdLaunch: holdForMoment() || settings.isOpen });
     // A phone's card gets the room between the top bar and the bottom row, so Yak folds while one is up.
     chat.hold(PHONE.matches && !!(popups.open || announcer.open));
     swoopFade.update();
@@ -595,11 +591,11 @@ export function createUI({ root, getState, dispatch, controls }) {
     buildMode.update(state);
     const covered = !!(menu.current || ctx.modal || announcer.open || popups.open || settings.isOpen || chat.maximized);
     incidentCard.update(state, covered || buildMode.on || gameover.open);
-    camRot.update(covered || (incidentCard.open && PHONE.matches));
+    // Upright in the new interface the pad stands below the card, so it stays.
+    camRot.update(covered || (incidentCard.open && PHONE.matches && !(next && innerWidth <= 480)));
     firstPerson.update(covered || buildMode.on || gameover.open || firstPerson.active, popups.open || announcer.open || gameover.open);
     syncMenus(state);
     callGrid.update(state, !!(menu.current || ctx.modal || buildMode.on || announcer.open || popups.open || gameover.open));
-    tutorial.setHeld(!!(holdForMoment() || menu.current || ctx.modal || buildMode.on || announcer.open || popups.open || settings.isOpen));
     logMeaning(state);
     const now = pnow();
     if (now - lastPanelAt >= PANEL_REFRESH_MS) {
@@ -810,16 +806,16 @@ export function createUI({ root, getState, dispatch, controls }) {
   // not the decision popup (the sim already waits for decisions).
   function isBusy() {
     if (settings.values.pauseMenus === false) return false;
-    return !!(menu.current || ctx.modal || buildMode.on || announcer.open || popups.launchOpen || popups.letterOpen || settings.isOpen || tutorial.open || chat.maximized);
+    return !!(menu.current || ctx.modal || buildMode.on || announcer.open || popups.launchOpen || popups.letterOpen || settings.isOpen || chat.maximized);
   }
   ui.isBusy = isBusy;
 
   const api = {
     // Whether the player opened something (a panel, a modal, build mode, Settings, the big Yak);
-    // the game's own cards (announcements, launch results, the tutorial) don't count.
+    // the game's own cards (announcements, launch results) don't count.
     playerMenu: playerMenuOpen,
-    // Whether one of the game's own cards is up (announcement, launch, tutorial, popups), whatever the pause setting.
-    beatOpen: () => !!(announcer.open || popups.open || popups.launchOpen || tutorial.open),
+    // Whether one of the game's own cards is up (announcement, launch, popups), whatever the pause setting.
+    beatOpen: () => !!(announcer.open || popups.open || popups.launchOpen),
     get spacing() { return { wait: spacing.waitMs, play: spacing.playMs }; },
     // main.js asks this before it lets time run, so a stop that has just ended is told here. Behind the title
     // no clock is about to run.
@@ -844,14 +840,12 @@ export function createUI({ root, getState, dispatch, controls }) {
     hideTip: () => tooltips.hide(),
     // Holds every toast on screen (true) or lets them time out again (false).
     freezeToasts: (on) => toasts.freeze(on),
-    startTutorial: () => tutorial.start(true),
     build: buildMode,
     openGoals: () => goalsModal(),
   };
-  // Test hooks: ?title=1 shows the title screen and ?tutorial=1 runs the coach marks.
+  // Test hooks: ?title=1 shows the title screen.
   const q = new URLSearchParams(location.search);
   if (q.has('title')) api.showTitle();
-  if (q.has('tutorial')) setTimeout(() => tutorial.start(true), 300);
   if (q.has('icons')) import('./iconboard.js').then((m) => m.showIconBoard(layer));
   if (import.meta.env?.DEV) window.__HITL_UI = api;
   return api;

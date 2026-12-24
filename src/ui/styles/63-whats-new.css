@@ -4,6 +4,7 @@
 .hitl .wn .mhead h2 { white-space: nowrap; }
 .hitl .wn-ver { font-size: 0.8em; font-weight: 700; color: var(--ink); background: var(--cream-3); border-radius: var(--radius-chip); padding: 0.1em 0.6em; }
 .hitl .wn .mbody { gap: 0.6em; }
+.hitl .wn-note { margin: 0; padding: 0.5em 0.7em; border: 2px solid var(--line); border-radius: var(--radius-row); background: var(--cream-2); font-weight: 700; line-height: 1.3; }
 .hitl .wn-item { display: flex; gap: 0.7em; align-items: center; }
 .hitl .wn-pic { flex: none; width: 7.5em; aspect-ratio: 16 / 10; object-fit: cover; border: 2px solid var(--line); border-radius: var(--radius-row); background: var(--cream-2); }
 .hitl .wn-text { min-width: 0; display: flex; flex-direction: column; gap: 0.15em; line-height: 1.3; }
