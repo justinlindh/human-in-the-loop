@@ -10,7 +10,8 @@
   .hitl .crewmate .x { min-width: 28px; min-height: 28px; }
   .hitl table tr { height: 46px; }
 }
-.hitl .proj .pcancel { margin-left: 0.4em; }
+/* Kept at the card's right edge when the header wraps. */
+.hitl .proj .pcancel { margin-left: auto; }
 .hitl .tl-form .row { flex-wrap: wrap; }
 .hitl .acqlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(22em, 1fr)); gap: 0.7em; }
 .hitl .acq { display: flex; flex-direction: column; gap: 0.5em; }
