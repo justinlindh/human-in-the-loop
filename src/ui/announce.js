@@ -34,8 +34,8 @@ export function createAnnouncer({ layer, sfx, openMenu, canShow = () => true, he
     const e = ERA[eraId] ?? { name: eraId, blurb: '', changes: [] };
     const d = date ?? dateOf(week ?? 0);
     const go = h('button.btn.go.big', { onclick: done }, decision ? 'See the decision' : 'Onward');
-    // With the mark there, focus leaves a small screen's card at its top. The card without it scrolls to the button.
-    queueMicrotask(() => go.focus({ preventScroll: !!card.closest('.hitl.nxt') }));
+    // Focus leaves a small screen's card at its top.
+    queueMicrotask(() => go.focus({ preventScroll: true }));
     const card = h(`div.announce.era.${eraId}`, null,
       h('div.erahead', null,
         h('div.eraemblem', null, icon(`era.${eraId}`, { size: 72 })),

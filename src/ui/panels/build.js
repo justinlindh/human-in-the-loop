@@ -1,10 +1,10 @@
-import { h, setText, setWidth, setClass, fmtMoney, fmtNum, dateOf, calendarDate, toggleClass } from '../dom.js';
-import { CATEGORIES, ANGLES, MODELS, B, MODEL, CATEGORY, ROLES, trendMult, trendPct } from '../content.js';
-import { portrait, liveView, stars, ideaBy, tabs, confirmButton, moodFace } from '../widgets.js';
+import { h, setText, setWidth, setClass, fmtMoney, fmtNum, toggleClass } from '../dom.js';
+import { CATEGORIES, ANGLES, MODELS, B, CATEGORY, ROLES } from '../content.js';
+import { portrait, liveView, tabs, confirmButton, moodFace } from '../widgets.js';
 import { faceOf } from './peopleList.js';
 import { icon } from '../icons.js';
 import { researchView } from './research.js';
-import { ERA, agentsHere } from '../v2content.js';
+import { agentsHere } from '../v2content.js';
 import { STATS } from '../stats.js';
 import { picker, personOption } from '../picker.js';
 import { openStaffUp, staffUpPool, leavesNoMaintenance, NO_MAINTENANCE_NOTE } from './bulkAssign.js';
@@ -13,10 +13,7 @@ import { openAddPeople } from './addPeople.js';
 import { pictureView } from './newPictures.js';
 import { fillInProduct } from '../../sim/fill-in.js';
 import { priceOf } from '../price.js';
-import { brokenTime, marketSize } from '../../sim/products.js';
-import { categoryOutlook } from '../../sim/market.js';
-import { modelCostPerCustomer } from '../../sim/economy.js';
-import { compatibilityMult } from '../../sim/web2.js';
+import { brokenTime } from '../../sim/products.js';
 import { WEB2_COPY } from '../../data/early-eras.js';
 import { y2kProjectOpen, y2kSeason } from '../../sim/y2k.js';
 import { Y2K_PROJECT } from '../../data/y2k.js';
@@ -27,8 +24,6 @@ import { testWork, testWait } from '../firstTest.js';
 
 // Product stats as the player sees them (New ideas are stored as novelty).
 export const STAT_INFO = STATS.map((s) => ({ id: s.id, name: s.product, color: s.color, icon: s.icon }));
-
-const SIZE_INFO = { small: { name: 'Small' }, medium: { name: 'Medium' }, large: { name: 'Large' } };
 
 export function buildPanel(ctx, arg) {
   let tab = arg?.projectId || arg?.productId ? 'projects' : 'new';
@@ -46,10 +41,10 @@ export function buildPanel(ctx, arg) {
     form.team = new Set(s0.staff.filter((p) => p.founder && isAvailable(p)).map((p) => p.id));
   }
 
-  // In the new interface the first tab lists the products once there is one; the form is a press from there.
+  // The first tab lists the products once there is one; the form is a press from there.
   const hasProducts = () => liveOnes(ctx.getState()).length > 0;
   let asked = !!preset || arg?.view === 'new' || !hasProducts();
-  const listing = () => !!ctx.closeDrawer && !asked && hasProducts();
+  const listing = () => !asked && hasProducts();
   const t = tabs([{ id: 'new', icon: 'new', label: 'New Product' }, { id: 'projects', icon: 'project', label: 'Projects' }, { id: 'research', icon: 'research', label: 'Internal tools' }], tab, (id) => { tab = id; asked = !hasProducts(); t.set(id); render(); });
   const u0 = ctx.getState().unlocks;
   if (u0 && !u0.research) { t.setHidden('research', true); if (tab === 'research') { tab = 'new'; t.set(tab); } }
@@ -76,16 +71,16 @@ export function buildPanel(ctx, arg) {
     (s, bind) => productList(ctx, s, bind, () => { asked = true; render(); }));
   const viewFor = () => (tab === 'new' ? (listing() ? listView : newView) : tab === 'research' ? resView : projView);
   const back = h('button.btn.small.yp-back', { type: 'button', onclick: () => { asked = false; render(); } }, '‹ Your products');
-  const firstTab = () => t.setLabel('new', ctx.closeDrawer && hasProducts() ? 'Your products' : 'New Product');
+  const firstTab = () => t.setLabel('new', hasProducts() ? 'Your products' : 'New Product');
 
-  // The new screen keeps its room for the pictures, so the inventory key waits on the Projects tab.
-  function inventoryHidden(s) { return !hasInventory(s) || (!!ctx.closeDrawer && tab === 'new' && !listing()); }
+  // The form keeps its room for the pictures, so the inventory key waits on the Projects tab.
+  function inventoryHidden(s) { return !hasInventory(s) || (tab === 'new' && !listing()); }
 
   function render() {
     firstTab();
     const view = viewFor();
     inventoryLink.hidden = inventoryHidden(ctx.getState());
-    back.hidden = !(ctx.closeDrawer && tab === 'new' && view === newView && hasProducts());
+    back.hidden = !(tab === 'new' && view === newView && hasProducts());
     // The list leads with the money; the way to the inventory follows it.
     host.replaceChildren(...(view === listView ? [view.el, inventoryLink] : [back, inventoryLink, view.el]));
     viewFor().update(ctx.getState(), true);
@@ -99,7 +94,6 @@ export function buildPanel(ctx, arg) {
   function refreshNew() { newView.update(ctx.getState(), true); }
 
   function renderNew(s, bind) {
-    const year = calendarDate(s).year;
     if (!form.team) {
       // Builders who are free, plus the founders; with nobody like that, whoever is idle.
       const free = (p) => isAvailable(p) && (p.assignment.type === 'idle' || (p.founder && p.assignment.type !== 'project'));
@@ -107,15 +101,15 @@ export function buildPanel(ctx, arg) {
       form.team = new Set((builders.length ? builders : s.staff.filter((p) => isAvailable(p) && p.assignment.type === 'idle')).map((p) => p.id));
     }
     for (const id of [...form.team]) if (!s.staff.some((p) => p.id === id && isAvailable(p))) form.team.delete(id);
-    // The new interface's form arrives filled in; what the player or a preset chose stands.
-    if (ctx.closeDrawer && !form.category && !form.angle) {
+    // The form arrives filled in; what the player or a preset chose stands.
+    if (!form.category && !form.angle) {
       const fill = fillInProduct(s);
       Object.assign(form, { category: fill.category, angle: fill.angle, size: fill.size, model: fill.model ?? form.model });
       form.name = suggestName(form.category, s.era?.id, s.seed);
       form.namedFor = form.category;
     }
     // A suggested name follows the kind of app until the player types one of their own.
-    if (ctx.closeDrawer && !form.typed && form.namedFor !== form.category) {
+    if (!form.typed && form.namedFor !== form.category) {
       form.name = suggestName(form.category, s.era?.id, s.seed);
       form.namedFor = form.category;
     }
@@ -126,141 +120,8 @@ export function buildPanel(ctx, arg) {
     const nameRow = h('div.row', null, nameInput,
       h('button.btn.small', { onclick: () => { form.name = suggestName(form.category, ctx.getState().era.id, ctx.getState().seed); form.typed = false; nameInput.value = form.name; newView.update(ctx.getState()); }, title: 'Suggest a name' }, icon('dice'), ' Suggest'));
 
-    if (ctx.closeDrawer) return byPicture(s, bind, nameRow);
-
-    // Category grid
-    const catGrid = h('div.tiles.cats');
-    // In an early chapter the grid shows what is open and what the next chapter opens, each locked tile saying
-    // when; from Classic on it is every category, dated by year.
-    for (const { id, unlocked, arrives } of categoryOutlook(s)) {
-      const c = CATEGORIES.find((x) => x.id === id);
-      if (!c) continue;
-      const lockText = /^\d{4}$/.test(arrives) ? `Unlocks in ${arrives}` : `Arrives ${arrives?.charAt(0).toLowerCase()}${arrives?.slice(1)}`;
-      const tile = h('button.tile', {
-        disabled: !unlocked,
-        title: unlocked ? `${c.name}: ${form.angle === 'boxed' ? `${fmtMoney(B.preinternet.price)}/box` : `$${c.price}/customer/month`}, ${fmtNum(marketSize(s, c.id))} potential customers today${c.compliance ? '. Compliance-heavy.' : ''}` : lockText,
-        onclick: () => { form.category = c.id; refreshNew(); },
-      },
-      h('span.ti', null, icon(unlocked ? `cat.${c.id}` : 'lock')),
-      h('span.tn', { text: c.name }),
-      h('span.ts.num', { text: unlocked ? form.angle === 'boxed' ? `${fmtMoney(B.preinternet.price)}/box` : `$${c.price}/mo${s.era.id === 'preinternet' ? ' service' : ''}` : arrives }),
-      c.compliance && unlocked ? h('span.tag', { title: 'Compliance-heavy' }, icon('compliance')) : null,
-      unlocked ? trendBadge(trendMult(s, 'category', c.id)) : null);
-      toggleClass(tile, 'on', form.category === c.id);
-      toggleClass(tile, 'locked', !unlocked);
-      catGrid.append(tile);
-    }
-
-    // Angle grid, with stars for combos you have already discovered in this category.
-    // With eras, an angle stays hidden until its era arrives.
-    const lockText = (a) => (a.era ? `Arrives with ${ERA[a.era]?.name ?? a.era}` : `Unlocks in ${a.unlockYear}`);
-    const angGrid = h('div.tiles.angles');
-    for (const a of ANGLES) {
-      const unlocked = s.market.unlockedAngles.includes(a.id);
-      if (!unlocked && a.era) continue;
-      const fit = form.category ? s.discoveredCombos?.[`${form.category}:${a.id}`] : undefined;
-      const credit = form.category ? ideaBy(s, `${form.category}:${a.id}`) : null;
-      const tile = h('button.tile.wide', {
-        disabled: !unlocked,
-        title: unlocked ? a.blurb : lockText(a),
-        onclick: () => { form.angle = a.id; refreshNew(); },
-      },
-      h('span.tn', null, unlocked ? null : icon('lock', { size: 13 }), unlocked ? a.name : ` ${a.name}`),
-      h('span.tb', { text: unlocked ? a.blurb : lockText(a) }),
-      h('span.tf', null, fit !== undefined ? stars(fit) : h('span.faint', { text: form.category && unlocked ? '? fit' : '' }),
-        credit ? h('span.pill.good', null, icon('idea', { size: 12 }), ` ${credit}`) : null,
-        a.agentic && unlocked ? h('span.tag', { title: 'Agentic: people have to check it' }, icon('agentic')) : null,
-        unlocked ? trendBadge(trendMult(s, 'angle', a.id)) : null));
-      toggleClass(tile, 'on', form.angle === a.id);
-      toggleClass(tile, 'locked', !unlocked);
-      angGrid.append(tile);
-    }
-
-    // Model cards, only for AI angles (pre-AI approaches have no model).
-    const hasEras = !!s.era;
-    const needsModel = modelNeeded();
-    const cat = CATEGORY[form.category];
-    const modelGrid = h('div.tiles.models');
-    for (const m of MODELS) {
-      const ms = s.models[m.id] ?? {};
-      const ok = ms.available && !ms.deprecated;
-      const warn = cat?.compliance && !m.complianceOk;
-      const bar = (label, v, color) => h('div.mstat', null, h('span', { text: label }), h('div.bar', null, h('i', { style: { width: `${Math.round(v * 100)}%`, background: color } })));
-      const card = h('button.tile.model', {
-        disabled: !ok,
-        style: { '--mc': m.color },
-        title: m.blurb,
-        onclick: () => { form.model = m.id; refreshNew(); },
-      },
-      h('span.mhead', null, h('span.tn', { text: m.name }), h('span.ts.num', { text: `v${ms.version ?? 1}` })),
-      bar('Brains', (ms.capability ?? m.capability) / 100, '#4f8cff'),
-      bar('Guardrails', m.guardrails, '#34c38f'),
-      bar('Trust', m.trust, '#9b6bff'),
-      h('span.mfoot', null,
-        h('span.num', { text: `$${modelCostPerCustomer(s, m.id).toFixed(2)}/cust`, title: 'Model cost per customer per month' }),
-        h('span', { class: m.complianceOk ? 'pill good' : 'pill bad', title: m.complianceOk ? 'Passes enterprise compliance' : 'Enterprise buyers in compliance-heavy categories will balk' }, icon(m.complianceOk ? 'check' : 'cross'), m.complianceOk ? ' Compliant' : ' Compliance')),
-      !ok ? h('span.lockover', null, ms.deprecated ? 'Deprecated' : icon('lock'), ms.deprecated ? null : ` ${m.releaseYear ?? ''}`) : null,
-      warn ? h('span.warnover', null, icon('warn', { size: 12 }), ' Compliance penalty here') : null);
-      toggleClass(card, 'on', form.model === m.id);
-      modelGrid.append(card);
-    }
-
-    // Size
-    const sizeRow = h('div.row.sizes');
-    for (const [id, sz] of Object.entries(B.sizes)) {
-      const locked = s.officeStage < (sz.minStage ?? 0);
-      const pts = Math.round(sz.points * (1 + (B.pointsGrowthPerYear ?? 0.1) * dateOf(s.week).yearIndex) * compatibilityMult(s, form.angle));
-      const btn = h('button.tile.size', {
-        disabled: locked,
-        title: locked ? 'Needs a bigger office' : `${pts} work points to finish`,
-        onclick: () => { form.size = id; refreshNew(); },
-      }, h('span.ti', null, icon(locked ? 'lock' : `size.${id}`)), h('span.tn', { text: SIZE_INFO[id].name }),
-      h('span.ts.num', { text: locked ? 'Office Floor' : `${fmtMoney(sz.cost)} · ${pts} pts` }));
-      toggleClass(btn, 'on', form.size === id);
-      sizeRow.append(btn);
-    }
-
-    // Team picker
-    const { avail, countEl, strip, team } = teamPicker(s);
-
-    // Summary and start
-    const size = B.sizes[form.size];
-    const cashAfter = h('span.num');
-    const { startBtn, note, maintNote } = startParts(bind);
-    bind((st) => {
-      setText(cashAfter, fmtMoney(st.cash - size.cost));
-      setClass(cashAfter, `num ${st.cash - size.cost < 0 ? 'bad-t' : ''}`);
-    });
-    const fit = form.category && form.angle ? s.discoveredCombos?.[`${form.category}:${form.angle}`] : undefined;
-    const summary = h('div.card.summary', null,
-      h('div.sumrow', null, h('span', { text: 'Cost' }), h('b.num', { text: fmtMoney(size.cost) })),
-      h('div.sumrow', null, h('span', { text: 'Cash after' }), cashAfter),
-      h('div.sumrow', null, h('span', { text: 'Combo' }), fit !== undefined ? stars(fit) : h('span.faint', { text: form.category && form.angle ? 'Unknown. Ship to find out!' : '...' })),
-      ideaBy(s, `${form.category}:${form.angle}`) ? h('div.sumrow', null, h('span', { text: 'From' }), h('b', { text: ideaBy(s, `${form.category}:${form.angle}`) })) : null,
-      startBtn, note);
-
-    return h('div.buildgrid', null,
-      h('div.buildmain', null,
-        pickGuide(s),
-        preset ? starterHint() : null,
-        h('div.section', null, h('h3', null, '1. Name'), nameRow),
-        h('div.section', null, h('h3', null, '2. Category', h('span.aside', { text: form.angle === 'boxed' ? 'price per box' : 'price per customer per month' })), catGrid),
-        h('div.section', null, h('h3', null, `3. ${!hasEras ? 'AI angle' : ANGLES.some((a) => a.ai && s.market.unlockedAngles.includes(a.id)) ? 'Angle' : 'Approach'}`, h('span.aside', null, icon('star', { size: 12 }), ' = combos you have launched')), angGrid),
-        needsModel ? h('div.section', null, h('h3', null, '4. Model vendor'), modelGrid) : null,
-        h('div.section', null, h('h3', null, `${needsModel ? 5 : 4}. Size`), sizeRow,
-          compatibilityMult(s, form.angle) > 1 ? h('div.small.legacy-compat', { text: `Internet Exploder 6 compatibility: +${Math.round((compatibilityMult(s, form.angle) - 1) * 100)}% work included. A present senior Legacy Whisperer reduces the extra work. Senior engineers earn it after ${B.web2.legacyLaunches} contributed compatible launches, with a free trait slot. The estimate locks when you start.` }) : null)),
-      h('div.buildside', null,
-        h('div.section', null, h('h3', null, `${needsModel ? 6 : 5}. Team`, countEl), avail.length ? strip.el : null, avail.length ? team : h('div.empty', { text: 'Everyone is away.' }),
-          maintNote,
-          h('div.small.muted.teamhint', { text: 'Stronger people make a better product. More people make it faster.' })),
-        summary));
-  }
-
-  const starterHint = () => h('div.starterhint', null, icon('idea', { size: 18 }), h('span', { text: 'A good first product is picked for you: Email × Summarizer on ChatGBT, small, with both founders. Great combos earn stars once they launch. Press Start building, or change anything.' }));
-
-  function byPicture(s, bind, nameRow) {
     const { avail, strip, team } = teamPicker(s);
-    const { startBtn, note, maintNote } = startParts(bind, { quiet: true });
+    const { startBtn, note, maintNote } = startParts(bind);
     return h('div', null, preset ? starterHint() : null, pictureView({
       s, bind, form, refresh: refreshNew, modelNeeded: modelNeeded(), nameRow, startBtn, note, maintNote, blocker,
       // Who builds it with nobody picked, or nothing where picking somebody is the only way to start.
@@ -269,8 +130,10 @@ export function buildPanel(ctx, arg) {
     }));
   }
 
+  const starterHint = () => h('div.starterhint', null, icon('idea', { size: 18 }), h('span', { text: 'A good first product is picked for you: Email × Summarizer on ChatGBT, small, with both founders. Great combos earn stars once they launch. Press Start building, or change anything.' }));
+
   // Start building, why it can't, and what nobody on maintenance would mean.
-  function startParts(bind, { quiet = false } = {}) {
+  function startParts(bind) {
     const startBtn = h('button.btn.go.big', { onclick: () => start() }, icon('launch'), ' Start building');
     const note = h('div.faint.small');
     // Always laid out, so Start building stays put when the warning comes and goes.
@@ -282,7 +145,7 @@ export function buildPanel(ctx, arg) {
       const solo = !reason && form.team.size === 0;
       setClass(note, reason ? 'small bad-t blockwhy' : solo ? 'small good-t blockwhy' : 'faint small');
       // The slots already say what is being started.
-      setText(note, reason ?? (solo ? `${agentsHere(st) ? 'Agents' : 'Automation'} will build this` : quiet ? '' : `${CATEGORY[form.category]?.name} × ${ANGLES.find((a) => a.id === form.angle)?.name}${modelNeeded() ? ` on ${MODEL[form.model]?.name}` : ''}`));
+      setText(note, reason ?? (solo ? `${agentsHere(st) ? 'Agents' : 'Automation'} will build this` : ''));
     });
     return { startBtn, note, maintNote };
   }
@@ -290,7 +153,6 @@ export function buildPanel(ctx, arg) {
   function teamPicker(s) {
     const team = h('div.picker');
     const avail = s.staff.filter(isAvailable);
-    const countEl = h('span.aside');
     const rows = new Map(); // staff id -> { row, tag }
     // A squad chip and a row tap share form.team; this redraws the rows, the count and the chips from it.
     function refreshTeam() {
@@ -298,7 +160,6 @@ export function buildPanel(ctx, arg) {
         toggleClass(r.row, 'on', form.team.has(id));
         setText(r.tag, strip.squadOf(id)?.name ?? '');
       }
-      setText(countEl, `${form.team.size} picked`);
       strip.refresh();
       newView.update(ctx.getState());
     }
@@ -326,8 +187,7 @@ export function buildPanel(ctx, arg) {
       rows.set(p.id, { row, tag });
       team.append(row);
     }
-    setText(countEl, `${form.team.size} picked`);
-    return { avail, countEl, strip, team };
+    return { avail, strip, team };
   }
 
   // Angles carry ai: false for the pre-AI approaches; older data has no flag and always needs one.
@@ -366,8 +226,8 @@ export function buildPanel(ctx, arg) {
     form.name = suggestName(null, ctx.getState().era.id, ctx.getState().seed);
     form.team = null;
     form.angle = null;
-    // The new screen's form is filled in again from nothing; the classic one keeps the kind of app picked.
-    if (ctx.closeDrawer) Object.assign(form, { category: null, typed: false, namedFor: null });
+    // The next form is filled in again from nothing.
+    Object.assign(form, { category: null, typed: false, namedFor: null });
     tab = 'projects';
     t.set(tab);
     render();
@@ -498,30 +358,4 @@ export function buildPanel(ctx, arg) {
       viewFor().update(s);
     },
   };
-}
-
-// A short guide on the first project: what each choice trades off. It shows until the first
-// product ships or the player closes it.
-const GUIDE_KEY = 'hitl.pickGuideDone';
-function pickGuide(s) {
-  let done = false;
-  try { done = localStorage.getItem(GUIDE_KEY) === '1'; } catch { /* storage unavailable: show it */ }
-  if (done || (s.products?.length ?? 0) > 0) return null;
-  const el = h('div.card.pickguide', null,
-    h('div.row', null, icon('idea', { size: 18 }), h('b', { text: ' How to pick your first product' }), h('span.spacer'),
-      h('button.btn.small', { onclick: () => { try { localStorage.setItem(GUIDE_KEY, '1'); } catch { /* shows again next time */ } el.remove(); } }, 'Got it')),
-    h('ul', null,
-      h('li', null, h('b', { text: 'Category' }), ' sets the price and the crowd. Cheap ones like Notes have lots of customers at a few dollars; pricey ones like CRM have fewer customers who pay more and expect more.'),
-      h('li', null, h('b', { text: 'Angle' }), ' is your pitch. Some fit a category far better than others. Ship a combo and it earns stars, so next time you know.'),
-      h('li', null, h('b', { text: 'Size' }), ' is speed against reach. Small ships fast and cheap; bigger takes longer and draws more customers.'),
-      h('li', null, h('b', { text: 'Team' }), ' decides the reviews. Building makes Features, Craft makes Polish, Rigor makes Reliability (how rarely it breaks), Ideas make New ideas. Reviewers punish a product missing any of the first three, so mix skills.')));
-  return el;
-}
-
-// The current market trend on a tile: "Trending +35%" or "Cooling -25%", or nothing.
-function trendBadge(mult) {
-  if (mult === 1) return null;
-  const up = mult > 1;
-  return h(`span.trendtag.${up ? 'up' : 'down'}`, { title: `Market trend: ${trendPct(mult)} customer growth and reviews` },
-    icon(up ? 'arrow.up' : 'arrow.down', { size: 10 }), ` ${up ? 'Trending' : 'Cooling'} ${trendPct(mult)}`);
 }

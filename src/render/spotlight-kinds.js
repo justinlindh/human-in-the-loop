@@ -31,6 +31,9 @@ export const MOMENT_KINDS = {
   launch_again: { spotlight: true, seconds: 3, window: 0 },
   // The first person to leave after years at the company, while a swoop films it (goodbye.js).
   goodbye: { spotlight: true, seconds: 5 },
+  // The first incident of the worst kind, while a swoop films it (first-alarm.js). The incident's own
+  // scene follows it.
+  first_alarm: { spotlight: true, holds: true, seconds: 4 },
   // A product goes down and people work on it (incident-scene.js, which says how often). The clock waits
   // for all of it (holds), whatever else was staged lately.
   outage: { spotlight: true, holds: true, seconds: SCENE.run + SCENE.work.full + SCENE.stuck, zoom: 2.6 },

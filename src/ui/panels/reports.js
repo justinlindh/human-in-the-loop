@@ -125,8 +125,8 @@ export function reportsPanel(ctx, arg) {
   const chartW = () => {
     const body = host.closest('.panel-body');
     const w = (body?.clientWidth ?? 900) - 32;
-    // The new screen's drawer stacks the charts, so each takes the whole width.
-    return Math.max(260, (host.closest('.nxt') ? w : Math.floor((w - 16) / 2)) - 24);
+    // The drawer stacks the charts, so each takes the whole width.
+    return Math.max(260, w - 24);
   };
   const chartH = () => Math.round(chartW() * 0.36);
 
@@ -204,8 +204,8 @@ export function reportsPanel(ctx, arg) {
         const broken = h('span.num.small'); const brokenNote = h('div.small.brokennote'); const newer = h('div.small.muted', { text: 'An update makes it feel newer.' });
         const stock = p.boxed ? h('div.stockline.num') : null;
         const copiedTag = p.copied ? h('span.pill.warn', { title: 'An incumbent copied your features; it feels half as new' }, 'Copied by incumbent') : null;
-        // The new interface says on the card what a copy cost, for as long as an update would help.
-        const copiedNote = p.copied && ctx.closeDrawer ? h('div.small.warn-t.copiednote', { text: `The biggest rival in ${categoryName(p.category)} copied it: it lost half its new ideas, and they got stronger. An update wins some ideas back.` }) : null;
+        // Says on the card what a copy cost, for as long as an update would help.
+        const copiedNote = p.copied ? h('div.small.warn-t.copiednote', { text: `The biggest rival in ${categoryName(p.category)} copied it: it lost half its new ideas, and they got stronger. An update wins some ideas back.` }) : null;
         bind((st) => {
           const cur = st.products.find((x) => x.id === p.id);
           if (!cur) return;

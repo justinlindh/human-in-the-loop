@@ -83,16 +83,14 @@ function failingRow(s, weak) {
 }
 
 // The rows, most urgent first. `extra` are rows other parts of the interface add (ready made), and `left(key)`
-// says whether the player left that problem. A row with `urgent` set can't be left. `full` is the whole list:
-// the older tray leaves out what it shows elsewhere (an outage the team can fix, chat questions) and the row
-// for maintenance running short.
-export function needList(s, { extra = [], left = () => false, full = false } = {}) {
+// says whether the player left that problem. A row with `urgent` set can't be left.
+export function needList(s, { extra = [], left = () => false } = {}) {
   const sig = needsSignals(s);
   const out = [];
   const open = (keys) => keys.filter((k) => !left(k));
 
   const o = s.outage;
-  if (o && (o.unrecoverable || full)) {
+  if (o) {
     const p = s.products.find((x) => x.id === o.productId);
     const boxed = !!p?.boxed;
     const note = o.unrecoverable
@@ -127,7 +125,7 @@ export function needList(s, { extra = [], left = () => false, full = false } = {
       note: cleared ? `None sold, so there are no copies on the shelf. New ones take ${lead} to arrive.` : `Buyers go home empty-handed. New copies take ${lead} to arrive.`,
     });
   }
-  for (const p of full ? s.chatPrompts ?? [] : []) {
+  for (const p of s.chatPrompts ?? []) {
     if (p.resolved || left(`prompt:${p.id}`)) continue;
     const who = s.staff.find((x) => x.id === p.fromId);
     out.push({
@@ -144,7 +142,7 @@ export function needList(s, { extra = [], left = () => false, full = false } = {
 
   const count = live(s).length;
   const one = count === 1 ? live(s)[0].name : null;
-  const short = full ? upkeepShort(s) : 0;
+  const short = upkeepShort(s);
   // A product already failing for lack of maintenance says so on its own row.
   if ((sig.noMaintenance || short) && !sick.some((w) => w.cause === 'maint') && !left('upkeep')) {
     const row = { icon: 'refresh', verb: 'Pick someone', go: ['pick', 'maintenance'], leave: ['upkeep'] };
@@ -202,8 +200,7 @@ export function needList(s, { extra = [], left = () => false, full = false } = {
       text: `${first(p)} can choose a career path`, note: "It makes them better at one thing. There's no hurry.",
     });
   }
-  // The new screen also says who is burnt out, unhappy or without a desk; today's shows that on its team chip.
-  if (full) out.push(...peopleRows(s, left));
+  out.push(...peopleRows(s, left));
   const drained = exhaustedStaff(s).filter((p) => !left(`strain:${p.id}`));
   if (drained.length) {
     const [p] = drained;
@@ -224,7 +221,7 @@ export function needList(s, { extra = [], left = () => false, full = false } = {
       go: many ? ['pick', 'idle'] : ['staff', { staffId: idle[0].id }],
     });
   }
-  if (full && !left(FIRST_HIRE)) out.push(...firstHireRow(s));
+  if (!left(FIRST_HIRE)) out.push(...firstHireRow(s));
   for (const r of extra) if (!left(r.key)) out.push({ ...r, leave: [r.key] });
   return out;
 }

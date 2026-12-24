@@ -7,7 +7,7 @@ import { besideHinge } from './fridge.js';
 import { solidHits } from './solid-hits.js';
 import { ROUND_S, cupFooting } from './tired.js';
 import { CARD_GAP_S } from './training-beats.js';
-import { GOODBYE } from './swoop.js';
+import { ALARM, GOODBYE } from './swoop.js';
 
 // Clipping checks run against the live renderer (dev builds and snaps): people are put in each
 // seated or lying pose on real furniture, stepped through the animation, and measured.
@@ -2038,6 +2038,85 @@ export async function runFridgeChecks(R, S, { dt = 1 / 30 } = {}) {
       && out.body < 0.01 && out.leaf === 0 && out.carton === 0 && out.wide === !narrow && ends === 0;
     results.push({ name, pass, who, beats, insidePct: +(100 * out.body).toFixed(2), worst: out.worst, doorInsidePct: +(100 * out.leaf).toFixed(2), cartonInHeadPct: +(100 * out.carton).toFixed(2), swungWide: out.wide, endsAjar: ends });
   }
+  return results;
+}
+
+// A game's first incident of the worst kind (first-alarm.js), with the product down unless `down` is false.
+// -> the id of whoever sees it first, or null when it isn't filmed.
+export function setupFirstAlarm(R, S, { down = true, rest = 601 } = {}) {
+  R.perks.hold = true;
+  S.pendingDecision = null;
+  S.outage = null;
+  R.sync(S);
+  dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: true } }));
+  // A game has one of these.
+  R.swoop.setGame('alarm' + Math.random());
+  S.incidentLog = [];
+  R.firstAlarm.meet(S);
+  R.swoop.step(0, rest);
+  const e = { kind: 'db_wipe', productId: S.products[0]?.id ?? null, caught: false, severity: 5 };
+  S.incidentLog.push({ week: S.week, ...e });
+  if (down) S.outage = { productId: e.productId, kind: e.kind, severity: 5, weeks: 0, unrecoverable: false, responderIds: S.staff.slice(0, 3).map((p) => p.id), etaWeeks: 2, cost: { cash: 0, brand: 0, customers: 0 }, cause: '' };
+  R.sync(S);
+  R.handleEvents([{ type: 'incident', ...e }], S);
+  return R.firstAlarm.debug?.who ?? null;
+}
+
+// That close-up from all four views. The camera goes through nothing on its way in or out, and
+// nobody's head fills the picture; it sees their face, half turned to it, as they start back; they are in no furniture; and every screen in the
+// office has turned red by the time the incident begins.
+export async function runFirstAlarmChecks(R, S, { dt = 1 / 30 } = {}) {
+  const results = [];
+  const frame = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
+  for (let i = 0; i < 240; i++) frame();
+  const pos = new THREE.Vector3(), was = new THREE.Vector3(), way = new THREE.Vector3(), ahead = new THREE.Vector3(), cast = new THREE.Raycaster();
+  const desks = () => R.office.current.desks.filter((d) => d.screen);
+  R.setQuality('medium');   // nobody films it on Low, where these checks run
+  for (let view = 0; view < 4; view++) {
+    const id = setupFirstAlarm(R, S), seat = R.firstAlarm.debug?.desk ?? null;
+    const out = { frames: 0, worst: 0, face: 180, seen: 1, looked: 0, through: null, headNear: Infinity, early: 0, reds: null };
+    const { targets, drawn } = R.office.sightBlockers({ shell: true });
+    for (let i = 0; id && i < 30 * 6 && R.swoop.active; i++) {
+      frame();
+      const run = R.firstAlarm.debug, reds = desks().filter((d) => d.screenKind === 'red').length;
+      out.frames++;
+      if (run && run.t < ALARM.red - dt) out.early = Math.max(out.early, reds);
+      if (!run) out.reds ??= reds;
+      // Their face, from the shock to when the camera starts back.
+      if (run && run.t > ALARM.dread && run.t < ALARM.leave) {
+        const { film } = R.probe(id);
+        out.looked++;
+        out.face = Math.min(out.face, film?.faceCam ?? 180);
+        out.seen = Math.min(out.seen, film?.visible ?? 0);
+      }
+      if (!R.swoop.active) break;
+      R.swoop.camera.getWorldPosition(pos);
+      if (i && pos.y < 4) {
+        way.subVectors(pos, was);
+        cast.set(was, way.clone().normalize());
+        cast.far = way.length() + 0.05;
+        const hit = way.length() > 1e-4 && solidHits(cast, targets).find((h) => drawn(h.object));
+        if (hit) out.through ??= `${hit.object.material?.name || hit.object.name || 'mesh'} at ${(out.frames * dt).toFixed(2)} s`;
+      }
+      // Heads it is looking toward: it flies in past a neighbour's.
+      R.swoop.camera.getWorldDirection(ahead);
+      for (const p of S.staff) if (!R.walkOf(p.id)?.hidden) {
+        way.set(...R.eyesOf(p.id)).sub(pos);
+        if (way.angleTo(ahead) < Math.PI / 4) out.headNear = Math.min(out.headNear, way.length());
+      }
+      was.copy(pos);
+      if (run && i % 3 === 0) out.worst = Math.max(out.worst, bodyInside(charOf(R.scene, id), furnitureOf(R, new Set([seat])), false));
+    }
+    const all = desks().length;
+    const pass = !!id && out.frames * dt > ALARM.land && out.looked > 10 && out.face <= 60 && out.seen >= 0.6 && out.worst < 0.01 && !out.through && out.headNear > 0.45 && out.early === 0 && out.reds === all;
+    results.push({ name: `moment:first_alarm:${view}`, pass, who: id, refused: R.firstAlarm.refused, seconds: +(out.frames * dt).toFixed(2), insidePct: +(100 * out.worst).toFixed(2), cameraThrough: out.through, nearestHeadM: +out.headNear.toFixed(2), faceDeg: out.face, seen: out.seen, redEarly: out.early, red: out.reds, desks: all });
+    // It plays out, the lights come back, and the view turns, which keeps swoops away for four seconds.
+    S.outage = null;
+    for (let i = 0; i < 30 * 27; i++) frame();
+    R.rotateView(1);
+    for (let i = 0; i < 150; i++) frame();
+  }
+  R.setQuality('low');
   return results;
 }
 

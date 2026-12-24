@@ -167,6 +167,34 @@
   "file": "topics/model.mistrale.webp",
   "size": 44
  },
+ "press.byteregister": {
+  "file": "topics/press.byteregister.webp",
+  "size": 32
+ },
+ "press.desktopreview": {
+  "file": "topics/press.desktopreview.webp",
+  "size": 32
+ },
+ "press.hackerolds": {
+  "file": "topics/press.hackerolds.webp",
+  "size": 32
+ },
+ "press.sharewarecircular": {
+  "file": "topics/press.sharewarecircular.webp",
+  "size": 32
+ },
+ "press.techcrunchy": {
+  "file": "topics/press.techcrunchy.webp",
+  "size": 32
+ },
+ "press.vergence": {
+  "file": "topics/press.vergence.webp",
+  "size": 32
+ },
+ "press.wiredish": {
+  "file": "topics/press.wiredish.webp",
+  "size": 32
+ },
  "research.agent_sandbox": {
   "file": "topics/research.agent_sandbox.webp",
   "size": 34
