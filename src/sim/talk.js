@@ -5,6 +5,7 @@ import { emitChat } from './chat.js';
 import { automationExposure } from './automation.js';
 import { eraAllowsText, currentEra, eraIndex } from './eras.js';
 import { seatOf } from './office.js';
+import { menteeOf, mentorOf } from './staff.js';
 import { packOn } from './packs.js';
 import { TALK, SAY_SOLO, RUNNING_JOKES, CAST_SPECS, SITUATIONS, AT_CHANNEL, AT_CHANNEL_WARRANTED } from '../data/talk.js';
 import { CATEGORIES } from '../data/categories.js';
@@ -41,16 +42,15 @@ function talkState(state) {
 // Cast members for one role in an exchange. `a` is the first speaker, when already chosen.
 function candidates(state, spec, { a = null, used, context, stream }) {
   const pool = (stream === 'say' ? state.staff.filter(inOffice) : around(state)).filter((p) => !used.has(p.id));
-  const mentorOf = (p) => state.staff.find((m) => m.assignment.type === 'mentor' && m.assignment.targetId === p.id && m.mood !== 'away');
   switch (spec) {
     case 'any': return pool;
     case 'founder': return pool.filter((p) => p.founder);
     case 'builder': return pool.filter((p) => p.role === 'engineer' || p.role === 'designer');
     case 'junior': return pool.filter((p) => p.seniority === 'junior');
     case 'senior': return pool.filter((p) => p.seniority === 'senior');
-    case 'mentor': return pool.filter((p) => p.assignment.type === 'mentor');
-    case 'mentee': return a?.assignment.type === 'mentor' ? pool.filter((p) => p.id === a.assignment.targetId) : [];
-    case 'mentorOf': return a ? pool.filter((p) => mentorOf(a)?.id === p.id) : [];
+    case 'mentor': return pool.filter((p) => menteeOf(state, p));
+    case 'mentee': return a ? pool.filter((p) => menteeOf(state, a)?.id === p.id) : [];
+    case 'mentorOf': return a ? pool.filter((p) => mentorOf(state, a)?.id === p.id) : [];
     case 'teammate': return a?.assignment.type === 'project' ? pool.filter((p) => p.assignment.type === 'project' && p.assignment.targetId === a.assignment.targetId) : [];
     case 'neighbour': {
       const at = a ? seatOf(state, a.id) : null;

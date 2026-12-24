@@ -2,7 +2,7 @@
 import { B } from './balance.js';
 import { registerSystem } from './registry.js';
 import { liveProducts, findProduct } from './projects.js';
-import { boxDemand, brokenTime, churnRate, competition, joinRate, maintenanceNeed, marketSize, onlineWeek, productAppeal, salesForce, shortOf, supportHours, supportLoad, takenByRival, targetCustomers, uptimeAt } from './products.js';
+import { boxDemand, brokenTime, churnRate, competition, customerPays, joinRate, maintenanceNeed, marketSize, onlineWeek, productAppeal, salesForce, shortOf, supportHours, supportLoad, takenByRival, targetCustomers, uptimeAt } from './products.js';
 import { twoDigits } from './util.js';
 import { boxedWeek, installedCustomers } from './boxed.js';
 import { perk } from './bonus.js';
@@ -27,7 +27,7 @@ function steadyRevenue(state, p, force, rivals) {
   }
   const stay = 1 - Math.min(1, churnRate(state, p, force));
   const gone = 1 - (1 - join) * stay;
-  return gone > 0 ? target * join * stay / gone * CATEGORIES[p.category].price * 12 / 52 : 0;
+  return gone > 0 ? target * join * stay / gone * customerPays(p, force) * 12 / 52 : 0;
 }
 
 // The available model customers trust most in this product's category.
@@ -177,7 +177,7 @@ function ranked(state, p) {
 }
 
 // The job that works on each cause a person can fix, and what makes someone good at it: the skill it uses, or for
-// support, which uses none, the hours they would put in.
+// support the hours they would put in.
 export const CAUSE_JOBS = { upkeep: 'maintenance', support: 'support' };
 const SKILL = { maintenance: 'reliability', support: null };
 const worthAt = (state, p, skill) => (skill ? p.skills[skill] : supportHours(state, p));

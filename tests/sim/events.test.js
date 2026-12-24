@@ -197,7 +197,7 @@ describe('decisions', () => {
     const j = s.staff.find((p) => p.seniority === 'junior');
     raise(s, 'junior_asks_mentor', j.id);
     expect(resolve(s, 0).ok).toBe(true);
-    const m = s.staff.find((p) => p.assignment.type === 'mentor' && p.assignment.targetId === j.id);
+    const m = s.staff.find((p) => p.menteeId === j.id);
     expect(m).toBeDefined();
     expect(m.seniority).not.toBe('junior');
   });

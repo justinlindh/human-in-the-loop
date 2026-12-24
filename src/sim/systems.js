@@ -10,6 +10,7 @@ import './work.js';
 import './projects.js';
 import './launch-note.js';
 import './products.js';
+import './size-rule.js';
 import './marketing.js';
 import './automation.js';
 import './meaning.js';

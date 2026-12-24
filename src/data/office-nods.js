@@ -10,8 +10,8 @@ const k = (n) => `$${Math.round(n / 1000)}k`;
 // Who the consultants may interview out of a job: nobody on leave, no founder, nobody hired recently.
 export const cuttable = (state) => state.staff.filter((p) => !p.founder && p.mood !== 'away' && state.week - (p.hiredWeek ?? 0) >= N.consultantNewHireWeeks);
 
-// A rough read of someone's weekly output, as the consultants see it: their best skill at their pace.
-export const consultantRating = (p) => Math.max(0, ...Object.values(p.skills ?? {})) * (p.speed ?? 1);
+// How good someone is, as the consultants see it: their best skill and nothing else.
+export const consultantRating = (p) => Math.max(0, ...Object.values(p.skills ?? {}));
 
 export const OFFICE_NODS = [
   {

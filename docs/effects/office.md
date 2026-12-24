@@ -10,11 +10,11 @@ Placed in Build mode. Each level's cost and what it adds.
 | Retail Display | shop | any, the preinternet era | L1 $2,000: retail demand +10% · L2 $4,000: retail demand +15% · L3 $8,000: retail demand +20% |
 | Banner Rotation Server | shop | any, the dotcom era | L1 $3,000: dot-com customer acquisition +5% · L2 $6,000: dot-com customer acquisition +10% · L3 $12,000: dot-com customer acquisition +15%; only available and effective during dot-com; unique |
 | Desk Set | furniture | any | L1 $800; seats one person; every hire needs a free desk. From the Office Floor on, at most 30, plus 5 per expansion |
-| Meeting Table | furniture | any | L1 $3,000; with Daily Standups on, everyone in the weekly standup gains 0.3 knowledge |
+| Meeting Table | furniture | any | L1 $3,000; with Daily Standups on, everyone in the weekly standup gains 0.5 XP |
 | Whiteboard | furniture | any | L1 $400; novelty +4% for each occupied desk within 2 tiles, shared across the team |
-| Water Cooler | furniture | any | L1 $1,500; two or more people in the office with desks within 3 tiles each close 2% of the gap to the most knowledgeable of them a week, at most 1 knowledge |
+| Water Cooler | furniture | any | L1 $1,500; two or more people in the office with desks within 3 tiles each gain 0.2 XP a week for every level the most experienced of them is above them, at most 2 |
 | Potted Plant | furniture | any | L1 $150; meaning recovery +4% for each occupied desk within 2 tiles, shared across the team |
-| Bookshelf | furniture | any | L1 $500; knowledge gain +5% for each occupied desk within 2 tiles, shared across the team |
+| Bookshelf | furniture | any | L1 $500; learning speed +5% for each occupied desk within 2 tiles, shared across the team |
 | Couch | furniture | any | L1 $600: meaning recovery +3%, energy recovery +5% |
 | Foosball Table | furniture | any | L1 $900: meaning recovery +4%, output -1% |
 | Ping Pong Table | furniture | Office Floor | L1 $1,500: meaning recovery +6%, output -1% |
@@ -25,7 +25,7 @@ Placed in Build mode. Each level's cost and what it adds.
 | Arcade Cabinet | shop | Office Floor | L1 $8,000: meaning recovery +15%, output -2% · L2 $24,000: meaning recovery +25%, output -3% · L3 $70,000: meaning recovery +35%, output -4% |
 | Standing Desks | shop | any | L1 $4,000: energy drain -10% · L2 $12,000: energy drain -20% · L3 $36,000: energy drain -30% |
 | Whiteboard Wall | shop | any | L1 $3,500: novelty +5% · L2 $10,000: novelty +10% · L3 $30,000: novelty +15% |
-| Library Nook | shop | Office Floor | L1 $6,000: knowledge gain +15% · L2 $18,000: knowledge gain +30% · L3 $54,000: knowledge gain +45% |
+| Library Nook | shop | Office Floor | L1 $6,000: learning speed +5% · L2 $18,000: learning speed +10% · L3 $54,000: learning speed +15% |
 | Monitoring Wall | shop | Office Floor, the Agents era | L1 $7,000: oversight hours +15% · L2 $21,000: oversight hours +30% · L3 $60,000: oversight hours +45% |
 | Server Racks | shop | any | L1 $5,000: maintenance needed -5%, uptime floor +3% · L2 $15,000: maintenance needed -10%, uptime floor +6% · L3 $45,000: maintenance needed -15%, uptime floor +10%; uptime floor +1% for each other Server Racks within 1 tile |
 | Network Operations Center | shop | any, ops | L1 $8,000: early catches +8%, outage fixing +10% · L2 $30,000: early catches +15%, outage fixing +20% · L3 $90,000: early catches +25%, outage fixing +35% |

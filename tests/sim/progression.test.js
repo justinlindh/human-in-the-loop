@@ -4,7 +4,7 @@ import { itemBonus, researchBonus } from '../../src/sim/bonus.js';
 import { staffMods, staffUpkeep, outputMult, generateStaff } from '../../src/sim/staff.js';
 import { productsSystem } from '../../src/sim/products.js';
 import { meaningSystem } from '../../src/sim/meaning.js';
-import { knowledgeSystem, institutionalKnowledge } from '../../src/sim/knowledge.js';
+import { institutionalKnowledge } from '../../src/sim/knowledge.js';
 import { marketingSystem } from '../../src/sim/marketing.js';
 import { workSystem } from '../../src/sim/work.js';
 import { strainSystem } from '../../src/sim/strain.js';
@@ -116,8 +116,8 @@ describe('office shop', () => {
     expect(outputMult(b, b.staff[0]) / outputMult(a, a.staff[0])).toBeCloseTo(0.96);
 
     [a, b] = pair('library');
-    for (const s of [a, b]) { s.staff[0].assignment = { type: 'maintenance', targetId: null }; s.staff[0].knowledge = 20; once(s, knowledgeSystem); }
-    expect(b.staff[0].knowledge - 20).toBeCloseTo((a.staff[0].knowledge - 20) * 1.45);
+    for (const s of [a, b]) { s.staff[0].assignment = { type: 'maintenance', targetId: null }; s.staff[0].xp = 0; once(s, staffUpkeep); }
+    expect(b.staff[0].xp).toBeCloseTo(a.staff[0].xp * (1 + ITEMS.library.effects[2].knowledgeGain));
 
     [a, b] = pair('monitoring_wall');
     for (const s of [a, b]) s.staff[0].assignment = { type: 'oversight', targetId: null };
@@ -205,7 +205,7 @@ describe('research', () => {
     kit.cash = 1e6;
     const c = kit.candidates[0];
     dispatch(kit, { type: 'hire', candidateId: c.id });
-    expect(kit.staff.find((p) => p.id === c.id).knowledge).toBe(B.newHireKnowledge + 15);
+    expect(kit.staff.find((p) => p.id === c.id).xp).toBe(60);
     const hd0 = done([]); const hd1 = done(['ci_cd']);
     for (const s of [hd0, hd1]) { addProduct(s, { health: 90 }); s.ops.maintenanceCapacity = 0; once(s, productsSystem); }
     expect(90 - hd1.products[0].health).toBeCloseTo((90 - hd0.products[0].health) * 0.8);
@@ -313,10 +313,10 @@ describe('earned traits', () => {
     const s = game();
     const m = addStaff(s, 'engineer', 'senior', { traits: [] });
     const j = addStaff(s, 'engineer', 'junior', { traits: [] });
-    m.assignment = { type: 'mentor', targetId: j.id };
-    m.record.mentorWeeks = 19;
+    m.menteeId = j.id;
+    m.record.mentorWeeks = 39;
     const ev = once(s, staffUpkeep);
-    expect(m.record.mentorWeeks).toBe(20);
+    expect(m.record.mentorWeeks).toBe(40);
     expect(m.traits).toContain('natural_mentor');
     expect(ev.find((e) => e.type === 'traitEarned')).toEqual({ type: 'traitEarned', staffId: m.id, traitId: 'natural_mentor', source: 'record' });
     expect(ev.some((e) => e.type === 'toast' && e.text.includes('Natural Mentor'))).toBe(false);

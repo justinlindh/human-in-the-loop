@@ -12,7 +12,7 @@ beforeEach(() => { B.attention.yakGap = 0; });
 afterEach(() => { B.attention.yakGap = yakGap; });
 
 function office() {
-  const state = game(1);
+  const state = game(5);
   state.staff = state.staff.slice(0, 1);
   Object.assign(state.staff[0], { role: 'engineer', mood: 'ok', assignment: { type: 'idle' } });
   state.policies.async_standups = true;

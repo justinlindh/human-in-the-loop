@@ -52,10 +52,8 @@
   .hitl .nx-pictures .nx-options { min-height: 17.5em; }
 }
 
-/* A short upright phone keeps only the figures and Start building over the foot; the warnings scroll. */
+/* A short upright phone lets each slot take only the height it needs. */
 @media (max-width: 480px) and (max-height: 700px) {
-  .hitl .nx-pictures .nx-startfoot { display: contents; }
-  .hitl .nx-pictures .nx-figures { position: sticky; bottom: -1em; z-index: 1; margin-bottom: -1em; padding: 0.3em 0.2em 1em; background: var(--paper); border-top: 0.13em solid var(--line); }
   .hitl .nx-pictures .nx-options { min-height: 0; }
 }
 
@@ -68,6 +66,6 @@
   .hitl .nx-pictures .nx-tileart .ic { --is: 1.8 !important; }
   .hitl .nx-pictures .nx-pair, .hitl.nxt .panel:has(.nx-pictures) button.nx-newnote.fold { display: none; }
   .hitl .nx-pictures .nx-tile .stars { display: none; }
-  .hitl .nx-pictures .nx-figures { padding-top: 0.15em; }
+  .hitl .nx-pictures .nx-bar { padding-top: 0.15em; }
   .hitl .nx-pictures .nx-figures .btn { min-height: 44px; padding-block: 0.2em; }
 }

@@ -4,7 +4,7 @@ import { B } from './balance.js';
 import { newId } from './util.js';
 import { registerAction, registerSystem } from './registry.js';
 import { isUnlocked } from './unlocks.js';
-import { findStaff, tryAssign, defaultAssignment } from './staff.js';
+import { findStaff, tryAssign, defaultAssignment, personKnowHow } from './staff.js';
 import { personPoints } from './work.js';
 
 const POSTINGS = new Set(['project', 'maintenance', 'support', 'idle']);
@@ -179,7 +179,7 @@ export function squadsAfterProject(ctx, project, team, product, { cancelled = fa
     if (product && project.kind === 'new' && !cancelled) {
       const need = B.maintenancePerProduct + product.customers * B.maintenancePerCustomer;
       let covered = 0;
-      for (const p of mine.filter((x) => x.role === 'engineer').sort((a, b) => b.knowledge - a.knowledge)) {
+      for (const p of mine.filter((x) => x.role === 'engineer').sort((a, b) => personKnowHow(b) - personKnowHow(a))) {
         if (crew.length && covered >= need) break;
         crew.push(p);
         const pts = personPoints(state, p);

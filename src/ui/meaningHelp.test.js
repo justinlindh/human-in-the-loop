@@ -13,7 +13,7 @@ describe('what brings meaning back', () => {
 
   it('offers no mentoring with no junior free', () => {
     expect(helps(company([person('a', 'mid')]))).toBe(null);
-    expect(helps(company([person('a', 'mid'), person('b', 'junior'), person('c', 'senior', 'mentor', 'b')]))).toBe(null);
+    expect(helps(company([person('a', 'mid'), person('b', 'junior'), { ...person('c', 'senior'), menteeId: 'b' }]))).toBe(null);
   });
 
   it('gives a junior a mentor, and anyone the craft project or a sabbatical when there is one', () => {

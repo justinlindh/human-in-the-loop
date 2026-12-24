@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest';
-import { createHud } from './hud.js';
+import { needList } from './needs.js';
 import { doingText } from './panels/common.js';
 import { boxedTarget } from './panels/marketing.js';
 import { outageClock, backUpTitle, recoveryText } from './incident.js';
@@ -11,14 +11,7 @@ afterEach(() => { document.body.replaceChildren(); });
 
 const outage = (p, kind) => ({ productId: p.id, kind, severity: 3, weeks: 1, unrecoverable: false, responderIds: [], etaWeeks: 2, cost: { cash: 0, brand: 0, customers: 0 }, cause: '', misread: false });
 
-function trayText(s) {
-  const root = document.createElement('div');
-  document.body.append(root);
-  const hud = createHud({ root, controls: { getSpeed: () => 1 }, ui: { open() {}, setSpeed() {} } });
-  root.append(hud.el);
-  hud.update(s);
-  return root.querySelector('.tray-card.alert .t')?.textContent ?? '';
-}
+const trayText = (s) => needList(s, { full: true }).find((n) => n.key === 'outage')?.text ?? '';
 
 it('the outage row on NEEDS YOU names a boxed product by what is wrong with its disks', () => {
   const s = game(1);

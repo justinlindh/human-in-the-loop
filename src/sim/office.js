@@ -337,9 +337,9 @@ export function failingHours(value) {
   return `A failing product works up to ${hours} ${value < 0 ? 'fewer' : 'more'} ${hours === 1 ? 'hour' : 'hours'} a week`;
 }
 
-// The water cooler is not an item bonus: coolerShare closes a share of the gap to the crowd's expert each week,
-// for a crowd of two or more. Its preview says that, in the item card's words.
-const coolerGap = () => `closes ${Math.round(B.cooler.share * 100)}% of the gap to the group's expert`;
+// The water cooler is not an item bonus: coolerShare gives a crowd of two or more some experience each week. Its
+// preview says that, in the item card's words.
+const coolerGap = () => 'a little experience from the group\'s expert';
 function coolerEffect(item, links) {
   const mine = links.filter((l) => l.key === 'knowledgeShare' && l.target === 'desk');
   if (!mine.length && item !== 'water_cooler') return null;
