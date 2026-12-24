@@ -8,7 +8,6 @@ import { h, calendarDate, fmtMoney } from './dom.js';
 import { lineChart, sample } from './charts.js';
 import { calendarWeek } from '../sim/util.js';
 import { clockHeld } from '../sim/clock.js';
-import { createHud } from './hud.js';
 import { createToasts, toastCondition } from './toasts.js';
 import { createChat } from './chat.js';
 import { createMenu, MENU, menuOrder } from './menu.js';
@@ -62,7 +61,7 @@ import { createGrowthCard } from './growthCard.js';
 import { createStopWatch } from './stopWatch.js';
 import { retireOptions, ipoChecklist } from './retire.js';
 import { dealBeats } from './deals.js';
-import { createMailButton, letterArrived, mailOn } from './mail.js';
+import { letterArrived, mailOn } from './mail.js';
 import { pressesControl, letGoIn } from './switch.js';
 import { watchStateClasses } from './stateClasses.js';
 import { cardOptions, showCard } from './cards.js';
@@ -193,8 +192,6 @@ export function createUI({ root, getState, dispatch, controls }) {
     openGoals: () => goalsModal(),
   });
   ui.advisorButton = advisors.button;
-  const mailBtn = createMailButton({ open: () => menu.toggle('mail') });
-  ui.mailButton = mailBtn.el;
   ui.openAdvisors = () => advisors.open();
   const officePrompt = createOfficePrompt();
   ui.extraNeeds = (s) => officePrompt.rows(s);
@@ -205,7 +202,6 @@ export function createUI({ root, getState, dispatch, controls }) {
   ctx.productPage = ui.productPage;
   ctx.leftNeeds = ui.leftNeeds;
   const runwaySlow = createRunwaySlow();
-  const hud = createHud({ root: layer, controls, ui });
 
   const bottom = h('div.bottom');
   layer.append(bottom);
@@ -574,7 +570,6 @@ export function createUI({ root, getState, dispatch, controls }) {
     toasts.setHidden(swoopFade.hiding || (PHONE.matches && (buildMode.on || !!popups.open)));
     toasts.setWeek(state.week);
     advisors.update(state);
-    mailBtn.update(state);
     // The office move's New pip follows its Needs you row, as a mark that opening Office takes off.
     const movePip = !!officePrompt.current(state);
     if (movePip !== lastMovePip) {
@@ -584,7 +579,6 @@ export function createUI({ root, getState, dispatch, controls }) {
     // Low quality is read by the stylesheet (beads lose their shine).
     const quality = controls.getQuality?.() === 'low' ? 'low' : 'high';
     if (layer.dataset.quality !== quality) layer.dataset.quality = quality;
-    hud.update(state);
     gameover.update(state);
     // A question from the week the run ended comes up once the score has.
     // The first user test's card waits while the player watches the stranger.
