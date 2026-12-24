@@ -26,6 +26,7 @@
 .hitl .nx .nx-date { font-size: var(--text-note); color: var(--frame-soft); }
 .hitl .nx .nx-money { position: relative; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .hitl .nx .nx-figrow { display: flex; align-items: baseline; gap: var(--space-2); white-space: nowrap; }
+.hitl .nx .nx-teamrow { display: flex; align-items: center; gap: var(--space-1, 4px); white-space: nowrap; }
 .hitl .nx .nx-runway { font-size: var(--text-note); font-weight: 700; }
 .hitl .nx .nx-runway.nx-warn { color: var(--debt-ink); }
 .hitl .nx .nx-runway.nx-bad { color: var(--danger); }
@@ -449,6 +450,8 @@
 .hitl .nx[data-size="phone"] .nx-stat { grid-column: 2; grid-row: 2 / span 2; padding-right: var(--space-2); }
 .hitl .nx[data-size="phone"] .nx-time { left: 6px; right: 6px; top: 118px; flex-direction: row; justify-content: space-between; flex-wrap: wrap; }
 .hitl .nx[data-size="phone"] .nx-needs { left: 6px; right: 6px; width: auto; top: 182px; max-height: calc(100% - 374px); }
+/* The line saying why the game is paused takes a row under an upright phone's keys. */
+@media (max-width: 480px) { .hitl .nx[data-size="phone"].nx-told .nx-needs { margin-top: 36px; } }
 .hitl .nx[data-size="phone"] .nx-menu { left: 5px; right: 5px; bottom: 5px; transform: none; justify-content: space-evenly; gap: 2px; padding: var(--space-1); }
 .hitl .nx[data-size="phone"] .nx-item { font-size: var(--text-label); height: 66px; }
 .hitl .nx[data-size="phone"] .nx-item img { width: 40px; height: 40px; }

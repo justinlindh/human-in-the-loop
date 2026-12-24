@@ -9,7 +9,7 @@ Plays the release's GitHub test parts (`balance`, `exits`, `full`, the shards `s
 **Turn it off:** `touch ~/.cache/hitl-ci/idle-tests/off` (delete the file to turn it on). A run already playing finishes.
 
 - **Last in line:** it starts a part only when no workflow run is queued or playing on GitHub and the line (`scripts/remote-queue.mjs`) is empty, plays one run at a time, and cancels its own run within seconds of another run or a release taking a place. It never cancels anyone else's. The cancelled part starts again from nothing next time, so on a busy day the long parts may never finish.
-- **Once per input:** a part judged on the same sim inputs (`src/sim`, `src/data`, `src/save`, `src/contract`, `tests/sim`, the lockfile, the vite config) is not played again.
+- **Once per input:** a part judged on the same sim inputs (`src/sim`, `src/data`, `src/save`, `src/contract`, `tests/sim`, the lockfile, the vite config; for `full` also `src/pacing.js` and `scripts/pace.js`) is not played again.
 - **Red:** team-lead gets one message for each set of failing tests, with their names, the lines with the numbers and the run's address. The same set is not sent again until that part has passed in between. A shard GitHub lost or killed judges nothing and is played again.
 - **Reuse:** a passed part's output is kept as `passed/<sha>.<part>.out`, and `release-remote.sh start` for that commit takes it instead of playing the part. A balance pass is also written to `~/.cache/hitl-ci/balance/`, where `ci-local.sh` looks, so a release of the same sim inputs skips `test:balance`.
 
