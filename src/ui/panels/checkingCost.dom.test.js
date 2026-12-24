@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect } from 'vitest';
-import { checkingLine } from './automation.js';
+import { checkingLine, automationPanel } from './automation.js';
 import { fullFunctionCost } from './models.js';
 import { automationWeeklyCost } from '../../sim/economy.js';
 import { createMockSim } from '../../dev/mockSim.js';
@@ -41,6 +41,21 @@ describe('what checking the agents costs, in words', () => {
     const quoted = fullFunctionCost(s, model);
     s.automation.support.level = 1;
     expect(quoted).toBeCloseTo(automationWeeklyCost(s, 'support'));
+  });
+
+  it('moves each function’s price with the total when somebody starts checking', () => {
+    const s = company(0, 95);
+    s.automation.support.level = 0.5;
+    const panel = automationPanel({ getState: () => s, act: () => ({ ok: true }), sfx: () => {}, open: () => {} });
+    const money = (el) => Number(el.textContent.replace(/[^0-9]/g, ''));
+    const rows = () => [...panel.el.querySelectorAll('.autorow .ro')].filter((e) => /^\$[\d,]+\/wk$/.test(e.textContent)).map(money);
+    const before = rows();
+    for (const p of s.staff) p.assignment = { type: 'oversight', targetId: null };
+    panel.update(s);
+    const after = rows();
+    expect(after.length).toBe(2);
+    expect(after[0]).toBeLessThan(before[0]);
+    expect(after[0]).toBe(Math.round(automationWeeklyCost(s, 'engineering')));
   });
 
   it('blames low Rigor when every hour is covered', () => {

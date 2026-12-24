@@ -221,6 +221,9 @@ function panelOf(ctx, tab) {
           setClass(meanEl, `num ${avg < 35 && ppl.length ? 'bad-t' : avg < 55 && ppl.length ? 'warn-t' : ''}`);
           setText(whoEl, ppl.length ? `${ppl.length} affected, meaning ` : 'Nobody affected');
         });
+        const priceEl = h('span.ro');
+        // The price follows who is checking, which changes without the rows being drawn again.
+        bind((st) => setText(priceEl, st.automation[fn]?.level > 0 ? `${fmtMoney(fnCost(st, fn))}/wk` : ''));
         const ov = fnOversight(s, fn);
         const debt = (DEBT[fn] ?? 0) * a.level;
         rows.append(h('div.autorow', { class: `${a.level > 0 ? 'lit' : ''}${cap <= 0 ? ' capped' : ''}` },
@@ -230,7 +233,7 @@ function panelOf(ctx, tab) {
           h('div.readouts', null,
             cap < 1 ? h('span.ro.warn-t', null, icon('lock', { size: 12 }), ` ${capWhy}`) : null,
             cap > 0 ? h('span.ro.good-t', { text: outputText(s, fn) }) : null,
-            h('span.ro', { text: a.level > 0 ? `${fmtMoney(fnCost(s, fn))}/wk` : '' }),
+            priceEl,
             ov > 0 ? h('span.ro.warn-t', null, icon('oversight', { size: 12 }), ` ${hoursOfChecking(ov)}`) : null,
             debt > 0 ? h('span.ro.bad-t', null, icon('debt', { size: 12 }), debt < 0.05 ? ' a little messy code' : ` +${debt.toFixed(1)} messy code a week`) : null),
           h('div.whoaff', { title: who.map((p) => p.name).join(', ') }, whoEl, meanEl)));
