@@ -80,6 +80,8 @@
 .hitl .nx-c-fame { --bead-on: var(--yellow); }
 .hitl .nx-jump i { transition: none !important; }
 @media (prefers-reduced-motion: reduce) { .hitl .nx-wire i { transition: none !important; } }
+/* The strip takes the width the figures give the bar, and shows as many dates as fit, soonest first. */
+.hitl .nx .nx-calendar { width: 0; min-width: 100%; }
 .hitl .nx .nx-calendar { grid-column: 1 / -1; display: flex; gap: var(--space-5); align-items: center; padding: var(--space-1) var(--space-5) var(--space-2); border-top: 2px solid var(--line); font-size: var(--text-note); font-weight: 700; white-space: nowrap; overflow: hidden; min-height: 2em; }
 .hitl .nx .nx-calendar span::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 6px; border-radius: 50%; background: var(--frame); vertical-align: -1px; }
 .hitl .nx .nx-date-mark.nx-t-money::before { background: var(--debt) !important; }
