@@ -98,7 +98,7 @@ const EASED = (goal) => ({ js: `((g) => { if (!g) return window.__eased; const e
 
 // The decision card moved in from the screen's right edge and up, so a crop keeps a margin round
 // it and the page's corner controls don't cover it.
-const CARD_IN = `(() => { const st = document.createElement('style'); st.textContent = '#ui .modal.decision { translate: -180px -120px; }'; document.head.append(st); })();`;
+const CARD_IN = `(() => { const st = document.createElement('style'); st.textContent = '#ui .modal.decision { translate: -180px -120px; } #ui .nx-card { translate: -20px -30px; }'; document.head.append(st); })();`;
 
 // A staged decision opens at the snapshot the week before it, and the item answers the card itself, so the
 // index filter never names the choice a bot made: bot or balance changes cannot take the game away.
@@ -398,7 +398,7 @@ export const ITEMS = [
     setup: `(async () => { await ${PRE_UNTIL({ weeks: 120, bot: 'balanced', hit: "(c, ev) => ev.some((e) => e.type === 'launch')" })}; ${BARE}; })()`,
     actions: [...DISMISS_AT([0.1, 0.6, 1.5, 3, 4, 5, 6, 8, 10], { escape: false }), ...CHOOSE_WHEN(null, 0, 1, 20, 2)],
     screenshots: [44],
-    out: [{ path: 'img/launch.webp', size: '1920x1080', crop: { x: 0.2083, y: 0.2269, w: 0.5833, h: 0.5833 } }],
+    out: [{ path: 'img/launch.webp', size: '1920x1080', crop: { x: 160 / 1920, y: 180 / 1080, w: 1600 / 1920, h: 900 / 1080 } }],
   },
 
   // Event loops: the office in motion, no side panels.
@@ -513,21 +513,21 @@ export const ITEMS = [
     // A real game played by the squads bot (src/sim/bots.js), which forms squads once they unlock
     // and posts them to projects, so cohesion has time to build. Staff opens straight to the tab.
     id: 'site-still-squads', title: 'Landing page: the Squads tab in Staff', query: 'seed=8&speed=0', still: true, warmup: 0.5,
-    setup: `(async () => { await ${PLAY({ weeks: 400, bot: 'squads', until: 's.squads.length >= 2 && s.squads.some((q) => q.cohesion >= 0.5)', after: IN_OFFICE })}; })()`,
+    setup: `(async () => { await ${PLAY({ weeks: 400, bot: 'squads', until: 's.squads.length >= 2 && s.squads.some((q) => q.cohesion >= 0.5)', after: IN_OFFICE })}; ${BARE}; })()`,
     actions: [...CLEAR_EARLY, { at: 3.3, js: KEY('t', 'KeyT') }, { at: 4, js: CLICK_STARTS('Squads') }],
     screenshots: [4.6],
     // Cropped to the Squads tab card, starting at its own top edge, with the office below.
-    out: [{ path: 'img/squads.webp', size: '1280x720', crop: { x: 300 / 1920, y: 85 / 1080, w: 1340 / 1920, h: 710 / 1080 }, publishAs: 'site-still-squads' }], publish: true,
+    out: [{ path: 'img/squads.webp', size: '1280x720', crop: { x: 240 / 1920, y: 135 / 1080, w: 1680 / 1920, h: 945 / 1080 }, publishAs: 'site-still-squads' }], publish: true,
   },
 
   {
     // Automate it, and live with it: a stored Agents-era HQ run by the automate-everything bot, the week before
     // the runaway cloud bill. The office holds still under the card (the bill), so the camera pushes in on the hot rack.
     id: 'site-loop-automation', title: 'Landing page loop: the runaway cloud bill and the hot rack', query: 'seed=6&speed=1', seconds: 22, warmup: 0.5,
-    setup: `(async () => { await ${PIN_LOAD('cloud', { eventId: 'agent_runaway_spend', subjectId: null })}; ${BARE}; ${CARD_IN} })()`,
+    setup: `(async () => { await ${PIN_LOAD('cloud', { eventId: 'agent_runaway_spend', subjectId: null })}; ${BARE}; ${NO_SAY}; ${CARD_IN} })()`,
     actions: [...CLEAR_EARLY, { at: 0, js: MARK_MOMENTS }, ...CAMLOG(22), ...[10, 14, 18, 21].map(at => ({ at, js: `(() => {
       const s = window.__HITL.state, R = window.__hitlRender;
-      const card = document.querySelector('#ui .modal.decision');
+      const card = document.querySelector('#ui .modal.decision, #ui .nx-card:not([hidden])');
       if (s.gameOver || s.pendingDecision?.eventId !== 'agent_runaway_spend' || s.pendingDecision.stage?.prop !== 'rack_hot' || !R.props.current().some(p => p.prop === 'rack_hot') || !card?.getClientRects().length || !card.innerText.includes('The cloud bill has feelings')) throw new Error('capture: runaway cloud bill and hot rack must be up in a live office');
     })()` }))],
     // The camera holds still on the rack, so the loop's two ends frame the same.
@@ -536,7 +536,7 @@ export const ITEMS = [
     screenshots: [10, 14, 18],
     // Cropped round the smoking rack and the bill card, from after the incident footer has left
     // the card (so the blend at the loop point never changes the card) and people have stopped walking.
-    out: [{ ...LOOP('automation', 16.5, 4.3, { x: 0.2396, y: 0.0185, w: 0.7083, h: 0.7083 }, 29), xfade: 0.8 }],
+    out: [{ ...LOOP('automation', 16.5, 4.3, { x: 480 / 1920, y: 230 / 1080, w: 1440 / 1920, h: 810 / 1080 }, 29), xfade: 0.8 }],
   },
 
   // New on the page: Yak, the Office Space nods, and decisions you can see.
@@ -550,6 +550,8 @@ export const ITEMS = [
       ...CLEAR_EARLY, ...DISMISS_AT([4, 5, 6, 12, 18, 24, 28, 30, 31, 32, 32.5, 32.9], { escape: false }),
       // The launch results card (its button reads "Nice!") can land any time after the first 30 s of play.
       ...[36, 40, 44, 48, 52, 56, 58, 59, 59.4, 59.8].map((at) => ({ at, js: CLEAR_CARDS })), ...CHOOSE_WHEN('outage_unfixable', 2, 1, 64, 1), ...CHOOSE_WHEN(null, 0, 1, 64, 1),
+      // The new interface keeps the full Yak folded until the small one's Reply is pressed.
+      { at: 9.2, js: "document.querySelector('#ui .nx-yak button')?.click()" },
       { at: 9.5, js: CLICK_SEL('.chat.yak .ysz[aria-label="large size"]') },
       { at: 10, js: CLICK_SEL('.ypost-btn') },
       { at: 11, js: `(() => {
@@ -565,10 +567,10 @@ export const ITEMS = [
       ...[11.5, 16, 22, 28, 32, 48, 59].map((at) => ({ at, js: `[...document.querySelectorAll('.chat.yak button')].find((b) => b.getClientRects().length && b.textContent.trim().startsWith('#random'))?.click()` })),
       { at: 59.5, js: "(async () => { const m = document.querySelector('.chat.yak .msg[data-id=\"' + CSS.escape(window.__yakMeme.id) + '\"]'); m?.scrollIntoView({ block: 'start' }); const img = m?.querySelector('.ymeme-img'); if (!img) throw new Error('yak: missing displayed image'); await img.decode(); })()" },
       { at: 60, js: 'window.__frameYak()' },
-      YAK_CHECK(60.1, { crop: [376 / 1920, 190 / 1080, 1168 / 1920, 730 / 1080] }),
+      YAK_CHECK(60.1, { crop: [232 / 1920, 50 / 1080, 1450 / 1920, 906 / 1080] }),
     ],
     screenshots: [11.1, 60.1],
-    out: [{ path: 'img/yak-backfire.webp', size: '1280x800', from: 60.1, crop: { x: 376 / 1920, y: 190 / 1080, w: 1168 / 1920, h: 730 / 1080 } }], publish: true,
+    out: [{ path: 'img/yak-backfire.webp', size: '1280x800', from: 60.1, crop: { x: 232 / 1920, y: 50 / 1080, w: 1450 / 1920, h: 906 / 1080 } }], publish: true,
   },
   {
     // No follow camera: the game's own swoop lies beside the printer for the blows, and a follow turns it off.
