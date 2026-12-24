@@ -2,6 +2,19 @@
 import { expect, it } from 'vitest';
 import { createGame } from '../../sim/state.js';
 import { companySheet, fallenNumbers } from './companySheet.js';
+import { TRENDS } from '../../data/trends.js';
+import { trendEffects, trendName, trendSummary } from '../content.js';
+
+it('says the market trend with its weeks left, and Fame once there is some', () => {
+  const s = createGame({ seed: 11 });
+  s.market = { ...s.market, trend: 'steady' };
+  expect(companySheet(s).textContent).not.toMatch(/Fame|Market trend/);
+  const id = Object.keys(TRENDS).find((k) => trendEffects(k).length);
+  s.market = { ...s.market, trend: id, trendWeeksLeft: 7 };
+  s.fame = 32;
+  const text = companySheet(s).textContent;
+  for (const part of ['Fame', '32 of 100', 'Market trend', trendName(id, s), '7 weeks left', trendSummary(id)]) expect(text).toContain(part);
+});
 
 it('names what has fallen lately, once it has been shown, and stays quiet over a low but steady number', () => {
   const s = createGame({ seed: 11 });

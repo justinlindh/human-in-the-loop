@@ -4,7 +4,7 @@ import { h, fmtMoney } from '../dom.js';
 import { totalMrr, liveProducts, groupEffects, effectLine } from '../hud.js';
 import { boxRevenue } from '../../sim/boxed.js';
 import { committed } from '../../sim/needs.js';
-import { capacityOf } from '../content.js';
+import { capacityOf, trendName, trendText, trendSummary } from '../content.js';
 
 const FALL = 5, FALL_WEEKS = 4;
 // How far brand and know-how have dropped lately, or 0 for a drop too small to act on.
@@ -40,6 +40,7 @@ export const SAYS = {
   'Know-how': 'Know-how is how well your people understand your own systems. Let it run low and messy code piles up faster.',
   Income: 'What customers pay you each month for your live products.',
   Team: 'People here, out of the room you have for them.',
+  Fame: 'Fewer customers leave, and hiring costs less. Fame campaigns raise it, and it fades slowly.',
 };
 const SAYS_BOXES = 'What your boxed copies sell each week.';
 
@@ -52,6 +53,16 @@ function figure(name, value, bad, text = SAYS[name]) {
     onclick: () => { says.hidden = !says.hidden; key.setAttribute('aria-expanded', String(!says.hidden)); },
   }, h('span', { text: name }), h('b', { text: value }));
   return [key, says];
+}
+
+// The market trend for as long as it lasts, and what it does.
+function trend(s) {
+  const id = s.market?.trend;
+  if (!id || id === 'steady') return null;
+  return [h('h3', { text: 'Market trend' }), h('div.nx-cs-effect', null,
+    h('div.nx-cs-row', null, h('b', { text: trendName(id, s) }), h('span', { text: `${weeks(s.market.trendWeeksLeft)} left` })),
+    h('div', { text: trendText(id, s) }),
+    h('div', { text: trendSummary(id) }))];
 }
 
 // `seen`, where given, holds what the bar has introduced: a figure not yet in it is left off.
@@ -69,6 +80,9 @@ export function companySheet(s, seen = null) {
     has('ik') ? figure('Know-how', outOf(s.institutionalKnowledge, fall.ik), !!fall.ik) : null,
     has('income') ? figure('Income', income(s), false, boxesOnly ? SAYS_BOXES : SAYS.Income) : null,
     figure('Team', `${s.staff.length} of ${capacityOf(s)} desks`),
+    // Fame shows once there is some to show.
+    s.fame > 0 ? figure('Fame', outOf(s.fame)) : null,
+    trend(s),
     h('h3', { text: 'Effects' }),
     effects.length ? effects.map((e) => h('div.nx-cs-effect', null,
       h('div.nx-cs-row', null, h('b', { text: e.label }), h('span', { text: `${weeks(e.untilWeek - s.week)} left` })),
