@@ -1,0 +1,82 @@
+// Who a product is for (#3131): how well it fits them, and the campaign that runs for them at every release.
+import { B } from './balance.js';
+import { newId, sum } from './util.js';
+import { findProduct, liveProducts, updatedStats } from './projects.js';
+import { totalMrr } from './products.js';
+import { CHANNELS } from '../data/channels.js';
+import { periodChannel } from '../data/early-eras.js';
+import { AUDIENCE_DATA } from '../data/audiences.js';
+
+export const AUDIENCES = Object.keys(AUDIENCE_DATA);
+export const isAudience = (id) => AUDIENCES.includes(id);
+
+// The three asks of an audience and how many the target meets, or null for no such audience. target is a project, a
+// product, or { category, angle } for one that isn't started. An ask that can't be known yet is null. An update's
+// project counts as its product with the update in it.
+export function audienceFit(state, target, audience) {
+  if (!isAudience(audience)) return null;
+  const { want, categories, angles, stat } = AUDIENCE_DATA[audience];
+  const { category, angle } = target;
+  const updated = target.kind === 'update' ? findProduct(state, target.productId) : null;
+  const stats = updated ? updatedStats(updated, target) : target.stats;
+  const firstOfKind = () => !liveProducts(state).some((p) => p.category === category && p.id !== target.id && p.id !== target.productId);
+  const work = stats ? sum(Object.values(stats)) : 0;
+  const need = B.audience.need[audience];
+  // The small addition keeps a share that isn't exact in floating point from rounding down a whole percent.
+  const have = work > 0 ? Math.floor(100 * stats[stat] / work + 1e-9) : null;
+  const asks = [
+    { key: 'kind', want, met: category ? (categories ? categories.includes(category) : firstOfKind()) : null },
+    { key: 'approach', met: angle ? angles.includes(angle) : null },
+    { key: 'strength', stat, have, need, met: have === null ? null : have >= need },
+  ];
+  return { met: asks.filter((a) => a.met).length, asks };
+}
+
+// The audience a target fits best, the first of them when two fit the same.
+export const bestAudience = (state, target) => AUDIENCES.reduce((best, id) =>
+  (audienceFit(state, target, id).met > audienceFit(state, target, best).met ? id : best));
+
+// What the campaign for an audience would be if it ran today. hype and brand are totals, before the product's fit and
+// the marketers.
+export function audienceCampaign(state, audience) {
+  const { cost, incomeWeeks, hypeWeeks, brandWeeks, hype, brand } = B.audience;
+  return {
+    name: periodChannel(state.era.id, CHANNELS[AUDIENCE_DATA[audience].channel]).name,
+    cost: Math.max(cost, Math.round(incomeWeeks * totalMrr(state) * 12 / 52)),
+    hypeWeeks, brandWeeks, hype: hype[audience], brand: brand[audience],
+  };
+}
+
+// What a running audience campaign brings this week, before the marketers.
+export function campaignWeek(c) {
+  const { hypeWeeks, brandWeeks, hype, brand } = B.audience;
+  const gone = Math.max(hypeWeeks, brandWeeks) - c.weeksLeft;
+  return {
+    hype: gone < hypeWeeks ? c.strength * hype[c.audience] / hypeWeeks : 0,
+    brand: gone < brandWeeks ? c.strength * brand[c.audience] / brandWeeks : 0,
+  };
+}
+
+// Counts a released product's fit, saves it and starts its campaign: paid at a first launch, smaller and free at an
+// update. A first launch that nobody picked an audience for is free too, since nobody was told a price.
+export function releaseToAudience(state, product, { first }) {
+  if (!B.audience.enabled) return;
+  const picked = product.audience !== null && product.audience !== undefined;
+  if (!picked) product.audience = bestAudience(state, product);
+  const { audience } = product;
+  const { met, asks } = audienceFit(state, product, audience);
+  const { name, cost: price } = audienceCampaign(state, audience);
+  const cost = first && picked ? price : 0;
+  const ran = state.cash >= cost || cost === 0;
+  product.audienceFit = { met, asks, campaign: !ran ? 'noCash' : first ? 'ran' : 'update', name, cost };
+  if (!ran) return;
+  state.cash -= cost;
+  const { campaign, update, hypeWeeks, brandWeeks } = B.audience;
+  state.campaigns.push({
+    id: newId(state, 'c'), channel: null, audience, name, strength: campaign[met] * (first ? 1 : update),
+    productId: product.id, projectId: null, weeksLeft: Math.max(hypeWeeks, brandWeeks),
+  });
+}
+
+// What a product's fit multiplies its appeal by; 1 for one whose fit has never been counted.
+export const fitAppeal = (product) => (B.audience.enabled && product.audienceFit ? B.audience.sells[product.audienceFit.met] : 1);

@@ -1,10 +1,16 @@
+import { B } from '../sim/balance.js';
+
 // Systems that appear as the company grows. reason: the refusal text while locked.
 // explainer: the one-card "New!" text (what it is, why it matters now).
 // when(state, h): h = { eraIndex }. era: arrives with that era (shown on the era card, not spaced out).
 export const UNLOCKS = [
   {
     key: 'marketing', name: 'Marketing', reason: 'Unlocks with your first launch',
-    explainer: 'You have a product. Now people need to hear about it. Campaigns build hype; hype brings customers; too much hype and the press calls you a fraud.',
+    get explainer() {
+      return B.audience.enabled
+        ? 'You have a product, and every launch now comes with its own campaign. Put marketers here to make those louder. Hype brings customers; too much hype and the press calls you a fraud.'
+        : 'You have a product. Now people need to hear about it. Campaigns build hype; hype brings customers; too much hype and the press calls you a fraud.';
+    },
     when: (s) => s.stats.launches >= 1,
   },
   {

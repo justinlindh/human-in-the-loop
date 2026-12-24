@@ -177,6 +177,10 @@ function normalize(state) {
   for (const p of state.products) p.reviewBase ??= p.score;
   for (const p of state.products) { p.causeOrder ??= []; p.releaseFreshness ??= null; p.scoreReason ??= null; p.scoreParts ??= null; }
   for (const p of state.products) p.launchNote ??= false;
+  // Whoever a product is for is picked at its next release when nobody was asked.
+  for (const x of [...state.projects, ...state.products]) x.audience ??= null;
+  for (const p of state.products) p.audienceFit ??= null;
+  for (const c of state.campaigns) { c.audience ??= null; c.name ??= null; c.strength ??= null; }
   // Without a record of the categories launched in, they are those of every product but the ones from before a takeover
   // and the ones bought with a company, which have no reviews and no reason for their score.
   const launched = (p) => (p.reviews?.length || p.scoreReason) && p.launchedWeek > (state.founding?.takeoverWeek ?? -1);

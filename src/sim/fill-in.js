@@ -15,15 +15,15 @@ const best = (list, score) => list.reduce((a, b) => (a === null || score(b) > sc
 const easyAngle = (a) => !ANGLES[a].agentic;
 const easyCategory = (c) => !CATEGORIES[c].compliance;
 
-// { category, angle, model, size, why } for the New Product form.
+// { category, angle, model, size, why, audience } for the New Product form.
 // why: 'starter' (a good first product), 'known' (a pair the player has shipped, by the fit they saw) or 'new' (one
 // they haven't tried, so its fit is unknown). Picks come from the game's seed and the week, never from the random
-// stream, so the form gives one answer all week.
+// stream, so the form gives one answer all week. Only a starter says who it is for; the player picks for the rest.
 export function fillInProduct(state) {
   const { unlockedCategories, unlockedAngles } = state.market;
   const trend = TRENDS[state.market.trend] ?? TRENDS.steady;
   const pick = (what, list, week = 0) => list[Math.floor(next(sideRng(state.seed, `fill:${what}`, week)) * list.length)];
-  const answer = ([category, angle], why) => ({ category, angle, size: 'small', why,
+  const answer = ([category, angle], why) => ({ category, angle, size: 'small', why, audience: why === 'starter' ? 'everybody' : null,
     model: ANGLES[angle].ai ? Object.keys(state.models).find((m) => state.models[m].available && !state.models[m].deprecated) ?? null : null });
   // The company's products in a category, counting those being built.
   const taken = [...liveProducts(state), ...state.projects.filter((j) => j.kind === 'new')].map((x) => x.category);

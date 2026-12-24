@@ -150,6 +150,12 @@ function optionsFor(state, a) {
   const policyOpen = (id) => isUnlocked(state, `policy.${id}`) && !state.policies[id];
   const products = live(state);
   const building = (kind, productId) => state.projects.some((j) => j.kind === kind && (productId === undefined || j.productId === productId));
+  // More buzz for a product: a campaign, or with "who is it for" on, an update, which brings one of its own.
+  const promote = (p, text, ...arg) => {
+    if (!p) return;
+    if (!B.audience.enabled) { if (isUnlocked(state, 'marketing')) opt(text, 'marketing', ...arg); }
+    else if (freeBuilders(state) && !building('update', p.id)) opt(`Ship an update for ${p.name}, its campaign is free`, 'build', p.id);
+  };
   const [topic, id] = a.key.split(':');
   const person = (pid) => state.staff.find((p) => p.id === pid);
   const unmentored = state.staff.filter((p) => p.seniority === 'junior' && p.mood !== 'away' && !hasMentor(state, p));
@@ -159,7 +165,7 @@ function optionsFor(state, a) {
   switch (topic) {
     case 'runway': {
       putOn('sales', 'sales');
-      if (isUnlocked(state, 'marketing') && products.length) opt('Run a campaign for your best seller', 'marketing');
+      promote([...products].sort((x, y) => y.mrr - x.mrr)[0], 'Run a campaign for your best seller');
       const paid = Object.keys(state.policies).find((pid) => state.policies[pid] && POLICIES[pid] && policyCost(state, pid) > 0);
       if (paid) opt(`Switch off ${POLICIES[paid].name}; it costs money every week`, 'policies', paid);
       else if (products.length >= 2) {
@@ -230,7 +236,7 @@ function optionsFor(state, a) {
     case 'oneProduct': {
       opt('Start a new product', 'build');
       const second = [...products].sort((x, y) => y.mrr - x.mrr)[1];
-      if (second && isUnlocked(state, 'marketing')) opt(`Run a campaign for ${second.name}`, 'marketing', second.id);
+      promote(second, `Run a campaign for ${second?.name}`, second?.id);
       break;
     }
     case 'unusedPolicy':

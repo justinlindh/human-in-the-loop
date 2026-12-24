@@ -38,6 +38,7 @@ import { fillInProduct } from './fill-in.js';
 import { advice } from './advisors.js';
 import { companyChoices, costlyChoices } from './sizes.js';
 import { careerPaths } from './progression.js';
+import { AUDIENCES, bestAudience } from './audience.js';
 
 // Where the events of the bots' own dispatches go while botTurn or botDecide runs (null: dropped).
 let sink = null;
@@ -82,9 +83,17 @@ const bestModel = (s, prefer) => prefer.find((m) => s.models[m].available && !s.
 const cheapestModel = (s) => Object.keys(s.models).filter((m) => s.models[m].available && !s.models[m].deprecated)
   .sort((a, b) => MODELS[a].autoCost * s.models[a].costMult - MODELS[b].autoCost * s.models[b].costMult)[0];
 
-function startNew(s, size, model) {
+// Who a bot says a product is for: the best fit that shows in the form with a chance of `right`, else any of the
+// three. Its dice are its own, never the game's random stream.
+function pickAudience(s, category, angle, right = 0) {
+  if (!B.audience.enabled) return null;
+  const dice = sideRng(s.seed, 'bot:audience', s.week);
+  return next(dice) < right ? bestAudience(s, { category, angle }) : AUDIENCES[Math.floor(next(dice) * AUDIENCES.length)];
+}
+
+function startNew(s, size, model, right = 0) {
   const combo = bestCombo(s);
-  return { type: 'startProject', kind: 'new', name: botProductName(s, combo.c), category: combo.c, angle: combo.a, model, size };
+  return { type: 'startProject', kind: 'new', name: botProductName(s, combo.c), category: combo.c, angle: combo.a, model, size, audience: pickAudience(s, combo.c, combo.a, right) };
 }
 
 function assignAll(s, people, projectId) {
@@ -434,7 +443,7 @@ function balanced(s) {
   const parallel = Math.max(1, Math.floor(builders(s).length / B.botBuildersPerProject));
   if (s.projects.filter((j) => j.kind === 'new').length < parallel && s.cash > 15000) {
     const size = s.officeStage >= 1 && s.cash > 200000 ? 'large' : s.cash > 60000 && builders(s).length >= 3 ? 'medium' : 'small';
-    dispatch(s, startNew(s, size, model));
+    dispatch(s, startNew(s, size, model, B.audience.botRight));
   }
   maintainProducts(s);
   if (useSquads) staffSquads(s);
@@ -483,7 +492,7 @@ function sensible(s) {
   if (!s.policies.async_standups) dispatch(s, { type: 'setPolicy', id: 'async_standups', on: true });
   if (s.week <= 2 && s.stats.hires < (s.flags.botEarlyHires ?? 1)) act(s, hireBest(s, (c) => c.role === 'engineer' && c.seniority !== 'senior', (a, b) => skillSum(b) - skillSum(a)));
   if (s.week < 52) {
-    if (!s.projects.some((j) => j.kind === 'new') && s.cash > 5000) dispatch(s, startNew(s, 'small', 'chatgbt'));
+    if (!s.projects.some((j) => j.kind === 'new') && s.cash > 5000) dispatch(s, startNew(s, 'small', 'chatgbt', B.audience.botRight));
     const pj = s.projects.find((j) => j.kind === 'new');
     if (pj) act(s, assignAll(s, builders(s).filter((p) => p.assignment.type !== 'project' && (p.assignment.type !== 'maintenance' || !liveProducts(s).length || builders(s).filter((q) => q.assignment.type === 'maintenance').length > 1)), pj.id));
     for (const p of launchedThisWeek(s)) dispatch(s, { type: 'runCampaign', channel: 'launch', productId: p.id });
@@ -508,9 +517,9 @@ function takeOffers(s, noHelper = () => {}) {
   if (s.stats.launches > 0) act(s, upgradeIfRich(s, 1.5, true));
 
   if (!s.projects.some((j) => j.kind === 'new')) {
-    const { category, angle, model, size } = fillInProduct(s);
+    const { category, angle, model, size, audience } = fillInProduct(s);
     const team = builders(s).filter((p) => p.assignment.type === 'idle' || (p.founder && p.assignment.type !== 'project'));
-    const res = team.length ? dispatch(s, { type: 'startProject', kind: 'new', name: botProductName(s, category), category, angle, model, size }) : { ok: false };
+    const res = team.length ? dispatch(s, { type: 'startProject', kind: 'new', name: botProductName(s, category), category, angle, model, size, audience: audience ?? pickAudience(s, category, angle) }) : { ok: false };
     if (res.ok) act(s, assignAll(s, team, res.projectId));
   }
   for (const p of liveProducts(s)) {

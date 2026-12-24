@@ -127,7 +127,8 @@ export const B = {
   // helped it, below that whatever cost it `heldBack` or more; an update that moved by `same` or less is about as good
   // as the last version; a part that did less than `noticed` is never named.
   scoreReason: { good: 8, heldBack: 0.3, same: 0.2, noticed: 0.05 },
-  migrationPoints: 250, updatePointsMult: 0.3, refactorPoints: 450, craftPoints: 320,
+  // updateKeeps: the share of a product's own work that is left once an update's work is added.
+  migrationPoints: 250, updatePointsMult: 0.3, updateKeeps: 0.6, refactorPoints: 450, craftPoints: 320,
   appealExp: 1.5, noveltyAppealPer: 1 / 6, appealScale: 5, sizeAppeal: { small: 1, medium: 1.4, large: 2 }, incumbentStrengthGrowth: 0.03, cloneStrength: 60,
   marketScale: 0.15, adoptionStart: 0.4, adoptionPerYear: 0.06, incumbentErosion: 0.002, erosionScore: 8, candidateSkillPerYear: 2.5,
   acquisitionRate: 0.04, hypeAcquisition: 0.0012,
@@ -138,6 +139,15 @@ export const B = {
   // A campaign brings `base` of its hype and brand with nobody on marketing, `perMarketer` more for each full-strength
   // marketer, `most` at best. marketingAppeal: how much more appealing a marketer as good as it gets makes every product.
   campaignTeam: { base: 0.7, perMarketer: 0.3, most: 2.5 }, marketingAppeal: 0.03,
+  // Who a product is for. need: the share of the work, in percent, that each audience's strength asks for. hype and
+  // brand: what their campaign brings in all, over hypeWeeks and brandWeeks. It costs incomeWeeks of revenue and at
+  // least `cost`; an update repeats it for free at `update` of its strength. By asks met, 0 to 3: campaign multiplies
+  // what it brings, sells the product's appeal. botRight: how often a careful bot picks the best fit.
+  audience: {
+    enabled: false, need: { everybody: 27, fans: 14, companies: 26 },
+    hype: { everybody: 50, fans: 35, companies: 20 }, hypeWeeks: 6, brand: { everybody: 19, fans: 26, companies: 31 }, brandWeeks: 26,
+    cost: 5000, incomeWeeks: 1, update: 0.2, campaign: [0.4, 0.7, 1.1, 1.4], sells: [0.8, 0.93, 1.05, 1.15], botRight: 0.75,
+  },
   autoMarketingBrandPenalty: 0.6, wrapperGap: 2.5, wrapperBrandHit: 4,
   showHnEveryWeeks: 6, cloneChanceBase: 0.012, cloneChanceYearGrowth: 0.35, cloneDecay: 0.01,
   copyDelayWeeks: [26, 52], copyNoveltyMult: 0.5, copyIncumbentMult: 1.08,
