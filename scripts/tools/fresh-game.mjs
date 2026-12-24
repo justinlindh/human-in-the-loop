@@ -6,7 +6,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'n
 import { extname, join, normalize, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { chromium } from 'playwright';
-import { glArgs, glMode, rendererMatches } from '../lib/gl.js';
+import { PAGE_LOAD_TIMEOUT, glArgs, glMode, rendererMatches } from '../lib/gl.js';
 import { waitForBoot } from '../lib/boot.js';
 import { FROM } from './fresh-words.mjs';
 
@@ -124,6 +124,7 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
     throw e;
   }
   const page = context.pages()[0] ?? await context.newPage();
+  page.setDefaultNavigationTimeout(PAGE_LOAD_TIMEOUT);
   await page.addInitScript(`window.__openQuestions = ${openQuestions}`);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));

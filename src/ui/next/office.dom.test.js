@@ -18,8 +18,20 @@ function office(chairs, { spotlight = null } = {}) {
   const o = createOffice({ root, getRenderer: () => renderer });
   const onClick = vi.fn();
   const show = (plus, now = 1000) => { o.set([{ seat: Object.keys(chairs)[0], plus, text: 'Hire for this desk', onClick }]); o.place(now); return root.querySelector('.nx-deskmark'); };
-  return { root, show, onClick };
+  return { root, show, onClick, place: (now) => o.place(now) };
 }
+
+it('looks for something over a mark that has not moved only twice a second', () => {
+  const t = office({ d1: [100, 200] });
+  const hit = vi.fn(() => null);
+  document.elementFromPoint = hit;
+  t.show(true, 1000);
+  const once = hit.mock.calls.length;
+  for (let now = 1100; now < 1500; now += 100) t.place(now);
+  expect(hit.mock.calls.length).toBe(once);
+  t.place(1500);
+  expect(hit.mock.calls.length).toBe(2 * once);
+});
 
 it('marks the chair with a named "+" that opens hiring', () => {
   const t = office({ d1: [100, 200] });

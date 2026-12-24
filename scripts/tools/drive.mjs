@@ -27,7 +27,7 @@
 //          a WebM per size; --json <file> writes the collected eval, count and expect results.
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
-import { glMode, holdRenderLock, launchChromium } from '../lib/gl.js';
+import { PAGE_LOAD_TIMEOUT, glMode, holdRenderLock, launchChromium } from '../lib/gl.js';
 import { waitForBoot } from '../lib/boot.js';
 import { MENUS, NEXT_MENUS, SURFACES, menuButton } from './ui-surfaces.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -43,6 +43,12 @@ function parseArgs(argv) {
     else { out[a.slice(2)] = next; i++; }
   }
   return out;
+}
+const NEEDS_ARG = ['seed', 'mock', 'play', 'until', 'sizes', 'quality', 'query', 'steps', 'steps-file', 'setup', 'setup-file', 'out', 'name', 'json'];
+export function checkArgs(args) {
+  const bare = NEEDS_ARG.find((k) => args[k] === true);
+  if (bare) throw new Error(`drive: --${bare} wants a value`);
+  return args;
 }
 const SIZES = { desktop: [1920, 1080, false], laptop: [1440, 900, false], small: [1024, 640, false], hd720: [1280, 720, false], phone: [390, 844, true] };
 export function parseSize(name) {
@@ -165,6 +171,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const args = parseArgs(process.argv.slice(2));
   let sizes, steps, seeded = {};
   try {
+    checkArgs(args);
     seeded = await storageEntries({ saves: args.saves, storageFile: args['storage-file'], seed: args.seed === undefined || args.seed === true ? 1 : args.seed });
     sizes = String(args.sizes ?? 'desktop').split(',').map(parseSize);
     steps = checkSteps(args.steps ? JSON.parse(args.steps) : args['steps-file'] ? JSON.parse(readFileSync(args['steps-file'], 'utf8')) : []);
@@ -198,7 +205,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
           } catch { /* storage blocked */ }
         }, seeded);
       }
-      const page = await c.newPage(); page.setDefaultTimeout(10000);
+      // The short limit is for actions; a page load keeps the longer one.
+      const page = await c.newPage(); page.setDefaultTimeout(10000); page.setDefaultNavigationTimeout(PAGE_LOAD_TIMEOUT);
       const errors = [];
       page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
       page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });

@@ -32,6 +32,10 @@ export function standupText(line, context, state) {
   return project && template ? template.replaceAll('{project}', project.name).replaceAll('{pct}', String(Math.floor(100 * project.progress / project.pointsNeeded))) : line.text;
 }
 
+// The mark over someone with no line to say: burnt out, tired, or none for someone rested who has
+// nothing to do and has said so often enough.
+export const silentMark = (staff, tired) => (staff.mood === 'burnout' ? 'zzz' : tired ? 'sweat' : null);
+
 // A turn owns its reading hold only after show accepts it. Status can wait for arrival or drop a leaver.
 export function createStandupSpeech(lines) {
   let index = 0, wait = 0;

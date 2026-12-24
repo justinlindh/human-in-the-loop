@@ -63,6 +63,7 @@ import { retireOptions, ipoChecklist } from './retire.js';
 import { dealBeats } from './deals.js';
 import { createMailButton, letterArrived, mailOn } from './mail.js';
 import { pressesControl, letGoIn } from './switch.js';
+import { watchStateClasses } from './stateClasses.js';
 import { cardOptions, showCard } from './cards.js';
 import { watchPresses, pressCue } from './pressSound.js';
 import { GOALS, GOAL, goalReward, unlockInfo, CATALOG, agentsHere } from './v2content.js';
@@ -79,6 +80,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   const layer = h('div.hitl');
   root.append(layer);
   letGoIn(layer);
+  watchStateClasses(layer);
   const cardOpts = cardOptions(globalThis.location?.search);
   if (cardOpts) showCard(layer, cardOpts);
   setPortraitSource(() => controls.renderer ?? controls.getRenderer?.() ?? null);
@@ -391,7 +393,8 @@ export function createUI({ root, getState, dispatch, controls }) {
     resolutionFor: (d, s) => resolutions.forDecision(d, s),
     choose: (i) => { if (act({ type: 'resolveDecision', choice: i }).ok) sfx('confirm'); },
     // No card, film or placement has the screen, so a tip can be read.
-    quiet: () => !(holdForMoment() || spotlightActive() || ctx.modal || buildMode.on || announcer.open || popups.open || popups.launchOpen || popups.letterOpen || settings.isOpen),
+    // A result line stands where a phone's tip does.
+    quiet: () => !(captions.resultUp || holdForMoment() || spotlightActive() || ctx.modal ||buildMode.on || announcer.open || popups.open || popups.launchOpen || popups.letterOpen || settings.isOpen),
   }) : null;
   if (next) ctx.closeDrawer = next.closeDrawer;
   if (next) chatNews = (text, opts) => {

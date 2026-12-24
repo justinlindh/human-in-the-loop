@@ -2,7 +2,7 @@
 // help, their skills, and the rest behind two buttons. Reads state; acts through ctx.act.
 import { h, setText, fmtMoney } from '../dom.js';
 import { MOOD_INFO, roleName } from '../content.js';
-import { portraitLive } from '../widgets.js';
+import { portraitLive, withMood } from '../widgets.js';
 import { createWire } from '../next/beads.js';
 import { createTube } from '../next/tube.js';
 import { STATS } from '../stats.js';
@@ -116,7 +116,7 @@ export function personPage(ctx, s, p, bind, parts) {
     h('div.nx-pp-head', { dataset: { staff: p.id } }, parts.back, h('h2', { text: p.name }), parts.pager),
     parts.landing,
     h('div.nx-pp-card', null,
-      portraitLive(p, 72),
+      withMood(portraitLive(p, 72), p.mood, 26),
       h('div.nx-pp-now', null, title,
         // Coasting has no number of its own, so it is named.
         p.mood === 'coasting' ? h('span.nx-p-flag', { text: mood.name }) : null,
@@ -128,7 +128,7 @@ export function personPage(ctx, s, p, bind, parts) {
     h('section', null,
       h('h3', null, h('span', { text: 'Skills' }), h('span.nx-pp-aside', { text: `${p.seniority} ${roleName(p.role).toLowerCase()}, level ${p.level}` })),
       h('div.nx-pp-skills', null, ...STATS.map((st) => skill(bind, p, st)))),
-    h('div.nx-pp-foot', null, toggle('growth', 'Growth'), toggle('work', 'Other work'), see, parts.leave),
+    h('div.nx-pp-foot', null, toggle('growth', 'Growth'), toggle('work', p.assignment?.type === 'idle' && p.mood !== 'away' ? 'Give work' : 'Other work'), see, parts.leave),
     parts.open === 'work' ? h('div.nx-pp-more', null, h('p', null, h('b', { text: `${jobTitle(p)}. Doing: ` }), doingText(s, p)), parts.assign, parts.acts) : null,
     parts.open === 'growth' ? h('div.nx-pp-more', null, ...parts.growth) : null,
   ].filter(Boolean);

@@ -9,6 +9,7 @@ import { stageLayout, createNav, placedTransform, footprint, tileCenter, spansMe
 import { surfaceMaterial, surfaceTexture, carpetColor, metreUV, matSheet } from './surfaces.js';
 import { eraArtActive, eraArtCrt, throwbackCrt } from './era-art.js';
 import { createLedBatch } from './led-batch.js';
+import { SEEN_THROUGH, seeThrough, boardPanel, hidesSomeone, stepPanel, createBoardSheets } from './see-through.js';
 
 const T = 0.2;            // wall thickness
 const SILL_Z = 0.18;       // a window sill's centre, out from the wall's centre line (0.15 m into the room)
@@ -768,9 +769,6 @@ function addExpansion(L, statics) {
   }
 }
 
-// Builds one stage shell: slab, floor, walls, windows, and the door. Furniture is placed separately.
-const COLUMN_FADE = 0.25;      // opacity of a column standing in front of someone
-
 // A stage's columns. A solid one is a shaft and a cap drawn as the walls are, with their materials and
 // so their shaders, and casts a shadow. Those fading in or out are an instanced see-through pair with
 // a per-instance opacity, always in the scene, empty or not: its shaders are built with the office
@@ -780,21 +778,8 @@ export function makeColumns(L, columns) {
   // roundedBox geometry is shared by everything of that size: move copies, never the shared one.
   const shaft = metreUV(roundedBox(0.34, H, 0.34, 0.03), 'plaster').translate(0, H / 2, 0);
   const capGeo = roundedBox(0.38, 0.04, 0.38, 0.01).clone().translate(0, H + 0.02, 0);
-  const faded = (base) => {
-    const m = base.clone();
-    m.transparent = true;
-    m.depthWrite = false;
-    m.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aOpacity;\nvarying float vOpacity;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOpacity = aOpacity;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vOpacity;')
-        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vOpacity;');
-    };
-    m.customProgramCacheKey = () => 'hitl-column-fade';
-    return m;
-  };
   const wall = plasterFor(L), cap = mat('slab_edge');
-  const fadeWall = faded(wall), fadeCap = faded(cap);
+  const fadeWall = seeThrough(wall), fadeCap = seeThrough(cap);
   const make = (geo, material) => {
     const m = new THREE.InstancedMesh(geo, material, n);
     m.receiveShadow = true; m.count = 0; m.frustumCulled = false;
@@ -905,9 +890,11 @@ function buildStage(stageIdx, screens, expansion = 0) {
   const furniture = new THREE.Group();
   furniture.name = 'placed';
   root.add(furniture);
+  const sheets = createBoardSheets();
+  root.add(sheets.mesh);
 
   return {
-    stage: stageIdx, expansion, key: `${stageIdx}:${expansion}`, L, root, walls, panes, clearPanes: false, furniture, columns, columnSet,
+    stage: stageIdx, expansion, key: `${stageIdx}:${expansion}`, L, root, walls, panes, clearPanes: false, furniture, columns, columnSet, sheets,
     desks: [], zones: { door: inward(L) }, dyn: { screens: [], racks: [], wallScreens: [], meetingChairs: [], noc: null },
     bounds: new THREE.Box3(new THREE.Vector3(-L.W / 2 - T, 0, -L.D / 2 - T), new THREE.Vector3(L.W / 2 + T, L.wallH, L.D / 2 + T)),
     nav: null,
@@ -1101,6 +1088,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
   function disposeStage(s) {
     holder.remove(s.root);
     s.columnSet?.dispose();
+    s.sheets.dispose();
     s.root.traverse((o) => { if (o.isMesh && o.geometry.userData.merged) o.geometry.dispose(); });
   }
 
@@ -1143,7 +1131,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     const target = placedTransform(cur.L, p);
     place(obj, target.x, 0, target.z, target.rotY);
     cur.furniture.add(obj);
-    const e = { id: p.id, itemId: p.itemId, level: p.level, x: p.x, y: p.y, rot: p.rot, obj, target, seed, hung, tall: !!tall };
+    const e = { id: p.id, itemId: p.itemId, level: p.level, x: p.x, y: p.y, rot: p.rot, obj, target, seed, hung, tall: !!tall, panel: boardPanel(obj, p.itemId, kindOf(p.itemId), !!stand) };
     if (stand) {
       localBox(e);    // the board's own box, without its legs: it is the same one hung or standing
       e.legs = mergeStatic(under).children.slice();
@@ -1550,7 +1538,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       if (!e.obj.visible || e.sliding) continue;
       owners.push(e.obj);
       for (const m of e.obj.children) {
-        if (!m.isMesh || !m.visible) continue;
+        if (!m.isMesh || !m.visible || (e.panel?.loose && e.panel.meshes.includes(m))) continue;
         if (!m.userData.dynamic) members.push(m);
         else if (m.userData.batch) swaps.push(m);
       }
@@ -1632,13 +1620,18 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       e.obj.visible = !hide;
       changed = true;
     }
-    if (changed) dropBatch();
+    if (!changed) return;
+    dropBatch();
+    // Everything is merged again from here: a board that is whole now goes back in with the rest.
+    for (const e of placed.values()) if (e.panel?.whole) e.panel.loose = false;
   }
+  let buildMode = false;
 
   const camDir = new THREE.Vector2();
   // inside: a first-person view, which sees every wall (no cutaway). building: build mode is on.
   function update(dt, { yaw = Math.PI / 4, env, inside = false, building = false } = {}) {
     if (!cur) return;
+    buildMode = building;
     if (eraQueue.length) rebuildForEra();
     updateBatch(dt);
     camDir.set(Math.sin(yaw), Math.cos(yaw));
@@ -1729,9 +1722,11 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
   // What a line of sight can be blocked by, for staging raycasts: each placed item's own meshes
   // (tested per mesh, so their bounds cull a ray early; the merged idle batch would put every
   // triangle in one mesh), and with shell the walls, floor and columns too. A mesh blocks when it
-  // is drawn, or when the batch draws it for it. The raycaster ignores visibility, so the caller asks.
+  // is drawn, or when the batch draws it for it, or when it is a board that has turned see-through
+  // (it is whole again as soon as a shot begins). The raycaster ignores visibility, so the caller asks.
   function sightBlockers({ shell = false } = {}) {
     const hidden = new Set(batch ? [...batch.members, ...batch.swaps] : []);
+    for (const e of placed.values()) if (e.panel && !e.panel.whole) for (const m of e.panel.meshes) hidden.add(m);
     const targets = [...placed.values()].filter((e) => e.obj.visible).map((e) => e.obj);
     if (shell && cur) for (const c of cur.root.children) if (c !== cur.furniture) targets.push(c);
     const drawn = (m) => { if (hidden.has(m)) return true; for (let o = m; o; o = o.parent) if (!o.visible) return false; return true; };
@@ -1748,8 +1743,9 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     get placed() { return placed; },
     // A placed item's model again, before its meshes are merged.
     unmerged(id) { const e = placed.get(id); return e ? buildPlacedModel(e, cur.stage, screens, e.seed, era, artEra) : null; },
-    // Desks as one bought now would look, unmerged: between them they have every piece a desk can come with.
-    sampleDesks: () => [0, 1, 2].map((seed) => buildPlacedModel({ itemId: 'desk', level: 1 }, cur.stage, screens, seed, era, artEra)),
+    // These items as they would look bought now, unmerged. Three desks: between them they have every piece
+    // a desk can come with.
+    samples: (ids) => ids.flatMap((itemId) => (itemId === 'desk' ? [0, 1, 2] : [0]).map((seed) => buildPlacedModel({ itemId, level: 1 }, cur.stage, screens, seed, era, artEra))),
     // What the furniture stands in.
     get floorGroup() { return cur?.furniture; },
     get bounds() { return cur?.bounds; },
@@ -1811,7 +1807,29 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       cur.nav = null;
       navVersion++;
     },
-    // Columns standing in front of anyone (on screen, nearer the camera) fade to COLUMN_FADE.
+    // Boards with somebody standing behind them give way to a see-through sheet. `people`: floor
+    // positions of whoever stands still, so nobody just walking past makes one come and go.
+    fadeBoards(camera, people, dt) {
+      if (!cur) return;
+      const thin = [];
+      for (const e of placed.values()) {
+        const p = e.panel;
+        if (!p) continue;
+        const settled = e.obj.visible && !e.sliding && e.obj.scale.x === 1 && !buildMode;
+        const hides = settled && thin.length < cur.sheets.most && hidesSomeone(p.box, e.obj, camera, people);
+        if (!settled) Object.assign(p, { fade: 1, goal: 1, t: 0 });
+        const less = settled && stepPanel(p, hides, dt);
+        if (less) thin.push(e);
+        if (p.whole !== less) continue;
+        p.whole = !less;
+        // Out of the merged furniture from the first time it gives way, so that it can come and go
+        // without everything being merged again.
+        if (less && !p.loose) { p.loose = true; dropBatch(); }
+        for (const m of p.meshes) m.visible = p.whole;
+      }
+      cur.sheets.show(thin);
+    },
+    // Columns standing in front of anyone (on screen, nearer the camera) fade to SEEN_THROUGH.
     fadeColumns(camera, people, dt) {
       if (!cur?.columns?.length) return;
       const k = 1 - Math.exp(-dt * 10);
@@ -1831,7 +1849,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
         }
         // A settled column snaps to fully solid; only a solid one casts a shadow (a dark streak
         // under something barely visible reads as dirt).
-        col.fade += ((hide ? COLUMN_FADE : 1) - col.fade) * k;
+        col.fade += ((hide ? SEEN_THROUGH : 1) - col.fade) * k;
         if (!hide && col.fade > 0.99) col.fade = 1;
       }
       cur.columnSet?.refresh();

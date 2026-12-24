@@ -171,8 +171,10 @@ export function staffPanel(ctx, arg) {
   let comparing = false;
   // Which of the person page's two extra sections is open.
   let more = null;
+  // Set where the way in asked for the person's jobs.
+  let wantsWork = false;
   const list = ctx.next ? peopleList(ctx, {
-    openCard: (id) => { detailId = id; render(); },
+    openCard: (id, { work = false } = {}) => { detailId = id; wantsWork = work; if (work) sinceFor = null; render(); },
     compare: () => { comparing = true; render(); },
   }) : null;
   const compare = ctx.next ? compareView(ctx, {
@@ -307,6 +309,8 @@ export function staffPanel(ctx, arg) {
     ];
   }
 
+  const showMore = () => host.querySelector('.nx-pp-more')?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+
   function renderDetail(s, bind) {
     const p = s.staff.find((x) => x.id === detailId);
     const back = h('button.btn.small', { onclick: () => { detailId = null; sinceFor = null; landing = null; render(); } }, icon('arrow.back'), ctx.next ? ' Back' : ' Back to team');
@@ -319,7 +323,10 @@ export function staffPanel(ctx, arg) {
       sinceList = sinceOf(ctx.growth?.unseen(p.id));
       ctx.growth?.markSeen(p.id);
       // An advisor who points at a job or a control gets it in view.
-      more = landing?.assign || landing?.focus ? 'work' : null;
+      more = wantsWork || landing?.assign || landing?.focus ? 'work' : null;
+      // Asked for the jobs: bring them into view once the page is on screen.
+      if (wantsWork) requestAnimationFrame(() => requestAnimationFrame(showMore));
+      wantsWork = false;
     }
     const since = sinceList;
     const tl = timelineFrom(p, ctx.growth?.timeline(p.id) ?? []);
@@ -476,7 +483,7 @@ export function staffPanel(ctx, arg) {
           more = more === which ? null : which;
           detail.update(ctx.getState(), true);
           // What opens is below the fold, so bring it up.
-          if (more) detail.el.querySelector('.nx-pp-more')?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+          if (more) showMore();
         },
         done: () => detail.update(ctx.getState(), true),
       });
@@ -549,6 +556,7 @@ export function staffPanel(ctx, arg) {
       if (a?.tab === 'squads') { if (tab !== 'squads') { tab = 'squads'; detailId = null; t.set('squads'); render(); } squads.focus(a.squadId); }
       else if (a?.tab === 'hire') { hire.focus(a.job, a.desk, a.candidateId); tab = 'hire'; detailId = null; landing = null; t.set('hire'); render(); }
       else if (a?.staffId) { tab = 'team'; detailId = a.staffId; landing = landingOf(a); t.set('team'); render(); showFocus(); }
+      else if (a?.tab === 'team') { tab = 'team'; detailId = null; landing = null; t.set('team'); render(); }
     },
   };
 }

@@ -49,10 +49,11 @@ export function createNumbers({ targets, panel, current, go }) {
     // The People list has its own box for someone with nothing to do, with the jobs in it.
     // Nor does a person's own page say to go and see them.
     const viewing = shown?.querySelector('.nx-pp-head')?.dataset.staff;
+    // "Your first product" says nothing the Products drawer doesn't: the picker is what it asks for.
     // Nor the list of people to hire that they can be hired.
-    const mine = shown ? rows.filter((r) => numberOn(r) === menuFor(at) && !(r.key === 'idle' && shown.querySelector('.nx-p-idle'))
+    const mine = shown ? rows.filter((r) => numberOn(r) === menuFor(at) && !(r.key === 'first' && menuFor(at) === 'build') && !(r.key === 'idle' && shown.querySelector('.nx-p-idle'))
       && !(r.key === 'firstHire' && shown.querySelector('.nx-h-head'))
-      && !(viewing && r.go?.[0] === 'staff' && r.go[1]?.staffId === viewing)) : [];
+      && !(viewing && r.go?.[0] === 'staff' && (r.go[1]?.staffId === viewing || (r.key === 'idle' && r.person?.id === viewing)))) : [];
     const open = mine.length ? shown : null;
     if (!open) { line.remove(); lineSig = ''; return; }
     const [r] = mine;

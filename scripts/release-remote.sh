@@ -22,9 +22,11 @@ verb="${1:-}" dir="${2:-}" sha="${3:-}" part="${4:-}"
 # `exits` is the era exit test, most of test:full's time, split by ERA_EXITS_SHARD. The shard after its
 # own plays the balance suite. `full` is every other whole-game file outside tests/tools, which needs this
 # machine's browser and GPU: the pre-internet runway file in three parts by test name (the last takes
-# every name the first two do not, so none is missed), and the rest together.
-EXITS=7 SHARDS=12
+# every name the first two do not, so none is missed), the interruption check in two by start, and the rest
+# together.
+EXITS=7 SHARDS=14
 runway=tests/sim/preinternet-runway.full.test.js
+interruptions=tests/sim/interruptions.full.test.js
 first_handoff='for balanced, costs' second_handoff='for sensible, is absorbed'
 limit="${HITL_RELEASE_REMOTE_WAIT:-5400}"
 backstop="${HITL_RELEASE_REMOTE_BACKSTOP:-$((limit + 7200))}"
@@ -50,7 +52,9 @@ shard_of() {
     $((EXITS + 1))) npx vitest run $runway -t '$first_handoff' ;;
     $((EXITS + 2))) npx vitest run $runway -t '$second_handoff' ;;
     $((EXITS + 3))) npx vitest run $runway -t '^(?!.*($first_handoff|$second_handoff))' ;;
-    $((EXITS + 4))) npx vitest run .full.test.js --exclude 'tests/tools/**' --exclude tests/sim/era-exits.full.test.js --exclude $runway ;;
+    $((EXITS + 4))) npx vitest run .full.test.js --exclude 'tests/tools/**' --exclude tests/sim/era-exits.full.test.js --exclude $runway --exclude $interruptions ;;
+    $((EXITS + 5))) INTERRUPTIONS_START=classic npx vitest run $interruptions ;;
+    $((EXITS + 6))) INTERRUPTIONS_START=preinternet npx vitest run $interruptions ;;
     *) ERA_EXITS_SHARD=\$((shard+1))/$EXITS npx vitest run tests/sim/era-exits.full.test.js ;;
   esac
   rc=\$?; echo \"release-remote: shard \$shard exit \$rc\"; exit \$rc"

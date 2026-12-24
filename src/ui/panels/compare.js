@@ -1,7 +1,7 @@
 // "Compare the team" on the new screen (?ui=next): every person on one line, sorted by any column. Reads state;
 // a row opens the person, and whoever has nothing to do is given a job where they stand.
 import { h, setText, fmtMoney, toggleClass } from '../dom.js';
-import { portrait, liveView } from '../widgets.js';
+import { portrait, liveView, withMood } from '../widgets.js';
 import { MOOD_INFO } from '../content.js';
 import { icon } from '../icons.js';
 import { STATS } from '../stats.js';
@@ -62,7 +62,7 @@ export function compareView(ctx, { openCard, back, assign }) {
         if (c.id === 'name') {
           // The same tags the list gives, so the two never disagree about how someone is.
           const flag = p.mood === 'burnout' ? 'Burnt out' : p.mood === 'coasting' ? MOOD_INFO.coasting.name : null;
-          return h('td.nx-c-name', null, h('button.nx-c-open', { type: 'button' }, portrait(p, 28), h('b', { text: p.name }),
+          return h('td.nx-c-name', null, h(`button.nx-c-open${flag ? '.nx-flagged' : ''}`, { type: 'button' }, withMood(portrait(p, 28), p.mood, 16), h('b', { text: p.name }),
             flag ? h('span.nx-p-flag.nx-p-bad', { text: flag }) : null));
         }
         if (c.id === 'doing') {
