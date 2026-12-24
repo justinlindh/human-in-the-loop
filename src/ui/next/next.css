@@ -286,6 +286,10 @@
   .hitl.nxt .toasts { z-index: 6; bottom: calc(max(var(--nx-cap-up, 0px), var(--nx-menu-up, 88px) + 52px) + 8px); }
   .hitl.nxt.s-capshow.s-capshow .toasts { bottom: max(calc(var(--nx-cap-up, var(--nx-menu-up, 88px)) + 72px), calc(var(--mcap-up, 0px) + 6px)); }
 }
+/* Sideways there's no height for a notice over the news line: it hangs under the keys, in their column. */
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  .hitl.nxt .toasts, .hitl.nxt.s-capshow.s-capshow .toasts { top: calc(var(--nx-keys, 8em) + 4px); bottom: auto; left: 6px; right: auto; width: min(354px, calc(100% - 12px)); }
+}
 
 /* ---------- office marks ---------- */
 .hitl .nx .nx-office { position: absolute; inset: 0; overflow: hidden; z-index: -1; }
