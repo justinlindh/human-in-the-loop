@@ -1916,7 +1916,8 @@ export function setupGrowthScene(R, S, { kind = 'path', nth = 0, small = false, 
   R.swoop.step(0, rest);
   const at = S.staff.filter((p) => R.walkOf(p.id)?.anim === 'typing' && !R.walkOf(p.id).path.length), p = at[nth % at.length];
   if (!p) return null;
-  // The first person on their path, whatever played before.
+  // The first person on their path and nobody a legend yet, whatever played before.
+  R.growthScenes.reset();
   for (const q of S.staff) q.path = null;
   Object.assign(p, { seniority: 'senior', legend: false });
   R.sync(S);
