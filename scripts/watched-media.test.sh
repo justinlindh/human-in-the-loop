@@ -114,6 +114,17 @@ pr '["src/ui/a.js"]' "$(url first.png) $(url first-v2.png)"
 out="$(check --watched first-v2.png --superseded first.png)"; [ $? -eq 0 ] || fail "--superseded covers a replaced file: $out"
 out="$(check --watched first-v2.png --superseded gone.png)"; [ $? -eq 1 ] && grep -q gone.png <<<"$out" || fail "--superseded names a file on the PR: $out"
 
+# Media linked only from the feature-media branch is the PR's media too, in either URL form.
+feature() { echo "![x](https://github.com/o/human-in-the-loop-media/blob/feature-media/$1?raw=true)"; }
+pr '["src/sim/a.js"]' "$(feature thing.gif)
+<https://raw.githubusercontent.com/o/human-in-the-loop-media/feature-media/thing.mp4>
+Capture scripts live in scripts/feature-media/shot.png and \`feature-media/loose.png\`."
+out="$(check)"; [ $? -eq 1 ] && grep -q 'thing.gif' <<<"$out" && grep -q 'thing.mp4' <<<"$out" || fail "feature-media links need watching: $out"
+grep -q 'shot.png\|loose.png' <<<"$out" && fail "a path that is not a media repository link is not media: $out"
+out="$(check --watched thing.gif --watched thing.mp4)"; [ $? -eq 0 ] || fail "feature-media watched: $out"
+pr '["src/render/a.js"]' "$(feature thing.webp)"
+out="$(check --watched thing.webp)"; [ $? -eq 0 ] || fail "a visible change whose only media is on feature-media passes once watched: $out"
+
 # A visible path past the first 100 files still counts (the files list is paged).
 pr "$(jq -nc '[range(150) | "scripts/f\(.).sh"] + ["src/render/late.js"]')" 'big'
 out="$(check)"; [ $? -eq 1 ] && grep -q 'src/render/late.js' <<<"$out" || fail "a visible file past 100: $out"

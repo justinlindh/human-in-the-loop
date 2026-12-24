@@ -41,6 +41,8 @@ None <!-- or each change -->
 [ "$(gates "$body" | wc -l)" -eq 2 ] && gates "$body" | grep -q 'stage: 16 of 16' || fail "gates: $(gates "$body")"
 m="$(media_in '![a](https://github.com/o/r/blob/pr-media/pr-9/clip.mp4?raw=true) ![b](https://github.com/o/r/blob/pr-media/pr-9/clip-preview.gif?raw=true) [n](https://github.com/o/r/blob/pr-media/site-3/notes.txt?raw=true) ![c](https://github.com/o/r/blob/pr-media/site-3/sheet.png?raw=true)')"
 [ "$m" = $'clip.mp4\nsheet.png' ] || fail "media: $m"
+m="$(media_in '![a](https://github.com/o/human-in-the-loop-media/blob/feature-media/thing.gif?raw=true) <https://raw.githubusercontent.com/o/human-in-the-loop-media/feature-media/thing.mp4> scripts/feature-media/shot.png')"
+[ "$m" = $'thing.gif\nthing.mp4' ] || fail "feature-media media: $m"
 
 # The trust gate stops before anything is fetched.
 mkdir -p "$tmp/bin"
