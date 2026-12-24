@@ -769,15 +769,29 @@ export const ITEMS = [
 
   // The landing page's loops of training and of Energy, cut from the two staged moments above.
   {
-    id: 'site-loop-training', title: 'Landing page loop: back from training', query: 'seed=1&speed=1', seconds: 27, warmup: 2, audio: true,
+    id: 'site-loop-training', title: 'Landing page loop: back from training', query: 'seed=1&speed=1', seconds: 30, warmup: 2,
     setup: TRAINEES(400, 's.office.stage === 1 && s.staff.length >= 8'),
     actions: [...CLEAR_EARLY, ...SEND_ON_COURSE,
+      // Somebody with room to learn whose course goes well, so the card's numbers climb: the return is tried on
+      // a copy of the game for each candidate.
+      { at: 0.3, js: `(async () => { const { landTraining } = await import('/src/sim/training.js'); const s = window.__HITL.state;
+        let best = null;
+        for (const p of s.staff.filter((q) => !q.founder && !q.remote && q.mood !== 'away')) {
+          const copy = structuredClone(s), c = copy.staff.find((q) => q.id === p.id);
+          copy.week += 2; c.training = { program: 'course', focus: null };
+          landTraining({ state: copy, emit: () => {}, happenings: {} }, c);
+          const gain = Object.keys(c.skills).reduce((n, k) => n + c.skills[k] - p.skills[k], 0);
+          if (!best || gain > best.gain) best = { id: p.id, gain };
+        }
+        if (!best || best.gain < 4) console.error('capture: nobody learns enough on a course');
+        else window.__winner = best.id; })()` },
       { at: 12.5, js: `dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: true } }))` },
       ...CHOOSE_WHEN(null, 0, 3, 18, 1)], screenshots: [22],
-    out: [{ ...LOOP('training', 19.1, 6.2), xfade: 0.6 }],
+    // A cut back to the start: the camera ends somewhere else, so a blend would show the office twice.
+    out: [{ ...LOOP('training', 22.4, 5.5), loop: 'none' }],
   },
   {
-    id: 'site-loop-tired', title: 'Landing page loop: running low on Energy', query: 'mock=floor&time=day&speed=1', seconds: 20, warmup: 1, record: '3840x2160',
+    id: 'site-loop-tired', title: 'Landing page loop: running low on Energy', query: 'mock=floor&time=day&speed=1', seconds: 26, warmup: 1, record: '3840x2160',
     setup: `(async () => {
       const p = window.__HITL.state.staff.find((x) => x.assignment?.type === 'project' && !x.remote);
       if (!p) throw new Error('capture: nobody is at work on a project');
@@ -785,7 +799,8 @@ export const ITEMS = [
       ${TURN(FACES.floor)} ${CLEAN};
       const st = document.createElement('style'); st.textContent = '.hitl-stat:not(.hitl-banner) { display: none !important; }'; document.head.append(st); })()`,
     actions: [...OPEN(), ...FOLLOW(`() => { let o = null; window.__hitlRender.scene.traverse((x) => { if (!o && x.userData.staffId === window.__tired) o = x.parent; }); return o ? o.getWorldPosition(new o.position.constructor()) : null; }`, 4.5, 0.5, 20)], screenshots: [12],
-    out: [{ ...LOOP('tired', 11, 8, { x: 0.27, y: 0.14, w: 0.5, h: 0.5 }), xfade: 0.8 }],
+    // One whole round of the worn-out idle, so the clip ends on the pose it opens with and needs no blend.
+    out: [{ ...LOOP('tired', 10.8, 13.7, { x: 0.27, y: 0.14, w: 0.5, h: 0.5 }), loop: 'none' }],
   },
 
   // docs/features/office.md, Desk sets: three desks bought one after another, each putting itself together.
