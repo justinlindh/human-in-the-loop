@@ -382,17 +382,20 @@ const isPhone = (vp) => vp.width <= 480 || vp.height <= 500;
 
 // Visible boxes of the fixed HUD pieces, and the pairs that overlap by more than 2 px.
 const hudOverlaps = (page) => page.evaluate(() => {
-  const pick = { topbar: '.topbar', strip: '.tray-toggle', yak: '.bottom > .chat', menu: '.mbtn' };
+  const next = !!document.querySelector('.hitl.nxt');
+  const pick = next ? { topbar: '.nx-top', keys: '.nx-keys', needs: '.nx-needs', yak: '.nx-yak', menu: '.nx-menu' }
+    : { topbar: '.topbar', strip: '.tray-toggle', yak: '.bottom > .chat', menu: '.mbtn' };
   const shown = (e) => { for (let p = e; p; p = p.parentElement) if (getComputedStyle(p).display === 'none') return false; return true; };
   const boxes = [];
   for (const [k, sel] of Object.entries(pick)) {
     let el = document.querySelector(sel);
-    if (k === 'menu' && el) el = el.parentElement;
+    if (k === 'menu' && el && !next) el = el.parentElement;
     if (!el || !shown(el)) continue;
     const r = el.getBoundingClientRect();
     if (r.width > 2 && r.height > 2) boxes.push({ k, r });
   }
-  const out = [];
+  // The bar and the menu are always up, so fewer means the selectors matched nothing.
+  const out = ['topbar', 'menu'].filter((k) => !boxes.some((b) => b.k === k)).map((k) => `no ${k} to measure`);
   for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
     const a = boxes[i].r, b = boxes[j].r;
     const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
@@ -1008,9 +1011,13 @@ const CHECKS = {
 
   async panels({ page, tap, shot }) {
     const fails = [];
-    const menus = await page.evaluate(() => [...document.querySelectorAll('.mbtn')].filter((b) => b.getBoundingClientRect().width).map((b) => b.dataset.menu));
+    // Each screen has its own menu; the new one's keys are told apart by their place.
+    const next = await page.locator('.hitl.nxt').count() > 0;
+    const sel = next ? '.nx-menu .nx-item' : '.mbtn';
+    const menus = await page.evaluate(([all, byPlace]) => [...document.querySelectorAll(all)].map((b, i) => (b.getBoundingClientRect().width ? (byPlace ? i : b.dataset.menu) : null)).filter((m) => m !== null), [sel, next]);
+    if (!menus.length) fails.push('no menu button, so no panel was checked');
     for (const m of menus) {
-      const btn = page.locator(`.mbtn[data-menu="${m}"]`);
+      const btn = next ? page.locator(sel).nth(m) : page.locator(`.mbtn[data-menu="${m}"]`);
       try { await tap(btn); } catch { fails.push(`${m}: menu button not tappable`); continue; }
       await wait(page, 700);
       const p = await page.evaluate(() => { const e = [...document.querySelectorAll('.panel')].find((x) => x.getBoundingClientRect().width); if (!e) return null; const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; });

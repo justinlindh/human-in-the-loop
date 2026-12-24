@@ -50,7 +50,7 @@ const IDLE_W = { idle: 4, maintenance: 1, support: 0.8, sales: 0.8, marketing: 0
 const BODY_R = 0.22;
 const HEAD_ROOM_M = 0.3;     // room off furniture and walls a stander needs for the head to lean in
 // The moments this module plays, for checks that need to know what exists (blender/checks/stage.mjs).
-const KINDS = ['pet', 'robot', 'pizza', 'screen', 'hammer', 'carrier', 'printer', 'visitor', 'letter', 'fumes', 'growth', 'company_party', 'respond', 'y2k', 'deal', 'fired', 'farewell', 'game', 'click', 'music', 'ai_interview', 'training', 'growth_scene', 'million', 'launch', 'ending'];
+const KINDS = ['pet', 'robot', 'pizza', 'screen', 'hammer', 'carrier', 'printer', 'visitor', 'letter', 'fumes', 'growth', 'company_party', 'respond', 'y2k', 'deal', 'fired', 'farewell', 'game', 'click', 'music', 'ai_interview', 'training', 'growth_scene', 'million', 'launch', 'ending', 'goodbye'];
 const READ_S = 2.2, SLUMP_S = 2.0;   // the letter moment: reading it, then the reaction
 const CHAIR_ROLL = 0.64;     // how far a chair rolls back when someone gets up from it
 const RIDE_BACK = 0.11;      // how far they ride back on it first: the longest legs out from under the desk, clear of the chair
@@ -214,7 +214,7 @@ function seededRand(key) {
   };
 }
 
-export function createMoments({ office, recs, walkTo, emote, getProps, note = () => {}, fx = null, loose = null, parent = null, getYaw = () => Math.PI / 4, getCamera = null, spotlights = null, isBusy = () => false, busyWith = () => false, low = () => false, keepOff = () => () => {} }) {
+export function createMoments({ office, recs, walkTo, emote, getProps, note = () => {}, fx = null, loose = null, parent = null, getYaw = () => Math.PI / 4, getCamera = null, spotlights = null, isBusy = () => false, busyWith = () => false, low = () => false, keepOff = () => () => {}, goer = () => null }) {
   const debug = spotDebug(office);
   const choose = (at, moment, search, options) => pickSpot(at, {
     debug, moment, search,
@@ -2255,10 +2255,15 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
 
   // What a moment says about someone now, for the staging probe (probe.js): the moment, its beat
   // ('walk' while they are on the way), the target they deal with, what they hold, the effect source.
-  // The moment's own actors that are not staff (the visitors), with their stage records, for the
-  // staging probe and checks: [{ id: 'visitor:0', char, stage: { moment, beat, role, target } }].
+  // The moment's own actors that are not staff (the visitors, and `goer`, someone filmed on their way
+  // out), with their stage records, for the staging probe and checks: [{ id: 'visitor:0', char,
+  // stage: { moment, beat, role, target } }].
   function extras() {
-    const v = visitor;
+    const v = visitor, leaver = goer();
+    if (leaver) return [leaver, ...visitors(v)];
+    return visitors(v);
+  }
+  function visitors(v) {
     if (!v) return [];
     const [sitter, rob] = v.chars;
     const consult = v.event === 'efficiency_consultants';
@@ -2275,7 +2280,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
   // stage record's.
   const stagedAs = (tp) => tp?.moment ?? tp?.stage?.moment ?? null;
   function staging(id) {
-    if (typeof id === 'string' && id.startsWith('visitor:')) return extras().find((e) => e.id === id)?.stage ?? null;
+    if (typeof id === 'string' && /^(visitor|leaver):/.test(id)) return extras().find((e) => e.id === id)?.stage ?? null;
     const r = recs.get(id), tp = r?.temp;
     if (!stagedAs(tp)) return null;
     const st = tp.stage ?? {};

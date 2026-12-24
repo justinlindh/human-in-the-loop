@@ -104,6 +104,24 @@ describe('which moments get a swoop', () => {
     expect(r.want('launch_again')).toBe(true);
   });
 
+  it('films one goodbye in a game, never close behind another swoop, a training scene or a big scene', () => {
+    const r = game();
+    expect(r.want('goodbye')).toBe(true);
+    for (const [first, wait] of [[() => r.played('printer_jam'), SWOOP_GAP_S], [() => r.played('training'), SCENE_GAP_S], [() => r.scene(), SCENE_GAP_S]]) {
+      first();
+      r.tick(wait - 1);
+      expect(r.want('goodbye')).toBe(false);
+      r.tick(1);
+      expect(r.want('goodbye')).toBe(true);
+    }
+    r.played('goodbye');
+    expect(r.want('training')).toBe(false);
+    r.tick(SWOOP_GAP_S);
+    expect(r.want('goodbye')).toBe(false);
+    r.setGame(2);
+    expect(r.want('goodbye')).toBe(true);
+  });
+
   it('films nothing it has no rule for', () => {
     expect(game().want('standup')).toBe(false);
   });

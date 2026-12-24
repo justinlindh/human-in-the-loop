@@ -5,7 +5,7 @@ import { capacityOf, MOOD_INFO, roleName } from '../content.js';
 import { portrait, liveView, withMood } from '../widgets.js';
 import { createTube } from '../next/tube.js';
 import { strainOf, energyOf, STRAIN_WARN } from '../v2content.js';
-import { idleStaff, upkeepShort, upkeepBeyond } from '../needs.js';
+import { idleStaff, upkeepShort, upkeepBeyond, cantAnswerTickets, TICKETS_NOTE } from '../needs.js';
 import { jobSuggestions } from '../../sim/jobs.js';
 import { supportLoad } from '../../sim/products.js';
 import { needsSignals } from '../../sim/needs.js';
@@ -98,7 +98,8 @@ export function peopleList(ctx, { openCard, compare }) {
       h('div.nx-p-idlehead', null,
         portrait(p, 48),
         h('div.nx-p-who', null, h('b', { text: `${p.name} is idle` }),
-          h('span', { text: jobs.length ? `${who}. ${jobs.length === 1 ? 'One job' : `${jobs.length} jobs`} would suit` : `${who}, ${doingText(s, p).toLowerCase()}` })),
+          h('span', { text: jobs.length ? `${who}. ${jobs.length === 1 ? 'One job' : `${jobs.length} jobs`} would suit` : `${who}, ${doingText(s, p).toLowerCase()}` }),
+          cantAnswerTickets(s, p) ? h('span', { text: TICKETS_NOTE }) : null),
         h('button.btn.small.go.nx-p-give', {
           type: 'button', 'aria-expanded': String(open),
           onclick: () => {

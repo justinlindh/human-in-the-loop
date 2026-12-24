@@ -8,6 +8,7 @@ import './ai-interviews.js';
 import './progression.js';
 import './work.js';
 import './projects.js';
+import './launch-note.js';
 import './products.js';
 import './marketing.js';
 import './automation.js';
