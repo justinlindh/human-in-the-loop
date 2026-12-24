@@ -662,14 +662,15 @@ state.outage = null | { productId, kind, severity, weeks, unrecoverable,
 - Old saves: an outage without these fields loads with `responderIds: []`, `etaWeeks: null`, zero costs and `cause: ''`.
 
 ```
-{ type: 'incidentResolved', productId, kind, severity, weeks, cost: { cash, brand, customers }, responderIds, helped: [text], hurt: [text] }
+{ type: 'incidentResolved', productId, kind, severity, wentDown /*bool*/, weeks, cost: { cash, brand, customers }, responderIds, helped: [text], hurt: [text] }
 ```
 
 - Fires when an outage clears, or in the same week for a severity 4 or 5 incident that takes nothing down (a breach, a phishing hit). Caught incidents never fire it.
+- `wentDown` is false when this incident took nothing down itself, including one that hits while another outage is already open. `weeks` is 0 then, and also for an outage fixed in its first week, so ui says "back up" and how long only when `wentDown` is true, and calls 0 weeks "within the week".
 - `helped` and `hurt` are short plain lines, e.g. 'Priya caught it early', 'Messy code (34) made this 1.9x harder to fix'.
 - The postmortem, by kind:
-  - Agent kinds: the SEV decision (same eventIds, `INCIDENT_EVENT[kind]`) is raised from `incidentResolved` instead of at the alarm, with `vars` carrying `incidentWeeks`, `incidentCost`, `incidentResponders`, `incidentHelped` and `incidentHurt` (the event's weeks, cost, responderIds, helped and hurt), so the summary and the write-up's responders survive a save and reload while the decision is pending. It keeps its first two choices, drops "Publish a public postmortem", and adds the two below.
-  - Security kinds: the decision stays at the alarm, since its choices respond to the attack (pay the ransom, restore from backups). The resolution card offers only the two below, as a small follow-up decision (`incident_postmortem`), whose `vars` carry the same five keys.
+  - Agent kinds: the SEV decision (same eventIds, `INCIDENT_EVENT[kind]`) is raised from `incidentResolved` instead of at the alarm, with `vars` carrying `incidentKind`, `incidentSeverity`, `incidentDown`, `incidentWeeks`, `incidentCost`, `incidentResponders`, `incidentHelped` and `incidentHurt` (the event's kind, severity, wentDown, weeks, cost, responderIds, helped and hurt; a decision saved without the first three shows neither the severity nor "back up"), so the summary and the write-up's responders survive a save and reload while the decision is pending. It keeps its first two choices, drops "Publish a public postmortem", and adds the two below.
+  - Security kinds: the decision stays at the alarm, since its choices respond to the attack (pay the ransom, restore from backups). The resolution card offers only the two below, as a small follow-up decision (`incident_postmortem`), whose `vars` carry the same keys.
   - "Write it up properly": responders respond `B.postmortemWeeks` (1) more week, tech debt -`B.postmortemDebt` (5), responders' knowledge +`B.postmortemKnowledge` (3), and each responder loses `B.postmortemMeaning` meaning unless Blameless Postmortems is on.
   - "Patch and move on": tech debt +`B.patchDebt` (3).
 

@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { makeTemp, toolTmp } from '../../scripts/tools/tmp.mjs';
-import { affectsSomeone, authorLane, failingChecks, findTeam, siteLane, worktreeBranches } from '../../scripts/tools/pr-watch-service.mjs';
+import { affectsSomeone, authorLane, codeStamp, failingChecks, findTeam, pushedLanes, siteLane, worktreeBranches } from '../../scripts/tools/pr-watch-service.mjs';
 
 const SERVICE = resolve(__dirname, '../../scripts/tools/pr-watch-service.mjs');
 const MEMBERS = ['team-lead', 'reviewer', 'reviewer2', 'tools', 'tools2', 'integrator', 'sim', 'art', 'ui', 'video'];
@@ -40,7 +40,7 @@ else console.log('');
   const team = join(dir, 'teams', 'session-x');
   mkdirSync(join(team, 'inboxes'), { recursive: true });
   writeFileSync(join(team, 'config.json'), JSON.stringify({ createdAt: 1, members: MEMBERS.map((name) => ({ name })) }));
-  const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, HITL_TEAMS_DIR: join(dir, 'teams'), HITL_PR_WATCH_STATE: join(dir, 'state.json'),
+  const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, HITL_TEAMS_DIR: join(dir, 'teams'), HITL_PR_WATCH_STATE: join(dir, 'state.json'), HITL_BRANCH_LANES: join(dir, 'branch-lanes'),
     HITL_PR_WATCH_LOG: join(dir, 'watch.log'), HITL_PR_SNAPSHOT: join(dir, 'snap.json') };
   const world = (w) => writeFileSync(join(dir, 'world.json'), JSON.stringify(w));
   const once = (...args) => spawnSync(process.execPath, [SERVICE, '--once', ...args], { env, encoding: 'utf8', timeout: 60000 });
@@ -520,6 +520,35 @@ describe('pr-watch-service parts', () => {
     expect(lane('art/a', 'gamedev')).toBe('art');
     expect(lane('sim/a', 'gamedev-ui2')).toBe('sim');
     expect(authorLane('art/a', MEMBERS, new Map([['art/a', '/src/gamedev-art-outdoors']]))).toBe('art');
+  });
+
+  it('takes the lane that pushed a branch over its worktree and prefix', () => {
+    const dir = makeTemp('pr-watch-pushed-');
+    try {
+      writeFileSync(join(dir, 'lanes'), 'ui/a ui2\nui/b gone\n');
+      const pushed = pushedLanes(join(dir, 'lanes'));
+      const at = new Map([['ui/a', '/src/gamedev-ui']]);
+      expect(authorLane('ui/a', ['ui', 'ui2'], at, pushed)).toBe('ui2');
+      // A pusher who is not on the team, or no record, leaves it to the worktree and prefix.
+      expect(authorLane('ui/b', ['ui', 'ui2'], at, pushed)).toBe('ui');
+      expect(pushedLanes(join(dir, 'missing')).size).toBe(0);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it('stamps its code with every file it imports, so a change to one restarts it', () => {
+    const dir = makeTemp('pr-watch-code-');
+    try {
+      writeFileSync(join(dir, 'main.mjs'), "import { a } from './a.mjs';\n");
+      writeFileSync(join(dir, 'a.mjs'), "export { b } from './b.mjs';\n");
+      writeFileSync(join(dir, 'b.mjs'), 'export const b = 1;\n');
+      const stamp = () => codeStamp(join(dir, 'main.mjs'));
+      const first = stamp();
+      expect(stamp()).toBe(first);
+      writeFileSync(join(dir, 'b.mjs'), 'export const b = 2;\n');
+      expect(stamp()).not.toBe(first);
+      rmSync(join(dir, 'b.mjs'));
+      expect(stamp()).not.toBe(first);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 
   it("finds a branch's worktree after the lane has switched away from it", () => {
