@@ -39,6 +39,17 @@ describe('a Waffle Party with no meeting table', () => {
     expect(Math.abs(winner(s, 0).x - 0.8)).toBeGreaterThanOrEqual(0.6);
   });
 
+  it('asks what the camera sees only at places better than the best so far', () => {
+    const things = [{ x: -4, z: 2, r: 1.2 }, { x: 5, z: -3, r: 1.5 }, { x: 1, z: 0.5, r: 0.6 }], big = { W: 20, D: 16 };
+    const blocked = (x, z, r) => Math.abs(x) + r > big.W / 2 || Math.abs(z) + r > big.D / 2 || things.some((t) => Math.abs(x - t.x) < t.r + r && Math.abs(z - t.z) < t.r + r);
+    let asked = 0;
+    const s = partySpot({ L: big, yaw: 0.7, blocked, sees: () => { asked++; return true; } });
+    expect(s).toMatchObject(partySpot({ L: big, yaw: 0.7, blocked }));
+    // Thousands of places have the floor for it, and each asks six times.
+    expect(asked).toBeGreaterThan(0);
+    expect(asked).toBeLessThan(200);
+  });
+
   it('has no place in a room without the floor for it', () => {
     expect(partySpot({ L, yaw: 0, blocked: () => true })).toBe(null);
   });

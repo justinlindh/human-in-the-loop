@@ -70,9 +70,19 @@ export function partySpot({ L, yaw, blocked, sees = null, columns = [], debug = 
     for (let r = 0.6; r <= 2.1; r += 0.3) for (let a = 0; a < 12; a++) if (blocked(c.x + Math.cos(a * Math.PI / 6) * r, c.z + Math.sin(a * Math.PI / 6) * r, 0)) return r;
     return 2.4;
   };
+  const cost = (c) => {
+    const taken = ARC.filter((p) => { const q = fromCart(c, yaw, c.side, p); return blocked(q.x, q.z, STAND_R); }).length;
+    // Anything on the floor just before the winner hides part of them, small props the sight line misses too.
+    const veiled = [0.4, 0.7, 1, 1.3].some((d) => { const q = fromCart(c, yaw, c.side, [BESIDE[0], BESIDE[1] + d]); return blocked(q.x, q.z, 0.15); });
+    return (veiled ? VEIL_COST : 0) + taken * CROWD_COST - open(c) + Math.hypot(c.x, c.z) * 0.02 + (c.side < 0 ? 0.01 : 0);
+  };
+  // Sight lines cost far more than everything else here, so only a place that beats the best so far gets them.
+  // Going from the middle of the office outward, a good one comes early.
+  candidates.sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
+  let least = Infinity;
   return pickSpot({ x: 0, z: 0 }, {
     candidates,
-    needs: ['cart', 'winner', 'column', 'seen'],
+    needs: ['cart', 'winner', 'column', 'better', 'seen'],
     checks: {
       cart: (c) => CART.every((p) => { const q = fromCart(c, yaw, 1, p); return !blocked(q.x, q.z, CART_R); }),
       winner: (c) => { const q = fromCart(c, yaw, c.side, BESIDE); return !blocked(q.x, q.z, STAND_R); },
@@ -83,20 +93,18 @@ export function partySpot({ L, yaw, blocked, sees = null, columns = [], debug = 
           return deep > 0 && deep < p.h * Math.SQRT2 + 1 && Math.abs(x * cam[1] - z * cam[0]) < PILLAR_M;
         });
       },
+      better: (c) => { c.cost = cost(c); return c.cost < least; },
       seen: (c) => {
         const q = fromCart(c, yaw, c.side, BESIDE);
-        return !sees || [-0.15, 0.15].every((u) => [0.3, 0.6, 0.95].every((y) => {
+        const free = !sees || [-0.15, 0.15].every((u) => [0.3, 0.6, 0.95].every((y) => {
           const x = q.x + cam[1] * u, z = q.z - cam[0] * u;
           return sees([x, y, z], [x + cam[0] * SIGHT_M, y + SIGHT_M / Math.SQRT2, z + cam[1] * SIGHT_M]);
         }));
+        if (free) least = c.cost;
+        return free;
       },
     },
-    score: (c) => {
-      const taken = ARC.filter((p) => { const q = fromCart(c, yaw, c.side, p); return blocked(q.x, q.z, STAND_R); }).length;
-      // Anything on the floor just before the winner hides part of them, small props the sight line misses too.
-      const veiled = [0.4, 0.7, 1, 1.3].some((d) => { const q = fromCart(c, yaw, c.side, [BESIDE[0], BESIDE[1] + d]); return blocked(q.x, q.z, 0.15); });
-      return (veiled ? VEIL_COST : 0) + taken * CROWD_COST - open(c) + Math.hypot(c.x, c.z) * 0.02 + (c.side < 0 ? 0.01 : 0);
-    },
+    score: (c) => c.cost,
     debug, moment: 'waffle_party', search: 'party',
   });
 }
