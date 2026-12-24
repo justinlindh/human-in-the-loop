@@ -10,26 +10,27 @@ afterAll(() => vi.unstubAllGlobals());
 afterEach(() => { document.body.replaceChildren(); vi.clearAllTimers(); vi.useRealTimers(); });
 
 describe('Staff list', () => {
-  it('shows each person\'s weekly pay in a column, with the total payroll in the summary', () => {
+  it('shows the total payroll on the list and each person\'s weekly pay under Compare', () => {
     const s = createGame({ seed: 11 });
     const panel = staffPanel({ getState: () => s, act: vi.fn(() => ({ ok: true })), sfx: vi.fn(), toast: vi.fn(), open: vi.fn(), growth: { hasUnseen: () => false } });
     document.body.append(panel.el);
     panel.update(s, true);
-    const heads = [...document.querySelectorAll('.stafftable th')].map((t) => t.textContent.trim());
-    expect(heads).toContain('Pay/wk');
-    const pay = [...document.querySelectorAll('.stafftable td.paycol')].map((c) => c.textContent);
+    expect(document.querySelector('.nx-p-tools').textContent).toMatch(/\$[\d,.]+k?\/wk pay/);
+    document.querySelector('.nx-p-compare').click();
+    expect(document.querySelector('th.nx-c-pay').textContent).toContain('Pay a week');
+    const pay = [...document.querySelectorAll('.nx-cmp td.nx-c-pay')].map((c) => c.textContent);
     expect(pay).toHaveLength(s.staff.length);
     expect(pay[0]).toMatch(/^\$/);
-    expect(document.body.textContent).toMatch(/\/wk payroll/);
   });
 
-  it('calls the growth pill "Grew", not "New"', () => {
+  it('calls the growth flag "Grew", not "New"', () => {
     const s = createGame({ seed: 11 });
     const panel = staffPanel({ getState: () => s, act: vi.fn(() => ({ ok: true })), sfx: vi.fn(), toast: vi.fn(), open: vi.fn(), growth: { hasUnseen: () => true } });
     document.body.append(panel.el);
     panel.update(s, true);
-    const pill = document.querySelector('.pill.grew');
-    expect(pill.textContent).toBe('Grew');
+    const flags = [...document.querySelectorAll('.nx-p-flag')].map((f) => f.textContent);
+    expect(flags).toContain('Grew');
+    expect(flags).not.toContain('New');
   });
 });
 
