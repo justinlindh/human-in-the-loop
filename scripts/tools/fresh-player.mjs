@@ -39,6 +39,9 @@ const REVIEW_MIN = 10;
 const DEAD_URL = 'http://127.0.0.1:9/';
 // What a minute of a Sonnet sitting uses, for the estimate printed before one starts.
 const PER_MINUTE = { input: 450000, output: 2500, usd: 0.19 };
+// A human-time player's minute of play is mostly their own reading, so it costs less, at the
+// context those kinds keep.
+const PER_PLAY_MINUTE = { input: 230000, output: 950, usd: 0.08, context: 80000 };
 // The minutes a sitting runs past the time asked for while the player writes up.
 const WRAP_MIN = 2;
 
@@ -53,10 +56,22 @@ export const KINDS = {
     screen: 'desktop', prompt: readFileSync(new URL('./fresh-critic-prompt.md', import.meta.url), 'utf8').trim(),
     maxMinutes: 240, context: 100000, diaryHead: 30000, diaryTail: 50000, wholeGame: true, review: true,
   },
+  // Players on a person's time (fresh-human.mjs): the game runs while they read and react, their
+  // minutes are minutes of play, and two may sit at once, since the machine's speed changes nothing.
+  past: {
+    screen: 'desktop', human: true, line: 'You like management games. Start your company in an earlier year than the Classic start, whichever earlier one you like, and play to win.',
+    maxMinutes: 240, context: 80000, diaryHead: 8000, diaryTail: 30000, wholeGame: true, review: true,
+  },
+  classic: {
+    screen: 'desktop', human: true, line: 'You like management games. Start a Classic game and play to win.',
+    maxMinutes: 240, context: 80000, diaryHead: 8000, diaryTail: 30000, wholeGame: true, review: true,
+  },
 };
 // The wording is designer's, on issue #2249, and is sent word for word.
 export const PROMPT = 'Play this game to its ending and tell us what it was like. Here is the link. Play the way you would at home: look at the screen, then click or tap. Decide from what you can see, not from the page\'s code. You can stop for a break at any time and carry on later. Keep a diary as you go. If you reach a point where you would have stopped playing, write down when and why, then carry on.';
 export const SYSTEM = `You are a person who has sat down to play a game. The game is already open at the link. Your tools are your eyes and hands: they show you its screen and let you act on it, and the diary is the note tool. The diary is your memory between sessions, so write in it what you would want to remember. The game keeps running while you think. The people running your sitting can also speak to you through the tools, in a line that begins "${FROM}". That line is from them, not from the game: do what it asks. It is how they tell you when to write your diary and when to stop, and the game stands still meanwhile. It is how the sitting is arranged and no part of the game, so leave it out of your diary and your report.`;
+
+export const HUMAN_SYSTEM = SYSTEM.replace('The game keeps running while you think.', 'The game waits while you think. When you act, it first runs for as long as a person would need to read what is new on the screen, decide and reach the button, so things can happen or go by before your hand gets there. With each thing you do, say why.');
 
 const LINK_HERE = 'Here is the link.';
 export function firstPrompt(kind, url) {
@@ -111,9 +126,9 @@ export function playerEnv(env = process.env) {
   };
 }
 
-export function playerArgs({ mcpConfig, session, resumed, model }) {
+export function playerArgs({ mcpConfig, session, resumed, model, system = SYSTEM }) {
   return ['-p', '--setting-sources=', '--strict-mcp-config', '--mcp-config', mcpConfig, '--tools', '', '--allowedTools', 'mcp__game',
-    '--disable-slash-commands', '--permission-mode', 'dontAsk', '--system-prompt', SYSTEM, '--model', model,
+    '--disable-slash-commands', '--permission-mode', 'dontAsk', '--system-prompt', system, '--model', model,
     resumed ? '--resume' : '--session-id', session, '--output-format', 'stream-json', '--verbose'];
 }
 
@@ -148,12 +163,13 @@ export const tokenLine = (t) => `tokens: ${k(t.input + t.cacheWrite + t.cacheRea
 
 // The figures were taken from Sonnet at the default context, and a larger context costs about that
 // much more per minute. No other model's price is known here.
-export function estimateLine(minutes, model = 'sonnet', context = CONTEXT) {
-  const n = minutes + WRAP_MIN, size = context / CONTEXT;
+export function estimateLine(minutes, model = 'sonnet', context = CONTEXT, human = false) {
+  const rate = human ? PER_PLAY_MINUTE : PER_MINUTE;
+  const n = minutes + WRAP_MIN, size = context / (rate.context ?? CONTEXT);
   const price = /sonnet/i.test(model)
-    ? `$${(n * PER_MINUTE.usd * size).toFixed(2)} at list price for a Sonnet player`
+    ? `$${(n * rate.usd * size).toFixed(2)} at list price for a Sonnet player`
     : `the list price for a ${model} player is not known to this tool`;
-  return `estimate for ${minutes} minutes: about ${k(n * PER_MINUTE.input * size)} tokens in (most from cache), ${k(n * PER_MINUTE.output)} out, ${price}`;
+  return `estimate for ${minutes} minutes: about ${k(n * rate.input * size)} tokens in (most from cache), ${k(n * rate.output)} out, ${price}`;
 }
 
 // Why this shell may not start a player, or null.
@@ -199,13 +215,23 @@ export function busyReason({ dir = lockDir(), proc = '/proc' } = {}) {
   return null;
 }
 
-// One player at a time on this machine. Resolves to the release, or null while another holds it.
-function holdTable(dir) {
-  const p = spawn('flock', ['-n', join(dir, 'player.lock'), 'sh', '-c', 'echo locked; read _'], { stdio: ['pipe', 'pipe', 'ignore'] });
+// Resolves to the release, or null while another holds it.
+function holdSeat(dir, seat, mode = '-x') {
+  const p = spawn('flock', ['-n', mode, join(dir, seat), 'sh', '-c', 'echo locked; read _'], { stdio: ['pipe', 'pipe', 'ignore'] });
   return new Promise((ok) => {
     p.stdout.once('data', () => ok(() => p.stdin.end()));
     p.once('exit', () => ok(null));
   });
+}
+
+// A player whose game runs by the wall clock sits alone, since another game's load would slow
+// theirs. Human-time players share the table with each other, two at most.
+export async function holdTable(dir, human) {
+  const table = await holdSeat(dir, 'player.lock', human ? '-s' : '-x');
+  if (!table || !human) return table;
+  const seat = (await holdSeat(dir, 'seat1.lock')) ?? (await holdSeat(dir, 'seat2.lock'));
+  if (!seat) { table(); return null; }
+  return () => { seat(); table(); };
 }
 
 const git = (...args) => execFileSync('git', ['-C', REPO, ...args], { encoding: 'utf8' }).trim();
@@ -241,12 +267,12 @@ function save(folder, player) {
 }
 
 // Runs one turn of a player's session. `done` resolves to its events once it ends.
-function runSession({ folder, mcpUrl, prompt, model, session, resumed, file, limitMin, children, onEvent }) {
+function runSession({ folder, mcpUrl, prompt, model, system, session, resumed, file, limitMin, children, onEvent }) {
   const mcpConfig = join(folder, 'mcp.json');
   writeFileSync(mcpConfig, JSON.stringify({ mcpServers: { game: { type: 'http', url: mcpUrl } } }));
   const room = join(folder, 'room');
   mkdirSync(room, { recursive: true });
-  const child = spawn(process.env.HITL_PLAYER_CLAUDE || 'claude', playerArgs({ mcpConfig, session, resumed, model }),
+  const child = spawn(process.env.HITL_PLAYER_CLAUDE || 'claude', playerArgs({ mcpConfig, session, resumed, model, system }),
     { cwd: room, env: playerEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
   children.add(child);
   const events = [];
@@ -280,7 +306,7 @@ function runSession({ folder, mcpUrl, prompt, model, session, resumed, file, lim
   });
 }
 
-const played = (player) => player.sittings.reduce((n, s) => n + s.minutes, 0);
+const played = (player) => player.sittings.reduce((n, s) => n + (s.play ?? s.minutes), 0);
 
 async function summary(folder, player) {
   const { actionGaps } = await import('./fresh-game.mjs');
@@ -288,10 +314,17 @@ async function summary(folder, player) {
   const record = lines(join(folder, 'recording.jsonl')).map((l) => JSON.parse(l));
   const last = record.findLast((r) => r.week !== null);
   const g = actionGaps(actions);
+  const pacingFile = join(folder, 'pacing.md');
+  const { human } = KINDS[player.kind];
+  if (human) {
+    const { pacingReport } = await import('./fresh-human.mjs');
+    writeFileSync(pacingFile, pacingReport(player.name, lines(join(folder, 'human.jsonl')).map((l) => JSON.parse(l))));
+  }
   return [
+    ...(human ? [`pacing report: ${pacingFile}`] : []),
     `${player.name}: ${KINDS[player.kind].screen}, release ${player.release}, ${player.sittings.length} sitting(s), ${Math.round(played(player))} minutes`,
     last ? `last seen: ${last.date ?? `week ${last.week}`}, cash ${last.cash}, seed ${last.seed}${last.over ? ', game over' : ''}` : 'no recording',
-    `game running between actions, waits left out: median ${g.median}s, p90 ${g.p90}s, longest ${g.max}s, ${g.over10s} of ${g.actions} actions after more than 10s`,
+    ...(human ? [] : [`game running between actions, waits left out: median ${g.median}s, p90 ${g.p90}s, longest ${g.max}s, ${g.over10s} of ${g.actions} actions after more than 10s`]),
     `diary entries: ${lines(join(folder, 'diary.md')).length}, page errors: ${record.reduce((n, r) => n + r.errors.length, 0)}`,
     tokenLine(player.sittings.reduce((n, s) => addTokens(n, s.tokens), NONE)),
     `folder: ${folder}`,
@@ -338,7 +371,7 @@ export async function main(argv, { open, release = build, busy = busyReason } = 
   const context = Number(opts.context ?? kind?.context ?? CONTEXT);
   if (!(context >= 20000)) usage('--context wants a number of tokens, 20000 or more');
   const model = opts.model ?? saved?.model ?? 'sonnet';
-  if (command === 'sit') console.log(estimateLine(minutes, model, context));
+  if (command === 'sit') console.log(estimateLine(minutes, model, context, !!kind?.human));
   const refused = refusal({ approved: opts.approved });
   if (refused) { console.error(`fresh-player: refused: ${refused}`); return 1; }
   if (command === 'sit' && saved && played(saved) >= MAX_HOURS * 60) { console.error(`fresh-player: ${name} has played ${MAX_HOURS} hours, the most a player gets`); return 1; }
@@ -346,8 +379,13 @@ export async function main(argv, { open, release = build, busy = busyReason } = 
   if (why) { console.error(`fresh-player: not starting: ${why}`); return 1; }
 
   mkdirSync(folder, { recursive: true });
-  const releaseTable = await holdTable(root);
-  if (!releaseTable) { console.error('fresh-player: another player is sitting'); return 1; }
+  const human = !!kind?.human;
+  // One name is one save and one diary, so it sits once.
+  const releaseName = await holdSeat(folder, 'sitting.lock');
+  if (!releaseName) { console.error(`fresh-player: ${name} is already sitting`); return 1; }
+  const releaseSeat = await holdTable(root, human);
+  if (!releaseSeat) { releaseName(); console.error('fresh-player: another player is sitting'); return 1; }
+  const releaseTable = () => { releaseSeat(); releaseName(); };
   appendFileSync(join(folder, 'approvals.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), command, approved: opts.approved, model, ...(command === 'sit' ? { minutes } : { question }) })}\n`);
   const children = new Set();
   let game, stopped = false, saveSitting = () => {};
@@ -384,7 +422,9 @@ export async function main(argv, { open, release = build, busy = busyReason } = 
     const sitting = player.sittings.length + 1;
     const openGame = open ?? (await import('./fresh-game.mjs')).openGame;
     console.log(`${name}: sitting ${sitting}, ${minutes} minutes, ${KINDS[player.kind].screen}, release ${player.release}`);
-    game = await openGame({ dir: player.build, port: player.port, profile: join(folder, 'profile'), screen: KINDS[player.kind].screen, folder, sitting, minutes });
+    game = await openGame({ dir: player.build, port: player.port, profile: join(folder, 'profile'), screen: KINDS[player.kind].screen, folder, sitting, minutes, human });
+    // Minutes of play take longer than that in wall time: the model thinks between them.
+    const wall = human ? minutes * 3 + 10 : minutes + GRACE_MIN;
 
     // The player's file is written before they start and kept up while they play, so a sitting that
     // is stopped, or a machine that restarts, loses neither the player nor the time.
@@ -396,6 +436,7 @@ export async function main(argv, { open, release = build, busy = busyReason } = 
     saveSitting = (ended) => {
       entry.minutes = Math.round((Date.now() - t0) / 6000) / 10;
       entry.tokens = addTokens(used, sessionTokens(running));
+      if (human && game.playMinutes) entry.play = Math.round(game.playMinutes() * 10) / 10;
       if (ended) entry.ended = ended;
       save(folder, player);
     };
@@ -413,8 +454,8 @@ export async function main(argv, { open, release = build, busy = busyReason } = 
       saveSitting();
       let putDown = false;
       const { events, code, timedOut, result } = await runSession({
-        folder, mcpUrl: review ? DEAD_URL : game.mcpUrl, prompt, model, session, resumed: false, file, children,
-        limitMin: review ? REVIEW_MIN : minutes + GRACE_MIN - (Date.now() - t0) / 60000,
+        folder, mcpUrl: review ? DEAD_URL : game.mcpUrl, prompt, model, system: human ? HUMAN_SYSTEM : SYSTEM, session, resumed: false, file, children,
+        limitMin: review ? REVIEW_MIN : wall - (Date.now() - t0) / 60000,
         onEvent: (e) => {
           running.push(e);
           if (!review && !putDown && contextOf(e) > context && !game.timeUp()) { putDown = true; game.putDown(); }

@@ -4,7 +4,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeTemp } from '../../scripts/tools/tmp.mjs';
-import { addTokens, againPrompt, busyReason, contextOf, estimateLine,firstPrompt,isolationProblems, KINDS, main,playerArgs, playerEnv, playSessions, PROMPT, reviewPrompt, SYSTEM,sessionTokens, tokenLine, withoutPictures } from '../../scripts/tools/fresh-player.mjs';
+import { addTokens, againPrompt, busyReason, contextOf, estimateLine, firstPrompt, holdTable, isolationProblems, KINDS, main, playerArgs, playerEnv, playSessions, PROMPT, reviewPrompt, SYSTEM, sessionTokens, tokenLine, withoutPictures } from '../../scripts/tools/fresh-player.mjs';
 import { FROM } from '../../scripts/tools/fresh-words.mjs';
 import { actionGaps, endingSeen, limits,openQuestions, serveDir, toolList }from '../../scripts/tools/fresh-game.mjs';
 
@@ -155,6 +155,27 @@ describe('the critic', () => {
     expect(estimateLine(240, 'opus', 100000)).toContain('list price for a opus player is not known');
     expect(estimateLine(240, 'opus', 100000)).not.toContain('$');
     expect(estimateLine(45)).toContain('$8.93');
+    expect(estimateLine(240, 'sonnet', 80000, true)).toContain('$19.36');
+  });
+});
+
+describe('the table', () => {
+  it('seats a wall-clock player alone and human-time players two at most', async () => {
+    const dir = makeTemp('fresh-table-');
+    const alone = await holdTable(dir, false);
+    expect(alone).toBeTruthy();
+    expect(await holdTable(dir, true)).toBeNull();
+    expect(await holdTable(dir, false)).toBeNull();
+    alone();
+    await expect.poll(async () => {
+      const first = await holdTable(dir, true);
+      if (!first) return false;
+      const second = await holdTable(dir, true);
+      const third = await holdTable(dir, true);
+      const wall = await holdTable(dir, false);
+      for (const release of [first, second, third, wall]) release?.();
+      return !!second && !third && !wall;
+    }).toBe(true);
   });
 });
 
