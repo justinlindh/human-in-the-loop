@@ -17,6 +17,7 @@ import { createFirstPerson } from './firstperson.js';
 import { setRingsShown, setFaceMorphs } from './character.js';
 import { buildKitBoard, buildPropLineup, buildItemLineup, buildCharLineup, buildCharTurnaround, buildWardrobeLineup, buildIconBoard, buildFaceBoard, buildCastBoard, buildCrowdBoard } from './debug.js';
 import { setGlowScale, mat } from './materials.js';
+import { ambitionModels, pieceOf } from './ambition.js';
 import { loadModels, hasModel, useLightKit, ERA_MODELS, BOOMBOX_MODELS } from './models.js';
 import { setRigEnabled } from './rig.js';
 import { createScreens } from './screens.js';
@@ -339,6 +340,27 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     boomboxHeld = state;
     return false;
   }
+  // The models of what the company is for load once it has been picked. A piece that already stands there, or a
+  // trophy, holds the sync until they arrive.
+  const ambitionLoads = new Set(), ambitionIn = new Set();   // asked for; there, or failed to load
+  let ambitionHeld = null;
+  function ambitionReady(state) {
+    const missing = ambitionModels(state).filter((name) => !hasModel(name) && !ambitionIn.has(name));
+    if (!missing.length) return true;
+    for (const name of missing) {
+      if (ambitionLoads.has(name)) continue;
+      ambitionLoads.add(name);
+      loadModels([name]).then(() => {
+        ambitionIn.add(name);
+        const s = ambitionHeld;
+        ambitionHeld = null;
+        if (s) sync(s);
+      });
+    }
+    if (!pieceOf(state) && !state.ambition.finished?.length) return true;
+    ambitionHeld = state;
+    return false;
+  }
   // Once for every office move or expansion, as the new office is down (audio's landing sound):
   // window event hitl:officeLanded.
   function announceLanded() {
@@ -348,6 +370,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     decisionOpen = !!state?.pendingDecision;
     if (state && !eraModelsReady(state)) return;
     if (state && !boomboxReady(state)) return;
+    if (state && !ambitionReady(state)) return;
     currentWardrobe = state ? wardrobeEra(state) : null;
     if (!office || !ready || !state) return;
     // Before any build: it also decides whether era art is on for this company.
@@ -383,6 +406,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     firstSync = false;
     noc = nocLook(state);
     screens.setNoc(noc, q === 'low');
+    office.setAmbition(state);
     const changed = office.setPlaced(state.office?.placed ?? []);
     // Furniture with steps of its own (assemble.js KITS) puts itself together when it is bought or
     // upgraded; everything else drops in whole, as all of it does on Low or with reduced motion.

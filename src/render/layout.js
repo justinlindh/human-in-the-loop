@@ -164,6 +164,7 @@ const FOOTPRINTS = {
   standing_desk: { w: 2, h: 1 }, trophy_case: { w: 2, h: 1 }, server_rack: { w: 2, h: 1 }, library: { w: 2, h: 2 },
   monitoring_wall: { w: 3, h: 1 }, whiteboard_wall: { w: 3, h: 1 },
   couch: { w: 2, h: 1 }, ping_pong_table: { w: 2, h: 1 }, ping_pong: { w: 2, h: 1 }, foosball: { w: 1, h: 1 },
+  ambition_piece: { w: 2, h: 2 },
 };
 
 export function footprint(itemId, rot = 0) {
