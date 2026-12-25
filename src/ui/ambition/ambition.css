@@ -90,7 +90,7 @@
 .hitl .amb-end { display: flex; flex-direction: column; gap: var(--space-2); text-align: center; pointer-events: auto; }
 .hitl .amb-end h2 { margin: 0; }
 .hitl .amb-btns { display: flex; gap: var(--space-3); justify-content: center; }
-.hitl .amb-btns > button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 0.15em; }
+.hitl .amb-btns > button { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 0.15em; white-space: normal; }
 .hitl .amb-btns small { font-weight: 700; line-height: 1.25; }
 
 .hitl .amb-chip { display: inline-flex; align-items: center; gap: 0.5em; min-height: 36px; padding: 0.2em 0.6em; border: 2px solid var(--turn); border-radius: 0.6em; background: var(--paper); font: inherit; font-size: 0.85em; font-weight: 800; color: inherit; pointer-events: auto; cursor: pointer; }

@@ -81,6 +81,18 @@ describe('the ending and the next step', () => {
     expect(document.body.textContent).toContain('From year 10.');
   });
 
+  it('retires only on a second press, and says so before it', () => {
+    const onRetire = vi.fn();
+    document.body.append(createAmbitionEnding({ name: 'A place', line: 'Still here.', bonus: 10, canRetire: true }, { onRetire }));
+    const retire = document.querySelector('.amb-retire');
+    expect(retire.textContent).toContain('Final score +10%');
+    retire.click();
+    expect(onRetire).not.toHaveBeenCalled();
+    expect(retire.textContent).toContain('the run ends and the score is final');
+    retire.click();
+    expect(onRetire).toHaveBeenCalledTimes(1);
+  });
+
   it('draws a bar only once something counts', () => {
     const chip = createAmbitionChip({ onOpen: () => {} });
     document.body.append(chip.el);

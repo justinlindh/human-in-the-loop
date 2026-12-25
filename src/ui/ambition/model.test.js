@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { stepProgress, chipModel } from './model.js';
+import { stepProgress, chipModel, changeCost, reportModel } from './model.js';
+import { B } from '../../sim/balance.js';
 
 const step = (over) => ({ key: 'people.1', name: 'seniors', have: 7, target: 10, unit: 'count', week: null, paid: 0, waits: null, pays: true, ...over });
 const status = (over, steps) => ({ id: 'people', waits: null, stage: 0, next: 0, steps: steps ?? [step()], ...over });
@@ -17,6 +18,25 @@ describe('a step in words', () => {
     expect(stepProgress(status({ waits: 'Starts with your first $1M month' }), step())).toBe('Starts with your first $1M month');
     expect(stepProgress(status(), step({ week: 90, paid: 0 }))).toBe('Done');
     expect(stepProgress(status(), step({ week: 90, paid: 2600000 }))).toMatch(/^Done\. Paid \$2\.6M/);
+  });
+});
+
+describe('what a change of mind takes away', () => {
+  const start = B.purposeStart.trust;
+
+  it('says Purpose falls and the thing goes, only when they do', () => {
+    const high = changeCost({ purpose: { value: start + 35 } }, status({ stage: 1 }), 'trust');
+    expect(high).toContain(`Purpose drops from ${start + 35} to ${start}.`);
+    expect(high).toContain('The thing in the office goes.');
+    const low = changeCost({ purpose: { value: start - 5 } }, status({ stage: 0 }), 'trust');
+    expect(low).not.toContain('Purpose');
+    expect(low).not.toContain('office');
+  });
+
+  it('leaves out an ambition already reached', () => {
+    const s = { week: 100, purpose: { value: 60 }, ambition: { finished: [{ id: 'craft' }] }, products: [], projects: [] };
+    const model = reportModel(s, status({ wontCount: [], change: { ok: true, reason: null, week: null } }), null);
+    expect(model.others.map((o) => o.id)).toEqual(['trust', 'growth']);
   });
 });
 
