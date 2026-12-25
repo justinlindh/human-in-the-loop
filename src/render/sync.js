@@ -1595,7 +1595,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     if (!e.notable) return;
     const seller = e.boxed ? boxSeller(e) : e.sellerId && recs.get(e.sellerId);
     if (!dealReady(seller)) return;
-    if (spotlights.current() || standup || incentives.party || incentives.dance) return;
+    if (spotlights.current() || standup || incentives.on) return;
     const turn = (r, yaw) => {
       const d = Math.atan2(Math.sin(yaw - r.goal.yaw), Math.cos(yaw - r.goal.yaw));
       return r.goal.yaw + Math.max(-DEAL.turnLimit, Math.min(DEAL.turnLimit, d));
@@ -1633,7 +1633,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   }
 
   const officeGrowth = createOfficeGrowth({ recs, labels, parent: group, low,
-    blocked: () => !!(spotlights.current() || standup || incentives.party || incentives.dance || lastState?.pendingDecision || lastState?.chatPrompts?.some(c => !c.resolved && c.stage)),
+    blocked: () => !!(spotlights.current() || standup || incentives.on || lastState?.pendingDecision || lastState?.chatPrompts?.some(c => !c.resolved && c.stage)),
     ready: (r, medium) => !growth.has(r.id) && !r.hidden && !r.goal?.hidden && r.char.root.visible && r.mode === 'placed' && !r.temp && !r.path.length && r.staff.mood !== 'away' && r.staff.mood !== 'burnout' && onScreen(r) && (!medium || roomToCelebrate(r)),
     faceToward: (r, star, seconds) => {
       let yaw = star ? Math.atan2(star.pos.x - r.pos.x, star.pos.z - r.pos.z) : (rig?.yaw ?? Math.PI / 4);
@@ -1648,7 +1648,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   // A free meeting chair for the ai_interview moment, or null when there is none or another moment,
   // a standup or a decision has the office (the beat is then dropped and the hire walks in as usual).
   function interviewSeat() {
-    if (spotlights.current() || standup || incentives.party || incentives.dance || lastState?.pendingDecision || interview.active) return null;
+    if (spotlights.current() || standup || incentives.on || lastState?.pendingDecision || interview.active) return null;
     // Free chairs, three-quarter away from the camera first: the laptop ahead of the sitter then
     // shows its screen to the camera, and the sitter turns to it in profile.
     const cam = rig?.yaw ?? Math.PI / 4;
@@ -1660,7 +1660,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   let growthGlow = null;
   let growthCast = [];
   function startGrowth() {
-    if (spotlights.current() || standup || incentives.party || incentives.dance) return;
+    if (spotlights.current() || standup || incentives.on) return;
     let spot;
     const beat = growth.take((id) => {
       const r = recs.get(id);
@@ -2261,7 +2261,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   });
   const checkAt = new THREE.Object3D();
   // Whether nothing but an everyday standup has the floor.
-  const floorFree = () => !(spotlights.current() || incentives.party || incentives.dance || incidents.active || launches.active || training.debug || growthScenes.active || askSwoop('filming')
+  const floorFree = () => !(spotlights.current() || incentives.on || incidents.active || launches.active || training.debug || growthScenes.active || askSwoop('filming')
     || lastState?.pendingDecision || lastState?.gameOver || lastState?.chatPrompts?.some((c) => !c.resolved && c.stage));
   const million = createMillion({
     office, recs, walkTo, parent: group, spotlights, busy: (r) => !!r.temp, sinceStaged: () => playTime - stagedAt,
@@ -3364,7 +3364,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       // visitors and the moment camera. Everything else holds still.
       const staging = momentsToo && !!lastState?.pendingDecision;
       if (staging) {
-        if (incentives.party || incentives.dance) incentives.update(dt);
+        if (incentives.on) incentives.update(dt);
         moments.update(dt, lastState); momentCam.update(dt);
       }
       // Nothing else advances, but everyone is still drawn where they are (new arrivals included).
