@@ -1768,6 +1768,14 @@ const CHECKS = {
         });
         if (over) fails.push(`${where}: the note that the clock is stopped lies over the drawer`);
       }
+      // Upright on the smallest phone, pressing the slot alone shows an answer.
+      await page.setViewportSize({ width: 320, height: 568 });
+      await wait(page, 700);
+      const press = async (loc) => { await loc.evaluate((el) => el.scrollIntoView({ block: 'center' })); await wait(page, 300); await tap(loc); await wait(page, 500); };
+      await press(page.locator('.hud-slot-category:visible').first());
+      await press(page.locator('.hud-slot-who:visible').first());
+      await shot('startbar-who-320');
+      if (!await shown('.whotiles .hud-tile')) fails.push('320x568: pressing "For whom?" leaves the answers out of sight');
     } catch (e) { fails.push(`the smallest sideways phones: who it is for cannot be picked (${String(e.message).split('\n')[0]})`); await shot('startbar-568'); }
     return { fails };
   },
