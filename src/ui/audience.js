@@ -144,7 +144,8 @@ export function campaignLine(fit, running = true) {
   if (fit.campaign === 'update') return running ? `${fit.name} runs again, smaller and free.` : `${fit.name} ran again after the update, smaller and free.`;
   const strength = strengthWords(fit.met);
   const did = running ? `is running${strength}` : `ran${strength || ' at launch'}`;
-  const brought = !running && fit.brought?.brand !== undefined ? ` It brought +${Math.round(fit.brought.brand)} brand.` : '';
+  const brand = !running && fit.brought?.brand !== undefined ? Math.round(fit.brought.brand) : null;
+  const brought = brand === null ? '' : ` It brought ${brand > 0 ? `+${brand}` : 'no'} brand.`;
   return `${fit.name} ${did}${fit.cost > 0 ? `. Paid ${fmtMoney(fit.cost)}` : ', free'}.${brought}`;
 }
 
