@@ -15,7 +15,7 @@ describe('a step in words', () => {
 
   it('says why it cannot move, and what it paid once reached', () => {
     expect(stepProgress(status(), step({ waits: 'Opens after step 1' }))).toBe('Opens after step 1');
-    expect(stepProgress(status({ waits: 'Starts with your first $1M month' }), step())).toBe('Starts with your first $1M month');
+    expect(stepProgress(status({ waits: 'Starts later' }), step())).toBe('Starts later');
     expect(stepProgress(status(), step({ week: 90, paid: 0 }))).toBe('Done');
     expect(stepProgress(status(), step({ week: 90, paid: 2600000 }))).toMatch(/^Done\. Paid \$2\.6M/);
   });

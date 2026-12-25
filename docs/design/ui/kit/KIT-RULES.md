@@ -34,7 +34,7 @@ The look: cream, softly moulded pieces in a deep green frame, lit like the offic
 | Show a person in a list | Face, name, job, stamina | the whole figure |
 | Show who is asking | The standing figure, on questions only | a figure in a list |
 | Explain more | Tip, dark | anything the player must know |
-| Ask what the company is for | The ambition card: four picture columns and Agree; on an upright phone, four picture tabs (`../sheets/13-what-the-company-is-for.webp`) | the four-picture card for any other question |
+| Ask what the company is for | The ambition card: four picture columns and Agree; on an upright phone, four picture tabs (`../sheets/13-what-the-company-is-for.webp`). Step names, rules, their order and the line saying when they start counting come from the game's data; the sheet's are examples | the four-picture card for any other question |
 | Follow a goal of several steps over years | A checklist in Reports, with the stages above it; the next step on the top bar's strip | a pop-up, or a second tracker |
 | Close a long goal | The ambition ending: the scene's last picture, one card, everything else hidden and the clock waiting | a card over the busy screen |
 
