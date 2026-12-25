@@ -378,7 +378,7 @@ export function createUI({ root, getState, dispatch, controls }) {
 
   const resolutions = createResolutions();
   const incidentCard = createIncidentCard({ layer, ctx });
-  const ambitionEnd = createAmbitionClosing({ layer, act: (a) => ctx.act(a) });
+  const ambitionEnd = createAmbitionClosing({ layer, act: (a) => ctx.act(a), scene: () => (controls.renderer ?? controls.getRenderer?.())?.ambition ?? null });
   // The tray's outage card brings a hidden incident card back, else opens Ops.
   ui.showIncident = () => { if (incidentCard.hidden) incidentCard.reveal(); else menu.open('ops'); };
   ui.incidentHidden = () => incidentCard.hidden;
@@ -588,7 +588,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     buildMode.update(state);
     const covered = !!(menu.current || ctx.modal || announcer.open || popups.open || settings.isOpen || chat.maximized);
     incidentCard.update(state, covered || buildMode.on || gameover.open);
-    ambitionEnd.update(state, covered || buildMode.on || gameover.open || !!state.pendingDecision || holdForMoment());
+    ambitionEnd.update(state, covered || buildMode.on || gameover.open || !!state.pendingDecision, holdForMoment());
     // On a narrow upright phone the pad stands below the card, so it stays.
     camRot.update(covered || (incidentCard.open && PHONE.matches && innerWidth > 480));
     firstPerson.update(covered || buildMode.on || gameover.open || firstPerson.active, popups.open || announcer.open || gameover.open);
