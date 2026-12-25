@@ -502,6 +502,20 @@ const SPECS = {
     share('celebrating', 'cheers throughout the beat', (x) => x.anim === 'celebrate', 0.9),
     share('armsUp', 'both hands up level with the eyes, within 0.12 m (typing hands sit 0.34 m below)', (x) => Math.min(x.handsRel[0][1], x.handsRel[1][1]) > -0.12, 0.8),
   ] },
+  // A step of what the company is for: whoever is near looks at the piece as it grows, then cheers with
+  // their face and both arms toward the player, from beside their chair or where they stopped.
+  ...Object.fromEntries(['ambition_step', 'ambition_step_hq'].flatMap((scenario) => ['seated', 'standing'].flatMap((role) => {
+    const who = { moment: 'ambition_step', scenario, role };
+    return [[`${scenario}.${role}_look`, { ...who, beat: 'look', rules: [
+      share('atThePiece', 'face within 45 deg of the piece before the look ends', (x) => x.targetAngle <= 45, 0.4),
+      share('visible', 'body >= 50% unblocked', (x) => x.visible >= 0.5, 0.8),
+    ] }], [`${scenario}.${role}`, { ...who, beat: 'cheer', rules: [
+      share('celebrating', 'cheers throughout the beat', (x) => x.anim === 'celebrate', 0.9),
+      share('armsUp', 'both hands up level with the eyes, within 0.12 m (typing hands sit 0.34 m below)', (x) => Math.min(x.handsRel[0][1], x.handsRel[1][1]) > -0.12, 0.8),
+      share('facingCamera', 'face within 60 deg of the camera', (x) => x.faceCam <= 60, 0.8),
+      share('visible', 'body >= 50% unblocked', (x) => x.visible >= 0.5, 0.8),
+    ] }]];
+  }))),
   'pet.turn': { moment: 'pet', beat: 'turn', role: 'dog', rules: [
     share('upright', 'stand upright before reaching', x => x.anim === 'idle', 1),
     share('petVisible', 'pet >= 60% unblocked', x => x.petVisible >= 0.6, 0.9), noFade,
@@ -808,6 +822,8 @@ const SCENARIOS = {
   // The giant check for the first $1M month (million.js): they walk to their place first.
   million: { query: 'mock=floor', patch: {}, seconds: 22, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupMillion(R, S)" },
   million_hq: { moment: 'million', query: 'mock=hq', patch: {}, seconds: 22, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupMillion(R, S)" },
+  // One of the earlier steps of what the company is for (ambition-step.js): the nearest few cheer beside the piece, with no scene.
+  ...Object.fromEntries([['ambition_step', 'floor'], ['ambition_step_hq', 'hq']].map(([id, mock]) => [id, { moment: 'ambition_step', query: `mock=${mock}`, patch: {}, seconds: 8, setup: "window.__advance(120); await (await import('/src/render/checks.js')).setupAmbitionStep(R, S, { passer: true })" }])),
   // The closing scenes of what the company is for (ambition-scene.js), filmed close and from above.
   ...Object.fromEntries([['ambition', 'growth'], ['ambition_heart', 'craft']].flatMap(([name, what]) => [['', 'floor', true], ['_hq', 'hq', true], ['_calm', 'hq', false]].map(([tag, mock, close]) => [`${name}${tag}`, { moment: 'ambition', query: `mock=${mock}`, patch: {}, seconds: 30, setup: `window.__advance(120); await (await import('/src/render/checks.js')).setupAmbition(R, S, { id: '${what}', close: ${close} })` }]))),
   ambition_tree: { moment: 'ambition', query: 'mock=hq', patch: {}, seconds: 30, setup: "window.__advance(120); await (await import('/src/render/checks.js')).setupAmbition(R, S, { id: 'people' })" },

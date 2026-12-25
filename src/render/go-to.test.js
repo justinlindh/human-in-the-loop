@@ -98,6 +98,17 @@ describe('going to a person', () => {
     vi.restoreAllMocks();
   });
 
+  it('leaves the camera to whatever it is asked to show next', () => {
+    open(390, 844, 1); goTo.go(7);
+    panels = [{ left: 0, right: 390, top: 0, bottom: 844 }];
+    run(1);
+    goTo.stop(); rig.closeUp({ x: -3, y: 0.6, z: -2 }, 1.9, 60);
+    const goal = rig.goal;
+    panels = [];
+    run(2);
+    expect(rig.goal).toEqual(goal);
+  });
+
   it('does nothing for somebody who is not in the office', () => {
     open(1280, 720, 1);
     const goal = rig.goal, zoom = rig.zoomGoal;

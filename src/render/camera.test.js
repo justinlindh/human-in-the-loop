@@ -68,6 +68,19 @@ describe('closeUp', () => {
     expect(rig.zoomGoal).toBeCloseTo(rig.zoomMax);
   });
 
+  it('shows whoever stands at the piece, but not somebody past the edge or under a panel', () => {
+    open(1920, 1080, 1);
+    rig.closeUp(at, 1.9, 60);
+    expect(rig.shows({ x: 1, z: 1 })).toBe(true);
+    expect(rig.shows({ x: 40, z: 1 })).toBe(false);
+    expect(rig.shows({ x: 1, z: 40 })).toBe(false);
+    const panel = { left: 700, right: 1200, top: 300, bottom: 800, width: 500, height: 500 };
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0 });
+    vi.stubGlobal('document', { querySelectorAll: () => [{ getBoundingClientRect: () => panel }] });
+    expect(rig.shows({ x: 1, z: 1 })).toBe(false);
+    delete canvas.getBoundingClientRect;
+  });
+
   it('goes past the player\'s closest zoom only for the size asked for', () => {
     open(390, 844, 1);
     rig.closeUp(at, 100, 0);

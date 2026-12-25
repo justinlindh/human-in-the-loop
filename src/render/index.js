@@ -47,6 +47,7 @@ import { createAgents } from './agents.js';
 import { nocLook, paintNoc } from './noc.js';
 
 const STAGE_ZOOM = [1, 1.05, 1.25];
+const PIECE_METRE_PX = 52;    // "Show me": how big a metre is at least, in CSS px, so a phone shows the piece big enough to read
 
 const WILT_WEEKS = 16;
 const RECOVER_WEEKS = 6;
@@ -622,6 +623,13 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     view() { const t = rig.target; return { x: t.x, y: t.y, z: t.z, zoom: rig.zoom, officeScale: rig.officeScale, zoomMax: rig.zoomMax, frame: rig.drawn }; },
     focusStaff(id) {
       goTo.go(id);
+    },
+    // "Show me" for a step of what the company is for: over to its piece, which grows again as people cheer
+    // (ambition-step.js). false when there is none in the office.
+    showAmbitionPiece() {
+      const p = staff?.ambitionSteps.again();
+      if (p) { goTo.stop(); rig.closeUp({ x: p.x, y: 0.6, z: p.z }, 1.9 * rig.officeScale, PIECE_METRE_PX); }
+      return !!p;
     },
     resize,
     // draw: false runs every update of a frame without drawing it (stepping a check to a pose).
