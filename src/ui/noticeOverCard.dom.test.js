@@ -1,0 +1,51 @@
+// @vitest-environment happy-dom
+import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createUI } from './index.js';
+import { pReset, pTick } from './pclock.js';
+import { createGame } from '../sim/state.js';
+
+vi.hoisted(() => vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({}) }))));
+afterAll(() => vi.unstubAllGlobals());
+beforeEach(() => { vi.useFakeTimers(); localStorage.clear(); pReset(); });
+afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); document.body.replaceChildren(); });
+
+function start() {
+  const s = createGame({ seed: 11 });
+  const root = document.createElement('div');
+  document.body.append(root);
+  const ui = createUI({ root, getState: () => s, dispatch: () => ({ ok: true }), controls: {} });
+  // The page's clock runs too: a press at time zero reads as the tail of a building gesture.
+  const run = () => { for (let i = 0; i < 2; i++) { ui.update(s); pTick(100); vi.advanceTimersByTime(100); } };
+  run();
+  ui.handleEvents([{ type: 'goal', goalId: 'first_launch' }], s);
+  run();
+  // The news line's own "Show me" button.
+  const notice = () => [...root.querySelectorAll('button.hud-show')].find((b) => b.parentElement.textContent.includes('Goal complete'));
+  const headings = () => [...root.querySelectorAll('.modal h2, .panel h2')].map((n) => n.textContent);
+  const goals = () => headings().some((t) => /Goals|Company/.test(t) && t !== 'Company numbers');
+  return { s, root, run, notice, headings, goals };
+}
+
+it('puts an open card away when the "Goal complete" notice leads elsewhere', () => {
+  const { root, run, notice, headings, goals } = start();
+  root.querySelector('.hud-numbers').click();
+  run();
+  expect(headings()).toEqual(['Company numbers']);
+  notice().click();
+  run();
+  expect(goals()).toBe(true);
+  expect(headings()).not.toContain('Company numbers');
+});
+
+it('opens the page after a question card is answered, not behind it', () => {
+  const { s, run, notice, goals } = start();
+  // The one question that takes the middle of the screen; the others stand beside the page.
+  s.pendingDecision = { id: 'd1', kind: 'event', eventId: 'ai_interview_watch', title: 'The interview', text: 'Watch?', choices: [{ label: 'Yes' }] };
+  run();
+  notice().click();
+  run();
+  expect(goals()).toBe(false);
+  s.pendingDecision = null;
+  run();
+  expect(goals()).toBe(true);
+});
