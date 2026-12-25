@@ -4,7 +4,8 @@
 // never AudioContext time: the host maps `at` to context time only when it schedules playback.
 //
 // Commands:
-//   { op: 'play', cue, file, bus, gain, at, priority, voiceKey?, duck? }  duck: hold it while the buffer plays
+//   { op: 'play', cue, file, bus, gain, at, priority, voiceKey?, duck?, sync? }  duck: hold it while the buffer
+//                                                    plays. sync: a file that decodes late joins at its place
 //   { op: 'music', era, bed, at, fade }              crossfade to a bed at time `at`
 //   { op: 'musicMix', level, lowpass, fade }         music level and filter
 //   { op: 'duck', key, on }                          hold or release a music duck
@@ -25,6 +26,7 @@ import { B } from '../sim/balance.js';
 import { ROCKET_BEATS, TREE_BEATS, HEART_BEATS } from '../render/ambition-beats.js';
 
 const SCENE_BEATS = { growth: ROCKET_BEATS, people: TREE_BEATS, craft: HEART_BEATS };
+const sceneFiles = (id) => SCENE_CUES[id].flatMap(([, , cue]) => CUES[cue].files);
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -111,6 +113,7 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
   // The closing scene while it plays (hitl:ambitionScene): which, when it began, and how many of its
   // sounds have played. Each waits for its beat on frame time, which the scene runs on too.
   let scene = null;
+  let closingFor = null; // the ambition whose closing scene's sounds have been asked for
   // The end of a run being filmed (hitl:ending): the score screen waits for the shot and sounds its own
   // fanfare or game over as it opens, so the gameOver event stays quiet.
   let ending = false;
@@ -158,7 +161,7 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
       const [beat, lead, id] = cues[scene.next];
       if (t < scene.at + SCENE_BEATS[scene.id][beat] + lead) break;
       // The scene's own sounds, so its spotlight never holds them off.
-      out.push(...playCue(id, t, { inMoment: true }).map((c) => ({ ...c, tag: 'scene' })));
+      out.push(...playCue(id, t, { inMoment: true }).map((c) => ({ ...c, tag: 'scene', sync: true })));
     }
     return out;
   }
@@ -567,6 +570,10 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
       if (ctx.title) out.push(...stopTrainLoop());
       // Someone is away on training: decode the scene's sounds before they are wanted.
       if (!trainingPreloaded && state?.staff?.some((p) => p.training)) { trainingPreloaded = true; out.push({ op: 'preload', ids: trainingFiles() }); }
+      // A closing scene is on its way (ambitionDone, or a save that carries one): its sounds load while
+      // people are still walking to the piece.
+      const closing = state?.ambition?.closing ? state.ambition.id : null;
+      if (closing !== closingFor) { closingFor = closing; if (SCENE_CUES[closing]) out.push({ op: 'preload', ids: sceneFiles(closing) }); }
       if (sceneLoop && !momentsOn.has(sceneLoop.key)) out.push(...stopSceneLoop());
       out.push(...launchDue(state, t), ...sceneDue(t));
       if (Number.isFinite(ctx.speed)) speedNow = Math.max(1, ctx.speed);
@@ -779,7 +786,7 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
       if (detail?.phase === 'start') {
         if (!SCENE_CUES[detail.id]) return [];
         scene = { id: detail.id, at: t, next: 0 };
-        return [{ op: 'preload', ids: SCENE_CUES[detail.id].flatMap(([, , id]) => CUES[id].files) }];
+        return [{ op: 'preload', ids: sceneFiles(detail.id) }];
       }
       if (detail?.phase === 'end') { scene = null; return [{ op: 'stop', tag: 'scene' }]; }
       if (!scene) return [];
