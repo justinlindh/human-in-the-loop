@@ -20,6 +20,7 @@ export { careerPaths } from './progression.js';
 export { jobAfterLeave, personKnowHow } from './staff.js';
 export { opensEarly, isDated } from './asks.js';
 export { awaitsFirstTest } from './first-test.js';
+export { attentionSizes } from './pace.js';
 export { renewalOutlook, renewalPreview } from './renewal.js';
 export { moonshotStatus } from './moonshot.js';
 export { stageIncentive } from './incentives.js';

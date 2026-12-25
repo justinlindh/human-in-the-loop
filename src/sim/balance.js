@@ -356,6 +356,10 @@ export const B = {
   // The calmer pace of the whole game: the office does the chores and the player gets the choices that matter.
   pace: {
     enabled: false,
+    // Which rolled questions reach the player: those whose best and worst answer are `stakes` or more apart by
+    // sensibleValue, and those with a founder's call. `attention` replaces those values of B.attention.
+    stakes: 3,
+    attention: { gap: 65, botGapWeeks: 8 },
     // What a product and each customer need in maintenance is multiplied by these. Covered maintenance takes
     // `keepsFresh` off how fast products age.
     upkeep: { product: 1.6, customer: 2.4, keepsFresh: 0.5 },

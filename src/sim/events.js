@@ -381,10 +381,19 @@ export const eventChance = () => B.randomEventChance;
 export const hasStakes = (state, ev) => (ev.choices ?? []).some((c) => Math.abs(sensibleValue(state, c.effects)) > B.askRates.stakesValue
   || founderCall(state, c));
 
+// Whether it matters which answer is given: the best and the worst are B.pace.stakes or more apart, or one of
+// them is a founder's call. Unlike hasStakes, two answers that are both good and about equal don't count.
+function answersDiffer(state, ev) {
+  const worth = ev.choices.map((c) => sensibleValue(state, c.effects));
+  return Math.max(...worth) - Math.min(...worth) >= B.pace.stakes || ev.choices.some((c) => founderCall(state, c));
+}
+
 // The chance a rolled event becomes a card under askRates rather than playing out quietly. Emergencies and
 // events that need an answer or are marked alwaysCard always do, and so does one the player should get once.
+// Under B.pace every question with something at stake does, and no other.
 export function cardChance(state, ev) {
   if (!B.pacing.askRates || !ev.choices || ev.alwaysCard || isEmergency(ev) || mustAsk(ev) || asksFirst(state, ev)) return 1;
+  if (paceOn()) return answersDiffer(state, ev) ? 1 : 0;
   return Math.min(1, B.askRates.cardChance * (hasStakes(state, ev) ? B.askRates.stakesCardMult : 1));
 }
 

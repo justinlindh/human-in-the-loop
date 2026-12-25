@@ -4,6 +4,9 @@ import { clamp } from './util.js';
 
 export const paceOn = () => B.pace.enabled;
 
+// The attention clock's settings as this game plays them.
+export const attentionSizes = () => (paceOn() ? { ...B.attention, ...B.pace.attention } : { ...B.attention });
+
 // The maintenance a product with this many customers needs a week.
 export const upkeepOf = (customers) => (paceOn() ? B.maintenancePerProduct * B.pace.upkeep.product + customers * B.maintenancePerCustomer * B.pace.upkeep.customer
   : B.maintenancePerProduct + customers * B.maintenancePerCustomer);
