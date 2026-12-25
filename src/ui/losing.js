@@ -13,7 +13,7 @@ import { hireBlocker } from './panels/hire.js';
 
 export const LOSING = {
   fast: 0.05,        // of its customers in a month: a fast loss
-  big: 0.01,         // of the company's monthly revenue: a fast loss that goes up the list
+  big: 0.01,         // of the company's monthly revenue: the least a fast loss costs
   holdWeeks: 8,      // an alarm stays until it hasn't been true this long
   averageWeeks: 8,   // of customer changes that say whether a loss is fast, and give its figures
   supportShort: 0.2, // support shortfall that, for supportWeeks in a row, may offer hiring
@@ -48,8 +48,12 @@ export function losing(s, p, avg = averageNet(s, p)) {
   const troubled = s.outage?.productId === p.id || p.health < B.needsYou.health || overdue(s, p);
   if (troubled && customerChange(s, p.id).net < 0) return 'alarm';
   if (avg >= 0) return null;
-  return 4 * -avg >= LOSING.fast * Math.max(1, p.customers) ? 'fast' : 'calm';
+  return steep(p, avg) && monthMoney(p, avg) >= LOSING.big * totalMrr(s) ? 'fast' : 'calm';
 }
+
+// A month of losing `avg` customers a week: whether it is a large share of them, and the money.
+const steep = (p, avg) => -4 * avg >= LOSING.fast * Math.max(1, p.customers);
+const monthMoney = (p, avg) => -4 * avg * p.mrr / Math.max(1, p.customers);
 
 // The form on screen: `losing`, with an alarm held after it stops being true.
 export function shownLosing(s, p) {
@@ -83,14 +87,16 @@ const twoDigits = (n) => (n < 100 ? Math.round(n) : Number(n.toPrecision(2)));
 
 // What a month of this loses, rounded for reading: customers, their share and the money. Null while it isn't.
 export function monthLoss(s, p) {
-  const customers = -4 * averageNet(s, p);
+  const avg = averageNet(s, p);
+  const customers = -4 * avg;
   // Less than one customer a month is not worth a figure.
   if (customers < 0.5) return null;
   return {
     customers: twoDigits(customers),
     percent: Math.round((100 * customers) / Math.max(1, p.customers)),
-    money: twoDigits(customers * p.mrr / Math.max(1, p.customers)),
-    exactMoney: customers * p.mrr / Math.max(1, p.customers),
+    money: twoDigits(monthMoney(p, avg)),
+    exactMoney: monthMoney(p, avg),
+    steep: steep(p, avg),
   };
 }
 
@@ -102,18 +108,18 @@ export function losingLine(s, p, form) {
   if (!n) return '';
   const cause = productCauses(s, p.id)[0]?.label;
   const count = n.customers.toLocaleString('en-US');
-  if (form === 'calm') return `About ${count} fewer ${n.customers === 1 ? 'customer' : 'customers'} a month.${cause ? ` ${cause}` : ''}`;
-  return `Losing customers fast: about ${count} a month (${n.percent}%), ${fmtMoney(n.money)} a month less.${cause ? ` ${cause}` : ''}`;
+  const share = `(${n.percent}%), ${fmtMoney(n.money)} a month less`;
+  // A small loss to the company still gives its figures when it is a large share of the product.
+  if (form === 'calm') return `About ${count} fewer ${n.customers === 1 ? 'customer' : 'customers'} a month${n.steep ? ` ${share}` : ''}.${cause ? ` ${cause}` : ''}`;
+  return `Losing customers fast: about ${count} a month ${share}.${cause ? ` ${cause}` : ''}`;
 }
 
-// The order the list opens in: alarms, then fast losses that matter to the company, biggest first, then the rest.
+// The order the list opens in: alarms, then fast losses, the most money first, then the rest.
 export function listOrder(s, products) {
-  const floor = LOSING.big * totalMrr(s);
   const rank = (p) => {
     const form = shownLosing(s, p);
     if (form === 'alarm') return [0, 0];
-    const money = form === 'fast' ? monthLoss(s, p)?.exactMoney ?? 0 : 0;
-    return money > 0 && money >= floor ? [1, -money] : [2, 0];
+    return form === 'fast' ? [1, -(monthLoss(s, p)?.exactMoney ?? 0)] : [2, 0];
   };
   return products.map((p) => [rank(p), p]).sort(([a], [b]) => a[0] - b[0] || a[1] - b[1]).map(([, p]) => p);
 }

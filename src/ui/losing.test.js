@@ -19,8 +19,13 @@ describe('a product losing customers', () => {
     const { s, p } = game();
     shed(p);
     expect(customerChange(s, p.id).net).toBeLessThan(0);
-    const share = (4 * -customerChange(s, p.id).net) / p.customers;
-    expect(losing(s, p)).toBe(share >= LOSING.fast ? 'fast' : 'calm');
+    // A twentieth of its customers, and enough money to matter to the company.
+    const steep = -p.customers * LOSING.fast / 4;
+    expect(losing(s, p, steep)).toBe('fast');
+    expect(losing(s, p, steep / 2)).toBe('calm');
+    addProduct(s, { health: 100, mrr: p.mrr * 1000 });
+    expect(losing(s, p, steep)).toBe('calm');
+    expect(losingLine(s, { ...p, id: p.id }, 'calm')).toMatch(/fewer customers a month/);
     p.health = B.needsYou.health - 1;
     expect(losing(s, p)).toBe('alarm');
     expect(losingLine(s, p, 'alarm')).toBe('Customers are leaving');
@@ -71,7 +76,8 @@ describe('a product losing customers', () => {
     shed(p);
     const n = monthLoss(s, p);
     expect(n.customers).toBe(Number((4 * -customerChange(s, p.id).net).toPrecision(2)));
-    expect(losingLine(s, p, 'calm')).toMatch(/^About [\d,]+ fewer customers a month\./);
+    // This one loses a large share, so the quiet line carries the share and the money too.
+    expect(losingLine(s, p, 'calm')).toMatch(n.steep ? /^About [\d,]+ fewer customers a month \(\d+%\), \$[\d.,]+[KMB]? a month less\./ : /^About [\d,]+ fewer customers a month\./);
     expect(losingLine(s, p, 'fast')).toMatch(/^Losing customers fast: about [\d,]+ a month \(\d+%\), \$[\d.,]+[KMB]? a month less\./);
   });
 
