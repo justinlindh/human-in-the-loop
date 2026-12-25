@@ -1,5 +1,5 @@
-// The chores the office does by itself with B.pace on: worn out people go home, and people with nothing to do join
-// whatever is short. It never takes anyone off a job.
+// The chores the office does by itself with B.pace on: people who are worn out or low on Meaning go home, and people with
+// nothing to do join whatever is short. It never takes anyone off a job.
 import { B } from './balance.js';
 import { getAction, registerSystem } from './registry.js';
 import { paceOn } from './pace.js';
@@ -20,17 +20,22 @@ const verb = (people, one, many) => `${names(people)} ${people.length === 1 ? on
 
 const awayNow = (state, p) => p.mood === 'away' || leavingNow(state, p) || !!state.flags.leaveBooked?.[p.id];
 
-// Sends the most tired home, at most B.pace.chores.awayShare of the company at once. Returns who went.
+// Sends the most tired home, then those lowest on Meaning, at most B.pace.chores.awayShare of the company at once.
+// Returns who went.
 function rest(state) {
-  let room = Math.max(1, Math.floor(state.staff.length * B.pace.chores.awayShare)) - state.staff.filter((p) => awayNow(state, p)).length;
+  const { awayShare, lowMeaning } = B.pace.chores;
+  let room = Math.max(1, Math.floor(state.staff.length * awayShare)) - state.staff.filter((p) => awayNow(state, p)).length;
   const gone = [];
-  const tired = state.staff.filter((p) => (p.strain ?? 0) >= B.strainWarn && !awayNow(state, p) && !responding(state, p.id));
-  for (const p of tired.sort((a, b) => b.strain - a.strain)) {
-    if (room <= 0) break;
-    goAway(state, p, { weeks: B.timeOffWeeks, label: 'Time off' });
-    gone.push(p);
-    room--;
-  }
+  const sendHome = (needsIt, byNeed) => {
+    for (const p of state.staff.filter((x) => needsIt(x) && !awayNow(state, x) && !responding(state, x.id)).sort(byNeed)) {
+      if (room <= 0) break;
+      goAway(state, p, { weeks: B.timeOffWeeks, label: 'Time off' });
+      gone.push(p);
+      room--;
+    }
+  };
+  sendHome((p) => (p.strain ?? 0) >= B.strainWarn, (a, b) => b.strain - a.strain);
+  sendHome((p) => p.meaning < lowMeaning, (a, b) => a.meaning - b.meaning);
   return gone;
 }
 

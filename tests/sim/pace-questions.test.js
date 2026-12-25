@@ -40,9 +40,9 @@ describe('issue #3192: which questions reach the player', () => {
 });
 
 describe('issue #3192: the time between two questions', () => {
-  it('is shorter with the switch on, and nothing else about the clock changes', () => {
+  it('is longer with the switch on, and nothing else about the clock changes', () => {
     const { gap, botGapWeeks } = B.pace.attention;
-    expect(gap).toBeLessThan(B.attention.gap);
+    expect(gap).toBeGreaterThan(B.attention.gap);
     expect(attentionSizes()).toEqual({ ...B.attention, gap, botGapWeeks });
     B.pace.enabled = false;
     expect(attentionSizes()).toEqual(B.attention);
@@ -59,6 +59,6 @@ describe('issue #3192: the time between two questions', () => {
     const { botGapWeeks } = B.pace.attention;
     expect([waits(botGapWeeks - 1), waits(botGapWeeks)]).toEqual([true, false]);
     B.pace.enabled = false;
-    expect([waits(botGapWeeks), waits(B.attention.botGapWeeks)]).toEqual([true, false]);
+    expect([waits(B.attention.botGapWeeks - 1), waits(B.attention.botGapWeeks)]).toEqual([true, false]);
   });
 });

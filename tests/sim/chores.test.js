@@ -63,6 +63,51 @@ describe('issue #3192: the office sends worn out people home', () => {
   });
 });
 
+describe('issue #3192: the office sends people home who are low on Meaning', () => {
+  const low = () => B.pace.chores.lowMeaning;
+
+  it('the lowest first, in the same line in Yak, and nobody who is at the limit', () => {
+    const s = company({ people: 8 });
+    const [, a, b, c, d] = s.staff;
+    a.meaning = low(); b.meaning = low() - 1; c.meaning = low() - 9; d.meaning = low() - 5;
+    const events = chores(s);
+    expect(away(s).map((p) => p.id).sort()).toEqual([c.id, d.id].sort());
+    expect(away(s).every((p) => p.sabbaticalWeeksLeft === B.timeOffWeeks)).toBe(true);
+    const lines = events.filter((e) => e.type === 'chat' && e.text.includes('off for two weeks'));
+    expect(lines).toHaveLength(1);
+    for (const p of [c, d]) expect(lines[0].text).toContain(p.name.split(' ')[0]);
+  });
+
+  it('after the tired, within the same share of the company', () => {
+    const s = company({ people: 8 });
+    const [, a, b, c] = s.staff;
+    a.meaning = low() - 20; b.meaning = low() - 10; c.strain = B.strainWarn;
+    chores(s);
+    expect(away(s).map((p) => p.id).sort()).toEqual([a.id, c.id].sort());
+  });
+
+  it('never anyone who is on an outage, and somebody in a workshop only once', () => {
+    const s = company({ people: 8 });
+    const [, a, b] = s.staff;
+    a.meaning = 10; b.meaning = 10; b.strain = B.strainWarn;
+    b.training = { program: 'workshop', weeksLeft: 3 };
+    s.outage = { productId: s.products[0].id, weeks: 1, responderIds: [a.id] };
+    const text = chores(s).find((e) => e.type === 'chat').text;
+    expect(away(s)).toEqual([]);
+    expect(Object.keys(s.flags.leaveBooked)).toEqual([b.id]);
+    expect(text).toContain('is off for two weeks');
+    expect(chores(s).filter((e) => e.type === 'chat')).toEqual([]);
+  });
+
+  it('does nothing with the switch off', () => {
+    B.pace.enabled = false;
+    const s = company();
+    s.staff[1].meaning = 10;
+    chores(s);
+    expect(away(s)).toEqual([]);
+  });
+});
+
 describe('issue #3192: people with nothing to do help where somebody is short', () => {
   it('maintenance first, and only as many as it takes', () => {
     const s = company();
