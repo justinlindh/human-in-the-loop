@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { B } from '../../src/sim/balance.js';
 import { campaignBrandShare, tick } from '../../src/sim/index.js';
-import { marketingSystem } from '../../src/sim/marketing.js';
+import { campaignBrand, marketingSystem } from '../../src/sim/marketing.js';
 import { releaseToAudience } from '../../src/sim/audience.js';
 import { makeCtx } from '../../src/sim/registry.js';
 import { game, addProduct, snapshot } from './helpers.js';
@@ -35,6 +35,15 @@ describe('a launch campaign builds the company\'s name as far as the product wor
     expect(added(30)).toBeCloseTo(full / 4, 6);
     expect(added(20)).toBeCloseTo(0, 6);
     expect(added(3)).toBeCloseTo(0, 6);
+  });
+
+  it('counts the same for what a marketer would bring', () => {
+    const { s, p } = launched(90);
+    const at = (health) => { p.health = health; return campaignBrand(s); };
+    const full = at(100);
+    expect(full).toBeGreaterThan(0.2);
+    expect(at(40)).toBeCloseTo(full / 2, 9);
+    expect(at(10)).toBe(0);
   });
 
   it('leaves the hype, and campaigns bought by hand, as they are', () => {

@@ -83,7 +83,7 @@ Project = {
   pointsNeeded, progress, stats: { features, polish, reliability, novelty }, productId /*or null*/, startedWeek, bankedHype,
   agentEffort,   // effort points engineering automation has put in so far, counted in progress like people's effort; 0 at start
   userTest,      // null, or { problem, fixed } on the first product (see "The first user test")
-  audience,      // 'everybody' | 'fans' | 'companies' | null (see "Who a product is for")
+  audience, audienceCost,   // 'everybody' | 'fans' | 'companies' | null, and the agreed price of its launch campaign or null (see "Who a product is for")
 }
 
 Product = {
@@ -98,7 +98,8 @@ Product = {
   userTest,      // null, or { problem, fixed }, copied from its project at launch (see "The first user test")
   scoreReason,   // saved; why the last version shipped scored what it did (see "Why a launch scored what it did"); null for an acquired product, and in a save without it until the next release
   scoreParts,    // saved; what that score was made of, kept so the next update can be compared with it. sim's own: UI and render never read it
-  launchNote,    // boolean, saved; true from a launch without a card until the player dismisses its note (see "Which launches get a card"); false in a save without it
+  release,       // saved; its last launch or update as it was on the day (see "What a launch and an update show"); null for an acquired product
+  launchNote,    // boolean, saved; true from a launch or update without a card until the player dismisses its note (see "Which launches get a card"); false in a save without it
   audience, audienceFit,   // saved; who it is for and how well it fits them (see "Who a product is for"); both null in a save without them
 }
 ```
@@ -116,7 +117,7 @@ Product = {
                                           // at Yak's "Important only" level every message is still logged, and only important ones (incidents, wins, or flagged) raise unread counts; a bot post counts only when flagged
                                           // image: optional { id, alt } on posts that carry a picture (a meme); id is a meme image id from src/data/memes.js, and ui maps it to its files;
                                           // alt is the picture's short caption and equals text, so readers of text alone still get a sensible line; ui shows text when the image is missing
-{ type: 'launch', productId, boxed, orderPending, prevScore, scoreReason, card }   // boxed and orderPending: see "Boxed economy (#2066)"; card: see "Which launches get a card"
+{ type: 'launch', productId, boxed, orderPending, prevScore, scoreReason, card, prevAudienceFit }   // boxed and orderPending: see "Boxed economy (#2066)"; card: see "Which launches get a card"; prevAudienceFit: see "Who a product is for"
                                           // emitted for a first launch and for each shipped update. prevScore: the product's score before an update, null on a first launch;
                                           // scoreReason: why it scored what it did, never null (see "Why a launch scored what it did").
                                           // sim's update toast reads "<name> v<n> shipped. Reviews average <score>, down from <prevScore>. <scoreReason.text>." on a drop (tone 'warn' for a drop of 0.5 or more, 'info' for a smaller one),
@@ -196,7 +197,7 @@ office: {
   placed: [{ id, itemId, level /*1..3*/, x, y, rot /*0..3*/ }],   // tile coordinates on the stage grid
 },
 // REMOVED: items[] (the fixed-slot shop list); shop items are now entries in office.placed.
-// gameOver.reason gains 'retired' (won: true, with retiredVia: 'ipo'|'acquired') and 'anniversary' (won: true; set at the end of week 1039, so state.week reads 1040); 'timeout' is gone.
+// gameOver.reason gains 'retired' (won: true, with retiredVia: 'ipo'|'acquired'|'ambition', the last one in "What the company is for") and 'anniversary' (won: true; set at the end of week 1039, so state.week reads 1040); 'timeout' is gone.
 ```
 Seats: each Staff has `deskId` (the id of a placed desk, or null while they have no desk). A person keeps their desk until that desk is sold or they leave; only then is a free desk assigned (the first free desk in placed order that faces the default camera, or the first free one when none does). Moving a desk keeps its sitter. The renderer and adjacency `paid` read `deskId`; nobody else changes seat when one person leaves.
 
@@ -208,7 +209,7 @@ Grid: OFFICE_STAGES[stage].grid = { w, h }, .door = { x, y }, .blocked = [[x, y]
 { type: 'moveItem', id, x, y, rot }           // free
 { type: 'upgradeItem', id }
 { type: 'sellItem', id }                      // half refund of total spent
-{ type: 'retire' }                            // valid when an IPO is available or an acquisition offer is open
+{ type: 'retire' }                            // valid when an IPO is available or an acquisition offer is open; with via: 'ambition', see "What the company is for"
 { type: 'keepPlaying' }                       // valid only after the anniversary ending; clears gameOver, keeps flags.anniversaryScore, play continues
 // REMOVED: buyItem (placement replaces it)
 // hire gains the reason 'No free desk'
@@ -1250,16 +1251,37 @@ scoreReason: { cause, effect, text }   // on the launch event, and on the produc
 
 ```js
 launch.card: boolean                              // on the launch event: true when this launch deserves the card that stops the clock
-product.launchNote: boolean                       // saved; true from a new product's launch with card false until the player dismisses the note
+product.launchNote: boolean                       // saved; true from a launch or update with card false until the player dismisses the note
 { type: 'dismissLaunchNote', productId }          // -> { ok: true }; clears it. Refused with 'No note for that product' when there is none
 ```
 
-- `card` is true for the company's first product, the first one it launches in a category, a score of 9 or more or under 5, and a boxed product that waits for its first order (`orderPending`). An update never gets a card: its `card` is false, and it leaves no note.
+- `card` is true for the company's first product, the first one it launches in a category, a score of 9 or more or under 5, and a boxed product that waits for its first order (`orderPending`). An update never gets a card: its `card` is false, and it leaves a note.
 - Only launches the player made count as "first": products that came with a company the player took over or bought don't, and they start without a note.
 - The sim decides, so UI, the attention clock and the pacing tools all follow the same rule. It draws no game randomness.
 - **The note stays until the player dismisses it,** at any speed and through a save and a load. It doesn't stop the clock and holds no question back. It goes when the product is shut down or sold.
-- UI shows one note at a time, the newest by `launchedWeek`, with the number of others waiting. Pressing it opens the full card.
-- **The quiet after it:** a new product's launch with `card` false starts the attention clock's quiet run, as the closing of a card does.
+- UI shows one note at a time, the newest by `release.week` (`launchedWeek` in a save without it), with the number of others waiting. Pressing it opens the full card.
+- A product has one note at most: the next update's takes the place of the one before.
+- **The quiet after it:** a new product's launch with `card` false starts the attention clock's quiet run, as the closing of a card does. An update's doesn't.
+
+### What a launch and an update show (#3205)
+
+The four stats the player watched grow stay visible on launch day, and an update shows what it changed. The numbers and the wording are the designer's, on #3205.
+
+```js
+product.release: null | {
+  week, version, score,     // of the last launch or update
+  stats,                    // { features, polish, reliability, novelty }: the points on that day, after everything the launch adds
+  before,                   // null for a launch; for an update { score, stats, audienceFit }, as they were just before it
+}
+```
+
+- **It is a record of the day and never changes afterwards.** `product.stats`, `score` and `audienceFit` can, so the launch card, the note and the product page read `release` for these figures. A card opened later, or after a load, says the same as on the day.
+- It is set before the `launch` event goes out.
+- **UI shows the points,** rounded to whole numbers, and works out the change from the rounded ones, so that the sum on the screen is right. It never shows a share for a stat, apart from the audience's own line.
+- **A drop is shown as clearly as a rise.** Below 5% either way, the numbers stay but don't stand out.
+- **A save without it** starts with the product's stats, score and version of that moment, `week` null and `before` null: the four stats show without a change until the next update. An acquired product keeps null until its first update, whose `before` holds what the company bought.
+- When an update's reason is too little of one quality, its `scoreReason.text` ends in "this time" ("Not enough polish this time"), because the product as a whole can still have enough.
+- Reading and saving it draws no game randomness, and no score or rule changes.
 
 ### The first $1M month (#2817)
 
@@ -1337,6 +1359,24 @@ jobSuggestions(state, staffId) -> [{ group, assignment, label, change, worse }] 
 
 - UI shows them in the order given, never says which is best, and adds "Something else", which opens every job.
 
+### What one more person in a job does (#3195)
+
+```js
+jobWorth(state, type) -> { type, have, need, enough, gain } | null   // pure export from src/sim/index.js; works while paused
+// type: 'sales' | 'marketing' | 'support' | 'maintenance' | 'oversight' | 'security'
+// null: the job has no work yet (nothing on sale, nothing automated, no attacks yet)
+// have: people on it who are in
+// need: how many it takes, which can be below have; null for 'sales' and 'marketing' while one more still helps
+// enough: true when one more would do nothing worth saying
+// gain: what one more adds now, { value, unit: 'customers' | 'hype' | 'pct' | 'points' }; customers and hype are per week
+//   null when there are enough, or when one person alone would change nothing visible
+//   it is about one person more, never one moved from another job: the best idle person who can do it, otherwise a typical mid-level hire
+//   'marketing' counts everything a marketer does in customers, and says 'hype' only when that brings no customers worth saying
+```
+
+- UI shows `have` and `need` as a bar, what one more would bring from `gain`, and that more won't help when `enough` is true. It works out none of these itself.
+- For sales and marketing without a `need`, UI shows only what one more brings, never a target.
+
 ### Someone who is worn out
 
 ```js
@@ -1412,6 +1452,7 @@ The player says who a new product is for, and the campaign for those people runs
 AUDIENCES = ['everybody', 'fans', 'companies']   // export from src/sim/index.js; UI shows them in this order
 { type: 'startProject', kind: 'new', ..., audience }   // refused with 'No such audience' when it is given and isn't one of the three; left out, or while the feature is off, it is stored as null
 project.audience, product.audience   // saved; an audience id or null
+project.audienceCost                 // saved; the launch campaign's agreed price in whole dollars, set by startProject to audienceCampaign(state, audience).cost of that day; null without an audience, on every other kind of project, and in a save without it
 product.audienceFit                  // saved; null | { met /*0..3*/, asks, campaign: 'ran'|'update'|'noCash', name, cost }, as counted at the last release; null until a release has counted it
 // campaign: 'ran', a first launch's campaign, and cost is what was paid | 'noCash', it didn't run, and cost is what it would have been | 'update', an update's smaller, free one, and cost is 0. name: the campaign's name at that release
 
@@ -1423,8 +1464,12 @@ audienceFit(state, target, audience) -> { met, asks } | null   // pure export; n
 // met on an ask: true, false, or null while it isn't known yet: 'strength' (with have null) until the project has any work in it, 'kind' and 'approach' while the form has no category or angle
 // met on the whole: how many asks are true
 
-audienceCampaign(state, audience) -> { name, cost, hypeWeeks, brandWeeks, hype, brand }   // pure export: what the campaign would be if it ran today
-// name: the period's own name for it. cost: whole dollars, one week of income but never less than the minimum. hype, brand: totals before the fit and the marketers
+audienceCampaign(state, audience) -> { name, cost, hypeWeeks, brandWeeks, hype, brand }   // pure export: what the campaign of a product started today would be
+// name: the period's own name for it, which can be another one by the launch. cost: the price if building starts now, whole dollars, one week of income but never less than the minimum. hype, brand: totals before the fit and the marketers
+
+campaignBrandShare(state, product) -> number | null   // pure export: the share of its brand the product's launch campaign is building now, 0 to 1, by the product's health; null while no launch campaign is running. An update's campaign isn't one
+
+{ type: 'launch', ..., prevAudienceFit }   // the product's audienceFit from before this release, the whole object, so UI can say which ask changed; null on a first launch, and at an update when no release had counted it yet
 
 campaigns: [{ id, channel, audience, name, strength, productId, projectId, weeksLeft }]
 // strength: what the campaign's hype and brand are multiplied by, set when it starts from the fit, and a fifth of that for an update; null on the big campaigns and any bought before this rule. sim's own: UI never reads it
@@ -1434,18 +1479,104 @@ campaigns: [{ id, channel, audience, name, strength, productId, projectId, weeks
 ```
 
 - **UI never works out an ask, a price or a name itself.** It shows what these two functions and the saved fit say, and puts its own words to `want` and `stat`.
-- **Before the start:** UI picks nobody for the player and holds the start button until they choose. `fillInProduct` also returns `audience`: 'everybody' for a 'starter' pair, null for the others. The price stands next to the start button, marked as about, because it is worked out again at launch.
-- **While it is being built,** `audienceFit(state, project, project.audience)` moves with the work, so UI can show "Polish 22% of 27%". An update's project keeps `audience` null, because the audience belongs to the product: UI passes the product's.
-- **At a first launch,** the fit is counted, saved on the product, and the campaign is paid and starts in that same week. This holds from the very first product on, whether Marketing has unlocked or not. The launch starts at 0 hype. A project in an older save that already has `bankedHype`, or a campaign running on it, keeps both for its launch. Without the cash it doesn't run, nothing is paid, and the product still sells by its fit. It is never refused and never asks.
-- **At an update,** the fit is counted again and a free, smaller campaign runs. The audience stays the same.
+- **Before the start:** UI picks nobody for the player and holds the start button until they choose. `fillInProduct` also returns `audience`: 'everybody' for a 'starter' pair, null for the others. The price stands next to the start button as an exact number: `startProject` saves it on the project, and the launch charges that and nothing else, whatever the company earns by then.
+- **While it is being built,** `audienceFit(state, project, project.audience)` moves with the work, so UI can show "Polish 22%, needs 27%". The project's card repeats `audienceCost`. An update's project keeps `audience` null, because the audience belongs to the product: UI passes the product's.
+- **At a first launch,** the fit is counted, saved on the product, and the campaign is paid at the project's `audienceCost` and starts in that same week. This holds from the very first product on, whether Marketing has unlocked or not. The launch starts at 0 hype. A project in an older save that already has `bankedHype`, or a campaign running on it, keeps both for its launch. Without the cash it doesn't run, nothing is paid, and the product still sells by its fit. It is never refused and never asks.
+- **A launch campaign builds brand only as far as its product works:** nothing at health 20 or below, all of it from 60, a straight line between. The hype doesn't depend on it. UI shows a line about it only while the share is under 1.
+- **At an update,** the fit is counted again and a free, smaller campaign runs. The audience stays the same. The build card that says the update shipped also says how these people take it now, by comparing `product.audienceFit` with the event's `prevAudienceFit`.
 - **'first'** means the company has no other product of that category on sale. The product itself never counts against it.
 - **The launch card and the product page show `product.audienceFit`,** the fit it is selling with, not a fresh count. It is saved before the `launch` event goes out, so a card opened later, or after a load, says the same as on the day.
 - **What the fit does to sales** is part of `productAppeal`. A weak fit (0 or 1 met) can appear in `productCauses` with `key: 'audience'`. Its `fix` is 'update' while the next update could meet one more ask (the strength is missing, or 'first' has become true) and none is being built, otherwise null.
 - **When its product is sunset,** an audience campaign stops, its brand part included, without a message.
-- **No audience yet:** a project or product with `audience` null gets the one that fits best at its next release, the first in the order above when two fit the same. That covers saves already under way, products that came with another company, and a won moonshot. Until then it sells as if there were no such rule. A new product that launches without one gets its campaign free at full strength ('ran', with cost 0), because nobody was told a price; so bots and tests that start a product pick an audience.
+- **No audience yet:** a project or product with `audience` null gets the one that fits best at its next release, the first in the order above when two fit the same. That covers saves already under way, products that came with another company, and a won moonshot. Until then it sells as if there were no such rule. A new product that launches without one gets its campaign free at full strength ('ran', with cost 0), because nobody was told a price (`audienceCost` is null); so bots and tests that start a product pick an audience.
 - **The marketers' weekly push** goes to the newest product with none of the three big campaigns. An audience campaign doesn't stop it.
 - **Marketing keeps only the big campaigns:** `runCampaign` takes `documentary`, `big_game_ad` and `stadium`, for a product. Any other channel is refused with 'That runs by itself at launch now', and a `projectId` with 'Pick a product'. Campaigns that are already running play out.
 - Nothing here draws game randomness, and no event, card or pause is added.
+
+### What the company is for (#3130)
+
+The answer to "What are we for?" is the company's ambition: three steps that fill up, and an ending of its own. The rules, names and tables are the designer's, on #3130, and every number is in `B.ambition`. The whole feature sits behind `B.ambition.enabled`. While that is false, `state.ambition` stays null, a seeded game plays as it does without the feature, and UI and render show none of it.
+
+```js
+AMBITIONS = ['craft', 'people', 'trust', 'growth']   // export from src/sim/index.js; the mission ids, in the order of the card's choices
+
+state.ambition: null | {   // saved; null until the card is answered
+  id,           // one of AMBITIONS; always the same as purpose.mission
+  pickedWeek,   // the week of the pick, or of the last change of mind
+  since,        // the week counting began, or null before the first $1M month
+  base,         // null until then, afterwards { grown, customers }: seniors who joined as juniors, and customers, in that week
+  steps: [{ count, target, week, paid }],   // always three. count: progress so far; target: null until counting begins, then fixed; week: when it was reached, or null; paid: what it paid then in whole dollars, 0 if that step had paid before
+  stage,        // 0..3, how many steps are reached, in whatever order
+  paidSteps,    // ['people.1', ...], every step that has ever paid; kept through a change of mind
+  finished: [{ id, week }],   // ambitions with all three steps reached, oldest first; kept for good
+  freeChange,   // true: the next change of mind needs no waiting (a save from before the feature)
+  closing,      // null | { id, line, staffIds, productId, canFail }, from the last step until the player answers its ending
+}
+project.byAgents, product.byAgents   // boolean, saved; project: the engineering dial has been above 50% since it was started; product: the same for its last release. false in a save without it, except for a project while the dial is above 50% at load
+
+ambitionStatus(state, id) -> Status | null   // pure export from src/sim/index.js. Without id: the picked ambition, null while there is none. With id: that answer as it would be if picked today, for the card. null while the feature is off
+Status = {
+  id, name,      // 'A place where people grow'
+  today,         // the card's whole line: 'Today: 4 of your seniors joined as juniors', 'Starts when the agents arrive'
+  note,          // the line above the rows, or null: 'Counts what people mostly made: engineering agents at 50% or less, from start to release'
+  waits,         // 'Starts with your first $1M month', or null once the steps count
+  pays,          // what a step reached now would pay, whole dollars
+  bonus,         // what the last step adds to the final score, in percent (10)
+  steps: [{      // always three, in the order of the design
+    key,         // 'people.1'
+    name,        // the short name with the real target in it: '13 seniors who joined as juniors'
+    rule,        // the full rule in a sentence, for the tap
+    have, target,   // whole numbers, have never above target and never rounded up to it; for unit 'score' both have one decimal
+    unit,        // 'count' | 'score' | 'weeks' | 'customers'
+    inRow,       // true: the weeks have to be in a row, so have can fall back to 0
+    waits,       // why it can't move yet, or null: 'Opens after step 1' | 'Opens in the Agents era' | 'Starts when the agents arrive'
+    week, paid,  // as saved; week null while it isn't reached
+    pays,        // false when this step has paid before, so reaching it pays nothing
+  }],
+  stage,         // 0..3
+  noRoom,        // true: a step is reached, but the office has no free place for the piece; false at stage 0 and once it stands
+  next,          // index of the step to show with the goals: the first that isn't reached and doesn't wait, else the first that isn't reached; null when all three are
+  dialTooHigh,   // true: 'craft' is picked and the engineering dial is above 50%
+  wontCount,     // project ids that no longer count for 'craft' because agents did too much of them, and could have counted otherwise; [] for the other three
+  change: { ok, reason, week },   // whether the player may change their mind now; week: the first week they can, or null when they can now
+}
+
+{ type: 'changeAmbition', id }        // -> { ok: true }; the steps start again from zero
+// refused: 'No such ambition' | 'Pick what you are for first' | 'That is already what you are for' | 'You have reached that one' | 'You can change again in N weeks'
+{ type: 'closeAmbition' }             // "Keep going": clears closing. Refused with 'Nothing to close' when it is null
+{ type: 'retire', via: 'ambition' }   // "Retire here". Refused with 'Reach what you are for first' or 'Opens in year 10'. Without via, retire works as before
+retireOptions(state).ambition: { ok, reason, id }   // id: the last one in finished, or null
+gameOver.retiredVia: 'ipo' | 'acquired' | 'ambition'; gameOver.ambitionId   // the ambition it retired on, absent on every other ending
+ambitionScore(state) -> number        // pure export: 1.1 once finished has an entry, else 1. scoreRun has it in, on every ending that is a win and in the projected score
+
+{ type: 'ambitionStep', id, step, stage, name, paid }       // a step was reached and it isn't the last. step: 0..2, the row; stage: 1 or 2, how many are reached now; name: its short name; paid: dollars, 0 if it had paid before
+{ type: 'ambitionDone', id, step, name, paid, closing }     // the last missing step was reached. closing: the same object as state.ambition.closing
+// closing.line: the sentence under the title: '10 seniors who joined as juniors are still here.'
+// closing.staffIds: who the scene is about: for 'people' the seniors who joined as juniors and are in, else []
+// closing.productId: for 'craft' the release that finished it, else null
+// closing.canFail: true on the late starts, where a company that plays on often still fails: UI says so on "Keep going"
+```
+
+- **UI never works out a step, a target, a pay or a name itself.** It adds only the pictures and its own line for each ambition.
+- **The card** is still the decision `mission_statement`, with its hints and small effects as they are. It comes the week after the goal `mrr_1m`, or at its old time in the Agents era if that is earlier, so `purpose` can now be set before the Agents era. UI reads `ambitionStatus(state, AMBITIONS[i])` for choice `i`. The sim words the card's text for years without agents.
+- **Counting begins** with the first $1M month, or with the pick if that comes later. On the card, the names show the targets as they would be today.
+- **Steps can be reached in any order.** The office piece grows with `stage`, never with the number of the row. A step that is reached stays reached, also when people leave or an incident comes.
+- **Two steps in one week** give two events, in the order of the rows. When the last missing one is among them, `ambitionDone` comes last.
+- **The sim pays the money and writes the founder's chat line** in the tick that emits the event. UI makes the notice from the event. The sim sends no toast.
+- **In the office,** the piece is one entry in `office.placed` with `itemId: 'ambition_piece'`, 2 x 2 tiles at every stage, always level 1. Render reads what to draw from `state.ambition.id` and `state.ambition.stage`, never from the entry. A trophy hangs for each entry in `finished`; the sim gives no place for those.
+  - **When it comes:** in the tick `stage` goes from 0 to 1, before `ambitionStep` goes out. It passes the same check furniture does: the door stays clear and every desk can be reached.
+  - **Where:** of the free 2 x 2 spots, the one nearest the back corner (smallest x + y) whose four tiles along the two sides facing the starting camera (higher x and higher y) are free and can be walked to. Without such a spot, the nearest free one. The tiles beside it aren't reserved.
+  - **What the player can do with it:** move it for free, like furniture. Buying it is refused with 'Not available', upgrading with 'Nothing to upgrade' and selling with 'This one stays'. It costs nothing, has no effect and no adjacency, and counts nowhere items are counted. `ITEMS.ambition_piece` has `kind: 'ambition'`: lists of what can be bought go by `kind` and leave it out.
+  - **No room:** nothing is placed, and the sim tries again every week and right after furniture is moved or sold or the office changes. Meanwhile `noRoom` is true, and Reports says "No room for it in the office yet: free 2 by 2 tiles".
+  - **After an office move** it is placed anew by the same rule, once the rest has its places. An HQ expansion leaves it where it is.
+  - **After a change of mind** it goes at once, and the next one comes with its own first step.
+- **The closing scene** works as the first $1M month does: render waits for a free place, holds the clock while it plays, and lets a press skip it. UI then shows the ending with "Keep going", and with "Retire here" while `retireOptions(state).ambition.ok`. A game loaded with `closing` set shows the ending without the scene. The sim itself never stops for it.
+- **Before year 10** "Retire here" waits in Reports, with the reason from `retireOptions`. It stays open for the rest of the game, also after a change of mind.
+- **A change of mind** is possible once 52 weeks have passed since the pick or the last change. While it isn't, the button says from when, with the date of `change.week`. `count`, `target`, `week`, `since`, `base` and `stage` start again, with the values of that week. `paidSteps` and `finished` stay. Purpose drops to the new answer's starting value if it was higher, its `tests` stay, and the card's small effects don't run again.
+- **'craft'** counts what the company released itself after counting began. Products that came with another company don't count. A won moonshot does, by the dial in the week it launches. An update counts for the first step only.
+- **A save from before the feature** with a `purpose` gets the ambition of that answer with `freeChange: true`, picked in the week it loads. If its first $1M month is past, counting begins that week too. One past that month without a `purpose` gets the card. No event is sent for either.
+- **A company the player takes over** starts with `ambition: null`.
+- Nothing here draws from the game's random stream.
 
 ### Who is paying for this?
 

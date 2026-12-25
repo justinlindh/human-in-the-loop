@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The checks to run by hand on a commit before cutting a release of it, in a checkout of their own:
-# smoke, feature-media --check, toolkit --check, watched-media.test.sh and the draw-count budget
-# (perf-budget) at once, then the parts of the release's render-checks step under its 600 s limit. Prints one line per part, and warns when a
+# smoke, feature-media --check, toolkit --check, watched-media.test.sh, the trailer beats and the
+# draw-count budget (perf-budget) at once, then the parts of the release's render-checks step under its 600 s limit. Prints one line per part, and warns when a
 # render part takes more than half of that limit. It tags, publishes, deploys and posts nothing.
 # Usage: scripts/release-precheck.sh [<sha>]   (default: origin/main, fetched)
 # Exit 0 every part passed, 1 a part failed, 2 nothing could be judged, 128+signal when interrupted.
@@ -84,12 +84,20 @@ budget="$(sed -n '/^perf_budget() {/,/^}/p' scripts/ci-local.sh 2>/dev/null)"
   fi
 } >"$work/perf-budget.sh"
 
-names=(smoke feature-media toolkit watched-media perf-budget)
+# The trailer and landing beats, as the release's beats step judges them: a setup that throws fails.
+cat >"$work/beats.sh" <<'BEATS'
+[ -f tests/sim/trailer-beats/replay.mjs ] || { echo "skipped: no tests/sim/trailer-beats/replay.mjs in this commit"; exit 0; }
+json="$(node tests/sim/trailer-beats/replay.mjs --json)" || exit 1
+node -e 'const r = JSON.parse(require("fs").readFileSync(0, "utf8")); const bad = Object.entries(r).filter(([, m]) => m.error); for (const [id, m] of bad) console.log("beat " + id + ": " + m.error); process.exit(bad.length ? 1 : 0)' <<<"$json"
+BEATS
+
+names=(smoke feature-media toolkit watched-media beats perf-budget)
 run timeout 900 nice -n 5 bash scripts/lib/run-parallel.sh \
   "$(part smoke 'npm run -s smoke')" \
   "$(part feature-media 'npm run -s feature-media -- --check')" \
   "$(part toolkit 'node scripts/toolkit.mjs --check')" \
   "$(part watched-media 'bash scripts/watched-media.test.sh')" \
+  "$(part beats "bash $(printf %q "$work/beats.sh")")" \
   "$(part perf-budget "bash $(printf %q "$work/perf-budget.sh")")" >"$logs/run.log" 2>&1
 unrun=0
 if read -r r _ 2>/dev/null <"$logs/perf-budget.rc" && [ "$r" = 75 ]; then unrun=1; fi
@@ -100,7 +108,8 @@ if [ $unrun = 1 ]; then
   [ $failed = 0 ] || exit 1
   exit 2
 fi
-# Which scenes are over budget, without opening the log.
+# Which beats broke and which scenes are over budget, without opening the logs.
+grep '^beat ' "$logs/beats.log" 2>/dev/null | sed 's/^/  /'
 grep '^FAIL ' "$logs/perf-budget.log" 2>/dev/null | sed 's/^/  /'
 
 # The release leaves the sweep out of this step: its guard runs a strict one of its own.

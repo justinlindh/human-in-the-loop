@@ -49,16 +49,18 @@ const VO_DIR = typeof args.vo === 'string' ? resolve(args.vo) : null;
 // The vertical (1080x1920) cut is built only on request.
 const VERTICAL = !!args.vertical && !!OUTPUT.vertical;
 const CAPTIONS = !args['no-captions'] && VO.captions;
-// Hard ceilings on the child processes, so a hung browser or encoder cannot hold the machine.
+// Hard ceilings on the child processes, so a hung browser or encoder cannot hold the machine. The
+// capture's counts from when it has its render slot; the wait for one has its own (RENDER_LOCK_WAIT).
 const CAPTURE_TIMEOUT_S = 3600;
-// Headless renders share one machine-wide lock with local CI's render checks.
 const FFMPEG_TIMEOUT_S = 900;
 mkdirSync(CLIPS, { recursive: true });
 mkdirSync(GFX, { recursive: true });
 
 function run(cmd, argv, { timeout, quiet = false } = {}) {
   return new Promise((ok, fail) => {
-    const p = spawn('timeout', ['--kill-after=10', String(timeout), 'nice', '-n', '10', cmd, ...argv], { cwd: ROOT, stdio: quiet ? ['ignore', 'pipe', 'pipe'] : 'inherit' });
+    const limit = timeout ? ['timeout', '--kill-after=10', String(timeout)] : [];
+    const [bin, ...rest] = [...limit, 'nice', '-n', '10', cmd, ...argv];
+    const p = spawn(bin, rest, { cwd: ROOT, stdio: quiet ? ['ignore', 'pipe', 'pipe'] : 'inherit' });
     let err = '';
     p.stderr?.on('data', (d) => { err += d; });
     p.on('close', (code) => (code === 0 ? ok(err) : fail(new Error(`${cmd} exited ${code}${code === 124 ? ' (timed out)' : ''}\n${err.slice(-2000)}`))));
@@ -116,7 +118,7 @@ if (todo.length) {
     '--size', `${OUTPUT.width}x${OUTPUT.height}`, '--no-webm', '--only', todo.map((b) => `trailer-${b.id}`).join(','), ...(args.software ? ['--software'] : [])];
   // Capture renders under a render lock (a GPU slot, or the software lock with --software); the
   // wrapper runs straight through when a caller already holds one.
-  await run('bash', [join(ROOT, 'scripts/with-render-lock.sh'), args.software ? '--software' : '--gpu', 'node', ...capture], { timeout: CAPTURE_TIMEOUT_S });
+  await run('bash', [join(ROOT, 'scripts/with-render-lock.sh'), args.software ? '--software' : '--gpu', '--timeout', String(CAPTURE_TIMEOUT_S), 'node', ...capture]);
   for (const b of todo) writeFileSync(keyFile(b), keyOf(b));
 }
 for (const b of AUDIO_ONLY ? [] : clipBeats) {

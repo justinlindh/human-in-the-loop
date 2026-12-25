@@ -9,6 +9,11 @@ import { chromium } from 'playwright';
 import { PAGE_LOAD_TIMEOUT, glArgs, glMode, rendererMatches } from '../lib/gl.js';
 import { waitForBoot } from '../lib/boot.js';
 import { FROM } from './fresh-words.mjs';
+import { HUMAN, WHY, actSeconds, goneLine, reader, readSeconds, scanPage, stillUnread, transients } from './fresh-human.mjs';
+
+// The actions that put a hand on the game, which a human-time player takes time over and gives a
+// reason for.
+const HANDS = ['click', 'tap', 'scroll', 'type', 'key'];
 
 const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml',
@@ -87,10 +92,14 @@ export function openQuestions(state) {
   };
 }
 
-export function toolList(touch) {
+export function toolList(touch, human = false) {
   const num = (description) => ({ type: 'number', description });
   const str = (description) => ({ type: 'string', description });
-  const tool = (name, description, properties = {}, required = Object.keys(properties)) => ({ name, description, inputSchema: { type: 'object', properties, required } });
+  const why = { type: 'string', enum: Object.keys(WHY), description: `why you are doing this: ${Object.entries(WHY).map(([k, v]) => `${k} (${v})`).join(', ')}` };
+  const tool = (name, description, properties = {}, required = Object.keys(properties)) => {
+    const all = human && HANDS.includes(name) ? { ...properties, why } : properties;
+    return { name, description, inputSchema: { type: 'object', properties: all, required: all === properties ? required : [...required, 'why'] } };
+  };
   const press = touch ? 'tap' : 'click';
   return [
     tool('look', 'Look at the screen.'),
@@ -98,13 +107,15 @@ export function toolList(touch) {
     tool('scroll', 'Scroll at a point on the screen.', { x: num('from the left'), y: num('from the top'), dy: num('pixels down; negative scrolls up') }),
     tool('type', 'Type text into the focused field.', { text: str('what to type') }),
     tool('key', `Press one key: ${KEYS.join(', ')}.`, { key: str('the key') }),
-    tool('wait', `Watch for a while (at most ${MAX_WAIT_S} seconds).`, { seconds: num('how long') }),
+    tool('wait', human ? `Watch until something new opens or is announced, at most ${HUMAN.maxWaitS} seconds.` : `Watch for a while (at most ${MAX_WAIT_S} seconds).`, { seconds: num('how long') }),
     tool('find', `Where a button you can already see is: give the words on it, get its position to ${press}.`, { words: str('the words on the button') }),
     tool('note', 'Write an entry in your diary. It is saved with the time and a picture of the screen.', { text: str('the entry') }),
   ];
 }
 
-export async function openGame({ dir, port, profile, screen, folder, sitting, minutes }) {
+const entriesOf = (file) => (existsSync(file) ? readFileSync(file, 'utf8').split('\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }) : []);
+
+export async function openGame({ dir, port, profile, screen, folder, sitting, minutes, human = false }) {
   const { viewport, touch } = SCREENS[screen];
   const server = await serveDir(dir, port);
   const tmp = process.env.HITL_BROWSER_TMP || join(homedir(), '.cache/hitl-ci/browser-tmp');
@@ -131,6 +142,13 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 
   const started = Date.now();
+  // A human-time player's clock: the seconds the page has been run for, carried over sittings.
+  const humanLog = join(folder, 'human.jsonl');
+  let play = human ? (entriesOf(humanLog).findLast((e) => e.kind === 'step')?.t ?? 0) : 0;
+  const playAtStart = play;
+  const elapsedMin = () => (human ? (play - playAtStart) / 60 : (Date.now() - started) / 60000);
+  const words = reader(), going = transients();
+  let unread = 0;
   let running = 0, last = null, wrote = 0, shots = 0;
   const sample = () => page.evaluate(() => {
     const h = window.__HITL, s = h?.state;
@@ -140,8 +158,8 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
       .find((e) => e.checkVisibility())?.textContent.trim() ?? null;
     // The title screen has a company behind it that nobody is playing.
     if (!h.playing) return { week: null, date: null, speed: 0, running: false, cash: null, seed: null, question: null, panel, over: false };
-    return { week: s.week, date: document.querySelector('.hitl .date')?.innerText.replace(/\s+/g, ' ').trim() ?? null,
-      speed: c.speed, running: c.speed > 0 && !c.frozen, cash: Math.round(s.cash), seed: s.seed,
+    return { week: s.week, date: document.querySelector('.hitl :is(.date, .hud-date)')?.innerText.replace(/\s+/g, ' ').trim() ?? null,
+      era: s.era?.id ?? null, speed: c.speed, running: c.speed > 0 && !c.frozen, cash: Math.round(s.cash), seed: s.seed,
       ...window.__openQuestions(s), panel, busy: c.busy, over: !!s.gameOver };
   }).catch(() => null);
 
@@ -149,12 +167,13 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
   // One sample at a time, so no second of running game is counted twice.
   let sampling = Promise.resolve();
   const recorded = join(folder, 'recording.jsonl');
-  const ending = endingSeen(existsSync(recorded)
-    ? readFileSync(recorded, 'utf8').split('\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }) : []);
-  const record =() => (sampling = sampling.then(async () => {
+  const ending = endingSeen(entriesOf(recorded));
+  // `ran`: the play seconds since the last look, for a human-time player; else the wall clock counts.
+  const record = (ran) => (sampling = sampling.then(async () => {
     const s = await sample();
-    const now = Date.now();
-    if (last?.running) running += (now - last.at) / 1000;
+    const now = human ? play * 1000 : Date.now();
+    if (human) { if (s?.running) running += ran ?? 0; }
+    else if (last?.running) running += (now - last.at) / 1000;
     last = s && { ...s, at: now };
     // The first look that sees the ending is written at once, so a later sitting knows it too.
     const before = ending();
@@ -162,10 +181,32 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
     if (s && now - wrote >= RECORD_EVERY_S * 1000) {
       wrote = now;
       const { running: going, ...rest } = s;
-      write('recording.jsonl', { at: new Date(now).toISOString(), sitting, going, ...rest, errors: errors.splice(0) });
+      write('recording.jsonl', { at: new Date().toISOString(), sitting, ...(human ? { t: Math.round(play * 10) / 10 } : {}), going, ...rest, errors: errors.splice(0) });
     }
+    return s;
   }));
-  const timer = setInterval(record, 1000);
+  const timer = human ? null : setInterval(record, 1000);
+
+  const scan = () => page.evaluate(scanPage).catch(() => ({ lines: [], items: [], menu: false, losing: [] }));
+  const at = () => Math.round(play * 10) / 10;
+  const gone = (items, pictured) => { for (const g of going.seen(items, at(), pictured)) write('human.jsonl', goneLine(g, sitting)); };
+  // Runs the game for `seconds` of the player's time, a step at a time. `watching` player sees what
+  // goes by; `until` ends it early; `acted` marks the first step after the player's hand.
+  async function advance(seconds, { watching = false, acted = false, until } = {}) {
+    let done = 0;
+    while (done < seconds - 1e-6) {
+      const dt = Math.min(HUMAN.stepS, seconds - done);
+      await page.clock.runFor(Math.round(dt * 1000));
+      done += dt;
+      play += dt;
+      const s = await record(dt);
+      const now = await scan();
+      gone(now.items, watching);
+      write('human.jsonl', { kind: 'step', sitting, t: at(), dt: Math.round(dt * 1000) / 1000, era: s?.week == null ? null : s.era, speed: s?.speed ?? 0, going: !!s?.running, menu: now.menu, watching, acted: acted && done <= dt, losing: now.losing.length });
+      if (until && await until()) break;
+    }
+    return done;
+  }
 
   const picture = async () => (await page.screenshot({ type: 'jpeg', quality: 75, scale: 'css' })).toString('base64');
   // What is open and can be pressed, with the ticking numbers left out: while it stays the same, a
@@ -174,18 +215,30 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
     .filter((e) => e.checkVisibility() && !e.closest('.chat'))
     .map((e) => `${e.className}|${e.disabled ? 'off' : ''}|${e.matches('.panel-body') ? e.scrollTop : `${e.innerText ?? ''}${e.value ?? ''}`.replace(/[\d.,]+/g, '#')}`)
     .join('\n'));
-  const topBar = () => page.evaluate(() => [...document.querySelectorAll('.hitl .chip')]
+  const topBar = () => page.evaluate(() => [...document.querySelectorAll('.hitl .chip, .hitl .hud-top > *, .hitl .hud-stopped')]
     .filter((e) => e.checkVisibility()).map((e) => e.innerText.replace(/\s+/g, ' ').trim()).join(' · '));
   let shown = null, putDown = false, since = 0, held = null;
+  const pictured = new Set();
   const see = async ({ look = false } = {}) => {
     const now = await layout();
-    if (!look && now === shown) return [{ type: 'text', text: `Nothing new has opened. ${await topBar()}\nUse look to see the screen.` }];
+    const onScreen = human ? await scan() : null;
+    // A person sees a new bubble too, which opens nothing.
+    const news = !!onScreen?.items.some((i) => !pictured.has(i.text));
+    if (!look && !news && now === shown) return [{ type: 'text', text: `Nothing new has opened. ${await topBar()}\nUse look to see the screen.` }];
     shown = now;
-    return [{ type: 'image', data: await picture(), mimeType: 'image/jpeg' }];
+    const data = await picture();
+    if (human) {
+      unread += words.screen(onScreen.lines);
+      for (const i of onScreen.items) pictured.add(i.text);
+      gone(onScreen.items, true);
+    }
+    return [{ type: 'image', data, mimeType: 'image/jpeg' }];
   };
   // The game stands still while the player is writing up: from the moment they are asked to until a
   // session that can play again makes its first call. The speed kept is the one before the first stop.
+  // A human-time player's game stands still between calls as it is.
   const hold = async () => {
+    if (human) return;
     const speed = await page.evaluate(() => { const h = window.__HITL; const now = h.clock.speed; h.setSpeed(0); return now; });
     held ??= speed;
   };
@@ -198,13 +251,65 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
   const inside = (x, y) => {
     if (!(x >= 0 && x < viewport.width && y >= 0 && y < viewport.height)) throw new Error(`that point is off the screen, which is ${viewport.width} by ${viewport.height}`);
   };
-  const acted = async (name) => {
-    await record();
-    write('actions.jsonl', { at: new Date().toISOString(), sitting, action: name, week: last?.week ?? null, running: Math.round(running * 10) / 10 });
+  const acted = async (name, extra = {}) => {
+    if (!human) await record();
+    write('actions.jsonl', { at: new Date().toISOString(), sitting, action: name, week: last?.week ?? null, running: Math.round(running * 10) / 10, ...extra });
   };
 
+  // What the player is aiming at: the thing under the pointer, and the cards and menus that are open.
+  const aim = (x, y) => page.evaluate(([px, py]) => {
+    const words = (e) => (e?.textContent ?? '').replace(/[\d.,]+/g, '#').replace(/\s+/g, ' ').trim();
+    const open = [...document.querySelectorAll('.hitl .modal :is(h1, h2, h3)')].filter((e) => e.checkVisibility()).map(words).join('|');
+    const under = px == null ? '' : words(document.elementFromPoint(px, py)?.closest('button, a, [role=button], input, select, label, summary'));
+    return `${open}\n${under}`;
+  }, [x ?? null, y ?? null]);
+
+  function check(name, args) {
+    if ((name === 'click' || name === 'tap') && (name === 'tap') !== touch) throw new Error(`there is no ${name} on this screen`);
+    if (name === 'click' || name === 'tap' || name === 'scroll') inside(args.x, args.y);
+    if (name === 'key' && !KEYS.includes(args.key)) throw new Error(`the keys are ${KEYS.join(', ')}`);
+    if (human && !WHY[args.why]) throw new Error(`say why: ${Object.keys(WHY).join(', ')}`);
+  }
+
+  // What the pacing report keeps of a press: why, and the time its reading took.
+  const spent = async (words, why, beaten) => {
+    const s = await sample();
+    write('human.jsonl', { kind: 'act', sitting, t: at(), era: s?.week == null ? null : s.era, why, read: readSeconds(words), ...(beaten ? { beaten } : {}) });
+  };
+
+  // A hand on the game. A human-time player first takes the time to read what is new, decide and get
+  // there, and the game runs meanwhile: what they aimed at may be gone by then.
+  async function hand(name, args) {
+    check(name, args);
+    const read = unread;
+    if (human) {
+      const spot = name === 'click' || name === 'tap' ? [args.x, args.y] : [];
+      const before = await aim(...spot);
+      unread = 0;
+      await advance(actSeconds(read));
+      if (await aim(...spot) !== before) {
+        await acted('beaten', { why: args.why, words: read });
+        await spent(read, args.why, true);
+        return [{ type: 'text', text: 'Before you got there, the screen changed, so you did not do it. This is what is there now.' }, ...await see({ look: true })];
+      }
+    }
+    await acted(name, human ? { why: args.why, words: read } : {});
+    if (human) await spent(read, args.why);
+    if (name === 'click' || name === 'tap') {
+      if (touch) await page.touchscreen.tap(args.x, args.y);
+      else await page.mouse.click(args.x, args.y);
+    } else if (name === 'scroll') {
+      await page.mouse.move(args.x, args.y);
+      await page.mouse.wheel(0, Number(args.dy) || 0);
+    } else if (name === 'type') await page.keyboard.type(String(args.text ?? '').slice(0, 200));
+    else await page.keyboard.press(args.key);
+    if (human) await advance(HUMAN.settleS, { acted: true });
+    else await page.waitForTimeout(SETTLE_MS);
+    return see();
+  }
+
   async function call(name, args = {}) {
-    const limit = limits({ elapsedMin: (Date.now() - started) / 60000, minutes, putDown, since });
+    const limit = limits({ elapsedMin: elapsedMin(), minutes, putDown, since });
     const stopping = !!(limit.say || limit.refuse);
     await (stopping ? hold() : carryOn());
     if (name !== 'note') {
@@ -219,29 +324,20 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
 
   async function act(name, args) {
     if (name === 'look') return see({ look: true });
-    if (name === 'click' || name === 'tap') {
-      if ((name === 'tap') !== touch) throw new Error(`there is no ${name} on this screen`);
-      inside(args.x, args.y);
-      await acted(name);
-      if (touch) await page.touchscreen.tap(args.x, args.y);
-      else await page.mouse.click(args.x, args.y);
-    } else if (name === 'scroll') {
-      inside(args.x, args.y);
-      await acted(name);
-      await page.mouse.move(args.x, args.y);
-      await page.mouse.wheel(0, Number(args.dy) || 0);
-    } else if (name === 'type') {
-      await acted(name);
-      await page.keyboard.type(String(args.text ?? '').slice(0, 200));
-    } else if (name === 'key') {
-      if (!KEYS.includes(args.key)) throw new Error(`the keys are ${KEYS.join(', ')}`);
-      await acted(name);
-      await page.keyboard.press(args.key);
-    } else if (name === 'wait') {
+    if (HANDS.includes(name)) return hand(name, args);
+    if (name === 'wait') {
       await record();
       const from = running;
-      await page.waitForTimeout(1000 * Math.min(MAX_WAIT_S, Math.max(0, Number(args.seconds) || 0)));
-      await record();
+      const seconds = Math.max(0, Number(args.seconds) || 0);
+      if (human) {
+        // Watching ends when something opens or is announced.
+        const before = await layout();
+        const watched = await advance(Math.min(HUMAN.maxWaitS, seconds), { watching: true, until: async () => await layout() !== before });
+        unread = stillUnread(unread, watched);
+      } else {
+        await page.waitForTimeout(1000 * Math.min(MAX_WAIT_S, seconds));
+        await record();
+      }
       write('actions.jsonl', { at: new Date().toISOString(), sitting, action: 'wait', waited: Math.round((running - from) * 10) / 10 });
       return see();
     } else if (name === 'find') {
@@ -263,9 +359,8 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
       const when = [new Date().toISOString(), s?.date ?? (s?.week == null ? 'not started' : `week ${s.week}`)].join(', ');
       appendFileSync(join(folder, 'diary.md'), `- ${when}: ${text.replace(/\n+/g, ' ')} ([picture](${shot}))\n`);
       return [{ type: 'text', text: 'Saved.' }];
-    } else throw new Error(`there is no ${name}`);
-    await page.waitForTimeout(SETTLE_MS);
-    return see();
+    }
+    throw new Error(`there is no ${name}`);
   }
 
   // One JSON-RPC message of the MCP protocol; null for a notification.
@@ -274,7 +369,7 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
     if (m.id === undefined) return null;
     const reply = (result) => ({ jsonrpc: '2.0', id: m.id, result });
     if (m.method === 'initialize') return reply({ protocolVersion: m.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'game', version: '1' } });
-    if (m.method === 'tools/list') return reply({ tools: toolList(touch) });
+    if (m.method === 'tools/list') return reply({ tools: toolList(touch, human) });
     if (m.method === 'tools/call') {
       const run = line.then(() => call(m.params.name, m.params.arguments));
       line = run.catch(() => {});
@@ -291,6 +386,8 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
   const shut = async () => {
     clearInterval(timer);
     await sampling;
+    // The page's own clock runs again, so that what it does on leaving is done.
+    if (human) await page.clock.resume().catch(() => {});
     // The game saves as the page goes.
     await page.close({ runBeforeUnload: true }).catch(() => {});
     await new Promise((ok) => setTimeout(ok, SETTLE_MS));
@@ -299,8 +396,11 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
     server.close();
   };
   try {
+    // Every timer and frame of the game runs on a clock this file holds, for a human-time player.
+    if (human) await page.clock.install();
     await page.goto(url);
     await waitForBoot(page);
+    if (human) await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000);
     const renderer = await page.evaluate(() => {
       const gl = document.createElement('canvas').getContext('webgl2');
       const ext = gl?.getExtension('WEBGL_debug_renderer_info');
@@ -340,7 +440,9 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
       await hold();
       write('actions.jsonl', { at: new Date().toISOString(), sitting, action: 'session' });
     },
-    timeUp: () => (Date.now() - started) / 60000 >= minutes,
+    timeUp: () => elapsedMin() >= minutes,
+    // The minutes of this sitting as the player lived them.
+    playMinutes: () => elapsedMin(),
     over: async () => { await record(); return ending(); },
     close: async () => { mcp.closeAllConnections(); mcp.close(); await close(); },
   };

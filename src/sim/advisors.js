@@ -121,7 +121,7 @@ const idleSquads = (state) => (state.squads ?? []).filter((sq) => sq.memberIds.l
 // Whether the staff screen offers someone a job.
 export const offered = (p, type) => ['project', 'idle'].includes(type) || (ROLE_JOBS[p.role] ?? ROLE_JOBS_FALLBACK).includes(type);
 // Nobody away, burned out or coasting gets suggested for more work.
-const UNFIT = new Set(['away', 'burnout', 'coasting']);
+export const UNFIT = new Set(['away', 'burnout', 'coasting']);
 
 // Who to suggest for a job: someone in and up to it, not already doing it, whose picker offers it and who may
 // take it. Idle people first, then people off project work, then the least know-how.

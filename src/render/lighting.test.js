@@ -44,4 +44,23 @@ describe('light after dark', () => {
     expect(bounced('high')).toBeGreaterThan(0.1);
     expect(bounced('low')).toBeCloseTo(bounced('high'));
   });
+
+  it('goes down with the rest when a scene dims the room, whatever changes meanwhile', () => {
+    const l = createLighting(new THREE.Scene());
+    l.setInteriorLights(Array.from({ length: 6 }, (_, i) => ({ x: i * 3, y: 2.4, z: 0 })));
+    const lamps = () => l.interior.reduce((a, p) => a + (p.visible ? p.intensity : 0), 0);
+    for (const count of [6, 2]) {
+      l.setInteriorBudget(count);
+      l.setTimeOfDay(MIDNIGHT);
+      const full = lamps();
+      expect(full).toBeGreaterThan(0);
+      l.setSkeleton(1.9);
+      const down = lamps();
+      expect(down).toBeLessThan(0.2 * full);
+      l.setTimeOfDay(NOON); l.setTimeOfDay(MIDNIGHT);
+      expect(lamps()).toBeCloseTo(down);
+      l.setSkeleton(0);
+      expect(lamps()).toBeCloseTo(full);
+    }
+  });
 });

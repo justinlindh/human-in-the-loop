@@ -65,8 +65,8 @@ function easelPart(o, box) {
   return mid(box, 'x') > 0.16 ? 'drawers' : 'legs';
 }
 const consoleSteps = {
-  posts: drop(0, 0.9, 0.26, { wall: true }), base: drop(0.06, 0.6), top: drop(0.24, 0.6, 0.24, { tilt: 0.1 }),
-  tv: drop(0.4, 0.8, 0.28, { wall: true }),
+  posts: drop(0, 0.9, 0.26), base: drop(0.06, 0.6), top: drop(0.24, 0.6, 0.24, { tilt: 0.1 }),
+  tv: drop(0.4, 0.8, 0.28),
   ...Object.fromEntries([0, 1, 2, 3].map((i) => [`front${i}`, slide(0.46 + i * 0.08, [0, 0, 0.5], 0.22)])),
 };
 const consolePart = (model) => (o, box) => {
@@ -147,7 +147,7 @@ export const STATIONS = {
   },
   monitoring_wall_l2: { steps: { ...consoleSteps, keys: drop(0.92, 0.4, 0.2) }, part: consolePart('monitoring_wall_l2'), lands: 'base', dust: 0.9 },
   monitoring_wall_l3: {
-    steps: { ...consoleSteps, beacon: drop(0.78, 0.5, 0.22, { wall: true }), side0: drop(0.76, 0.5, 0.22), side1: drop(0.84, 0.5, 0.22), keys: drop(0.96, 0.4, 0.2) },
+    steps: { ...consoleSteps, beacon: drop(0.78, 0.5, 0.22), side0: drop(0.76, 0.5, 0.22), side1: drop(0.84, 0.5, 0.22), keys: drop(0.96, 0.4, 0.2) },
     part: consolePart('monitoring_wall_l3'), lands: 'base', dust: 1,
   },
 };

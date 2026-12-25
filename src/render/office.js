@@ -11,7 +11,7 @@ import { surfaceMaterial, surfaceTexture, carpetColor, metreUV, matSheet } from 
 import { eraArtActive, eraArtCrt, throwbackCrt } from './era-art.js';
 import { createLedBatch } from './led-batch.js';
 import { crateFloor } from './crate-floor.js';
-import { SEEN_THROUGH, seeThrough, boardPanel, hidesSomeone, stepPanel, createBoardSheets } from './see-through.js';
+import { SEEN_THROUGH, seeThrough, boardPanel, screenPanel, hidesSomeone, stepPanel, createBoardSheets } from './see-through.js';
 
 const T = 0.2;            // wall thickness
 const SILL_Z = 0.18;       // a window sill's centre, out from the wall's centre line (0.15 m into the room)
@@ -517,7 +517,6 @@ const RIB_STEP = 0.3;
 const CEILING_CLEAR = 0.1;       // gap kept between a hung fixture and the furniture under it
 const STRIP_MIN = 0.5;           // a strip light cut shorter than this by a column or furniture is left out
 const COLUMN_HALF = 0.19;        // a column's half width at its cap
-const PASS_BY = [1.2, 2.6];      // metres from a flying camera at which a column is gone, and still whole
 const CEILING_GLOW = 0.55;       // the ceiling's own light, standing in for light bounced up off the room
 const CEILING_LAMP = 1.8;        // the lights' glow
 const CEILING_STRIP = 0.6;       // of that, for strip lights, which bloom along their whole length
@@ -944,7 +943,7 @@ export function localBox(e) {
 }
 
 // A NOC's bounds without the floor glow and chairs the renderer adds round its model. Its wall of
-// screens is drawn apart from the rest (`hung`) and counts whether it is up or lowered.
+// screens is drawn apart from the rest (`hung`) and counts whether it is whole or see-through.
 function nocBox(e) {
   if (e.nocBox) return e.nocBox;
   const inner = e.obj.children[0];
@@ -1134,9 +1133,9 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
   function makeEntry(p, fixedSeed) {
     const seed = fixedSeed ?? (kindOf(p.itemId) === 'desk' ? deskSeed++ : placed.size);
     const model = buildPlacedModel(p, cur.stage, screens, seed, era, artEra);
-    // The part of a floor item that hangs on the wall behind it (the coffee bar's shelf of cups), or
-    // that stands as tall as a wall at its back (the NOC's screens), merges on its own, so it can go
-    // down as a wall does.
+    // The part of a floor item that hangs on the wall behind it (the coffee bar's shelf of cups) merges on
+    // its own, so it can go down with the wall. So does one that stands as tall as a wall at its back (the
+    // NOC's screens), so it can turn see-through.
     const tall = model.getObjectByName(`${model.userData.model}_tall`);
     const onWall = tall ?? model.getObjectByName(`${model.userData.model}_hung`);
     const apart = new THREE.Group(), under = new THREE.Group();
@@ -1151,7 +1150,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     const target = placedTransform(cur.L, p);
     place(obj, target.x, 0, target.z, target.rotY);
     cur.furniture.add(obj);
-    const e = { id: p.id, itemId: p.itemId, level: p.level, x: p.x, y: p.y, rot: p.rot, obj, target, seed, hung, tall: !!tall, panel: boardPanel(obj, p.itemId, kindOf(p.itemId), !!stand) };
+    const e = { id: p.id, itemId: p.itemId, level: p.level, x: p.x, y: p.y, rot: p.rot, obj, target, seed, hung, tall: !!tall, panel: tall ? screenPanel(hung) : boardPanel(obj, p.itemId, kindOf(p.itemId), !!stand) };
     if (stand) {
       localBox(e);    // the board's own box, without its legs: it is the same one hung or standing
       e.legs = mergeStatic(under).children.slice();
@@ -1681,16 +1680,16 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
   // office's root that names its wall (userData.span.wall or userData.hangs), and boards from the
   // shop. A board stays up while the player is building, so it can be found and moved; one without a wall
   // at its back stands on its legs instead, and stays. A floor item's hung part shows only with a wall
-  // behind it, so out in the room it is left off. A tall part goes down whenever the wall its back is
-  // turned to does, near it or not: it would stand between the camera and whoever is at the item.
+  // behind it, so out in the room it is left off. A tall part stands on its own and always stays
+  // (fadeBoards).
   function hangWithWalls(building) {
     const up = (key) => cur.walls[key].visible;
     let changed = false;
     for (const o of dressing?.userData.pieces ?? []) if (o.visible !== up(o.userData.hangs)) { o.visible = !o.visible; changed = true; }
     for (const o of cur.root.children) { const key = o.userData.span?.wall ?? o.userData.hangs; if (key) o.visible = up(key); }
     for (const e of placed.values()) {
-      if (!e.hung && !WALL_HUNG.has(e.obj.userData.model)) continue;
-      const key = e.tall ? wallFacing(e) : wallAt(e);
+      if (e.tall || (!e.hung && !WALL_HUNG.has(e.obj.userData.model))) continue;
+      const key = wallAt(e);
       if (e.legs && !key !== (e.legsUp ?? true)) {
         e.legsUp = !key;
         e.obj.userData.offLegs = !!key;
@@ -1702,7 +1701,6 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
         if (show === (e.hungUp ?? true)) continue;
         e.hungUp = show;
         e.obj.userData.wallDown = !show;
-        if (e.obj.userData.noc) e.obj.userData.noc.wallDown = !show;
         dropBatch();          // first: it shows every mesh it had been drawing
         for (const m of e.hung) m.visible = show;
         continue;
@@ -1818,17 +1816,22 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
   // triangle in one mesh), and with shell the walls, floor and columns too. A mesh blocks when it
   // is drawn, or when the batch draws it for it, or when it is a board that has turned see-through
   // (it is whole again as soon as a shot begins). The raycaster ignores visibility, so the caller asks.
-  function sightBlockers({ shell = false } = {}) {
+  // pillars: false leaves the columns out. plates: the signs on people's desks (nameplates.js) as well.
+  let deskPlates = null;
+  function sightBlockers({ shell = false, pillars = true, plates = false } = {}) {
     const hidden = new Set(batch ? [...batch.members, ...batch.swaps] : []);
     for (const e of placed.values()) if (e.panel && !e.panel.whole) for (const m of e.panel.meshes) hidden.add(m);
     const targets = [...placed.values()].filter((e) => e.obj.visible).map((e) => e.obj);
-    if (shell && cur) for (const c of cur.root.children) if (c !== cur.furniture) targets.push(c);
+    if (shell && cur) for (const c of cur.root.children) if (c !== cur.furniture && (pillars || c !== cur.columnSet?.group)) targets.push(c);
+    if (plates && deskPlates) targets.push(deskPlates);
     const drawn = (m) => { if (hidden.has(m)) return true; for (let o = m; o; o = o.parent) if (!o.visible) return false; return true; };
     return { targets, drawn };
   }
 
   return {
     sightBlockers,
+    // All those signs as one mesh, or null for none.
+    setPlates(mesh) { deskPlates = mesh; },
     hungSpans, settleWalls, setStage, dropNow, setPlaced, clearPlaced, freeChair, setDeskScreen, startDeskGame, setDeskSign, setDeskRole, setEra, setThrowback, setQuality, leds, drawLeds, update, nav, tuckMeetingChairs, deskById, deskMouse,
     get era() { return era; },
     get current() { return cur; },
@@ -1928,9 +1931,11 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     // A walk grid of the furniture alone: no staged props, dancers or stations.
     furnitureNav() { return createNav(cur.L, this.obstacles().filter((o) => !['prop', 'floor'].includes(o.by))); },
     setAgentsOnline,
-    // Boards with somebody standing behind them give way to a see-through sheet. `people`: floor
-    // positions of whoever stands still, so nobody just walking past makes one come and go.
-    fadeBoards(camera, people, dt) {
+    // Boards with somebody standing behind them give way to a see-through sheet, and so do big screens in
+    // front of anybody, seated or standing. `standing`, `still`: floor positions of whoever is on their feet
+    // and of everybody, without those on their way somewhere, so nobody just walking past makes one come
+    // and go.
+    fadeBoards(camera, { standing, still }, dt) {
       if (!cur) return;
       const thin = [];
       for (const e of placed.values()) {
@@ -1938,7 +1943,8 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
         if (!p) continue;
         const settled = e.obj.visible && !e.sliding && e.obj.scale.x === 1 && !buildMode;
         // `leaf`: a door that stands open (fridge.js), where it is now.
-        const covers = () => hidesSomeone(p.box, e.obj, camera, people) || (!!p.leaf && hidesSomeone(p.leaf.box, p.leaf, camera, people));
+        const people = e.tall ? still : standing;
+        const covers = () => hidesSomeone(p.box, e.obj, camera, people, p.reach) || (!!p.leaf && hidesSomeone(p.leaf.box, p.leaf, camera, people));
         const hides = settled && thin.length < cur.sheets.most && covers();
         if (!settled) Object.assign(p, { fade: 1, goal: 1, t: 0 });
         const less = settled && stepPanel(p, hides, dt);
@@ -1949,12 +1955,13 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
         // without everything being merged again.
         if (less && !p.loose) { p.loose = true; dropBatch(); }
         for (const m of p.meshes) m.visible = p.whole;
+        if (e.obj.userData.noc) e.obj.userData.noc.lampOff = !p.whole;
       }
       cur.sheets.show(thin);
     },
     // Columns standing in front of anyone (on screen, nearer the camera) fade to SEEN_THROUGH. `passing`:
-    // the camera is flying by, and one close to it clears away altogether.
-    fadeColumns(camera, people, dt, passing = false) {
+    // (x, z, height) -> how much the camera is flying right by one there, 0 to 1; at 1 it clears away altogether.
+    fadeColumns(camera, people, dt, passing = null) {
       if (!cur?.columns?.length) return;
       const k = 1 - Math.exp(-dt * 10);
       const a = new THREE.Vector3(), b = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Vector3();
@@ -1975,10 +1982,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
         // under something barely visible reads as dirt).
         col.fade += ((hide ? SEEN_THROUGH : 1) - col.fade) * k;
         if (!hide && col.fade > 0.99) col.fade = 1;
-        if (passing) {
-          const { x, y, z } = camera.position, gap = Math.hypot(x - col.x, Math.max(0, y - col.h), z - col.z);
-          col.fade = Math.min(col.fade, THREE.MathUtils.smoothstep(gap, ...PASS_BY));
-        }
+        if (passing) col.fade = Math.min(col.fade, 1 - passing(col.x, col.z, col.h));
       }
       cur.columnSet?.refresh();
     },

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { boardPanel, hidesSomeone, stepPanel, createBoardSheets, SEEN_THROUGH } from './see-through.js';
+import { boardPanel, screenPanel, hidesSomeone, stepPanel, createBoardSheets, SEEN_THROUGH } from './see-through.js';
 
 const part = (name, w, h, y, z) => {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.04).translate(0, y, z), new THREE.MeshStandardMaterial());
@@ -90,5 +90,39 @@ describe('a board in front of the people at it', () => {
     expect(sheets.mesh.geometry.attributes.aOpacity.getX(0)).toBe(0.5);
     sheets.show([]);
     expect(sheets.mesh.count).toBe(0);
+  });
+});
+
+describe('the big screens at the back of an item', () => {
+  const lamp = part('glow_led_red', 0.1, 0.1, 2.6, 0);
+  lamp.name = 'noc_beacon_led';
+  const wall = () => [part('pal_noc_panel', 2.8, 2, 1, 0), part('pal_plastic_charcoal', 1, 0.5, 1.5, 0.05), part('pal_metal_dark', 0.1, 0.3, 2.4, 0), lamp];
+  const obj = () => { const g = new THREE.Group(); g.add(...wall()); return g; };
+
+  it('give way whole, as a sheet the size of their panel, and leave the alert lamp alone', () => {
+    const p = screenPanel(wall());
+    expect(names(p)).toEqual(['pal_noc_panel', 'pal_plastic_charcoal', 'pal_metal_dark']);
+    expect([p.box.min.y, p.box.max.y, p.box.max.x].map((v) => +v.toFixed(2) + 0)).toEqual([0, 2, 1.4]);
+    expect(screenPanel([part('pal_wood_honey', 1, 1, 1, 0)])).toBe(null);
+  });
+
+  it('count somebody further off than a board does', () => {
+    const p = screenPanel(wall()), far = [{ x: 0, z: 2.5 }], cam = cameraFrom(0, -1);
+    expect(hidesSomeone(p.box, obj(), cam, far)).toBe(false);
+    expect(hidesSomeone(p.box, obj(), cam, far, 3)).toBe(hidesSomeone(p.box, obj(), cam, far, p.reach));
+  });
+
+  it('keep an outline round the top and sides', () => {
+    const o = obj(), panel = screenPanel(wall()), sheets = createBoardSheets(), m = new THREE.Matrix4(), size = new THREE.Vector3(), at = new THREE.Vector3();
+    panel.fade = SEEN_THROUGH;
+    sheets.show([{ obj: o, panel }]);
+    expect(sheets.mesh.count).toBe(4);
+    const bars = [1, 2, 3].map((i) => {
+      sheets.mesh.getMatrixAt(i, m);
+      m.decompose(at, new THREE.Quaternion(), size);
+      expect(sheets.mesh.geometry.attributes.aOpacity.getX(i)).toBeGreaterThan(SEEN_THROUGH * 2);
+      return [at.x, at.y, size.x, size.y].map((v) => +v.toFixed(3) + 0);
+    });
+    expect(bars).toEqual([[0, 1.975, 2.8, 0.05], [-1.375, 0.975, 0.05, 1.95], [1.375, 0.975, 0.05, 1.95]]);
   });
 });
