@@ -1,0 +1,13 @@
+.hitl .hud-renewal { display: flex; flex-direction: column; gap: 2px; background: var(--well); box-shadow: var(--sunken); border-radius: var(--radius-row); padding: var(--space-1) var(--space-3); font-size: var(--text-label); }
+.hitl .hud-renewal .hud-line2 { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
+.hitl .hud-renewal .hud-line2:first-child { border-top: 0; }
+.hitl .hud-renewal .hud-line2 > span:first-child { min-width: 0; }
+.hitl .hud-renewal small { display: block; font-size: var(--text-note); opacity: 0.8; }
+.hitl .hud-renewal .hud-faces { margin-right: 6px; vertical-align: middle; }
+.hitl .hud-faces { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.hitl .hud-borrowed { display: block; color: var(--danger-ink); }
+.hitl .hud-nobody, .hitl .hud-why, .hitl .hud-heading { margin: 0; }
+.hitl .hud-heading b { color: var(--danger-ink); }
+.hitl .hud .hud-other .hud-what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.hitl .hud .hud-back { align-self: flex-start; min-height: 44px; }
+.hitl .hud .hud-bwork.hud-bad { color: var(--danger-ink); }

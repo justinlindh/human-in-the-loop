@@ -383,7 +383,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   const hud = createHud({
     layer, getState, controls, ui, chatPanel: chat, running: () => !title.isOpen,
     resolutionFor: (d, s) => resolutions.forDecision(d, s),
-    choose: (i) => { if (act({ type: 'resolveDecision', choice: i }).ok) sfx('confirm'); },
+    choose: (i, more) => { if (act({ type: 'resolveDecision', choice: i, ...more }).ok) sfx('confirm'); },
     // No card, film or placement has the screen, so a tip can be read.
     // A result line stands where a phone's tip does.
     quiet: () => !(captions.resultUp || holdForMoment() || spotlightActive() || ctx.modal ||buildMode.on || announcer.open || popups.open || popups.launchOpen || popups.letterOpen || settings.isOpen),
