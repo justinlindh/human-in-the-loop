@@ -27,8 +27,8 @@ describe('the note a reached step leaves', () => {
     const s = state();
     m.note.reached(s, step());
     m.note.update(s);
-    expect(m.text()).toContain('One done');
-    expect(m.text()).toContain('$20');
+    expect(m.text()).toContain('Step 1 of 2 done');
+    expect(m.text()).toContain('One. Paid $20');
     expect(m.text()).toContain('Next: Two');
     m.note.update(state({ week: 80 }));
     expect(m.note.el.hidden).toBe(false);
@@ -42,7 +42,8 @@ describe('the note a reached step leaves', () => {
     m.note.reached(s, step());
     m.note.reached(s, step({ step: 1, stage: 2, name: 'Two', paid: 30000 }));
     m.note.update(s);
-    expect(m.text()).toContain('Two done');
+    expect(m.text()).toContain('Steps 1 and 2 of 2 done');
+    expect(m.text()).toContain('One and Two.');
     expect(m.text()).toContain('$50');
   });
 
