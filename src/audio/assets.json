@@ -1094,6 +1094,10 @@
    "file": "sfx/rocket_popper.ogg",
    "duration": 0.546
   },
+  "scene_heart": {
+   "file": "sfx/scene_heart.ogg",
+   "duration": 10.603
+  },
   "scene_treehouse": {
    "file": "sfx/scene_treehouse.ogg",
    "duration": 5.607

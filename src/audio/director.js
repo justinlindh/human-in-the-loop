@@ -23,9 +23,9 @@ import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, ROTATE_BEDS, ERA_EXTRAS, DEAL_CU
   VOICE_VARIANTS, VOICE, GROUP_CUES, isFirstLaunch, resignReason, isWarmExit, WORLD, PROP_CUES,
   MUSIC_NIGHT, MUSIC_NIGHT_SECONDS, isMusicNightDecision, MUSIC_BARS, PLAYLIST_MIN_S, PLAYLIST_LOOKAHEAD_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, MOMENT_HITS, MOMENT_SCENES, SILENT_MOMENTS, AFTER_STINGERS, FOCUS_KEEP, SPOTLIGHT_KEEP, SPOTLIGHT_DEFAULT, OFFICE_PROP_CUES, OFFICE_PROP_LOOPS, FRIDGE_HUM, AGENTS, TRAINING, OFFICE_LANDING_MAX_S, LAUNCH_END_SLACK_S, LAUNCH_STING_AFTER_S, BEADS, RED, OUTAGE_ALARM_S, SCENE_CUES } from './manifest.js';
 import { B } from '../sim/balance.js';
-import { ROCKET_BEATS, TREE_BEATS } from '../render/ambition-beats.js';
+import { ROCKET_BEATS, TREE_BEATS, HEART_BEATS } from '../render/ambition-beats.js';
 
-const SCENE_BEATS = { growth: ROCKET_BEATS, people: TREE_BEATS };
+const SCENE_BEATS = { growth: ROCKET_BEATS, people: TREE_BEATS, craft: HEART_BEATS };
 const sceneFiles = (id) => SCENE_CUES[id].flatMap(([, , cue]) => CUES[cue].files);
 
 function mulberry32(seed) {

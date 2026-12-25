@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createDirector, voiceBank, bedSeconds } from './director.js';
 import { ASSETS } from './loader.js';
 import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, GROUP_CUES, DUCK, PLAYLIST_MIN_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, musicKey, AGENTS, TRAINING, BEADS, RED, crunch, SCENE_CUES } from './manifest.js';
-import { ROCKET_BEATS, TREE_BEATS, TREE_POPS } from '../render/ambition-beats.js';
+import { ROCKET_BEATS, TREE_BEATS, TREE_POPS, HEART_BEATS } from '../render/ambition-beats.js';
 import { B } from '../sim/balance.js';
 
 const contract = readFileSync(new URL('../contract/contract.md', import.meta.url), 'utf8');
@@ -1121,6 +1121,15 @@ describe('the rocket scene', () => {
     expect(Math.abs(plays[0].at - 10 - TREE_POPS[0])).toBeLessThan(0.051);
     expect(Math.abs(plays[1].at - 10 - TREE_BEATS.cheer - 0.05)).toBeLessThan(0.051);
     expect(d.ambitionScene({ phase: 'end', id: 'people' }, 30)).toEqual([{ op: 'stop', tag: 'scene' }]);
+  });
+
+  it('plays the pixel heart mix from the walk up and its cheer on the beat', () => {
+    const d = createDirector();
+    d.ambitionScene({ phase: 'start', id: 'craft' }, 10);
+    const plays = play(d, HEART_BEATS.settled);
+    expect(plays.map((c) => c.cue)).toEqual(['sfx.scene_heart', 'sfx.scene_heart_cheer']);
+    expect(Math.abs(plays[0].at - 10 - HEART_BEATS.step + 0.05)).toBeLessThan(0.051);
+    expect(Math.abs(plays[1].at - 10 - HEART_BEATS.cheer - 0.05)).toBeLessThan(0.051);
   });
 
   it('loads a scene\'s sounds once, as soon as its closing is waiting', () => {
