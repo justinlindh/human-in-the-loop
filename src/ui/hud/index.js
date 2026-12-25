@@ -397,7 +397,9 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
       // Below the desktop width the news line stands over the menu in the caption's way, so it goes above that too.
       // Upright, a row of keys stands over the menu, and the news over that.
       const over = calm.on ? up + 52 : up;
-      const cap = size !== 'desktop' && chatList.offsetHeight ? Math.max(over, Math.round(layer.clientHeight - yak.offsetTop)) : over;
+      // Folded, the chat is a key alone, which still stands there.
+      const chat = size === 'desktop' ? [] : [yak, yakKey].filter((el) => el.offsetHeight).map((el) => el.offsetTop);
+      const cap = chat.length ? Math.max(over, Math.round(layer.clientHeight - Math.min(...chat))) : over;
       if (menu.offsetHeight && cap > 0 && cap !== capUp) { capUp = cap; layer.style.setProperty('--hud-cap-up', `${cap}px`); }
       // The top bar stops short of the keys, however many there are.
       const wide = time.firstElementChild.offsetWidth;
