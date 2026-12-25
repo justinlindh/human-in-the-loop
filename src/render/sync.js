@@ -23,6 +23,7 @@ import { createGrowthScenes } from './growth-scene.js';
 import { createMillion } from './million.js';
 import { createAmbitionScenes } from './ambition-scene.js';
 import { createRocketScene } from './ambition-rocket.js';
+import { createHeartScene } from './ambition-heart.js';
 import { bodyGeometry, trimGeometry } from './agents.js';
 import { askSwoop } from './swoop.js';
 import { createNameplates } from './nameplates.js';
@@ -2274,7 +2275,10 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   });
   const ambition = createAmbitionScenes({
     office, recs, walkTo, parent: group, spotlights, busy: (r) => !!r.temp, sinceStaged: () => playTime - stagedAt,
-    scenes: { growth: createRocketScene({ parent: group, low, agent: () => ({ body: bodyGeometry(low()), trim: trimGeometry(low()) }) }) },
+    scenes: {
+      craft: createHeartScene({ parent: group }),
+      growth: createRocketScene({ parent: group, low, agent: () => ({ body: bodyGeometry(low()), trim: trimGeometry(low()) }) }),
+    },
     getYaw: () => rig?.yaw ?? Math.PI / 4,
     clear: () => !standup && floorFree(),
     makeWay: () => { if (floorFree()) cutStandup(); },

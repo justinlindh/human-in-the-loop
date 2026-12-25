@@ -25,8 +25,8 @@
 // busy(closing, cardWaits): with cardWaits an open question doesn't count, since its card waits for the shot.
 
 import * as THREE from 'three';
-import { createSwoop, setSwoopAsk, stretches, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, y2kShot, offLine, endShot, rocketShot, MOVE, SMASH, GOODBYE, RESTS_S, ALARM, ENDING, Y2K } from './swoop.js';
-import { ROCKET_SHOT as ROCKET } from './ambition-beats.js';
+import { createSwoop, setSwoopAsk, stretches, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, y2kShot, offLine, endShot, rocketShot, heartShot, MOVE, SMASH, GOODBYE, RESTS_S, ALARM, ENDING, Y2K } from './swoop.js';
+import { ROCKET_SHOT as ROCKET, HEART_SHOT as HEART } from './ambition-beats.js';
 import { createSwoopRules } from './swoop-rules.js';
 import { showMarks } from './emotes.js';
 import { solidTester } from './solid-hits.js';
@@ -53,6 +53,7 @@ const STRIP = { x: 0.84, z: 0.66 };   // where the rocket's cable starts, from i
 // The closing scene of each ambition (ambition-scene.js): when the last picture stands and how long the way
 // home takes, and its shot, from { at, yaw, flip, layout, ok, fly }.
 const CLOSING = {
+  craft: { times: HEART, shot: heartShot },
   growth: {
     times: ROCKET,
     shot: ({ at, ...o }) => {
