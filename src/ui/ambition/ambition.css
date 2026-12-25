@@ -1,0 +1,106 @@
+/* The card asks about the whole company: the column of builds waits, and on a phone the card starts under
+   "Stopped for your answer". */
+.hitl.hud-ambcard .hud .hud-builds { display: none; }
+.hitl.hud-ambcard .hud[data-size="phone"] .hud-card.hud-band { max-height: calc(100% - var(--topbar-h, 7em) - 56px); }
+.hitl .amb-now { font-size: 0.78em; line-height: 1.25; text-align: center; }
+.hitl .amb-waits { font-weight: 700; color: var(--ink-soft); }
+.hitl .amb-others { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.hitl .amb-others [aria-pressed="true"] { outline: 3px solid var(--turn-edge); }
+.amb-ending .hitl > :not(.amb-endwrap), .amb-ending .hitl > :not(.amb-endwrap) *,
+.amb-ending .hitl-lbl, .amb-ending .hitl-lbl *, .amb-ending .hitl-leads { visibility: hidden !important; pointer-events: none !important; }
+.hitl .amb-endwrap { position: absolute; z-index: 30; left: 0; right: 0; bottom: 16px; margin-inline: auto; width: min(560px, calc(100% - 16px)); }
+.hitl .hud .hud-calendar .amb-chip span::before { content: none; }
+/* A phone has no calendar strip: it keeps one for the next step alone. */
+.hitl .hud[data-size="phone"] .hud-top .hud-calendar.hud-hasamb { display: flex; }
+.hitl .hud[data-size="phone"] .hud-calendar.hud-hasamb > :not(.amb-chip) { display: none; }
+.hitl .hud[data-size="phone"] .amb-chip { flex: 1; min-width: 0; }
+.hitl .hud[data-size="phone"] .amb-chip-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+/* Sideways, a row of its own would lie under the speed keys: it takes the room between the money and
+   "Numbers". An open menu narrows the bar past that, and its Reports tab has the step. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .hitl .hud[data-size="phone"] .hud-top .hud-calendar.hud-hasamb { grid-column: 1; grid-row: 2; width: auto; min-width: 0; margin: 0 80px 0 120px; padding: 0; border: 0; }
+  .hitl.s-drawer .hud[data-size="phone"] .hud-top .hud-calendar.hud-hasamb,
+  .hitl.hud-asking .hud[data-size="phone"] .hud-top .hud-calendar.hud-hasamb { display: none; }
+}
+/* The title asks the question already, so a short screen or a phone gives the room to the answers. */
+.hitl.hud-ambcard .hud[data-size="phone"] .hud-band .hud-asker,
+.hitl.hud-ambcard .hud[data-size="phone"] .hud-bandbody > p { display: none; }
+.hitl.hud-ambcard .hud .hud-band .hud-asker { display: none; }
+@media (max-height: 760px) {
+  .hitl .hud:not([data-size="phone"]) .amb-card { font-size: 0.86em; gap: var(--space-1); }
+  .hitl .hud:not([data-size="phone"]) .amb-pick { padding: var(--space-1); }
+  .hitl .hud:not([data-size="phone"]) .amb-head { display: grid; grid-template-columns: 4.2em minmax(0, 1fr); align-items: center; }
+  .hitl .hud:not([data-size="phone"]) .amb-pic { height: 4.2em; }
+  .hitl .hud:not([data-size="phone"]) .amb-key { left: -2px; top: -2px; width: 1.4em; height: 1.4em; }
+  .hitl .hud:not([data-size="phone"]) .amb-body { gap: 2px; }
+  .hitl .hud:not([data-size="phone"]) .amb-steps { gap: 2px; }
+  .hitl .hud:not([data-size="phone"]) .amb-step { min-height: 2.4em; padding-block: 0; }
+  .hitl .amb-head b, .hitl .amb-line, .hitl .amb-today { min-height: 0; }
+  .hitl.hud-ambcard .hud .hud-bandbody > p { display: none; }
+}
+.hitl .amb-card { position: relative; display: flex; flex-direction: column; gap: var(--space-2); }
+.hitl .amb-pays { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); font-weight: 700; }
+.hitl .amb-pays span { display: inline-flex; gap: var(--space-1); align-items: center; }
+.hitl .amb-cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
+.hitl .amb-pick { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2); border-radius: 0.7em; background: var(--well); border: 3px solid transparent; }
+.hitl .amb-pick.amb-on { border-color: var(--turn); }
+.hitl .amb-head { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); border: 0; background: none; padding: 0; font: inherit; color: inherit; text-align: center; cursor: pointer; }
+.hitl .amb-head b { min-height: 2.3em; display: grid; place-items: center; line-height: 1.15; text-wrap: balance; }
+.hitl .amb-key { position: absolute; left: 0; top: 0; width: 1.7em; height: 1.7em; border-radius: 0.45em; display: grid; place-items: center; background: var(--paper); font-weight: 800; }
+.hitl .amb-pic { width: 100%; height: clamp(5.5em, 17vh, 11em); object-fit: contain; object-position: bottom; }
+.hitl .amb-body { display: flex; flex-direction: column; gap: var(--space-1); }
+.hitl .amb-line { min-height: 2.4em; display: grid; place-items: center; text-align: center; font-weight: 700; line-height: 1.2; text-wrap: balance; }
+.hitl .amb-today { min-height: 2.5em; display: grid; place-items: center; text-align: center; font-size: 0.86em; color: var(--ink-soft); text-wrap: balance; }
+.hitl .amb-note { font-size: 0.78em; line-height: 1.25; text-align: center; padding: 0.2em 0.3em; border-radius: 0.5em; border: 1px dashed var(--ink-soft); }
+.hitl .amb-steps { display: flex; flex-direction: column; gap: var(--space-1); }
+.hitl .amb-step { display: grid; grid-template-columns: 1.4em minmax(0, 1fr); align-items: center; gap: 0 0.45em; min-height: 2.75em; padding: 0.25em 0.4em; border: 0; border-radius: 0.5em; background: var(--paper); font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.hitl .amb-n { width: 1.3em; height: 1.3em; border-radius: 50%; display: grid; place-items: center; background: var(--well); font-size: 0.8em; font-weight: 800; }
+.hitl .amb-what { font-size: 0.86em; font-weight: 700; line-height: 1.2; }
+.hitl .amb-locked { grid-column: 2; display: inline-flex; gap: 0.3em; align-items: center; font-size: 0.8em; color: var(--ink-soft); }
+.hitl .amb-rule { padding: 0.55em 0.8em; border-radius: 0.5em; background: var(--ink); color: var(--paper); font-size: 0.92em; }
+.hitl .amb-rule b { display: block; }
+.hitl .amb-detail { display: none; }
+
+/* A phone: four picture tabs, then the chosen one in full. */
+.hitl .hud[data-size="phone"] .amb-pick { padding: var(--space-1); }
+.hitl .hud[data-size="phone"] .amb-pick .amb-body { display: none; }
+.hitl .hud[data-size="phone"] .amb-head b { font-size: 0.72em; }
+.hitl .hud[data-size="phone"] .amb-key { width: 1.3em; height: 1.3em; font-size: 0.72em; }
+.hitl .hud[data-size="phone"] .amb-pic { height: 4.2em; }
+.hitl .hud[data-size="phone"] .amb-cols { gap: var(--space-1); }
+.hitl .hud[data-size="phone"] .amb-detail { display: grid; grid-template-columns: 42% minmax(0, 1fr); gap: var(--space-2); align-items: start; }
+.hitl .hud[data-size="phone"] .amb-big { width: 100%; height: 8.5em; object-fit: contain; align-self: center; }
+.hitl .hud[data-size="phone"] .amb-detail { row-gap: var(--space-1); }
+.hitl .hud[data-size="phone"] .amb-detail .amb-now { grid-column: 1 / -1; }
+.hitl .hud[data-size="phone"] .amb-step { min-height: 44px; }
+.hitl .hud[data-size="phone"] .amb-chip { min-height: 44px; }
+/* The pinned foot covers the bottom of the card: what is scrolled to stops above it. */
+.hitl .amb-rule, .hitl .amb-report .amb-warn { scroll-margin-bottom: 6em; }
+.hitl .hud[data-size="phone"] .amb-detail .amb-body { display: contents; }
+.hitl .hud[data-size="phone"] .amb-detail .amb-line { grid-column: 2; grid-row: 1; align-self: center; min-height: 0; }
+.hitl .hud[data-size="phone"] .amb-detail .amb-big { grid-column: 1; grid-row: 1 / span 2; }
+.hitl .hud[data-size="phone"] .amb-detail .amb-today { grid-column: 2; grid-row: 2; min-height: 0; }
+.hitl .hud[data-size="phone"] .amb-detail .amb-note { grid-column: 1 / -1; }
+.hitl .hud[data-size="phone"] .amb-detail .amb-steps { grid-column: 1 / -1; }
+
+.hitl .amb-pieceimg { width: 4em; height: 4em; object-fit: contain; }
+
+.hitl .amb-stages { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); margin-bottom: var(--space-2); }
+.hitl .amb-stages figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-1); border-radius: 0.5em; background: var(--well); }
+.hitl .amb-stages img { width: 100%; height: 6.5em; object-fit: contain; object-position: bottom; }
+.hitl .amb-stages figcaption { font-size: 0.75em; font-weight: 800; text-align: center; }
+.hitl .amb-stages .amb-ahead img { filter: grayscale(1); opacity: 0.45; }
+.hitl .amb-stages .amb-ahead figcaption { color: var(--ink-soft); }
+.hitl .amb-change { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: center; margin-top: var(--space-2); }
+.hitl .amb-warn { font-size: 0.85em; font-weight: 700; color: var(--bad); }
+
+.hitl .amb-end { display: flex; flex-direction: column; gap: var(--space-2); text-align: center; pointer-events: auto; }
+.hitl .amb-end h2 { margin: 0; }
+.hitl .amb-btns { display: flex; gap: var(--space-3); justify-content: center; }
+.hitl .amb-btns > button { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 0.15em; white-space: normal; }
+.hitl .amb-btns small { font-weight: 700; line-height: 1.25; }
+
+.hitl .amb-chip { display: inline-flex; align-items: center; gap: 0.5em; min-height: 36px; padding: 0.2em 0.6em; border: 2px solid var(--turn); border-radius: 0.6em; background: var(--paper); font: inherit; font-size: 0.85em; font-weight: 800; color: inherit; pointer-events: auto; cursor: pointer; }
+.hitl .amb-chip img { width: 2em; height: 2em; object-fit: contain; }
+.hitl .amb-chip-bar { width: 5em; height: 7px; border-radius: 3px; background: var(--well); overflow: hidden; }
+.hitl .amb-chip-bar i { display: block; height: 100%; background: var(--turn-edge); }

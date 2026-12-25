@@ -10,6 +10,7 @@ import { lineChart, stackedChart, sample } from '../charts.js';
 import { wrapperRisk } from './marketing.js';
 import { hypeJab } from '../../sim/marketing.js';
 import { retireOptions, retireBanner, ipoRows, ipoChecklist } from '../retire.js';
+import { retireOptions as simOptions } from '../../sim/endgame.js';
 import * as sim from '../../sim/index.js';
 import { B } from '../../sim/balance.js';
 import { PURPOSE_INFO } from '../../data/purpose.js';
@@ -20,6 +21,8 @@ import { debtReadout, fmtRate } from '../debtFlow.js';
 import { inventoryView, hasInventory } from './inventory.js';
 import { stockLine } from './boxedOrder.js';
 import { createWire } from '../hud/beads.js';
+import { createAmbitionReport } from '../ambition/report.js';
+import { pickedStatus, reportModel } from '../ambition/model.js';
 
 const money = (v) => fmtMoney(v);
 const num = (v) => fmtNum(v);
@@ -76,7 +79,25 @@ export function reportsPanel(ctx, arg) {
   const bannerHost = h('div');
   const ipoHost = h('div');
   const logHost = h('div');
-  const root = h('div', null, bannerHost, ipoHost, logHost, host);
+  const ambHost = h('div');
+  const root = h('div', null, ambHost, bannerHost, ipoHost, logHost, host);
+  let ambReport = null, ambSig = '';
+  const syncAmbition = (s) => {
+    const status = pickedStatus(s);
+    const model = status && reportModel(s, status, simOptions(s).ambition);
+    const sig = model ? JSON.stringify(model) : '';
+    if (sig === ambSig) return;
+    ambSig = sig;
+    if (!model) { ambReport = null; ambHost.replaceChildren(); return; }
+    if (!ambReport) {
+      ambReport = createAmbitionReport({
+        onChange: (id) => { ctx.act({ type: 'changeAmbition', id }); },
+        onRetire: () => { ctx.act({ type: 'retire', via: 'ambition' }); },
+      });
+      ambHost.replaceChildren(ambReport.el);
+    }
+    ambReport.set(model);
+  };
   // The office's log opens over the Money report, from a row at its top once there is something in it.
   let logOpen = false, logSig = null;
   // Cards above the log can fill a small screen, so opening or closing it brings the log into view.
@@ -107,6 +128,7 @@ export function reportsPanel(ctx, arg) {
   const syncBanner = (s) => {
     const o = retireOptions(s);
     syncIpo(s, o);
+    syncAmbition(s);
     const r = s.rival;
     const sig = `${s.flags?.dotcom?.phase}|${o.ipo?.ok}|${o.acquired?.ok}|${o.acquired?.by}|${s.flags?.anniversaryScore}|${r ? `${r.status}${Math.round((r.strength ?? 0) / 5)}` : ''}|${s.purpose ? `${s.purpose.mission}${Math.round(s.purpose.value ?? 0)}${s.purpose.tests?.length}` : ''}`;
     if (sig === retireSig) return;

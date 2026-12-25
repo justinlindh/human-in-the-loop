@@ -1,4 +1,4 @@
-import { h, setText, setWidth, setClass, fmtMoney, fmtNum, toggleClass } from '../dom.js';
+import { h, setText, setHidden, setWidth, setClass, fmtMoney, fmtNum, toggleClass } from '../dom.js';
 import { CATEGORIES, ANGLES, MODELS, B, CATEGORY, ROLES, MODEL } from '../content.js';
 import { portrait, liveView, tabs, confirmButton, moodFace } from '../widgets.js';
 import { faceOf } from './peopleList.js';
@@ -21,6 +21,7 @@ import { hasInventory } from './inventory.js';
 import { liveOnes, productList } from './yourProducts.js';
 import { projectLabel, KIND_LABEL, isAvailable, assignmentText, doingText, suggestName, automatedProject, NAME_MAX } from './common.js';
 import { testWork, testWait } from '../firstTest.js';
+import { pickedStatus, LOST_WORK } from '../ambition/model.js';
 
 // Product stats as the player sees them (New ideas are stored as novelty).
 export const STAT_INFO = STATS.map((s) => ({ id: s.id, name: s.product, color: s.color, icon: s.icon }));
@@ -271,12 +272,14 @@ export function buildPanel(ctx, arg) {
         return h('button.pill.squadpill.projsq', { type: 'button', title: 'Open this squad', onclick: () => ctx.open('staff', { tab: 'squads', squadId: q.id }) },
           icon('team', { size: 12 }), ` ${q.name} · ${on} of ${q.memberIds.length}`);
       });
+      const lost = h('div.small.bad-t', { hidden: true, text: LOST_WORK });
       const meta = j.kind === 'research' ? 'Internal tool' : j.kind === 'new' ? `${CATEGORY[j.category]?.name ?? j.category} × ${ANGLES.find((a) => a.id === j.angle)?.name ?? j.angle}${j.model ? ` · ${MODEL[j.model]?.name ?? j.model}` : ''}` : KIND_LABEL[j.kind];
       out.push(h('div.card.proj', { dataset: { project: j.id } },
         h('div.row', null, h('span.pill.ink', { text: KIND_LABEL[j.kind] ?? j.kind }), h('b.ptitle', { text: projectLabel(s, j) }), ...squadChips, h('span.faint.small', { text: meta }), h('span.spacer'), pct,
           // Cancelling loses the progress, so it takes a second tap to confirm.
           confirmButton('Cancel', 'Lose progress?', 'small.danger.pcancel', () => { if (ctx.act({ type: 'cancelProject', projectId: j.id }).ok) ctx.sfx('close'); })),
         testWork(j) ? h('div.small.testwork', { text: testWork(j) }) : null,
+        lost,
         h('div.bar.thick', null, fill),
         j.kind === 'new' || j.kind === 'update' ? h('div.pstats', null, ...statEls.map((x) => x.el)) : null,
         j.compatibility ? h('div.small.legacy-compat', { text: `${WEB2_COPY.legacy_compat.name}: +${Math.round((j.compatibility.factor - 1) * 100)}% work, included in the total. ${WEB2_COPY.web2_best_viewed.text}` }) : null,
@@ -284,6 +287,7 @@ export function buildPanel(ctx, arg) {
       bind((st) => {
         const cur = st.projects.find((x) => x.id === j.id);
         if (!cur) return;
+        setHidden(lost, !pickedStatus(st)?.wontCount?.includes(j.id));
         const f = cur.pointsNeeded > 0 ? cur.progress / cur.pointsNeeded : 0;
         setWidth(fill, f);
         setText(pct, testWait(st, cur) ?? `${Math.floor(Math.min(1, f) * 100)}%  ${fmtNum(cur.progress)}/${fmtNum(cur.pointsNeeded)}`);

@@ -1,4 +1,5 @@
-import { h, setText, setWidth, fmtMoney, toggleClass, setClass } from '../dom.js';
+import { h, setText, setHidden, setWidth, fmtMoney, toggleClass, setClass } from '../dom.js';
+import { pickedStatus } from '../ambition/model.js';
 import { FUNCTIONS, FUNCTION_INFO, MODEL, MODELS, ROLES, B, POLICIES, POLICY, policyUnlocked, policyLockText, roleName } from '../content.js';
 import { jobLabel } from './common.js';
 
@@ -221,6 +222,8 @@ function panelOf(ctx, tab) {
           setClass(meanEl, `num ${avg < 35 && ppl.length ? 'bad-t' : avg < 55 && ppl.length ? 'warn-t' : ''}`);
           setText(whoEl, ppl.length ? `${ppl.length} affected, meaning ` : 'Nobody affected');
         });
+        const lostEl = fn === 'engineering' ? h('span.ro.bad-t', { hidden: true, text: 'What you build like this won\'t count for your ambition' }) : null;
+        if (lostEl) bind((st) => setHidden(lostEl, !pickedStatus(st)?.dialTooHigh));
         const priceEl = h('span.ro');
         // The price follows who is checking, which changes without the rows being drawn again.
         bind((st) => setText(priceEl, st.automation[fn]?.level > 0 ? `${fmtMoney(fnCost(st, fn))}/wk` : ''));
@@ -235,7 +238,8 @@ function panelOf(ctx, tab) {
             cap > 0 ? h('span.ro.good-t', { text: outputText(s, fn) }) : null,
             priceEl,
             ov > 0 ? h('span.ro.warn-t', null, icon('oversight', { size: 12 }), ` ${hoursOfChecking(ov)}`) : null,
-            debt > 0 ? h('span.ro.bad-t', null, icon('debt', { size: 12 }), debt < 0.05 ? ' a little messy code' : ` +${debt.toFixed(1)} messy code a week`) : null),
+            debt > 0 ? h('span.ro.bad-t', null, icon('debt', { size: 12 }), debt < 0.05 ? ' a little messy code' : ` +${debt.toFixed(1)} messy code a week`) : null,
+            lostEl),
           h('div.whoaff', { title: who.map((p) => p.name).join(', ') }, whoEl, meanEl)));
       }
       return [summary, rows,

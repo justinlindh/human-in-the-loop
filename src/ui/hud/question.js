@@ -6,6 +6,8 @@ import { portrait, roleChip } from '../widgets.js';
 import { choiceView, totals, shortAmount, hintBeyond } from './model.js';
 import { meaningShown } from '../v2content.js';
 import { backUpTitle, recoveryText, tookText } from '../incident.js';
+import { createAmbitionChoices } from '../ambition/card.js';
+import { cardModel } from '../ambition/model.js';
 
 // What the incident behind a postmortem question was: the product, how long, and what it took.
 function afterLines(s, r) {
@@ -49,6 +51,24 @@ export function createQuestion({ root, choose, onPreview, resolutionFor = () => 
   let agreeBtn = null;
   let why = null;
   let look = null;
+  // "What are we for?" shows the ambitions in place of the choices' table.
+  let ambition = null;
+
+  // A finger or a held button previews; letting go on the same row agrees; sliding off takes it back.
+  // In the band the picked choice stays previewed.
+  function listen(b, i) {
+    b.addEventListener('pointerenter', () => preview(ctxState(), i));
+    b.addEventListener('pointerleave', () => preview(ctxState(), picked));
+    b.addEventListener('pointerdown', (e) => { b.releasePointerCapture?.(e.pointerId); preview(ctxState(), i); });
+    b.addEventListener('focus', () => preview(ctxState(), i));
+    // Tabbing on past the choices puts the picked one back, so what is lit is what Agree takes.
+    b.addEventListener('blur', (e) => { if (!buttons.includes(e.relatedTarget)) preview(ctxState(), picked); });
+    b.addEventListener('click', () => pick(i));
+  }
+
+  // What agreeing does at once, in the card's own words.
+  // That it sets the mission is what the whole card says.
+  const rightAway = (v) => [...HEADS.map(([key, name]) => v.cells[key] && `${name} ${shortAmount(v.cells[key])}`), ...v.notes.filter((t) => t !== 'Your mission is set')].filter(Boolean).join(' · ');
 
   function pick(i) {
     const d = latest.pendingDecision ?? shown;
@@ -57,6 +77,7 @@ export function createQuestion({ root, choose, onPreview, resolutionFor = () => 
     // One that cannot be had goes to the game, which says why.
     if (!big || c.available === false) { choose(i); return; }
     picked = i;
+    ambition?.select(i);
     preview(latest, i);
     agreeBtn.disabled = false;
     setText(agreeBtn, `Agree to ${i + 1}`);
@@ -146,17 +167,12 @@ export function createQuestion({ root, choose, onPreview, resolutionFor = () => 
             return f ? h(`span.hud-cost.hud-c-${key}${f.bad ? '.hud-bad' : ''}`, { text: f.text }) : null;
           }),
           v.vague ? h('span.hud-vague', { text: 'hard to say' }) : null));
-      // A finger or a held button previews; letting go on the same row agrees; sliding off takes it back.
-      // In the band the picked choice stays previewed.
-      b.addEventListener('pointerenter', () => preview(ctxState(), i));
-      b.addEventListener('pointerleave', () => preview(ctxState(), picked));
-      b.addEventListener('pointerdown', (e) => { b.releasePointerCapture?.(e.pointerId); preview(ctxState(), i); });
-      b.addEventListener('focus', () => preview(ctxState(), i));
-      // Tabbing on past the choices puts the picked one back, so what is lit is what Agree takes.
-      b.addEventListener('blur', (e) => { if (!buttons.includes(e.relatedTarget)) preview(ctxState(), picked); });
-      b.addEventListener('click', () => pick(i));
+      listen(b, i);
       return b;
     });
+    const model = d.eventId === 'mission_statement' ? cardModel(s, d, views.map(rightAway)) : null;
+    ambition = model ? createAmbitionChoices(model.ambitions, model) : null;
+    if (ambition) { buttons = ambition.buttons; buttons.forEach(listen); }
     look = agreeBtn = null;
     let foot = null;
     if (big) {
@@ -172,7 +188,7 @@ export function createQuestion({ root, choose, onPreview, resolutionFor = () => 
       asker ? h('div.hud-asker', null, portrait(asker, 56), h('div', null, h('b', { text: asker.name }), roleChip(asker.role))) : null,
       h('p', { text: d.text }),
       table,
-      h('div.hud-choices', null, ...buttons),
+      ambition ? ambition.el : h('div.hud-choices', null, ...buttons),
     ].filter(Boolean);
     // The band scrolls above its foot, so the foot never covers a choice.
     scroller = big ? h('div.hud-bandbody', null, ...above) : el;
@@ -205,6 +221,7 @@ export function createQuestion({ root, choose, onPreview, resolutionFor = () => 
     },
     get open() { return !!shown; },
     get big() { return !!shown && big; },
+    get ambition() { return !!shown && !!ambition; },
     // In the band the number keys try a choice and Enter agrees to it. True when the key was taken.
     onKey(e) {
       if (!shown || !big) return false;
@@ -212,7 +229,7 @@ export function createQuestion({ root, choose, onPreview, resolutionFor = () => 
       if (n >= 1 && n <= shown.choices.length) { if (el.classList.contains('hud-looking')) setLooking(false); pick(n - 1); return true; }
       if (e.key !== 'Enter' || el.classList.contains('hud-looking') || e.target?.closest?.('.hud-look, .hud-agree')) return false;
       // Enter on a focused choice tries that one, whatever was picked before.
-      const at = buttons.indexOf(e.target?.closest?.('.hud-choice'));
+      const at = buttons.indexOf(e.target?.closest?.('.hud-choice, .amb-head'));
       if (at >= 0) { pick(at); return true; }
       if (picked < 0) return false;
       choose(picked);

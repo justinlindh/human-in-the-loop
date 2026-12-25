@@ -25,6 +25,8 @@ import { goNeed } from '../needs.js';
 import { wornOut } from '../panels/peopleList.js';
 import { createNumbers } from './numbers.js';
 import { createQuestion } from './question.js';
+import { createAmbitionChip } from '../ambition/chip.js';
+import { chipModel, pickedStatus } from '../ambition/model.js';
 import { createSmallQuestion } from './smallQuestion.js';
 import { openSmall } from '../smallPrompt.js';
 import { createChatChrome } from './chatChrome.js';
@@ -104,6 +106,9 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
   const more = h('button.hud-btn.hud-numbers', { type: 'button', hidden: true, onclick: openNumbers });
   const about = h('button.hud-btn.hud-about', { type: 'button', onclick: openNumbers });
   let moreSig = '';
+  const ambChip = createAmbitionChip({ onOpen: () => ui.open('reports') });
+  ambChip.set(null);
+  let ambSig = '', ambShown = false;
   const top = h('div.hud-frame.hud-top', { 'data-occludes': '' },
     h('div.hud-company', null, name, date),
     money, more,
@@ -435,6 +440,7 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     toggleClass(yak, 'hud-small-open', !smallAsk.el.hidden);
     toggleClass(layer, 'hud-asking', question.open);
     toggleClass(layer, 'hud-banded', question.big);
+    toggleClass(layer, 'hud-ambcard', question.ambition);
     const preview = previewView?.cells.cash;
     setHidden(delta, !preview);
     toggleClass(weekStat, 'hud-trying', !!preview);
@@ -506,14 +512,23 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
       const extra = !seen.has('income') ? null : s.market?.trend && s.market.trend !== 'steady' ? 'Market trend' : s.fame > 0 ? 'Fame' : null;
       const waits = effects > 0 || signals.committed.length > 0 || !!extra;
       // With nothing coming up and nothing to explain, the bar has no calendar strip.
-      setHidden(calendar, !waiting && !list.length && !waits);
+      // The ambition's next step stands on the same strip. It only changes with the week or the pick.
+      const ambKey = s.ambition ? `${s.week}|${s.ambition.id}|${s.ambition.stage}` : '';
+      if (ambKey !== ambSig) {
+        ambSig = ambKey;
+        const step = s.ambition ? chipModel(pickedStatus(s)) : null;
+        ambChip.set(step);
+        ambShown = !!step;
+      }
+      setHidden(calendar, !waiting && !list.length && !waits && !ambShown);
+      toggleClass(calendar, 'hud-hasamb', ambShown);
       setText(about, effects ? 'Effects' : signals.committed.length ? 'Payments' : extra ?? 'Payments');
       // A new company has nothing to put behind the phone's key.
       setHidden(more, !(waits || ['income', 'brand', 'ik'].some((k) => seen.has(k))));
       const sig = waiting ? 'unstarted' : `${waits}|${list.map((x) => `${x.text}${x.in}`).join('|')}`;
       if (sig !== calSig) {
         calSig = sig;
-        calendar.replaceChildren(...(waiting ? [h('span.hud-now', { text: 'Time starts with your first product' })]
+        calendar.replaceChildren(ambChip.el, ...(waiting ? [h('span.hud-now', { text: 'Time starts with your first product' })]
           : [h('span.hud-now', { text: 'Now' }), ...(waits ? [about] : []), ...list.map((x) => h(`span.hud-date-mark.hud-t-${x.tone}`, { text: `${x.text} in ${x.in} wk` }))]));
       }
       const low = fallenNumbers(s, seen);

@@ -1,6 +1,7 @@
 import { pAfter, pClear } from './pclock.js';
 import { h, fmtMoney, fmtNum, calendarDate } from './dom.js';
 import { scoreRun, fundingKept } from '../sim/endgame.js';
+import * as sim from '../sim/index.js';
 import { icon } from './icons.js';
 import { moreBelow } from './moreBelow.js';
 import { B } from '../sim/balance.js';
@@ -20,6 +21,7 @@ const HEADLINE = {
 const RETIRED = {
   ipo: ['Retired at the bell', 'You took the company public and handed over the keys.'],
   acquired: ['Retired: acquired!', 'You said yes to the offer and walked out on your own terms.'],
+  ambition: ['Retired on your own terms', 'You reached what you were for, and handed over the keys.'],
 };
 
 const BREAKDOWN = [
@@ -105,6 +107,8 @@ export function createGameOver({ layer, controls, sfx, act, onHold = () => {}, p
     const eraNote = (share) => (share ? h('div.small.muted.kvnote', { text: `Scaled so a typical run lands near ${Math.round(share * 100)}% of a Classic run's score.` }) : null);
     if (s.founding?.startEra) rows.push(h('div.kv', null, h('span', { text: `${ERA_STARTS[s.founding.startEra]?.name ?? s.founding.startEra} start` }), h('b.num', { text: `x${s.founding.eraScoreMult}` })), eraNote(s.founding.startEra !== 'classic' ? B.eraStarts[s.founding.startEra]?.scoreShare : null));
     if (s.founding?.startMode === 'takeover') rows.push(h('div.kv', null, h('span', { text: `${ERA_STARTS[s.founding.takeoverEra]?.name ?? s.founding.takeoverEra} takeover` }), h('b.num', { text: `x${s.founding.eraScoreMult}` })), eraNote(B.takeover?.scoreShare?.[s.founding.takeoverEra]));
+    const reached = g.won ? sim.ambitionScore?.(s) ?? 1 : 1;
+    if (reached !== 1) rows.push(h('div.kv', null, h('span', { text: 'What you were for, reached' }), h('b.num', { text: `x${reached}` })));
     rows.push(h('div.kv.sum', null, h('span', { text: 'Score' }), h('b.num', { text: fmtNum(g.score ?? run.score) })));
     const anniversary = g.reason === 'anniversary';
     // The share card: drawn once on a canvas that doubles as the preview, saved or copied from the same pixels.
