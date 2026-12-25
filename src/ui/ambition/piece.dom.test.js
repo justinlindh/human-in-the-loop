@@ -1,6 +1,10 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { createGame } from '../../sim/state.js';
+import { B } from '../../sim/balance.js';
+
+// Switched on, where the sim has ambitions, so the piece is read the way a real game reads it.
+beforeAll(() => { if (B.ambition) B.ambition.enabled = true; });
 
 vi.hoisted(() => vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({}) }))));
 // The piece's data belongs to the sim; this is the shape the contract gives it.
@@ -18,7 +22,8 @@ afterEach(() => { document.body.replaceChildren(); });
 
 function game() {
   const state = createGame({ seed: 11 });
-  state.ambition = { id: 'people', stage: 1 };
+  const steps = [0, 1, 2].map(() => ({ target: 1, count: 0, week: null, paid: 0 }));
+  state.ambition = { id: 'people', stage: 1, steps, paidSteps: [], finished: [], pickedWeek: 0, since: null };
   state.office.placed.push({ id: 'a1', itemId: 'ambition_piece', x: 3, y: 3, rot: 0, level: 1 });
   return state;
 }

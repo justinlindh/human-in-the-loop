@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { stepProgress, chipModel, changeCost, reportModel } from './model.js';
 import { B } from '../../sim/balance.js';
+import { createGame } from '../../sim/state.js';
+
+// Switched on, where the sim has ambitions, so the other ambitions are read the way a real game reads them.
+beforeAll(() => { if (B.ambition) B.ambition.enabled = true; });
 
 const step = (over) => ({ key: 'people.1', name: 'seniors', have: 7, target: 10, unit: 'count', week: null, paid: 0, waits: null, pays: true, ...over });
 const status = (over, steps) => ({ id: 'people', waits: null, stage: 0, next: 0, steps: steps ?? [step()], ...over });
@@ -36,7 +40,7 @@ describe('what a change of mind takes away', () => {
   });
 
   it('leaves out an ambition already reached', () => {
-    const s = { week: 100, purpose: { value: 60 }, ambition: { finished: [{ id: 'craft' }] }, products: [], projects: [] };
+    const s = { ...createGame({ seed: 3 }), week: 100, purpose: { value: 60 }, ambition: { finished: [{ id: 'craft' }] } };
     const model = reportModel(s, status({ wontCount: [], change: { ok: true, reason: null, week: null } }), null);
     expect(model.others.map((o) => o.id)).toEqual(['trust', 'growth']);
   });
