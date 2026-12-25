@@ -6,6 +6,7 @@ import { projectLabel, stalledProject } from './panels/common.js';
 import { strainOf, STRAIN_WARN } from './v2content.js';
 import { clearedByRetailer } from './panels/boxedOrder.js';
 import { upkeepShort, upkeepBeyond } from './staffing.js';
+import { weekChecks } from './lateNeeds.js';
 import { deskCost, deskFits, desksNeeded, hireFee } from './panels/hire.js';
 import { runwayAfterHire } from '../sim/hire-runway.js';
 import { needsSignals } from '../sim/needs.js';
@@ -45,6 +46,13 @@ export const exhaustedStaff =(s) => s.staff
   .sort((a, b) => strainOf(b) - strainOf(a));
 
 export { upkeepShort, upkeepBeyond };
+
+// Which of the rows for exhausted and idle people and unstaffed projects have lasted long enough to show.
+export const dueRows = (s) => weekChecks(s, [
+  ...exhaustedStaff(s).map((p) => `strain:${p.id}`),
+  ...idleStaff(s).map((p) => `idle:${p.id}`),
+  ...s.projects.filter((j) => stalledProject(s, j)).map((j) => `proj:${j.id}`),
+]);
 
 const moreHands = (s, short) => (short === Infinity || upkeepBeyond(s, short) ? null : `${short === 1 ? '1 more person' : `${short} more people`}`);
 
@@ -91,6 +99,7 @@ export function needList(s, { extra = [], left = () => false } = {}) {
   const sig = needsSignals(s);
   const out = [];
   const open = (keys) => keys.filter((k) => !left(k));
+  const due = dueRows(s);
 
   const o = s.outage;
   if (o) {
@@ -200,7 +209,7 @@ export function needList(s, { extra = [], left = () => false } = {}) {
     });
   }
 
-  const empty = s.projects.filter((j) => stalledProject(s, j) && !left(`proj:${j.id}`));
+  const empty = s.projects.filter((j) => stalledProject(s, j) && due(`proj:${j.id}`) && !left(`proj:${j.id}`));
   if (empty.length) {
     const [j] = empty;
     const many = empty.length > 1;
@@ -218,7 +227,7 @@ export function needList(s, { extra = [], left = () => false } = {}) {
     });
   }
   out.push(...peopleRows(s, left));
-  const drained = exhaustedStaff(s).filter((p) => !left(`strain:${p.id}`));
+  const drained = exhaustedStaff(s).filter((p) => due(`strain:${p.id}`) && !left(`strain:${p.id}`));
   if (drained.length) {
     const [p] = drained;
     const many = drained.length > 1;
@@ -229,7 +238,7 @@ export function needList(s, { extra = [], left = () => false } = {}) {
       quick: many ? undefined : { label: `Give ${weeks(B.timeOffWeeks)} off`, action: { type: 'timeOff', staffId: p.id } },
     });
   }
-  const idle = idleStaff(s).filter((p) => !left(`idle:${p.id}`));
+  const idle = idleStaff(s).filter((p) => due(`idle:${p.id}`) && !left(`idle:${p.id}`));
   if (idle.length) {
     const many = idle.length > 1;
     out.push({
