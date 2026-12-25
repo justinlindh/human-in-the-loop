@@ -996,6 +996,31 @@ const CHECKS = {
       if (off) fails.push(`${width}x${height}: the needs list is missing or off screen`);
       for (const o of await hudOverlaps(page)) fails.push(`${width}x${height} with an outage: ${o}`);
     }
+    // With a panel open the project cards move under the bar's end, and never over it: one card, then four.
+    for (const cards of [1, 4]) {
+      await page.evaluate((n) => {
+        const s = window.__HITL.state;
+        const first = s.projects[0];
+        s.projects = Array.from({ length: n }, (_, i) => (i ? { ...first, id: `${first.id}-${i}` } : first));
+        window.__HITL_UI.openStaff(s.staff[0].id);
+      }, cards);
+      for (const [width, height] of [[1280, 720], [1600, 900], [1920, 1080]]) {
+        await page.setViewportSize({ width, height });
+        await wait(page, 800);
+        const over = await page.evaluate(() => {
+          const bar = document.querySelector('.hud-top').getBoundingClientRect();
+          const column = [...document.querySelectorAll('.hud-build')].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
+          // A smaller window puts the cards away while a panel is open.
+          const wide = document.querySelector('.hud').dataset.size === 'desktop';
+          return { wide, seen: column.length, on: column.filter((r) => r.top < bar.bottom - 1 && r.left < bar.right - 1 && r.right > bar.left + 1).length };
+        });
+        await shot(`fit-cards-${cards}-${width}`);
+        if (over.wide && !over.seen) fails.push(`${width}x${height} with a panel open: no project card to measure`);
+        if (over.on) fails.push(`${width}x${height} with a panel open: ${over.on} of ${over.seen} project cards cover the top bar`);
+      }
+    }
+    await page.evaluate(() => window.__HITL_UI.closeAll?.());
+    await page.keyboard.press('Escape');
     await page.evaluate(async () => (await import('/src/save/save.js')).saveGame(window.__HITL.state, localStorage));
     const url = new URL(page.url());
     url.searchParams.set('title', '1');

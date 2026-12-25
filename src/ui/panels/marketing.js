@@ -6,6 +6,7 @@ import { campaignCost, hypeJab } from '../../sim/marketing.js';
 import { eraAtLeast } from '../../sim/eras.js';
 import { liveView, meter } from '../widgets.js';
 import { icon } from '../icons.js';
+import { worthLine, worthOf, worthText } from '../jobWorth.js';
 
 // A campaign target is a live product or a pre-launch 'new' project (hype banks until launch).
 function targets(s) {
@@ -42,7 +43,7 @@ export function marketingPanel(ctx, arg) {
 
   const view = liveView(
     (s) => [targets(s).map((t) => t.key).join(), sel, s.officeStage, s.era?.id, s.campaigns.map((c) => c.id).join(),
-      s.staff.filter((p) => p.assignment.type === 'marketing').length, s.automation.marketing?.level].join('|'),
+      s.staff.filter((p) => p.assignment.type === 'marketing').length, s.automation.marketing?.level, worthText(worthOf(s, 'marketing'))].join('|'),
     (s, bind) => {
       const list = targets(s);
       if (!list.some((t) => t.key === sel)) sel = list[0]?.key ?? null;
@@ -82,7 +83,8 @@ export function marketingPanel(ctx, arg) {
         h('div.mkmeters', null, brand.el, hype.el),
         risk,
         h('div.row.wrap.small', null,
-          h('span', { class: marketers ? 'pill good' : 'pill warn' }, icon('marketer'), ` ${marketers} marketer${marketers === 1 ? '' : 's'} boosting campaigns`),
+          worthLine(worthOf(s, 'marketing'))
+            ?? h('span', { class: marketers ? 'pill good' : 'pill warn' }, icon('marketer'), ` ${marketers} marketer${marketers === 1 ? '' : 's'} boosting campaigns`),
           auto > 0 ? h('span.pill.warn', null, icon('agentic'), ` AI copy at ${Math.round(auto * 100)}%: more hype, less brand`) : h('span.pill', null, icon('humanCopy'), ' Human-written copy')));
 
       // Channel cards

@@ -21,18 +21,14 @@ describe('the people list', () => {
   it('counts who is on maintenance and support against what they need', () => {
     const s = game();
     s.staff[1].assignment = { type: 'maintenance', targetId: null };
-    const note = (key) => groupsOf(s).find((g) => g.key === key)?.note;
-    s.ops = { ...s.ops, maintenanceShortfall: 0, supportShortfall: 0 };
-    expect(note('maintenance')).toBe('1 on it, enough');
-    expect(note('support')).toBeFalsy();
-    s.products = [{ id: 'p1', name: 'Ledger', customers: 1000000, status: 'live' }];
-    s.ops = { ...s.ops, maintenanceShortfall: 0.5 };
-    expect(note('maintenance')).toBe('1 on it, not enough');
-    s.staff[1].assignment = { type: 'idle', targetId: null };
-    s.products[0].customers = 1000;
-    // Customers and nobody on support, counted as of now.
-    expect(note('support')).toBe('nobody on it, 0% covered, customers are leaving');
-    expect(groupsOf(s).find((g) => g.key === 'maintenance')).toMatchObject({ note: 'nobody on it', people: [] });
+    const group = (key) => groupsOf(s).find((g) => g.key === key);
+    // Nothing on sale: no job has a count yet.
+    expect(group('maintenance').worth).toBeNull();
+    expect(group('support')).toBeUndefined();
+    s.products = [{ id: 'p1', name: 'Ledger', customers: 1000000, status: 'live', category: 'notes', hype: 0, score: 5 }];
+    expect(group('maintenance').worth).toMatchObject({ have: 1, enough: false });
+    // Customers and nobody on support: the group is there with nobody in it.
+    expect(group('support')).toMatchObject({ people: [], worth: { have: 0, enough: false } });
   });
 
   it('shows each person the face for their mood, by name too', () => {
