@@ -508,6 +508,20 @@ describe('the end of the run', () => {
     }
   });
 
+  it('goes up over the desk where the straight way out is blocked, and takes longer over it', () => {
+    const next = (keys) => keys[keys.findIndex((k) => k.t === ENDING.leave) + 1];
+    for (const desk of DESKS) for (const yaw of VIEWS) {
+      const o = { ...SIZES[1], yaw, desks: [desk] }, high = (k) => k.pos[1] > 5;
+      expect(next(endShot(o).keys).t).toBe(ENDING.rise);
+      const { who, keys } = endShot({ ...o, fly: (all, from, to) => to <= ENDING.leave || !high(next(all)) });
+      expect(who).toBe(0);
+      expect(next(keys).pos[1]).toBeGreaterThan(3);
+      expect(next(keys).t - ENDING.leave).toBeGreaterThan(0.4);
+      expect(keys.find((k) => k.t > ENDING.leave && high(k)).t).toBeGreaterThan(ENDING.rise + 0.2);
+      expect(keys.find((k) => k.t === ENDING.wide)).toBeTruthy();
+    }
+  });
+
   it('goes to the other founder before a neighbour\'s bright screen, and to a bright spot before none', () => {
     const o = { ...SIZES[1], yaw: VIEWS[0], desks: [DESKS[0], DESKS[1]] };
     expect(endShot(o).who).toBe(0);

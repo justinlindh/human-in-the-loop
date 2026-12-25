@@ -681,9 +681,10 @@ export function endShot({ W, D, yaw, desks, ok = () => true, plain = () => true,
       const first = { t: ENDING.in, pos: near, look, fov: 44 }, last = { t: ENDING.leave, pos: held, look, fov: 44 };
       const over = { t: ENDING.in - ENDING.over, pos: at(0.3, s * 0.4 * side, 3.4), look, fov: 43 }, ins = [[OVERHEAD, over], [OVERHEAD, above(first, over.t)]];
       if (side === sides[0]) ins.unshift([OVERHEAD]);
-      // Up first, over whoever sits between here and the open side.
-      const rise = [{ t: ENDING.rise, pos: [look[0] + mx * 3.4, 5.4, look[2] + mz * 4.4], look: [look[0], 1.1, look[2]], fov: 42 }, ...out], up = ENDING.leave + ENDING.over;
-      const keys = route({ body: [first, last], ins, outs: [rise, [above(last, up, 3.4), ...rise], [tuck(last, last.t + TUCK_S), { ...over, t: up }, ...rise]], fly });
+      // Up first, over whoever sits between here and the open side. A way round takes longer, so the
+      // view doesn't whip about.
+      const rise = (t) => [{ t, pos: [look[0] + mx * 3.4, 5.4, look[2] + mz * 4.4], look: [look[0], 1.1, look[2]], fov: 42 }, ...out], up = ENDING.leave + 0.5, late = rise(ENDING.rise + 0.3);
+      const keys = route({ body: [first, last], ins, outs: [rise(ENDING.rise), [above(last, up, 3.4), ...late], [tuck(last, last.t + 0.22), { ...over, t: up }, ...late]], fly });
       if (keys) return { who: i, keys };
     }
   }
