@@ -1,9 +1,11 @@
 ---
-tool: `blender/checks/clip.mjs [--plain | --rig] [--only=<pattern>[,<pattern>]] [--jobs=N] [--browser]`
+tool: `blender/checks/clip.mjs [--plain | --rig] [--split] [--only=<pattern>[,<pattern>]] [--jobs=N] [--browser]`
 section: render
 covers: blender/checks/clip.mjs blender/checks/clip-both.mjs blender/checks/clip-pages.js blender/checks/clip-groups.mjs
 ---
 **Two variants, both gated.** With no variant flag it runs plain and then the rig (`?rig=1`), each a process of its own with its own cached pass, and fails if either does. Every line says which (`CLIP FAIL [rig] moment:letter`), and the closing line counts each and names each failure with its variant. The rig is what players see on Medium and High, so a pass of `--plain` alone does not clear a change; `--rig` or `--plain` runs one, for iterating. `--only` works with both. A group whose engine process crashes before replying (a signal such as SIGABRT) runs once more, with a line on stderr naming it.
+
+**Side by side.** A group whose own page has `rig: false` (`OWN_PAGES`) plays the same in both variants. `--split` shares those groups out, each played by one variant, so `--plain --split` and `--rig --split` together cover every case in less time; the release runs them so. One `--split` run alone is not a full pass of its variant, it is cached apart from one, and it takes no `--only`.
 
 **Where it runs.** On the studio engine by default: each group plays in its own Node process (`scripts/studio/clip.mjs`, the game's render code with nothing drawn), `--jobs` at once (default an eighth of the cores), with no Vite server, browser or render slot. Only `sky`, which reads pixels back from the 2D canvas the sky is painted on, opens a harness page: a child process of its own takes the render slot and plays it while the engine groups run, and SIGINT or SIGTERM stops both; `--only` that skips `sky` starts no browser and takes no render slot. `--browser` plays every group in harness pages instead, the reference the engine is held to: `node scripts/studio/parity.mjs --preset clip` (and `--preset clip-rig`) runs both and compares every line. The page functions both sides play are in `clip-pages.js`, so a check added there runs in both. The check cache keys engine and browser passes apart, and an engine pass also on `scripts/studio/`.
 
