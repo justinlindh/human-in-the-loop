@@ -279,6 +279,9 @@
 .hitl.has-hud .moment-cap { z-index: 6; bottom: calc(var(--hud-cap-up, var(--hud-menu-up, 100px)) + 8px); }
 /* A question holds the clock and takes the screen: the caption waits, so it lies over no choice. */
 .hitl.has-hud.hud-asking .moment-cap { visibility: hidden; }
+/* A tip stands where a scene's caption does, so it steps aside and returns once the caption has faded out. */
+.hitl .hud .hud-tip { transition: visibility 0s 0.4s; }
+.hitl.has-hud.s-capshow .hud .hud-tip { visibility: hidden; transition: none; }
 /* A phone's notices stand over the menu and whatever is in the row or news line above it, and over a
    scene's caption while there is one. */
 @media (max-width: 480px), (max-height: 500px) and (pointer: coarse) {
