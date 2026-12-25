@@ -31,6 +31,8 @@ export const GROUPS = {
   'ambition-hq': ['hq:moment:ambition:growth-'],
   'ambition-heart': ['moment:ambition:craft-'],
   'ambition-heart-hq': ['hq:moment:ambition:craft-'],
+  'ambition-light': ['moment:ambition:trust-'],
+  'ambition-light-hq': ['hq:moment:ambition:trust-'],
   'cart-garage': ['garage:moment:cart:'],
   cart: ['moment:cart:'],
   'cart-hq': ['hq:moment:cart:'],

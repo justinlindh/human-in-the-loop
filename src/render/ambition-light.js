@@ -11,8 +11,8 @@ import { createBeam, createNote, pop } from './ambition-pieces.js';
 import { TRUST_BEATS as BEATS } from './ambition-beats.js';
 
 const { sin, cos, abs, min, max, PI, atan2, hypot, exp } = Math;
-// The star stands beside the tower and faces the camera; wide: the sea round its foot hides nobody.
-export const TRUST_PLACES = { star: { side: 1.3, deep: 0.3 }, look: { side: 0, deep: 3 }, least: 2, most: 4 };
+// The star stands beside the tower and faces the camera; back is kept free beside them, for the room they need to turn right round.
+export const TRUST_PLACES = { star: { side: 1.3, deep: 0.3 }, look: { side: 0, deep: 3 }, back: { side: 0.2, deep: 0.2 }, room: 0.27, least: 2, most: 4 };
 const LAMP_Y = 1.8;                             // metres: the middle of the lamp
 const DARK = 1.9, HALF = 0.55;                 // how dark it gets (a party's is a little less), and the share that goes with the first clap
 const CLAP_S = 0.07, LIT_S = 0.35;              // how fast the light goes with a clap, and comes back
@@ -58,6 +58,7 @@ export function createLightScene({ parent, setDim = () => {}, setBeam = () => {}
     lamp = run.parts.lamp ?? null;
     beam ??= createBeam();
     note ??= createNote();
+    beam.root.name = 'ambition_beam'; note.root.name = 'ambition_note';
     parent.add(beam.root, note.root);
     beam.root.visible = note.root.visible = false;
     back = null;
@@ -103,7 +104,7 @@ export function createLightScene({ parent, setDim = () => {}, setBeam = () => {}
     if (a !== null && t < b.pass) for (const r of watchers) if (!run.done[`hit${r.id}`] && abs(wrap(a - round(run, r.pos).a)) < HIT) { run.done[`hit${r.id}`] = true; run.say(r, 'relieved', 0.45); }
     once(run, 'gasp', () => {
       run.beat('note');
-      for (const r of watchers) { run.turnTo(r, star.pos.x, star.pos.z); run.say(r, 'delighted', 2); }
+      for (const r of watchers) { run.turnTo(r, star.pos.x, star.pos.z); run.say(r, 'delighted', 2); r.temp.stage.target = new THREE.Vector3(star.pos.x, FACE_Y, star.pos.z); }
       if (watchers[0]) anim(watchers[0], 'point');
     });
     once(run, 'round', () => { star.temp.faces = run.front + rad(ROUND) * flip; run.say(star, 'questioning', 0.8); });
@@ -153,7 +154,8 @@ export function createLightScene({ parent, setDim = () => {}, setBeam = () => {}
     id: 'trust', beats: BEATS, places: TRUST_PLACES, start, step, posed, settle, end,
     dispose() { end(); beam?.dispose(); note?.dispose(); beam = note = null; },
     hits: [],
-    // Checks: the note, and how dark the scene has made the room.
+    // Checks: the whole piece, and the note.
+    get parts() { return { piece: lamp?.parent ?? null }; },
     get note() { return note?.root.visible ? note.root : null; },
   };
 }

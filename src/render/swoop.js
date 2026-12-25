@@ -697,6 +697,8 @@ export function heartShot({ at: c, yaw, flip, ok = () => true, fly = () => true 
 const TRUST_LAST = { from: [[4.6, 42], [4, 47], [3.5, 53]], over: [0.35, 0, 0.8, -0.4], eye: 1.45, aim: { side: 0.6, y: 0.85 }, upright: 0.8, across: 1.5, drift: 0.6, low: false };
 export function trustShot({ at: c, yaw, flip = 1, layout: { star }, ok = () => true, fly = () => true }) {
   const { at, open, free, ends } = closing({ at: c, yaw, flip, ok, fly }), head = at(star.side, star.deep, 0.72), lamp = at(0, 0, 1.7), two = at(star.side * 0.66, star.deep * 0.5, 1), all = at(star.side * 0.3, 0, 0.95);
+  // A window taller than it is wide gets a wider lens, turned to the star, or they are cut off at its edge.
+  const upright = (pos, side, across) => ({ pos, view: (aspect) => (aspect < 1 ? { pos, look: at(side, 0, 0.95), fov: (Math.atan(Math.min(TALLEST, across / aspect)) * 360) / PI } : null) });
   for (const { tidy, id: out, wide, settle, tail } of ends(TRUST, [lamp, head, ...[-0.2, 0.2].map((s) => at(star.side + s, star.deep + 0.25, 0.45))], TRUST_LAST)) {
     for (const [deep, y] of [[2.7, 1.05], [2.4, 1.15], [3, 1.1]]) for (const s of [0.9, 0.5, 1.3]) for (const turn of [-46, -34, -56]) {
       const a = (turn * PI) / 180, near = (far, h) => at(star.side + Math.sin(a) * far, star.deep + Math.cos(a) * far, h);
@@ -704,12 +706,12 @@ export function trustShot({ at: c, yaw, flip = 1, layout: { star }, ok = () => t
       const chest = at(star.side + 0.08, star.deep, 0.62), proud = at(star.side - 0.15, star.deep + 1.75, 0.95), read = at(star.side - 0.12, star.deep + 1.65, 0.93);
       if (![first, held, back, on].every((p) => ok(p, head) && ok(p, lamp)) || ![close, stay, proud].every((p) => ok(p, head))) continue;
       if (tidy > 1 && !(open(first, two, 46) && open(back, all, 50))) continue;
-      const lead = { t: TRUST.in, pos: first, look: two, fov: 46 };
+      const lead = { t: TRUST.in, look: two, fov: 46, ...upright(first, star.side - 0.3, 0.33) };
       const body = [
         lead,
-        { t: TRUST.held, pos: held, look: two, fov: 46 },
-        { t: TRUST.round, pos: back, look: all, fov: 50 },
-        { t: TRUST.follow, pos: on, look: all, fov: 50 },
+        { t: TRUST.held, look: two, fov: 46, ...upright(held, star.side - 0.3, 0.33) },
+        { t: TRUST.round, look: all, fov: 50, ...upright(back, 0.75, 0.34) },
+        { t: TRUST.follow, look: all, fov: 50, ...upright(on, 0.75, 0.34) },
         { t: TRUST.close, pos: close, look: head, fov: 38 },
         { t: TRUST.stay, pos: stay, look: head, fov: 38 },
         { t: TRUST.proud, pos: proud, look: chest, fov: 38 },

@@ -5,7 +5,7 @@ import { footprintCells, frontCells } from '../sim/office.js';
 import { crowdMeasure } from './crowd-measure.js';
 import { emoteMaterial } from './emotes.js';
 import { besideHinge } from './fridge.js';
-import { HEART_BEATS, ROCKET_BEATS } from './ambition-beats.js';
+import { HEART_BEATS, ROCKET_BEATS, TRUST_BEATS } from './ambition-beats.js';
 import { solidHits } from './solid-hits.js';
 import { ROUND_S, cupFooting } from './tired.js';
 import { CARD_GAP_S } from './training-beats.js';
@@ -2937,6 +2937,51 @@ const CLOSING_CHECKS = {
       pixelToHandM: +held.toFixed(3), pixelToGapM: +gap.toFixed(3), rowsDull: +dull.toFixed(2), rowsBright: +bright.toFixed(2), filled, frontDeg: front,
     }),
     left: [],
+  },
+  // The room goes dark and is as light as before in the last picture; whoever watches sees the whole note and
+  // its front, on the back of the star's head for as long as the beam rests on it and in both hands at the end.
+  trust: {
+    now: () => ({ first: null, dark: 1, lit: false, found: 1, foundDeg: 0, held: 0, heldDeg: 180, hand: Infinity }),
+    bodies: () => [],
+    lights(R) { const out = []; R.scene.traverse((o) => { if (o.isLight) out.push(o.intensity); }); return out; },
+    // The share of six points on the note that nothing solid stands before, and how far its front is turned away.
+    note(R, note, lens) {
+      const shows = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
+      const solid = meshes(R.scene).filter((o) => o !== note && !o.material?.transparent && shows(o)), ray = new THREE.Raycaster();
+      note.updateWorldMatrix(true, false);
+      let seen = 0;
+      for (const x of [-0.1, 0, 0.1]) for (const y of [-0.08, 0.08]) {
+        const from = note.localToWorld(new THREE.Vector3(x, y, 0.01)), to = lens(from).clone();
+        ray.far = R.swoop.active ? to.length() : 40;
+        ray.set(from, to.normalize());
+        if (!ray.intersectObjects(solid, false).length) seen++;
+      }
+      const to = lens(note.getWorldPosition(new THREE.Vector3())).clone().normalize(), front = new THREE.Vector3(0, 0, 1).transformDirection(note.matrixWorld);
+      return { seen: seen / 6, deg: Math.round((Math.acos(Math.min(1, front.dot(to))) * 180) / Math.PI) };
+    },
+    frame(out, { R, scene, d }) {
+      const lights = this.lights(R), sum = (l) => l.reduce((a, b) => a + b, 0);
+      out.first ??= lights;
+      if (d.t > TRUST_BEATS.dark + 0.1 && d.t < TRUST_BEATS.lamp) out.dark = Math.min(out.dark, sum(lights) / sum(out.first));
+      if (out.frames % 3 || d.t < TRUST_BEATS.back + 0.15 || d.t > TRUST_BEATS.round) return;
+      const cam = R.swoop.active ? R.swoop.camera : null;
+      const { seen, deg } = scene.note ? this.note(R, scene.note, (p) => (cam ? cam.getWorldPosition(new THREE.Vector3()).sub(p) : R.camera.getWorldDirection(new THREE.Vector3()).negate())) : { seen: 0, deg: 180 };
+      out.found = Math.min(out.found, seen); out.foundDeg = Math.max(out.foundDeg, deg);
+    },
+    last(out, { R, scene, lens }) {
+      const now = this.lights(R);
+      out.lit = now.length === out.first.length && now.every((v, i) => Math.abs(v - out.first[i]) < 0.02);
+      if (!scene.note) return;
+      const { seen, deg } = this.note(R, scene.note, lens), at = scene.note.getWorldPosition(ways.a);
+      // From overhead a plant or a lamp of the office may stand before a corner of it.
+      out.held = R.swoop.active || seen < 0.6 ? seen : 1; out.heldDeg = deg;
+      out.hand = Math.max(...R.ambition.cast.find((c) => c.role === 'star').hands.map((h) => at.distanceTo(ways.b.set(h.x, h.y, h.z))));
+    },
+    row: ({ dark, lit, found, foundDeg, held, heldDeg, hand }) => ({
+      ok: dark < 0.6 && lit && found === 1 && foundDeg <= 55 && held === 1 && heldDeg <= 50 && hand < 0.35,
+      dark: +dark.toFixed(2), lit, noteFound: +found.toFixed(2), foundDeg, noteHeld: +held.toFixed(2), heldDeg, noteToHandsM: +hand.toFixed(3),
+    }),
+    left: ['ambition_beam', 'ambition_note'],
   },
 };
 
