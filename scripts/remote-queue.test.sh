@@ -74,6 +74,23 @@ said="$(node --input-type=module -e "
 [ "$said" = $'null 15\n7:3' ] || fail "the expected end of a run: $said"
 [ "$(node "$HERE/remote-queue.mjs")" = "" ] && [ "$(places)" = 0 ] || fail "a run whose process has gone is no longer playing: $(places) left"
 
+# A shard still in setup minutes after its job started is hung; one playing far past the rest is slow.
+said="$(node --input-type=module -e "
+  const { hungShards, slowShards } = await import('$HERE/remote-queue.mjs');
+  const min = 60000, at = 100 * min, iso = (t) => new Date(t).toISOString();
+  const step = (name, status) => ({ name, status });
+  const job = (n, ago, steps, more = {}) => ({ name: 'play (' + n + ')', status: 'in_progress', startedAt: iso(at - ago * min), steps, ...more });
+  const setup = [step('Run actions/checkout@v7', 'in_progress'), step('play', 'pending')];
+  const hung = hungShards([
+    job(0, 7, setup), job(1, 5, setup), job(2, 40, [step('play', 'in_progress')]),
+    job(3, 40, [step('Run node scripts/remote-balance.mjs ci shard \"\$SHARD\"', 'completed')]),
+    job(4, 40, []), job(5, 40, setup, { status: 'queued' }), { ...job(6, 40, setup), name: 'join' },
+  ], at).map((j) => j.name);
+  const done = (n, mins) => job(n, 60, [], { status: 'completed', conclusion: 'success', completedAt: iso(at - (60 - mins) * min) });
+  console.log(hung.join(), JSON.stringify(slowShards([done(0, 10), done(1, 20), job(2, 36, []), job(3, 34, [])], at)), slowShards([job(2, 90, [])], at).length);
+")"
+[ "$said" = 'play (0) [{"name":"play (2)","mins":36,"longest":20}] 0' ] || fail "hung and slow shards: $said"
+
 # A run holds only the shards it has still to finish.
 said="$(node --input-type=module -e "
   const { shardsHeld } = await import('$HERE/remote-queue.mjs');
