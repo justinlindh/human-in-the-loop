@@ -43,9 +43,6 @@ const ONLY = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split('
 // GPU run is serial and ignores --jobs. --software (SwiftShader) still renders --jobs scenes at once,
 // for a machine without the GPU; its pixels differ from the references.
 const GPU = wantGpu();
-// The slot is taken here, so that a crash of the run that holds it is seen by the guard around that run.
-holdRenderLock(GPU ? 'gpu' : 'software');
-await guardCrash('golden');
 const JOBS = GPU ? 1 : Math.max(1, Number(process.argv.find((a) => a.startsWith('--jobs='))?.slice(7)) || 8);
 const CHANNEL_TOL = 24;
 const MAX_SHARE = 0.004;
@@ -114,6 +111,10 @@ if (!todo.length && identityFresh) {
   process.exit(0);
 }
 
+// The slot is taken only once there is something to draw, and before the guard, so that a crash of the
+// run that holds it is seen by the guard around that run.
+holdRenderLock(GPU ? 'gpu' : 'software');
+await guardCrash('golden');
 const H = await startHarness({ gpu: GPU, browsers: Math.max(1, Math.min(JOBS, todo.length)) });
 mkdirSync(REF, { recursive: true });
 mkdirSync(OUT, { recursive: true });
