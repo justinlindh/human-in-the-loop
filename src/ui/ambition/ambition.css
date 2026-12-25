@@ -52,7 +52,7 @@
 .hitl .amb-line { min-height: 2.4em; display: grid; place-items: center; text-align: center; font-weight: 700; line-height: 1.2; text-wrap: balance; }
 /* Every column keeps room for a tag, so the rows under it stay level. */
 .hitl .amb-say { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px; min-height: 4.2em; }
-.hitl .amb-tag { padding: 0 0.6em; border-radius: 999px; background: var(--turn-tint); font-size: 0.82em; font-weight: 800; text-align: center; text-wrap: balance; }
+.hitl .amb-tag { padding: 0 0.6em; border-radius: 999px; background: var(--turn); font-size: 0.82em; font-weight: 800; text-align: center; text-wrap: balance; }
 .hitl .amb-today { min-height: 2.5em; display: grid; place-items: center; text-align: center; font-size: 0.86em; color: var(--ink-soft); text-wrap: balance; }
 .hitl .amb-note { font-size: 0.78em; line-height: 1.25; text-align: center; padding: 0.2em 0.3em; border-radius: 0.5em; border: 1px dashed var(--ink-soft); }
 .hitl .amb-steps { display: flex; flex-direction: column; gap: var(--space-1); }
@@ -71,6 +71,11 @@
 .hitl .hud[data-size="phone"] .amb-key { width: 1.3em; height: 1.3em; font-size: 0.72em; }
 .hitl .hud[data-size="phone"] .amb-pic { height: 4.2em; }
 .hitl .hud[data-size="phone"] .amb-cols { gap: var(--space-1); }
+/* A short phone gives the tabs' pictures up, so the chosen one's tag is in view beside Agree. */
+@media (max-height: 600px) {
+  .hitl .hud[data-size="phone"] .amb-pick .amb-pic { display: none; }
+  .hitl .hud[data-size="phone"] .amb-pick .amb-head { padding-top: 1.3em; }
+}
 .hitl .hud[data-size="phone"] .amb-detail { display: grid; grid-template-columns: 42% minmax(0, 1fr); gap: var(--space-2); align-items: start; }
 .hitl .hud[data-size="phone"] .amb-big { width: 100%; height: 8.5em; object-fit: contain; align-self: center; }
 .hitl .hud[data-size="phone"] .amb-detail { row-gap: var(--space-1); }
