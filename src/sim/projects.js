@@ -28,7 +28,7 @@ import { isPeriod, periodCopy } from '../data/period-content.js';
 import { newInventory, applyMaster, launchEvent } from './boxed.js';
 import { announceLaunch } from './launch-note.js';
 import { scoreParts, newReason, updateReason } from './score-reason.js';
-import { isAudience, releaseToAudience } from './audience.js';
+import { audienceCampaign, isAudience, releaseToAudience } from './audience.js';
 
 const STAT_LABEL = { features: 'Features', polish: 'Polish', reliability: 'Reliability', novelty: 'New ideas' };
 
@@ -136,7 +136,7 @@ function baseProject(state, fields) {
     id: newId(state, 'j'), kind: fields.kind, name: fields.name, category: fields.category ?? null, angle: fields.angle ?? null,
     model: fields.model ?? null, size: fields.size ?? 'small', researchId: fields.researchId ?? null, pointsNeeded: fields.pointsNeeded, progress: 0,
     stats: zeroPoints(), productId: fields.productId ?? null, startedWeek: state.week, bankedHype: 0, agentEffort: 0, userTest: null,
-    audience: fields.audience ?? null,
+    audience: fields.audience ?? null, audienceCost: fields.audience ? audienceCampaign(state, fields.audience).cost : null,
   };
 }
 
@@ -256,7 +256,7 @@ function launchNew(ctx, j, team) {
   delete state.comboIdeas[combo];
   for (const c of state.campaigns) if (c.projectId === j.id) { c.projectId = null; c.productId = product.id; }
   state.stats.launches++;
-  releaseToAudience(state, product, { first: true });
+  releaseToAudience(state, product, { first: true, price: j.audienceCost });
   announceLaunch(ctx, product);
   ctx.state.flags.lastPauseWeek = ctx.state.week;
   ctx.emit({ type: 'celebrate', staffId: null, cause: `${product.name} launched` });
@@ -300,8 +300,9 @@ function complete(ctx, j) {
     noteRelease(state, pr);
     const made = scoreParts(state, j, team, review);
     Object.assign(pr, { scoreReason: updateReason(pr.score, prevScore, made, pr.scoreParts ?? null, pr.version), scoreParts: made });
+    const prevAudienceFit = pr.audienceFit ?? null;
     releaseToAudience(state, pr, { first: false });
-    ctx.emit(launchEvent(pr, { prevScore }));
+    ctx.emit(launchEvent(pr, { prevScore, prevAudienceFit }));
     const down = pr.score < prevScore;
     ctx.emit({ type: 'toast', text: `${pr.name} v${pr.version} shipped. Reviews average ${pr.score}${down ? `, down from ${prevScore}` : ''}. ${pr.scoreReason.text}.`, tone: !down ? 'good' : round(prevScore - pr.score, 1) >= B.updateDropWarn ? 'warn' : 'info' });
     for (const p of team) p.meaning = Math.min(100, p.meaning + B.meaningLaunchBonus);
