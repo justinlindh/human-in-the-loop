@@ -25,7 +25,7 @@
 // busy(closing, cardWaits): with cardWaits an open question doesn't count, since its card waits for the shot.
 
 import * as THREE from 'three';
-import { createSwoop, setSwoopAsk, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, y2kShot, offLine, endShot, MOVE, GOODBYE, RESTS_S, ALARM, ENDING, Y2K } from './swoop.js';
+import { createSwoop, setSwoopAsk, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, y2kShot, offLine, endShot, MOVE, SMASH, GOODBYE, RESTS_S, ALARM, ENDING, Y2K } from './swoop.js';
 import { createSwoopRules } from './swoop-rules.js';
 import { showMarks } from './emotes.js';
 import { solidTester } from './solid-hits.js';
@@ -38,6 +38,10 @@ const BESIDE = 1.6, IN_FRONT = 0.12;   // a head nearer the lens than this fills
 const ROUND = 6;             // metres round a desk whose furniture can hide a goodbye there
 const PILLAR = 0.45;         // metres from the middle of a pillar that a clear line keeps
 const FLIGHT = Array.from({ length: Math.round((GOODBYE.seconds + RESTS_S) * 30) + 1 }, (_, i) => i / 30);   // seconds into a goodbye
+const FLY_TOP = 5;           // metres up: over everything in an office
+const LENS_R = 0.09;         // metres round the lens that must be clear as it flies: nearer, a thing fills the picture
+const LENS = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]];   // its middle and round it, in shares of that
+const BEND = 0.015;         // metres a stretch of the way may bend and count as straight
 const LEAVES = 1;            // metres from the middle of a plant, or of anything but a desk, to the lens
 const GLARE = 1.5;           // metres: another desk's screen this near the lens is a block of light in the picture
 const IN_VIEW = 0.85;        // radians off the middle: the edge of the picture, and half a screen more
@@ -62,6 +66,7 @@ export const swoopsOn = () => wanted ?? (momentCamera && !lessMotion?.matches);
 export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy = () => false }) {
   const rules = createSwoopRules();
   let moving = false;  // an office move is being filmed
+  let way = null;      // what the last shot's flight passes through: 'clear', 'pillars' or 'through' (clearest)
   let key = null;      // its spotlight
   let watched = null;  // the wall the team watches for the last seconds of 1999, and the way it faces
   let beats = [];      // what the end of the run has still to announce: [{ t, phase }]
@@ -117,7 +122,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     const tall = items.filter((e) => !e.desk && box.setFromObject(e.obj).max.y - box.min.y > TALL);
     const inside = apart(items.map((e) => e.target), 0.7), pillars = apart(columns ?? [], 0.9);
     const ok = (p) => pillars(p) && inside(p), sees = apart([...tall.map((e) => e.target), ...(columns ?? [])], 0.75);
-    const keys = moveShot({ hw: L.W / 2 + 0.2, hd: L.D / 2 + 0.2, gy, street, focus: { x: mid('x'), z: mid('z') }, yaw: rig.yaw, ok, sees });
+    const keys = clearest((fly) => moveShot({ hw: L.W / 2 + 0.2, hd: L.D / 2 + 0.2, gy, street, focus: { x: mid('x'), z: mid('z') }, yaw: rig.yaw, ok, sees, fly }), sight());
     if (!keys) { moving = false; office.dropNow(); return false; }
     getSurroundings().holdTraffic(MOVE.fall);
     return swoop.play('office_move', keys, { beats: [{ t: MOVE.land, amp: THUMP }] });
@@ -156,13 +161,13 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
       return (x * lx + y * ly + z * lz) / (far * Math.hypot(lx, ly, lz)) > Math.cos(IN_VIEW);
     });
     const film = () => {
-      const heads = stars.map((_, i) => others(i));
-      return endShot({
+      const heads = stars.map((_, i) => others(i)), ok = remember((p, q, i) => !crowded(heads[i], p, q) && clear(p, q, -0.15));
+      const shot = (fly) => endShot({
         W: L.W, D: L.D, yaw: rig.yaw,
         desks: stars.map(({ seat, screen, head }) => ({ seat, screen, head: head.y })),
-        ok: (p, q, i) => !crowded(heads[i], p, q) && clear(p, q, -0.15),
-        plain: (p, q, i) => !dazzled(p, q, i),
+        ok, plain: (p, q, i) => !dazzled(p, q, i), fly,
       });
+      return clearest((fly) => { const s = shot(fly); return s.who < 0 ? null : s; }, clear) ?? shot();
     };
     let { keys, who } = film();
     if (who < 0 && up.length) { stars = first(up); ({ keys, who } = film()); }
@@ -188,9 +193,11 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // clear(p, q, extra, rough): nothing in the office stands between two points, or within `extra` metres
   // past q. rough: a quick guess, for rating many places (solidTester).
   // near: only the furniture round that point, without the walls, for a search that asks often.
-  function sight(near = null) {
-    const { targets: all, drawn } = getOffice().sightBlockers({ shell: !near });
-    const targets = near ? all.filter((o) => Math.hypot(o.position.x - near.x, o.position.z - near.z) < ROUND) : all;
+  // pillars: false looks through the pillars.
+  function sight(near = null, pillars = true) {
+    const { targets: all, drawn } = getOffice().sightBlockers({ shell: !near, pillars, plates: true });
+    // The signs on people's desks are one mesh, wherever the desks are.
+    const targets = near ? all.filter((o) => o.name === 'nameplates' || Math.hypot(o.position.x - near.x, o.position.z - near.z) < ROUND) : all;
     const ray = new THREE.Raycaster(), from = new THREE.Vector3(), way = new THREE.Vector3(), meets = solidTester(targets, drawn);
     return (p, q, extra = 0, rough = false) => {
       from.set(...p);
@@ -200,6 +207,59 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
       return !meets(ray, rough);
     };
   }
+  // fly(keys, from, to): the camera touches nothing on that stretch of a shot, in seconds (all of it by
+  // default). clear() is a sight(); floor as swoop.play has it. The way is taken as the few straight
+  // lines it is nearly made of, each tested through the middle of the lens and at its edges.
+  function flight(clear, floor = -Infinity) {
+    return (keys, from = 0, to = keys.at(-1).t) => {
+      const n = Math.max(1, Math.ceil((to - from) * 30));
+      const way = swoop.along(keys, Array.from({ length: n + 1 }, (_, i) => from + ((to - from) * i) / n)).map(({ pos: [x, y, z] }) => [x, Math.max(floor, y), z]);
+      const straight = (a, b) => {
+        const [x, y, z] = way[a], dx = way[b][0] - x, dy = way[b][1] - y, dz = way[b][2] - z, l2 = dx * dx + dy * dy + dz * dz || 1;
+        for (let i = a + 1; i < b; i++) {
+          const px = way[i][0] - x, py = way[i][1] - y, pz = way[i][2] - z, k = Math.min(1, Math.max(0, (px * dx + py * dy + pz * dz) / l2));
+          if ((px - dx * k) ** 2 + (py - dy * k) ** 2 + (pz - dz * k) ** 2 > BEND * BEND) return false;
+        }
+        return true;
+      };
+      const legs = [];
+      for (let a = 0; a < way.length - 1;) {
+        let b = a + 1;
+        if (Math.min(way[a][1], way[b][1]) < FLY_TOP) {
+          while (b < way.length - 1 && way[b + 1][1] < FLY_TOP && straight(a, b + 1)) b++;
+          const l = Math.hypot(...way[a].map((v, j) => v - way[b][j])), d = way[a].map((v, j) => (way[b][j] - v) / l), h = Math.hypot(d[0], d[2]);
+          // Across the way it flies: level, and square to that.
+          const e = h > 1e-3 ? [d[2] / h, 0, -d[0] / h] : [1, 0, 0], u = [d[1] * e[2] - d[2] * e[1], d[2] * e[0] - d[0] * e[2], d[0] * e[1] - d[1] * e[0]];
+          if (l > 1e-4) legs.push({ a: way[a], b: way[b], e, u });
+        }
+        a = b;
+      }
+      return LENS.every(([x, y]) => legs.every(({ a, b, e, u }) => {
+        const [p, q] = [a, b].map((v) => v.map((w, j) => Math.max(j === 1 ? floor : -Infinity, w + (e[j] * x + u[j] * y) * LENS_R)));
+        return clear(p, q);
+      }));
+    };
+  }
+  // The shot film(fly) finds that touches nothing; failing that, one that only passes through pillars,
+  // which clear away for it (office.js fadeColumns); failing that, whatever stops at a clear spot. Which
+  // of the three it was is counted for the checks.
+  function clearest(film, clear, floor) {
+    const flights = [flight(clear, floor), () => flight(sight(null, false), floor), () => true];
+    for (const [i, fly] of flights.entries()) {
+      const s = film(i === 1 ? fly() : fly);
+      if (s) { way = ['clear', 'pillars', 'through'][i]; return s; }
+    }
+    return null;
+  }
+  // The same answers without asking again: a search tries the same places for every way there.
+  const remember = (fn) => {
+    const known = new Map();
+    return (...args) => {
+      const key = args.join();
+      if (!known.has(key)) known.set(key, fn(...args));
+      return known.get(key);
+    };
+  };
   // The printer in plain sight, and whoever has the bat, and nothing within a hand's breadth of the lens.
   function smashSight({ c, bat }) {
     const clear = sight();
@@ -248,22 +308,24 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     if (kind === 'launch' || kind === 'launch_again') {
       if (!rules.want(kind)) return null;
       const clear = sight(), shot = kind === 'launch' ? launchShot : againShot;
-      const film = (ok) => shot({ seat, screen, head, facing, yaw: rig.yaw, ok });
-      let s = film((p, q) => clear(p, q, -0.15) && !crowded(heads, p, q));
+      const seen = remember((p, q) => clear(p, q, -0.15)), film = (ok) => clearest((fly) => shot({ seat, screen, head, facing, yaw: rig.yaw, ok, fly }), clear);
+      let s = film((p, q) => !crowded(heads, p, q) && seen(p, q));
       // The first is worth filming past someone's hair.
-      if (!s && kind === 'launch') s = film((p, q) => clear(p, q, -0.15));
+      if (!s && kind === 'launch') s = film(seen);
       return s && swoop.play(kind, s.keys) ? { side: s.side, end: s.end } : null;
     }
     if (kind === 'first_alarm') {
       if (!rules.want(kind)) return null;
-      const clear = sight(), s = alarmShot({ stars, yaw: rig.yaw, ok: (p, q, i) => !crowded(stars[i].heads, p, q) && clear(p, q, -0.15) });
+      const clear = sight(), ok = remember((p, q, i) => !crowded(stars[i].heads, p, q) && clear(p, q, -0.15));
+      const s = clearest((fly) => alarmShot({ stars, yaw: rig.yaw, ok, fly }), clear);
       return s && swoop.play(kind, s.keys, { beats: [{ t: ALARM.red, amp: JOLT }] }) ? { who: s.who } : null;
     }
     if (kind === 'y2k') {
       if (!rules.want(kind)) return null;
       const clear = sight(), { L } = getOffice().current;
       const inside = (p) => Math.abs(p[0]) < L.W / 2 - 0.2 && Math.abs(p[2]) < L.D / 2 - 0.2;
-      const s = y2kShot({ clock, rotY, row, head, yaw: rig.yaw, ok: (p, q) => inside(p) && !crowded(heads, p, p) && clear(p, q, -0.2) });
+      const ok = remember((p, q) => inside(p) && !crowded(heads, p, p) && clear(p, q, -0.2));
+      const s = clearest((fly) => y2kShot({ clock, rotY, row, head, yaw: rig.yaw, ok, fly }), clear);
       watched = { wall: clock.wall, in: new THREE.Vector3(Math.sin(rotY), 0, Math.cos(rotY)) };
       return s && swoop.play(kind, s.keys) ? { side: s.side } : null;
     }
@@ -275,18 +337,25 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
       const inside = (p) => Math.abs(p[0]) < L.W / 2 - 0.25 && Math.abs(p[2]) < L.D / 2 - 0.25 && things.every((t) => Math.hypot(t.x - p[0], t.z - p[2]) > LEAVES);
       const pillar = (p, q) => (columns ?? []).some((c) => offLine(c, { x: p[0], z: p[2] }, { x: q[0], z: q[2] }) < PILLAR);
       // Down past the pillars and back up: from above their tops, the way between two frames is a line.
+      const whole = flight(sight());
       const fly = (keys) => {
-        const way = swoop.along(keys, FLIGHT).map((f) => f.pos);
-        return !(columns ?? []).some((c) => way.some((p, i) => i && Math.min(p[1], way[i - 1][1]) < (c.h ?? 3) && offLine(c, { x: p[0], z: p[2] }, { x: way[i - 1][0], z: way[i - 1][2] }) < PILLAR));
+        const at = swoop.along(keys, FLIGHT).map((f) => f.pos);
+        return !(columns ?? []).some((c) => at.some((p, i) => i && Math.min(p[1], at[i - 1][1]) < (c.h ?? 3) && offLine(c, { x: p[0], z: p[2] }, { x: at[i - 1][0], z: at[i - 1][2] }) < PILLAR)) && whole(keys);
       };
-      const film = (full) => goodbyeShot({ seat, screen, marks, head, thing, yaw: rig.yaw, fly, ok: (p, q, slack) => inside(p) && !full(balls, p, q) && !pillar(p, q) && clear(p, q, -slack) });
+      const seen = (p, q, slack) => !pillar(p, q) && clear(p, q, -slack);
+      const film = (full) => goodbyeShot({
+        seat, screen, marks, head, thing, yaw: rig.yaw, fly,
+        ok: (p, q, slack) => inside(p) && !full(balls, p, q) && seen(p, q, slack),
+        gap: (p, q, slack) => inside(p) && !crowded(balls, p, q, IN_FRONT) && seen(p, q, slack),
+      });
       // With nobody else near the middle of the picture; in a full row of desks, with nobody in the way.
       const s = film(crowded) ?? film((all, p, q) => crowded(all.filter((b) => Math.hypot(b.x - p[0], b.y - p[1], b.z - p[2]) < BESIDE), p, q) || crowded(all, p, q, IN_FRONT));
       return s && swoop.play(kind, s.keys) ? { mark: s.mark, lens: s.lens, rests: s.rests } : null;
     }
     if (kind !== 'printer_jam' || !rules.want(kind)) return null;
-    const keys = smashShot({ c, bat, yaw: rig.yaw, ok: smashSight({ c, bat }) });
-    return swoop.play(kind, keys, { beats: hits.map((t) => ({ t, amp: BLOW })), floor: (c.y ?? 0) + 0.12 }) ? { lens: keys[2].pos } : null;
+    const floor = (c.y ?? 0) + 0.12, ok = remember(smashSight({ c, bat }));
+    const keys = clearest((fly) => smashShot({ c, bat, yaw: rig.yaw, ok, fly }), sight(), floor);
+    return swoop.play(kind, keys, { beats: hits.map((t) => ({ t, amp: BLOW })), floor }) ? { lens: keys.find((k) => k.t === SMASH.in + SMASH.hold).pos } : null;
   });
 
   // playDt: 0 while the game is paused. Midnight waits for the player to come back, and its camera with it.
@@ -329,9 +398,11 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
       const look = swoop.camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
       return swoop.t < Y2K.leave || look.dot(watched.in) < 0.2 ? watched.wall : null;
     },
-    // On its way to or from a career path or a legend, which it may reach over the top of a column.
-    get overColumns() { return swoop.kind === 'growth_scene' && swoop.travelling; },
-    // Checks: what is playing, how far in, and where the camera is.
-    get debug() { return swoop.active ? { kind: swoop.kind, t: +swoop.t.toFixed(2), pos: swoop.camera.position.toArray().map((v) => +v.toFixed(2)), fov: +swoop.camera.fov.toFixed(1) } : null; },
+    // How fast the camera flies, 0 to 1, and whether it flies right by a column, which then clears away
+    // (office.js fadeColumns).
+    get pace() { return swoop.pace; },
+    passing(x, z, h) { return swoop.passing(x, z, h); },
+    // Checks: what is playing, what its flight passes through (clearest), how far in, and where the camera is.
+    get debug() { return swoop.active ? { kind: swoop.kind, way, t: +swoop.t.toFixed(2), pos: swoop.camera.position.toArray().map((v) => +v.toFixed(2)), fov: +swoop.camera.fov.toFixed(1) } : null; },
   };
 }

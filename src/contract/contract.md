@@ -196,7 +196,7 @@ office: {
   placed: [{ id, itemId, level /*1..3*/, x, y, rot /*0..3*/ }],   // tile coordinates on the stage grid
 },
 // REMOVED: items[] (the fixed-slot shop list); shop items are now entries in office.placed.
-// gameOver.reason gains 'retired' (won: true, with retiredVia: 'ipo'|'acquired') and 'anniversary' (won: true; set at the end of week 1039, so state.week reads 1040); 'timeout' is gone.
+// gameOver.reason gains 'retired' (won: true, with retiredVia: 'ipo'|'acquired'|'ambition', the last one in "What the company is for") and 'anniversary' (won: true; set at the end of week 1039, so state.week reads 1040); 'timeout' is gone.
 ```
 Seats: each Staff has `deskId` (the id of a placed desk, or null while they have no desk). A person keeps their desk until that desk is sold or they leave; only then is a free desk assigned (the first free desk in placed order that faces the default camera, or the first free one when none does). Moving a desk keeps its sitter. The renderer and adjacency `paid` read `deskId`; nobody else changes seat when one person leaves.
 
@@ -208,7 +208,7 @@ Grid: OFFICE_STAGES[stage].grid = { w, h }, .door = { x, y }, .blocked = [[x, y]
 { type: 'moveItem', id, x, y, rot }           // free
 { type: 'upgradeItem', id }
 { type: 'sellItem', id }                      // half refund of total spent
-{ type: 'retire' }                            // valid when an IPO is available or an acquisition offer is open
+{ type: 'retire' }                            // valid when an IPO is available or an acquisition offer is open; with via: 'ambition', see "What the company is for"
 { type: 'keepPlaying' }                       // valid only after the anniversary ending; clears gameOver, keeps flags.anniversaryScore, play continues
 // REMOVED: buyItem (placement replaces it)
 // hire gains the reason 'No free desk'
@@ -1348,7 +1348,8 @@ jobWorth(state, type) -> { type, have, need, enough, gain } | null   // pure exp
 // enough: true when one more would do nothing worth saying
 // gain: what one more adds now, { value, unit: 'customers' | 'hype' | 'pct' | 'points' }; customers and hype are per week
 //   null when there are enough, or when one person alone would change nothing visible
-//   it goes by the best idle person who can do the job, then by the best who could be moved, then by a typical mid-level hire
+//   it is about one person more, never one moved from another job: the best idle person who can do it, otherwise a typical mid-level hire
+//   'marketing' counts everything a marketer does in customers, and says 'hype' only when that brings no customers worth saying
 ```
 
 - UI shows `have` and `need` as a bar, what one more would bring from `gain`, and that more won't help when `enough` is true. It works out none of these itself.
@@ -1466,6 +1467,84 @@ campaigns: [{ id, channel, audience, name, strength, productId, projectId, weeks
 - **The marketers' weekly push** goes to the newest product with none of the three big campaigns. An audience campaign doesn't stop it.
 - **Marketing keeps only the big campaigns:** `runCampaign` takes `documentary`, `big_game_ad` and `stadium`, for a product. Any other channel is refused with 'That runs by itself at launch now', and a `projectId` with 'Pick a product'. Campaigns that are already running play out.
 - Nothing here draws game randomness, and no event, card or pause is added.
+
+### What the company is for (#3130)
+
+The answer to "What are we for?" is the company's ambition: three steps that fill up, and an ending of its own. The rules, names and tables are the designer's, on #3130, and every number is in `B.ambition`. The whole feature sits behind `B.ambition.enabled`. While that is false, `state.ambition` stays null, a seeded game plays as it does without the feature, and UI and render show none of it.
+
+```js
+AMBITIONS = ['craft', 'people', 'trust', 'growth']   // export from src/sim/index.js; the mission ids, in the order of the card's choices
+
+state.ambition: null | {   // saved; null until the card is answered
+  id,           // one of AMBITIONS; always the same as purpose.mission
+  pickedWeek,   // the week of the pick, or of the last change of mind
+  since,        // the week counting began, or null before the first $1M month
+  base,         // null until then, afterwards { grown, customers }: seniors who joined as juniors, and customers, in that week
+  steps: [{ count, target, week, paid }],   // always three. count: progress so far; target: null until counting begins, then fixed; week: when it was reached, or null; paid: what it paid then in whole dollars, 0 if that step had paid before
+  stage,        // 0..3, how many steps are reached, in whatever order
+  paidSteps,    // ['people.1', ...], every step that has ever paid; kept through a change of mind
+  finished: [{ id, week }],   // ambitions with all three steps reached, oldest first; kept for good
+  freeChange,   // true: the next change of mind needs no waiting (a save from before the feature)
+  closing,      // null | { id, line, staffIds, productId, canFail }, from the last step until the player answers its ending
+}
+project.byAgents, product.byAgents   // boolean, saved; project: the engineering dial has been above 50% since it was started; product: the same for its last release. false in a save without it, except for a project while the dial is above 50% at load
+
+ambitionStatus(state, id) -> Status | null   // pure export from src/sim/index.js. Without id: the picked ambition, null while there is none. With id: that answer as it would be if picked today, for the card. null while the feature is off
+Status = {
+  id, name,      // 'A place where people grow'
+  today,         // the card's whole line: 'Today: 4 of your seniors joined as juniors', 'Starts when the agents arrive'
+  note,          // the line above the rows, or null: 'Counts what people mostly made: engineering agents at 50% or less, from start to release'
+  waits,         // 'Starts with your first $1M month', or null once the steps count
+  pays,          // what a step reached now would pay, whole dollars
+  bonus,         // what the last step adds to the final score, in percent (10)
+  steps: [{      // always three, in the order of the design
+    key,         // 'people.1'
+    name,        // the short name with the real target in it: '13 seniors who joined as juniors'
+    rule,        // the full rule in a sentence, for the tap
+    have, target,   // whole numbers, have never above target and never rounded up to it; for unit 'score' both have one decimal
+    unit,        // 'count' | 'score' | 'weeks' | 'customers'
+    inRow,       // true: the weeks have to be in a row, so have can fall back to 0
+    waits,       // why it can't move yet, or null: 'Opens after step 1' | 'Opens in the Agents era' | 'Starts when the agents arrive'
+    week, paid,  // as saved; week null while it isn't reached
+    pays,        // false when this step has paid before, so reaching it pays nothing
+  }],
+  stage,         // 0..3
+  next,          // index of the step to show with the goals: the first that isn't reached and doesn't wait, else the first that isn't reached; null when all three are
+  dialTooHigh,   // true: 'craft' is picked and the engineering dial is above 50%
+  wontCount,     // project ids that no longer count for 'craft' because agents did too much of them, and could have counted otherwise; [] for the other three
+  change: { ok, reason, week },   // whether the player may change their mind now; week: the first week they can, or null when they can now
+}
+
+{ type: 'changeAmbition', id }        // -> { ok: true }; the steps start again from zero
+// refused: 'No such ambition' | 'Pick what you are for first' | 'That is already what you are for' | 'You have reached that one' | 'You can change again in N weeks'
+{ type: 'closeAmbition' }             // "Keep going": clears closing. Refused with 'Nothing to close' when it is null
+{ type: 'retire', via: 'ambition' }   // "Retire here". Refused with 'Reach what you are for first' or 'Opens in year 10'. Without via, retire works as before
+retireOptions(state).ambition: { ok, reason, id }   // id: the last one in finished, or null
+gameOver.retiredVia: 'ipo' | 'acquired' | 'ambition'; gameOver.ambitionId   // the ambition it retired on, absent on every other ending
+ambitionScore(state) -> number        // pure export: 1.1 once finished has an entry, else 1. scoreRun has it in, on every ending that is a win and in the projected score
+
+{ type: 'ambitionStep', id, step, stage, name, paid }       // a step was reached and it isn't the last. step: 0..2, the row; stage: 1 or 2, how many are reached now; name: its short name; paid: dollars, 0 if it had paid before
+{ type: 'ambitionDone', id, step, name, paid, closing }     // the last missing step was reached. closing: the same object as state.ambition.closing
+// closing.line: the sentence under the title: '10 seniors who joined as juniors are still here.'
+// closing.staffIds: who the scene is about: for 'people' the seniors who joined as juniors and are in, else []
+// closing.productId: for 'craft' the release that finished it, else null
+// closing.canFail: true on the late starts, where a company that plays on often still fails: UI says so on "Keep going"
+```
+
+- **UI never works out a step, a target, a pay or a name itself.** It adds only the pictures and its own line for each ambition.
+- **The card** is still the decision `mission_statement`, with its hints and small effects as they are. It comes the week after the goal `mrr_1m`, or at its old time in the Agents era if that is earlier, so `purpose` can now be set before the Agents era. UI reads `ambitionStatus(state, AMBITIONS[i])` for choice `i`. The sim words the card's text for years without agents.
+- **Counting begins** with the first $1M month, or with the pick if that comes later. On the card, the names show the targets as they would be today.
+- **Steps can be reached in any order.** The office piece grows with `stage`, never with the number of the row. A step that is reached stays reached, also when people leave or an incident comes.
+- **Two steps in one week** give two events, in the order of the rows. When the last missing one is among them, `ambitionDone` comes last.
+- **The sim pays the money and writes the founder's chat line** in the tick that emits the event. UI makes the notice from the event. The sim sends no toast.
+- **In the office,** render draws the piece of `state.ambition.id` at `state.ambition.stage`, nothing at 0, and a trophy for each entry in `finished`. The sim gives no place for either: they aren't in `office.props` or `office.placed`, and they block no tile.
+- **The closing scene** works as the first $1M month does: render waits for a free place, holds the clock while it plays, and lets a press skip it. UI then shows the ending with "Keep going", and with "Retire here" while `retireOptions(state).ambition.ok`. A game loaded with `closing` set shows the ending without the scene. The sim itself never stops for it.
+- **Before year 10** "Retire here" waits in Reports, with the reason from `retireOptions`. It stays open for the rest of the game, also after a change of mind.
+- **A change of mind** is possible once 52 weeks have passed since the pick or the last change. While it isn't, the button says from when, with the date of `change.week`. `count`, `target`, `week`, `since`, `base` and `stage` start again, with the values of that week. `paidSteps` and `finished` stay. Purpose drops to the new answer's starting value if it was higher, its `tests` stay, and the card's small effects don't run again.
+- **'craft'** counts what the company released itself after counting began. Products that came with another company don't count. A won moonshot does, by the dial in the week it launches. An update counts for the first step only.
+- **A save from before the feature** with a `purpose` gets the ambition of that answer with `freeChange: true`, picked in the week it loads. If its first $1M month is past, counting begins that week too. One past that month without a `purpose` gets the card. No event is sent for either.
+- **A company the player takes over** starts with `ambition: null`.
+- Nothing here draws from the game's random stream.
 
 ### Who is paying for this?
 

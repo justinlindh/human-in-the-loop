@@ -30,6 +30,8 @@ const LONG = 2.2;              // degrees: the lens standing in for the overhead
 const KNOCK_S = 0.35;
 const SHOT_ASPECT = 1.3;       // a window narrower than this gets a wider lens, so the shot keeps its sides
 const WIDEST = 84;             // degrees
+const PACE = [0.8, 2.5], PACE_S = 1 / 60;   // metres a second: under the first the camera only drifts, over the second it is on its way; seconds either side that is measured over
+const PASSES = { near: [0.8, 1.15], span: [0.12, 0.4], step: 0.08 };   // metres from the camera's way to an upright it flies right by, and well clear of; seconds from passing it, likewise; seconds between looks along the way
 const { tan, log, exp, atan2, hypot, sin, cos, PI } = Math;
 const half = (fov) => tan((fov * PI) / 360);
 // Half the height of what a lens of `fov` degrees shows a metre away, in a window of this shape.
@@ -231,14 +233,63 @@ export function createSwoop({ rig, onEnd = () => {}, onSettle = () => {} }) {
     aim(t);
     return true;
   }
+  // The camera's way just before and just after now, as points `at` seconds from now.
+  let ahead = { t: null, way: [] };
+  function wayNow() {
+    if (ahead.t === t && ahead.shot === shot) return ahead.way;
+    const last = shot.keys.at(-1).t, at = [];
+    for (let s = -PASSES.span[1]; s < PASSES.span[1] + 1e-6; s += PASSES.step) at.push(s);
+    const way = along(shot.keys, at.map((s) => Math.min(last, Math.max(0, t + s)))).map((f, i) => ({ at: at[i], pos: f.pos }));
+    ahead = { t, shot, way };
+    return way;
+  }
+
   return {
     camera, play, step, cancel, home, hold, along,
     get held() { return !!shot && held; },
     get active() { return !!shot; }, get kind() { return shot?.kind ?? null; }, get t() { return t; }, get settled() { return !!shot?.settled; },
-    // On its way in from the player's view, or on its way back to it.
-    get travelling() { return !!shot && (t < shot.keys[1].t || t > shot.keys.at(-2).t); },
+    // How fast the camera flies: 0 while it stands or drifts, 1 on its way somewhere.
+    get pace() {
+      if (!shot || held) return 0;
+      const last = shot.keys.at(-1).t, [a, b] = along(shot.keys, [Math.max(0, t - PACE_S), Math.min(last, t + PACE_S)]).map((f) => f.pos);
+      return THREE.MathUtils.smoothstep(hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / (2 * PACE_S), ...PACE);
+    },
+    // Whether the camera is flying right by an upright at x, z, `h` metres tall: 1 as it passes, 0 a moment
+    // before and after, 0 for one it stays clear of, and 0 while it stands or drifts.
+    passing(x, z, h) {
+      const pace = this.pace;
+      if (!pace) return 0;
+      const way = wayNow(), { smoothstep, clamp } = THREE.MathUtils;
+      let most = 0;
+      for (let i = 1; i < way.length; i++) {
+        const { at: s, pos: p } = way[i - 1], { at: e, pos: q } = way[i], dx = q[0] - p[0], dz = q[2] - p[2];
+        const k = clamp(((x - p[0]) * dx + (z - p[2]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+        const gap = hypot(p[0] + dx * k - x, Math.max(0, p[1] + (q[1] - p[1]) * k - h), p[2] + dz * k - z);
+        most = Math.max(most, (1 - smoothstep(gap, ...PASSES.near)) * (1 - smoothstep(Math.abs(s + (e - s) * k), ...PASSES.span)));
+      }
+      return pace * most;
+    },
   };
 }
+
+// A shot flies clear when nothing solid is on the camera's way: fly(keys, from, to) says so for that
+// stretch of it, in seconds. route() finds a way in and a way out for `body`, the keys in the middle of
+// a shot: the first of `ins` and of `outs` (the keys before and after it, each to its own end) that are
+// clear -> the whole shot, or null when none is, or when the middle isn't clear itself.
+export function route({ body, ins, outs, fly }) {
+  const a = body[0].t, z = body.at(-1).t;
+  const into = ins.find((i) => fly([...i, ...body, ...outs[0]], 0, a));
+  const out = into && outs.find((o) => fly([...into, ...body, ...o], z, o.at(-1).t));
+  const keys = out && [...into, ...body, ...out];
+  return keys && fly(keys, a, z) ? keys : null;
+}
+const OVERHEAD = { t: 0, overhead: true };
+const ABOVE = 3.2;             // metres up: over everybody, and over all but the pillars
+// Straight up over where a key stands.
+const above = (key, t, y = ABOVE) => ({ t, pos: [key.pos[0], y, key.pos[2]], look: key.look, fov: key.fov });
+// Up and in toward what it looks at: the way out from a spot with a wall or a plant right behind it.
+const tuck = (key, t) => ({ t, pos: [key.pos[0] * 0.6 + key.look[0] * 0.4, key.pos[1] + 0.6, key.pos[2] * 0.6 + key.look[2] * 0.4], look: key.look, fov: key.fov });
+const TUCK_S = 0.16;
 
 // Moving in: down to the street, along it, up the front of the building and in over the desks, just
 // after the new office lands. fall: when it starts to come down; land: when it hits.
@@ -249,7 +300,7 @@ const LOW = 1.35;   // metres: the camera's height among the desks
 // The walls and the scenery toward the overhead view are down, so the camera comes in from that
 // side: worked out for the starting view, and mirrored for the other three. Only the front has a
 // street to fly along; from behind it comes in over the trees. Null when no way in is clear.
-export function moveShot({ hw, hd, gy, street, focus, yaw = PI / 4, ok = () => true, sees = ok }) {
+export function moveShot({ hw, hd, gy, street, focus, yaw = PI / 4, ok = () => true, sees = ok, fly = () => true }) {
   const mx = sin(yaw) < 0 ? -1 : 1, mz = cos(yaw) < 0 ? -1 : 1;
   const flip = (p) => [mx * p[0], p[1], mz * p[2]];
   const f = { x: mx * focus.x, z: mz * focus.z };
@@ -266,12 +317,9 @@ export function moveShot({ hw, hd, gy, street, focus, yaw = PI / 4, ok = () => t
     if (p(outside(a), y)[0] > hw + 0.5) return false;
     return [3.2, (3.2 + far) / 2, far].every((d) => ok(flip(p(d, y)))) && (y > LOW || [2.7, 2.1, 1.5].every((d) => sees(flip(p(d, y)))));
   };
-  let a, end;
-  for (end of [LOW, 2.3]) { a = [0.5, 0.35, 0.65, 0.2, 0.8, 0.05, -0.15, -0.35, -0.5, 0.95].find((k) => open(k, end)); if (a != null) break; }
-  if (a == null) return null;
-  const at = line(a), out = outside(a), look = [f.x, 0.75, f.z];
-  const keys = [
-    { t: 0, overhead: true },
+  const look = [f.x, 0.75, f.z];
+  const way = (a, end) => { const at = line(a), out = outside(a); return [
+    OVERHEAD,
     ...(back ? [
       { t: 0.8, pos: [hw + 10, 9, hd + 12], look: [hw - 4, 1.5, hd], fov: 44 },
       { t: 1.45, pos: [hw + 5, 5.6, hd + 10], look: [hw - 6, 1.6, hd - 1], fov: 54 },
@@ -284,17 +332,23 @@ export function moveShot({ hw, hd, gy, street, focus, yaw = PI / 4, ok = () => t
     { t: 2.85, pos: at(out + (back ? 1.5 : 0), back ? 3.3 : up ? 2.1 : 1.8), look, fov: 56 },
     { t: 4.05, pos: at(3.2, end), look, fov: 50 },
     { t: MOVE.seconds, overhead: true },
-  ];
-  return keys.map((k) => (k.overhead ? k : { ...k, pos: flip(k.pos), look: flip(k.look) }));
+  ].map((k) => (k.overhead ? k : { ...k, pos: flip(k.pos), look: flip(k.look) })); };
+  for (const end of [LOW, 2.3]) for (const a of [0.5, 0.35, 0.65, 0.2, 0.8, 0.05, -0.15, -0.35, -0.5, 0.95]) {
+    if (!open(a, end)) continue;
+    const keys = way(a, end);
+    if (fly(keys, MOVE.land, MOVE.seconds)) return keys;
+  }
+  return null;
 }
 
 // The printer: low on the floor beside it, looking up past it at the bat. in: when the camera is
-// there; hold: how long it stays.
-export const SMASH = { in: 0.78, hold: 3.72, seconds: 5.4 };
+// there; hold: how long it stays; over: how long before and after that it is above the spot, when the
+// straight way there isn't clear.
+export const SMASH = { over: 0.35, in: 0.78, hold: 3.72, seconds: 5.4 };
 const SIDE_ON = 1.7;   // radians: the furthest round from facing them the camera stands
 // c is the printer, bat where the one with the bat stands, yaw the overhead view's; ok(pos) says
 // whether the camera fits there and sees them.
-export function smashShot({ c, bat, yaw, ok = () => true }) {
+export function smashShot({ c, bat, yaw, ok = () => true, fly = () => true }) {
   const ux = bat.x - c.x, uz = bat.z - c.z, ul = hypot(ux, uz) || 1;
   const away = atan2(-ux / ul, -uz / ul);
   let turn = yaw - away;
@@ -309,20 +363,18 @@ export function smashShot({ c, bat, yaw, ok = () => true }) {
     const at = (da, r, y) => [c.x + sin(a + da) * r, y, c.z + cos(a + da) * r];
     const from = at(-0.12 * side, R * 1.12, 0.14), to = at(0.16 * side, R * 0.95, 0.18);
     if (!ok(from) || !ok(to)) continue;
-    return [
-      { t: 0, overhead: true },
-      { t: SMASH.in, pos: from, look, fov: 54 },
-      { t: SMASH.in + SMASH.hold, pos: to, look, fov: 54 },
-      { t: SMASH.seconds, overhead: true },
-    ];
+    const first = { t: SMASH.in, pos: from, look, fov: 54 }, last = { t: SMASH.in + SMASH.hold, pos: to, look, fov: 54 }, home = { t: SMASH.seconds, overhead: true };
+    const keys = route({ body: [first, last], ins: [[OVERHEAD], [OVERHEAD, above(first, SMASH.in - SMASH.over)]], outs: [[home], [above(last, last.t + SMASH.over), home]], fly });
+    if (keys) return keys;
   }
   return null;
 }
 
 // The first launch: over a founder's shoulder at their screen, then round to their face as they
 // cheer. ready: the build is done; press: the hand lands on the button and the screen goes live;
-// cheer: up go the arms; round: the camera has come round.
-export const LAUNCH = { over: 0.5, in: 0.95, ready: 1.4, press: 2, cheer: 2.4, live: 0.7, round: 3.5, hold: 0.95, seconds: 5.5 };
+// cheer: up go the arms; round: the camera has come round; up: how long it takes to rise over the desk
+// as it leaves, when the straight way back isn't clear.
+export const LAUNCH = { over: 0.5, in: 0.95, ready: 1.4, press: 2, cheer: 2.4, live: 0.7, round: 3.5, hold: 0.95, up: 0.35, seconds: 5.5 };
 // A later launch: one shot from close by, with the screen and the face both in it. out: the camera has
 // come round for the cheer; hold: how long it stays.
 export const AGAIN = { in: 0.5, over: 0.2, ready: 0.6, press: 1.2, live: 0.12, cheer: 1.42, out: 2, hold: 0.55, seconds: 3 };
@@ -370,12 +422,14 @@ const PASSING = 1.35;       // metres from the lens to them as they walk off: ne
 // seat is their chair, screen the middle of their screen, marks where they may stop ({ x, z, pass }, with
 // where they are on the way there while the camera comes in), head a
 // standing person's eyes, yaw the overhead view's; ok(pos, target, slack) says whether the camera fits
-// there and sees the target, or to within `slack` metres of it, and fly(keys) whether it can get there
-// and back; thing is the middle of what they leave on the desk, if anything. -> { mark, lens, keys, rests }
+// there and sees the target, or to within `slack` metres of it, with nobody near the middle of the
+// picture; gap() the same with nobody right in the way; and fly(keys) whether it can get there and
+// back; thing is the middle of what they leave on the desk, if anything. -> { mark, lens, keys, rests }
 // or null: mark is the index of the one they stop at, rests the extra seconds spent looking at the thing.
 export const RESTS_S = 1;
 const THING_NEAR = [0.95, 1.15], THING_UP = [0.5, 0.65];   // metres from it, along the floor and up
-export function goodbyeShot({ seat, screen, marks, head, yaw, thing = null, ok = () => true, fly = () => true }) {
+const HALF_THING = 0.12, BEFORE_LENS = 0.6;   // metres: half as wide as one, and how far before the lens is kept clear
+export function goodbyeShot({ seat, screen, marks, head, yaw, thing = null, ok = () => true, gap = ok, fly = () => true }) {
   const nx = seat.x - screen.x, nz = seat.z - screen.z, nl = hypot(nx, nz) || 1;
   const tries = [];
   marks.forEach((m, mark) => {
@@ -391,7 +445,19 @@ export function goodbyeShot({ seat, screen, marks, head, yaw, thing = null, ok =
     }
   });
   tries.sort((p, q) => q.score - p.score);
-  for (const { mark, m, a, r, y, pos, open, lit } of tries) {
+  // `s` metres to the side of the line from p to q, `k` of the way along it.
+  const beside = (p, q, k, s) => {
+    const x = q[0] - p[0], z = q[2] - p[2], f = hypot(x, z) || 1;
+    return [p[0] + x * k + (z / f) * s, p[1] + (q[1] - p[1]) * k, p[2] + z * k - (x / f) * s];
+  };
+  // Nothing stands right before the lens on either side, where it would fill the picture's edge.
+  const clearLens = (p, q) => {
+    const k = BEFORE_LENS / hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
+    return [-0.36, -0.18, 0.18, 0.36].every((s) => gap(p, beside(p, q, k, s), 0));
+  };
+  // First a view that ends on all of what they left; then one that is clear; where nowhere is, one with
+  // something at its edge.
+  for (const [strict, shown] of [...(thing ? [[true, true]] : []), [true, false], [false, false]]) for (const { mark, m, a, r, y, pos, open, lit } of tries) {
     const held = [seat.x + sin(a) * (r - 0.1), y - 0.03, seat.z + cos(a) * (r - 0.1)];
     const down = [seat.x + sin(a) * (r - 0.15), y - 0.12, seat.z + cos(a) * (r - 0.15)];
     const face = [m.x, head, m.z], chest = [m.x, 0.8, m.z], chair = [seat.x, 0.7, seat.z];
@@ -402,6 +468,7 @@ export function goodbyeShot({ seat, screen, marks, head, yaw, thing = null, ok =
     if (![face, ...sides].every((q) => ok(held, q, 0.2)) || !ok(down, chair, 0.45)) continue;
     // Both in the picture: them above the middle of it and the back of their chair below.
     const look = [0, 1, 2].map((i) => face[i] * 0.6 + chair[i] * 0.4);
+    if (strict && ![[pos, look], [held, look], [down, chair]].every(([p, q]) => clearLens(p, q))) continue;
     // The chair and the dark screen; from behind the screen, the chair.
     const k = lit > 0.1 ? 0.5 : 0;
     const desk = [seat.x + (screen.x - seat.x) * k, 0.8, seat.z + (screen.z - seat.z) * k];
@@ -410,9 +477,11 @@ export function goodbyeShot({ seat, screen, marks, head, yaw, thing = null, ok =
     const ends = [{ pos: down, look: desk, rests: 0 }];
     if (thing) {
       const from = atan2(pos[0] - thing[0], pos[2] - thing[2]), near = [];
-      for (const side of [0, 0.4, -0.4, 0.8, -0.8]) for (const far of THING_NEAR) for (const up of THING_UP) near.push([thing[0] + sin(from + side) * far, thing[1] + up, thing[2] + cos(from + side) * far]);
-      const at = [...near, down].find((p) => ok(p, thing, 0.28) && (p === down || ok(held, p, 0)));
+      for (const side of [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.7, -1.7]) for (const far of THING_NEAR) for (const up of THING_UP) near.push([thing[0] + sin(from + side) * far, thing[1] + up, thing[2] + cos(from + side) * far]);
+      // All of it shows, not only its middle.
+      const at = [...near, down].find((p) => ok(p, thing, 0.28) && (p === down || gap(held, p, 0)) && (!strict || ([-HALF_THING, HALF_THING].every((s) => gap(p, beside(p, thing, 1, s), 0.28)) && clearLens(p, thing))));
       if (at) ends.unshift({ pos: at, look: thing, rests: RESTS_S });
+      if (shown) ends.length = at ? 1 : 0;
     }
     // From the walls' side, or with something in the straight way in, it goes over the top, both ways.
     for (const end of ends) for (const over of open > 0.2 ? [[], [top]] : [[top]]) {
@@ -439,7 +508,8 @@ export function goodbyeShot({ seat, screen, marks, head, yaw, thing = null, ok =
 export const ALARM = { over: 0.3, in: 0.9, red: 1.35, dread: 1.9, close: 2.2, leave: 2.9, spread: [3.3, 4], land: 4.1, seconds: 4.3 };
 // stars: what deskFrame takes for each person it may film, the first choice first; ok(pos, target, i) as
 // in againShot, for the i-th. -> { who, side, keys } or null.
-export function alarmShot({ stars, yaw, ok = () => true }) {
+const ALARM_CLOSE = [1, 0.6, 0.25, 0];   // how much of the way in to their face it goes, where something is in the way
+export function alarmShot({ stars, yaw, ok = () => true, fly = () => true }) {
   for (const [who, s] of stars.entries()) {
     const { at, eye, scr, sides } = deskFrame({ ...s, yaw });
     const between = (k) => [0, 1, 2].map((i) => scr[i] * k + eye[i] * (1 - k));
@@ -447,20 +517,26 @@ export function alarmShot({ stars, yaw, ok = () => true }) {
     for (const side of sides) for (const [f, out, y] of [[0.3, 1.3, 1.2], [0.2, 1.35, 1.3], [0.35, 1.15, 1.35], [0.1, 1.35, 1.45], [0, 1.2, 1.65]]) {
       const from = at(f, out * side, y), held = at(f + 0.03, (out - 0.06) * side, y - 0.02);
       const near = at(0.62, 0.82 * side, 1.1), last = at(0.64, 0.77 * side, 1.1), face = at(-0.04, 0, eye[1]);
-      if (!ok(from, scr, who) || !ok(from, eye, who) || !ok(near, eye, who)) continue;
+      if (!ok(from, scr, who) || !ok(from, eye, who)) continue;
       // To the side away from the overhead view it goes over the top of them, as the walls stand there.
-      const away = side !== sides[0], over = (y) => ({ pos: at(0.1, out * 0.7 * side, y), look: between(0.5), fov: 42 });
-      return { who, side, keys: [
-        { t: 0, overhead: true },
-        ...(away ? [{ t: ALARM.in - ALARM.over, ...over(3.2) }] : []),
-        { t: ALARM.in, pos: from, look: between(0.45), fov: 42 },
-        { t: ALARM.dread, pos: held, look: between(0.38), fov: 40 },
-        { t: ALARM.close, pos: near, look: face, fov: 42 },
-        { t: ALARM.leave, pos: last, look: face, fov: 40 },
-        // Straight up first: the way back from here is through the screens.
-        { t: ALARM.leave + ALARM.over, ...over(away ? 3.2 : 2.4) },
-        { t: ALARM.seconds, overhead: true },
-      ] };
+      const away = side !== sides[0], over = (t, y) => ({ t, pos: at(0.1, out * 0.7 * side, y), look: between(0.5), fov: 42 });
+      const first = { t: ALARM.in, pos: from, look: between(0.45), fov: 42 }, up = ALARM.in - ALARM.over, off = ALARM.leave + ALARM.over;
+      const ins = [[OVERHEAD, over(up, ABOVE)], [OVERHEAD, above(first, up)]];
+      if (!away) ins.unshift([OVERHEAD]);
+      // As close as there is room for, with a longer lens from further off, so their face is as big.
+      for (const k of ALARM_CLOSE) {
+        const come = (p) => p.map((v, i) => held[i] + (v - held[i]) * k), far = (p) => hypot(...p.map((v, i) => v - face[i]));
+        const lens = (p, whole, fov) => (Math.atan((half(fov) * far(whole)) / far(p)) * 360) / PI;
+        const [pos, end] = [come(near), come(last)];
+        if (!ok(pos, eye, who)) continue;
+        const stay = { t: ALARM.leave, pos: end, look: face, fov: lens(end, last, 40) }, home = { t: ALARM.seconds, overhead: true };
+        const keys = route({
+          body: [first, { t: ALARM.dread, pos: held, look: between(0.38), fov: 40 }, { t: ALARM.close, pos, look: face, fov: lens(pos, near, 42) }, stay],
+          // Up first: the way back from here is through the screens.
+          ins, outs: [[over(off, away ? ABOVE : 2.4), home], [above(stay, off), home], [tuck(stay, stay.t + TUCK_S), over(off, ABOVE), home]], fly,
+        });
+        if (keys) return { who, side, keys };
+      }
     }
   }
   return null;
@@ -483,11 +559,14 @@ const Y2K_BEHIND = [[0.7, 2.7, 1.8, 48], [0.2, 2.8, 1.9, 48], [0.7, 2.3, 1.8, 51
 // of more than three the camera stands nearer its middle, or whoever is at the end hides the others.
 const Y2K_FRONT = [[0.75, 1.35, 1.2, 44], [0.4, 1.4, 1.25, 48], [0, 1.45, 1.3, 54], [0.9, 0.9, 1.35, 48], [0.2, 1.2, 1.5, 60], [-0.5, 1.2, 1.6, 66]];
 const Y2K_FRONT_LONG = [[-0.55, 1.6, 1.3, 60], [-0.9, 1.5, 1.35, 64], [-0.4, 1.3, 1.45, 64], [-0.9, 1.2, 1.6, 68]], LONG_ROW = 0.75;
+// Round the end of the row from its faces to its backs: metres past its end, behind it, and over their
+// eyes. Higher and closer in, where something stands beside the row.
+const Y2K_ROUND = [[0.8, 0.35, 0.4], [0.55, 0.2, 0.65], [0.3, 0.1, 1]];
 const CROUCH_Y = 0.4;   // metres: the middle of somebody ducking
 // clock is where its middle hangs, rotY the way it faces; row { a, half, out }: the middle of the front
 // row along the wall from the clock, half its length, and how far out it stands; head the height of
 // their eyes; yaw the overhead view's; ok(pos, target) as in againShot. -> { side, keys } or null.
-export function y2kShot({ clock, rotY, row, head, yaw, ok = () => true }) {
+export function y2kShot({ clock, rotY, row, head, yaw, ok = () => true, fly = () => true }) {
   // a: metres along the wall to the clock's right, o: metres out from it.
   const at = (a, o, y) => [clock.x + cos(rotY) * a + sin(rotY) * o, y, clock.z - sin(rotY) * a + cos(rotY) * o];
   const dial = [clock.x, clock.y, clock.z], near = Math.sign(sin(yaw - rotY)) || 1;
@@ -507,11 +586,14 @@ export function y2kShot({ clock, rotY, row, head, yaw, ok = () => true }) {
     });
     const front = fronts?.map(([past, o, y, fov]) => ({ pos: at(along(1, past), row.out - Math.min(o, row.out - 0.3), y), last: at(along(1, past - 0.25), row.out - Math.min(o, row.out - 0.3), y - 0.08), fov }))
       .find(({ pos, last, fov }) => all(pos) && all(last) && roomy(pos, fov) && roomy(last, fov));
-    const round = at(along(1, 0.8), row.out + 0.35, head + 0.4), back = at(along(1, 0.9), row.out + 0.3, 1.5);
-    if (!faces || !behind || !ok(round, mid) || (fronts && (!front || !ok(back, mid)))) continue;
+    const back = at(along(1, 0.9), row.out + 0.3, 1.5);
+    if (!faces || !behind || (fronts && (!front || !ok(back, mid)))) continue;
     // Between the clock and the row, so that both are in the picture.
     const both = at(row.a * 0.6, row.out * 0.55, clock.y * 0.5 - 0.12), them = at(along(0.12), row.out + 0.1, CROUCH_Y + 0.08);
-    return { side, keys: [
+    for (const [past, o, y] of Y2K_ROUND) {
+      const round = at(along(1, past), row.out + o, head + y);
+      if (!ok(round, mid)) continue;
+      const keys = [
       { t: 0, overhead: true },
       { t: Y2K.in - Y2K.over, pos: at(along(0.4), row.out - 0.9, 2.7), look: mid, fov: 42 },
       { t: Y2K.in, pos: faces.from, look: at(along(-0.1), row.out, head - 0.04), fov: 42 },
@@ -531,7 +613,9 @@ export function y2kShot({ clock, rotY, row, head, yaw, ok = () => true }) {
         { t: Y2K.leave + Y2K.over, pos: at(along(0.6), row.out + 1.8, 2.9), look: mid, fov: 44 },
       ]),
       { t: Y2K.seconds, overhead: true },
-    ] };
+      ];
+      if (fly(keys)) return { side, keys };
+    }
   }
   return null;
 }
@@ -540,7 +624,7 @@ export function y2kShot({ clock, rotY, row, head, yaw, ok = () => true }) {
 // ok(pos, target) says whether the camera fits there and sees the target. -> { side, end, keys } or null:
 // end is where the camera stands for the cheer.
 export function againShot(o) {
-  const { at, eye, scr, press, sides } = deskFrame(o), { ok = () => true } = o;
+  const { at, eye, scr, press, sides } = deskFrame(o), { ok = () => true, fly = () => true } = o;
   const between = (k) => [0, 1, 2].map((i) => scr[i] * k + eye[i] * (1 - k));
   // From behind their shoulder for the press, then round beside the desk for the cheer.
   for (const side of sides) for (const [f, s, y] of [[-0.45, 1.25, 1.5], [-0.6, 1.1, 1.75], [-0.75, 0.9, 1.9], [-0.9, 0.7, 2]]) {
@@ -548,17 +632,13 @@ export function againShot(o) {
     if (![from, to].every((p) => ok(p, scr) && ok(p, eye))) continue;
     // To the side away from the overhead view it goes over the top of them, both ways: swinging round
     // the desk would take it through the walls that stand there.
-    const over = side === sides[0] ? [] : [{ t: AGAIN.in - AGAIN.over, pos: at(f + 0.3, s * 0.8 * side, 3.2), look: between(0.5), fov: 42 }];
-    return { side, end, keys: [
-      { t: 0, overhead: true },
-      ...over,
-      press(AGAIN.in, side, from, between(0.5), 44),
-      press(AGAIN.press + AGAIN.live, side, held, between(0.5), 43),
-      { t: AGAIN.out, pos: to, look: between(0.35), fov: 42 },
-      { t: AGAIN.out + AGAIN.hold, pos: end, look: between(0.3), fov: 40 },
-      ...over.map((k) => ({ ...k, t: AGAIN.out + AGAIN.hold + AGAIN.over })),
-      { t: AGAIN.seconds, overhead: true },
-    ] };
+    const over = (t) => ({ t, pos: at(f + 0.3, s * 0.8 * side, ABOVE), look: between(0.5), fov: 42 });
+    const first = press(AGAIN.in, side, from, between(0.5), 44), last = { t: AGAIN.out + AGAIN.hold, pos: end, look: between(0.3), fov: 40 };
+    const up = AGAIN.in - AGAIN.over, off = last.t + AGAIN.over, home = { t: AGAIN.seconds, overhead: true };
+    const ins = [[OVERHEAD, over(up)], [OVERHEAD, above(first, up)]], outs = [[over(off), home], [above(last, off), home]];
+    if (side === sides[0]) { ins.unshift([OVERHEAD]); outs.unshift([home]); }
+    const keys = route({ body: [first, press(AGAIN.press + AGAIN.live, side, held, between(0.5), 43), { t: AGAIN.out, pos: to, look: between(0.35), fov: 42 }, last], ins, outs, fly });
+    if (keys) return { side, end, keys };
   }
   return null;
 }
@@ -571,7 +651,7 @@ export const ENDING = { over: 0.35, in: 0.9, leave: 1.75, rise: 2.7, wide: 4.6, 
 // it may film, the first choice first; ok(pos, target, i) as in againShot, for desk i; plain(pos,
 // target, i) says no bright screen but theirs fills the picture. -> { keys, who }: who is the index of
 // the desk it goes to, -1 for none.
-export function endShot({ W, D, yaw, desks, ok = () => true, plain = () => true }) {
+export function endShot({ W, D, yaw, desks, ok = () => true, plain = () => true, fly = () => true }) {
   const mx = sin(yaw) < 0 ? -1 : 1, mz = cos(yaw) < 0 ? -1 : 1;
   let shape = 0, whole = null;
   // The whole office, `turn` round from its best view and that much of the way out to it.
@@ -598,36 +678,36 @@ export function endShot({ W, D, yaw, desks, ok = () => true, plain = () => true 
       const look = [0, 1, 2].map((j) => eye[j] * 0.94 + scr[j] * 0.06 + (j === 1 ? 0.08 : 0));
       // To the side away from the overhead view it comes down from above them: straight in would take it
       // through the walls that stand there.
-      const over = side === sides[0] ? [] : [{ t: ENDING.in - ENDING.over, pos: at(0.3, s * 0.4 * side, 3.4), look, fov: 43 }];
-      return { who: i, keys: [
-        { t: 0, overhead: true },
-        ...over,
-        { t: ENDING.in, pos: near, look, fov: 44 },
-        { t: ENDING.leave, pos: held, look, fov: 44 },
-        // Up first, over whoever sits between here and the open side.
-        { t: ENDING.rise, pos: [look[0] + mx * 3.4, 5.4, look[2] + mz * 4.4], look: [look[0], 1.1, look[2]], fov: 42 },
-        ...out,
-      ] };
+      const first = { t: ENDING.in, pos: near, look, fov: 44 }, last = { t: ENDING.leave, pos: held, look, fov: 44 };
+      const over = { t: ENDING.in - ENDING.over, pos: at(0.3, s * 0.4 * side, 3.4), look, fov: 43 }, ins = [[OVERHEAD, over], [OVERHEAD, above(first, over.t)]];
+      if (side === sides[0]) ins.unshift([OVERHEAD]);
+      // Up first, over whoever sits between here and the open side. A way round takes longer, so the
+      // view doesn't whip about.
+      const rise = (t) => [{ t, pos: [look[0] + mx * 3.4, 5.4, look[2] + mz * 4.4], look: [look[0], 1.1, look[2]], fov: 42 }, ...out], up = ENDING.leave + 0.5, late = rise(ENDING.rise + 0.3);
+      const keys = route({ body: [first, last], ins, outs: [rise(ENDING.rise), [above(last, up, 3.4), ...late], [tuck(last, last.t + 0.22), { ...over, t: up }, ...late]], fly });
+      if (keys) return { who: i, keys };
     }
   }
   return { who: -1, keys: [{ t: 0, overhead: true }, ...out] };
 }
 export function launchShot(o) {
-  const { at, eye, scr, press, sides } = deskFrame(o), { ok = () => true } = o;
-  for (const side of sides) for (const [s, f] of [[1.15, 0.95], [1, 0.75], [1.3, 1.1], [0.85, 0.55]]) {
+  const { at, eye, scr, press, sides } = deskFrame(o), { ok = () => true, fly = () => true } = o;
+  for (const side of sides) for (const [s, ahead] of [[1.15, 0.95], [1, 0.75], [1.3, 1.1], [0.85, 0.55]]) {
     const from = at(-0.5, s * side, 1.72), to = at(-0.4, (s - 0.08) * side, 1.6);
-    const front = at(f, 1.15 * side, 1.12), last = at(f + 0.08, 1.02 * side, 1.08);
-    if (![[from, scr], [to, scr], [front, eye], [last, eye]].every(([p, q]) => ok(p, q))) continue;
-    return { side, end: last, keys: [
-      { t: 0, overhead: true },
-      // Down from above the desk, inside the room: straight in would come through the wall behind them.
-      { t: LAUNCH.over, pos: at(0.3, 1.35 * side, 3.1), look: scr, fov: 38 },
-      press(LAUNCH.in, side, from, scr, 36),
-      press(LAUNCH.press + LAUNCH.live, side, to, scr, 31),
-      { t: LAUNCH.round, pos: front, look: eye, fov: 48 },
-      { t: LAUNCH.round + LAUNCH.hold, pos: last, look: eye, fov: 48 },
-      { t: LAUNCH.seconds, overhead: true },
-    ] };
+    if (!ok(from, scr) || !ok(to, scr)) continue;
+    // In front of them for the cheer; where that way round isn't clear, less far round and higher.
+    for (const [f, out, y] of [[ahead, 1.15, 1.12], [0.5, 1.1, 1.3], [0.2, 1.1, 1.5]]) {
+      const front = at(f, out * side, y), end = at(f + 0.08, (out - 0.13) * side, y - 0.04);
+      if (!ok(front, eye) || !ok(end, eye)) continue;
+      const first = press(LAUNCH.in, side, from, scr, 36), last = { t: LAUNCH.round + LAUNCH.hold, pos: end, look: eye, fov: 48 };
+      const over = (t) => ({ t, pos: at(0.3, 1.35 * side, 3.1), look: scr, fov: 38 }), off = last.t + LAUNCH.up, home = { t: LAUNCH.seconds, overhead: true };
+      const keys = route({
+        body: [first, press(LAUNCH.press + LAUNCH.live, side, to, scr, 31), { t: LAUNCH.round, pos: front, look: eye, fov: 48 }, last],
+        // Down from above the desk, inside the room: straight in would come through the wall behind them.
+        ins: [[OVERHEAD, over(LAUNCH.over)], [OVERHEAD, above(first, LAUNCH.over)]], outs: [[home], [above(last, off), home], [{ ...over(off), look: eye }, home]], fly,
+      });
+      if (keys) return { side, end, keys };
+    }
   }
   return null;
 }
