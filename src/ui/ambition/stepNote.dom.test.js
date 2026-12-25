@@ -69,5 +69,11 @@ describe('the note a reached step leaves', () => {
     rect.height = 120;
     m.note.look(s);
     expect(m.show().hidden).toBe(true);
+    const panel = document.createElement('div');
+    panel.setAttribute('data-occludes', '');
+    document.elementFromPoint = () => panel;
+    m.note.look(s);
+    expect(m.show().hidden).toBe(false);
+    delete document.elementFromPoint;
   });
 });

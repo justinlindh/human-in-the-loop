@@ -12,7 +12,9 @@ export function pieceReadable(s, renderer) {
   const id = s.office?.placed?.find((p) => p.itemId === 'ambition_piece')?.id;
   const r = id && renderer?.screenRectOf?.({ kind: 'item', id });
   if (!r) return false;
-  return r.height >= READABLE_PX && r.left >= 0 && r.top >= 0 && r.left + r.width <= innerWidth && r.top + r.height <= innerHeight;
+  if (r.height < READABLE_PX || r.left < 0 || r.top < 0 || r.left + r.width > innerWidth || r.top + r.height > innerHeight) return false;
+  // Behind a panel of the HUD it is not in sight either.
+  return !document.elementFromPoint?.(r.left + r.width / 2, r.top + r.height / 2)?.closest('[data-occludes]');
 }
 
 export function createStepNote({ open, getRenderer }) {
