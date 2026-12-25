@@ -729,6 +729,8 @@ export function createUI({ root, getState, dispatch, controls }) {
           // nothing draws the bubble.
           const p = state.products.find((x) => x.id === e.productId);
           if (p && p.version > 1) {
+            // The build card says how these people take it now.
+            hud.launched(e);
             if (routeAmbient(ambient, e, state, { prevScore: e.prevScore ?? undefined })) carded.push(p.name);
             break;
           }
