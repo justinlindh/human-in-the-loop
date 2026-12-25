@@ -184,9 +184,11 @@ export function createAmbitionScenes({ office, recs, walkTo, parent, spotlights,
     const all = [...recs.values()].filter(here);
     const star = all.sort((a, b) => (!!b.staff.founder - !!a.staff.founder) || (a.staff.hiredWeek ?? 0) - (b.staff.hiredWeek ?? 0))[0];
     const scene = sceneOf(), { yaw, flip } = spot, { partner: withPartner, least = LEAST, extras } = scene.places, helped = withPartner ? 1 : 0;
-    // With extras, whom the closing is about comes to watch only where there is nobody else.
+    // With extras, only whoever is left over comes to watch, and whom the closing is about only where there is
+    // nobody else.
     const about = (r) => extras > 0 && state.ambition.closing.staffIds.includes(r.id);
-    const near = all.filter((r) => r !== star).sort((a, b) => about(a) - about(b) || hypot(a.pos.x - at.x, a.pos.z - at.z) - hypot(b.pos.x - at.x, b.pos.z - at.z)).slice(0, spot.others.length + helped);
+    const watch = extras > 0 ? min(spot.others.length, Math.max(least, all.length - 1 - helped - extras)) : spot.others.length;
+    const near = all.filter((r) => r !== star).sort((a, b) => about(a) - about(b) || hypot(a.pos.x - at.x, a.pos.z - at.z) - hypot(b.pos.x - at.x, b.pos.z - at.z)).slice(0, watch + helped);
     if (!star || near.length < least + helped) return;
     // Whoever is nearest to where the partner stands.
     const partner = helped ? [...near].sort((a, b) => hypot(a.pos.x - spot.prop.x, a.pos.z - spot.prop.z) - hypot(b.pos.x - spot.prop.x, b.pos.z - spot.prop.z))[0] : null;

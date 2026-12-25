@@ -87,6 +87,19 @@ function play() {
   answer();
   run(1);
   out.extras = { about, ids: off?.list.map((r) => r.id), during: off?.during, after: seen(off?.list ?? []), watching: off?.cast.filter((id) => off.list.some((r) => r.id === id)) };
+  // With more places than there are people nobody is left to watch, but for as many as the scene can't do without.
+  out.spare = {};
+  for (const least of [0, 2]) {
+    run(25);
+    Object.assign(ROCKET_PLACES, { extras: 99, least });
+    reach('growth', about);
+    let all = null;
+    run(40, () => { if (!all && A.debug.phase === 'play') all = { watch: A.cast.length - 1, extras: A.extras.length }; });
+    answer();
+    run(1);
+    out.spare[least] = all;
+  }
+  delete ROCKET_PLACES.least;
   ROCKET_PLACES.extras = 0;
   told.length = 0;
 
@@ -135,6 +148,11 @@ describe('the marks over heads and the closing scene', () => {
     expect(ids.slice(0, 2)).toEqual(about);
     expect(watching).toEqual([]);
     expect([during, after]).toEqual([[false, false, false], [true, true, true]]);
+  });
+  it('sends people to watch only when they are left over from its extras', () => {
+    expect(out.spare[0].watch).toBe(0);
+    expect(out.spare[0].extras).toBeGreaterThan(5);
+    expect(out.spare[2].watch).toBe(2);
   });
   it('goes to the last picture when it is pressed away, and frees everybody and the clock once it is answered', () => {
     expect(out.cut).toEqual({ phase: 'settled', up: 0, phaseLater: 'settled', holds: true });
