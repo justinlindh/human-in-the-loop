@@ -157,7 +157,7 @@ export function needList(s, { extra = [], left = () => false } = {}) {
         note: "Maintenance can't keep up, and nobody is free to help.",
       });
     }
-  } else if ((sig.noMaintenance || (short && !B.pace?.enabled)) && !onItsRow && !left('upkeep')) {
+  } else if (((sig.noMaintenance && sig.upkeepLosing !== false) || (short && !B.pace?.enabled)) && !onItsRow && !left('upkeep')) {
     const row = { icon: 'refresh', verb: 'Pick someone', go: ['pick', 'maintenance'], leave: ['upkeep'] };
     if (sig.noMaintenance) {
       out.push({ ...row, key: 'upkeep', text: `Nobody is looking after ${one ?? 'your products'}`,

@@ -53,6 +53,16 @@ describe('the maintenance warning', () => {
     expect(out[0].note).toMatch(/3 small products are breaking down too\.$/);
   });
 
+  it('says nobody is looking after the products only while that costs them health', () => {
+    const { s } = company(100);
+    B.pace ??= {};
+    B.pace.enabled = true;
+    over.now = { noMaintenance: true, upkeepLosing: true, upkeepShort: false };
+    expect(rows(s).map((r) => r.key)).toEqual(['upkeep']);
+    over.now.upkeepLosing = false;
+    expect(rows(s)).toEqual([]);
+  });
+
   it('drops the head count while the office does the chores', () => {
     const { s } = company(100);
     const worker = s.staff[0];
