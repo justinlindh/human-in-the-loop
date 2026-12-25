@@ -1112,9 +1112,9 @@ export async function runPartyCheck(R, S, { dt = 1 / 30 } = {}) {
 // guest or the office robot, while it rolls and once it stands. No corner of it is in any furniture, it is
 // in its place soon, and everyone called reaches theirs in time. The second of a view starts right after the
 // first ends, while everyone is on their way back. pops: the scenes ('party', 'music') whose cart has no way
-// into this office, so that it has to pop up in its place; any other has to roll. Finding its place takes CART_STEPS steps at most: the scene's
-// first frame waits for it.
-const CART_STEPS = 60000;
+// into this office, so that it has to pop up in its place; any other has to roll. Finding its place and its way takes CART_STEPS steps in
+// one frame at most, so that no frame waits for them, and the scene begins within CART_START_S.
+const CART_STEPS = 3300, CART_START_S = 1.6;
 const CART_BODY_M = 0.17, CART_BRUSH_M = 0.1, CART_GRAZE_M = 0.01;     // half a body's width, how much of it a sleeve may take, and how deep a corner may be in furniture
 const CART_LATE_S = 9, CART_WATCH_S = 12, CART_PARKED_S = 4.2, CART_AGAIN_S = 1;
 export async function runCartChecks(R, S, { dt = 1 / 30, brush = CART_BRUSH_M, pops = [] } = {}) {
@@ -1127,11 +1127,13 @@ export async function runCartChecks(R, S, { dt = 1 / 30, brush = CART_BRUSH_M, p
     for (const [name, reward] of [['party', 'waffle_party'], ['music', 'music_night']]) for (let k = 0; k < 2; k++) {
       const free = S.staff.filter((p) => !p.remote && p.mood !== 'away' && roots.get(p.id)?.visible), winner = free[(view + 3 * k) % free.length];
       R.incentives.bringGuests(true);
-      const before = searched.steps;
+      let before = searched.steps, steps = 0, startS = 0;
+      const most = () => { steps = Math.max(steps, searched.steps - before); before = searched.steps; };
       R.handleEvents([{ type: 'incentive', staffId: winner.id, reward, genre: 'sad_lofi', dancers: free.filter((p) => p !== winner).slice(k, k + 3).map((p) => p.id) }], S);
       R.incentives.bringGuests(null);
       const scene = () => (name === 'party' ? R.incentives.party : R.incentives.dance);
-      const out = { steps: searched.steps - before, rolls: scene()?.roll.rolls, inCart: 0, by: null, desks: 0, inDesk: 0, parkedS: null, last: 0 }, there = {}, furniture = R.office.obstacles().filter((o) => !['prop', 'floor'].includes(o.by));
+      for (most(); !scene() && R.incentives.on && startS < CART_WATCH_S; startS += dt) { step(1); most(); }
+      const out = { steps, startS: +startS.toFixed(2), rolls: scene()?.roll.rolls, inCart: 0, by: null, desks: 0, inDesk: 0, parkedS: null, last: 0 }, there = {}, furniture = R.office.obstacles().filter((o) => !['prop', 'floor'].includes(o.by));
       if (!scene()) { results.push({ name: `moment:cart:${name}-${view}-${k}`, pass: false, reason: 'no scene' }); continue; }
       const calls = scene().goals.map((g) => g.id);
       for (let i = 0; i < CART_WATCH_S / dt && scene(); i++) {
@@ -1151,12 +1153,54 @@ export async function runCartChecks(R, S, { dt = 1 / 30, brush = CART_BRUSH_M, p
         for (const g of s.goals) if (g.goal && there[g.id] === undefined && Math.hypot(roots.get(g.id).position.x - g.goal.x, roots.get(g.id).position.z - g.goal.z) < 0.3) there[g.id] = s.t;
       }
       out.last = +Math.max(...calls.map((id) => there[id] ?? Infinity)).toFixed(1);
-      results.push({ name: `moment:cart:${name}-${view}-${k}`, pass: out.rolls === !pops.includes(name) && out.steps <= CART_STEPS && out.inCart <= brush && !out.desks && out.parkedS !== null && out.parkedS <= CART_PARKED_S && out.last <= CART_LATE_S, ...out, inCart: +out.inCart.toFixed(3) });
+      results.push({ name: `moment:cart:${name}-${view}-${k}`, pass: out.rolls === !pops.includes(name) && out.steps <= CART_STEPS && startS <= CART_START_S && out.inCart <= brush && !out.desks && out.parkedS !== null && out.parkedS <= CART_PARKED_S && out.last <= CART_LATE_S, ...out, inCart: +out.inCart.toFixed(3) });
       if (k) { R.incentives.reset(); step(16 / dt); } else { for (let i = 0; i < 30 / dt && scene(); i++) step(1); step(CART_AGAIN_S / dt); }
     }
     R.rotateView(1);
     step(45);
   }
+  return results;
+}
+
+// A music night that takes many frames to begin (its office leaves the speakers little room), and something
+// happens on the way: the office is reset on any of those frames, its winner leaves, or `add`, the furniture
+// in the way, is sold. Nothing of it stays behind, and the next one plays; without the furniture it rolls.
+export async function runCartStartChecks(R, S, { add, dt = 1 / 30 }) {
+  const { cartGap } = await import('./cart-way.js'), results = [], keep = { staff: S.staff, placed: S.office.placed };
+  const step = (n) => { for (let i = 0; i < n; i++) { window.__tick?.(dt * 1000); R.sync(S); R.render(dt, { draw: false }); } };
+  const winner = S.staff.find((p) => !p.founder && !p.remote && p.mood !== 'away');
+  const start = () => R.handleEvents([{ type: 'incentive', staffId: winner.id, reward: 'music_night', genre: 'sad_lofi', dancers: S.staff.filter((p) => p !== winner).slice(0, 3).map((p) => p.id) }], S);
+  const until = (done) => { let n = 0; for (; !done() && n < CART_WATCH_S / dt; n++) step(1); return n; };
+  const things = () => R.scene.children.reduce((n, o) => n + o.children.length, 0), held = () => R.office.obstacles().filter((r) => r.by === 'floor').length;
+  step(30);
+  start();
+  const frames = until(() => R.incentives.dance);
+  R.incentives.reset(); step(16 / dt);
+  const was = things(), left = [];
+  for (let n = 0; n < frames; n++) {
+    start(); step(n);
+    const on = R.incentives.on && !R.incentives.dance;
+    R.incentives.reset();
+    if (!on || R.incentives.on || things() !== was || held()) left.push({ frame: n, on, things: things() - was, held: held() });
+    step(1);
+  }
+  start(); until(() => R.incentives.dance);
+  results.push({ name: 'moment:cart:start-reset', pass: frames > 5 && !left.length && !!R.incentives.dance, frames, left });
+  R.incentives.reset(); step(16 / dt);
+
+  start(); step(3);
+  S.staff = keep.staff.filter((p) => p !== winner); step(2);
+  results.push({ name: 'moment:cart:start-gone', pass: !R.incentives.on && !held(), on: R.incentives.on, held: held() });
+  S.staff = keep.staff; step(16 / dt);
+
+  start(); step(3);
+  S.office.placed = keep.placed.filter((p) => !add.includes(p)); step(1);
+  const again = until(() => R.incentives.dance), roll = R.incentives.dance?.roll, furniture = R.office.obstacles().filter((o) => !['prop', 'floor'].includes(o.by));
+  let deep = 0;
+  until(() => { const s = R.incentives.dance; if (s) deep = Math.max(deep, ...furniture.map((o) => -cartGap(s.cart.position, s.cart.rotation.y, roll.half, o))); return !s || roll.parked; });
+  results.push({ name: 'moment:cart:start-sold', pass: !!roll?.rolls && roll.parked && again < frames && deep <= CART_GRAZE_M, frames: again, rolls: roll?.rolls, inDesk: +deep.toFixed(3) });
+  R.incentives.reset();
+  S.office.placed = keep.placed;
   return results;
 }
 
