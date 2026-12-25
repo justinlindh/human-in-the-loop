@@ -75,7 +75,7 @@ const weekOf = (c) => (c.audience ? campaignWeek(c) : CHANNELS[c.channel]);
 
 // The product the marketers work on each week, the newest without a campaign of its own, and the hype they add; null
 // when every product has one. The campaign that comes with a release doesn't count as one.
-function marketersPush(state) {
+export function marketersPush(state) {
   const covered = new Set(state.campaigns.filter((c) => !c.audience).map((c) => c.productId));
   const product = [...liveProducts(state)].reverse().find((p) => !covered.has(p.id));
   return product ? { product, hype: sum(marketers(state), (p) => B.marketerHypePerWeek * promoting(state, p)) } : null;

@@ -29,6 +29,7 @@ export { costlyChoices } from './sizes.js';
 export { customerChange, productCauses } from './causes.js';
 export { runwayAfterHire } from './hire-runway.js';
 export { jobSuggestions } from './jobs.js';
+export { jobWorth } from './job-worth.js';
 export { restOptions, weeksToBurnout } from './rest.js';
 export { fillInProduct } from './fill-in.js';
 export { AUDIENCES, audienceFit, audienceCampaign } from './audience.js';
