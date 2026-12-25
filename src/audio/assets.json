@@ -1070,6 +1070,30 @@
    "file": "sfx/launch_press.ogg",
    "duration": 0.235
   },
+  "rocket_beep": {
+   "file": "sfx/rocket_beep.ogg",
+   "duration": 0.231
+  },
+  "rocket_launch": {
+   "file": "sfx/rocket_launch.ogg",
+   "duration": 1.747
+  },
+  "rocket_cable": {
+   "file": "sfx/rocket_cable.ogg",
+   "duration": 0.845
+  },
+  "rocket_powerdown": {
+   "file": "sfx/rocket_powerdown.ogg",
+   "duration": 2.087
+  },
+  "rocket_thud": {
+   "file": "sfx/rocket_thud.ogg",
+   "duration": 0.607
+  },
+  "rocket_popper": {
+   "file": "sfx/rocket_popper.ogg",
+   "duration": 0.546
+  },
   "deal_bell_preinternet": {
    "file": "sfx/deal_bell_preinternet.ogg",
    "duration": 0.7

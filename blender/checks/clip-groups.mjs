@@ -27,6 +27,8 @@ export const GROUPS = {
   fridge: ['moment:fridge:'],
   million: ['moment:million:'],
   'million-hq': ['hq:moment:million:'],
+  ambition: ['moment:ambition:'],
+  'ambition-hq': ['hq:moment:ambition:'],
   'cart-garage': ['garage:moment:cart:'],
   cart: ['moment:cart:'],
   'cart-hq': ['hq:moment:cart:'],

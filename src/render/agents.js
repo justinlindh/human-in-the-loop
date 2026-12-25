@@ -230,7 +230,7 @@ function tinted(geo, hex, at = [0, 0, 0], rotX = 0) {
 const rod = (top, foot, h, sides) => new THREE.CylinderGeometry(top, foot, h, sides).translate(0, h / 2, 0);
 const plate = (w, h, d, r, lo) => (lo ? new THREE.BoxGeometry(w, h, d) : roundedBox(w, h, d, r, 1));
 
-function bodyGeometry(lo) {
+export function bodyGeometry(lo) {
   const parts = [
     tinted(new THREE.BoxGeometry(W - 0.05, 0.05, W - 0.05), P.plastic_charcoal, [0, 0.055, 0]),
     tinted(plate(0.44, 0.035, 0.24, 0.015, lo), P.plastic_white, [0, SHELF_Y, 0.1]),
@@ -244,7 +244,7 @@ function bodyGeometry(lo) {
   return mergeGeometries(parts, false);
 }
 // What wears the function's color: the base, its post and the ears.
-function trimGeometry(lo) {
+export function trimGeometry(lo) {
   const parts = [
     tinted(plate(W, 0.05, W, 0.024, lo), '#ffffff', [0, 0.1, 0]),
     tinted(lo ? rod(0.08, 0.15, 0.39, 8) : roundedCylinder(0.08, 0.15, 0.39, 0.02, 12), '#ffffff', [0, 0.11, -0.05]),

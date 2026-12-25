@@ -1,6 +1,6 @@
 # Touch and low-end support
 
-- **Phone layout**: narrow or short touch screens get a stacked layout, "Tap" copy, a tray folded into a badge strip and Yak collapsed.
+- **Phone layout**: narrow or short touch screens get a stacked layout, "Tap" copy, a tray folded into a badge strip and Yak collapsed. On the smallest phones held sideways a drawer's line about what needs the player is one row, the new product form's Start bar scrolls with it, and what is said under the time keys stays off the drawer.
 - **Touch input**: one finger pans, a pinch zooms and pans, a pinch is never a tap, and long-press stands in for hover everywhere.
 - **Touch building**: the first tap aims the ghost and shows the reason and adjacency, a second tap on the same spot places.
 - **Touch-sized controls**: picker rows grow for fingers, toasts dock two at a time, and quick posts open as a sheet.
