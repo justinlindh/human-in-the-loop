@@ -58,7 +58,9 @@
 .hitl .amb-steps { display: flex; flex-direction: column; gap: var(--space-1); }
 .hitl .amb-step { display: grid; grid-template-columns: 1.4em minmax(0, 1fr); align-items: center; gap: 0 0.45em; min-height: 2.75em; padding: 0.25em 0.4em; border: 0; border-radius: 0.5em; background: var(--paper); font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .hitl .amb-n { width: 1.3em; height: 1.3em; border-radius: 50%; display: grid; place-items: center; background: var(--well); font-size: 0.8em; font-weight: 800; }
-.hitl .amb-what { font-size: 0.86em; font-weight: 700; line-height: 1.2; }
+.hitl .amb-what { font-size: 0.86em; font-weight: 700; line-height: 1.2; text-wrap: balance; }
+/* One step to a line in Reports: the steps come in order. */
+.hitl .amb-report .hud-needs { grid-template-columns: minmax(0, 1fr); }
 .hitl .amb-locked { grid-column: 2; display: inline-flex; gap: 0.3em; align-items: center; font-size: 0.8em; color: var(--ink-soft); }
 .hitl .amb-rule { padding: 0.55em 0.8em; border-radius: 0.5em; background: var(--ink); color: var(--paper); font-size: 0.92em; }
 .hitl .amb-rule b { display: block; }
