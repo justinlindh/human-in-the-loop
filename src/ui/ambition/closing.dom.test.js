@@ -8,7 +8,8 @@ afterEach(() => { document.body.replaceChildren(); document.documentElement.clas
 
 const ending = () => {
   const s = createGame({ seed: 4 });
-  s.ambition = { id: 'growth', closing: { id: 'growth', line: 'It flies.', canFail: false }, finished: [], steps: [] };
+  const step = () => ({ target: 1, count: 1, week: 0, paid: 0 });
+  s.ambition = { id: 'growth', pickedWeek: 0, stage: 3, closing: { id: 'growth', line: 'It flies.', canFail: false }, finished: [], paidSteps: [], steps: [step(), step(), step()] };
   return s;
 };
 const tell = (phase) => window.dispatchEvent(new CustomEvent('hitl:ambitionScene', { detail: { phase, id: 'growth' } }));
