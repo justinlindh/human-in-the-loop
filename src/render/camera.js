@@ -47,6 +47,9 @@ export function createCameraRig(canvas) {
   let officeScale = 1;
   // The closest zoom frames the same metres in every office.
   const zoomMax = () => ZOOM_MAX * officeScale;
+  // How far in the player's own fingers or wheel go: a view that was brought closer than their limit stays there
+  // until they zoom out.
+  const closest = () => Math.max(zoomMax(), zoomGoal);
   let aspect = 1;
   let viewW = 1, viewH = 1;
   const covered = { top: 0, bottom: 0, left: 0, right: 0 };     // setInset's strips
@@ -195,7 +198,7 @@ export function createCameraRig(canvas) {
       // Pinch: the zoom follows the fingers at once, and the midpoint pans.
       const dist = Math.hypot(p[1].x - p[0].x, p[1].y - p[0].y) || 1;
       const mx = (p[0].x + p[1].x) / 2, my = (p[0].y + p[1].y) / 2;
-      zoomGoal = THREE.MathUtils.clamp(zoomGoal * dist / pinchDist, ZOOM_MIN, zoomMax());
+      zoomGoal = THREE.MathUtils.clamp(zoomGoal * dist / pinchDist, ZOOM_MIN, closest());
       zoom = zoomGoal;
       pinchDist = dist;
       panScreen(mx - lastX, my - lastY);
@@ -216,7 +219,7 @@ export function createCameraRig(canvas) {
     e.preventDefault();
     if (locked) return;
     touched();
-    zoomGoal = THREE.MathUtils.clamp(zoomGoal * Math.exp(-e.deltaY * 0.0015), ZOOM_MIN, zoomMax());
+    zoomGoal = THREE.MathUtils.clamp(zoomGoal * Math.exp(-e.deltaY * 0.0015), ZOOM_MIN, closest());
   };
   const ignore = (e) => {
     const t = e.target;
@@ -272,7 +275,12 @@ export function createCameraRig(canvas) {
     const wpp = fitHeight / z / viewH;
     return { x: p.x - Math.cos(yaw) * dx * wpp, y: p.y + dy * wpp / Math.cos(PITCH), z: p.z + Math.sin(yaw) * dx * wpp };
   }
-  // The same, there already.
+  // A closer look at a point: never wider than the view is now, and close enough for a metre to be
+  // metrePx or more. On a small window that can be closer than a player can go.
+  function closeUp(point, zoomTo, metrePx) {
+    focus(point, Math.max(Math.min(zoomTo, zoomMax()), zoomGoal, windowAt(1).wpp * metrePx), 10, Infinity);
+  }
+  // The same as focus, there already.
   function jump(point, zoomTo) {
     focus(point, zoomTo);
     target.copy(goal);
@@ -330,8 +338,8 @@ export function createCameraRig(canvas) {
   }
 
   return {
-    camera, target, setBounds, setInset, resize, update, shake, focus, jump, dispose, rotate, lock, windowAt, lookFor,
-    panels: () => panelsOver(canvas),
+    camera, target, setBounds, setInset, resize, update, shake, focus, closeUp, jump, dispose, rotate, lock, windowAt, lookFor,
+    panels: (but) => panelsOver(canvas, but),
     get yaw() { return yaw; },
     // Which of the four views the camera is turning to, 0 to 3 (0 is the starting view).
     get yawStep() { return ((Math.round((yawGoal - Math.PI / 4) / (Math.PI / 2)) % 4) + 4) % 4; },
