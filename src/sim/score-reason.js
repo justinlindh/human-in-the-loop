@@ -38,11 +38,12 @@ const shortfall = (p) => -B.balancePenalty * p.low.length;
 // What pulled a version's score up and down, lowest first.
 const pullsOf = (parts) => [['work', work(parts)], ['fit', fit(parts)], ['low', shortfall(parts)]].sort((a, b) => a[1] - b[1]);
 
-// What held it back most, or null when nothing cost enough to say.
-function heldBack(parts) {
+// What held it back most, or null when nothing cost enough to say. update: too little of a quality is about that
+// update's own work, since the whole product can still have enough.
+function heldBack(parts, update = false) {
   const [worst, cost] = pullsOf(parts)[0];
   if (cost > -B.scoreReason.heldBack) return null;
-  if (worst === 'low') return reason(parts.low[0], 'hurt', `Not enough ${parts.low[0]}`);
+  if (worst === 'low') return reason(parts.low[0], 'hurt', `Not enough ${parts.low[0]}${update ? ' this time' : ''}`);
   if (worst === 'fit') {
     return parts.trend < 1 && parts.trend <= parts.combo ? reason('trend', 'hurt', 'The trend is against it')
       : reason('category', 'hurt', 'Poor fit for its category');
@@ -78,7 +79,7 @@ const CHANGED = {
     const [from, to] = up ? [last, now] : [now, last];
     const stat = from.low.find((st) => !to.low.includes(st));
     if (!stat) return null;
-    return reason(stat, up ? 'helped' : 'hurt', up ? `Enough ${stat} this time` : `Not enough ${stat}`);
+    return reason(stat, up ? 'helped' : 'hurt', `${up ? 'Enough' : 'Not enough'} ${stat} this time`);
   },
 };
 
@@ -89,7 +90,7 @@ export function updateReason(score, prevScore, now, last, version) {
   if (Math.abs(moved) <= B.scoreReason.same) return reason('none', 'same', `About as good as v${version - 1}`);
   const up = moved > 0;
   const other = reason('none', up ? 'helped' : 'hurt', up ? 'Reviewers liked it more' : 'Reviewers were pickier');
-  if (!last) return (up ? helped(now) : heldBack(now)) ?? other;
+  if (!last) return (up ? helped(now) : heldBack(now, true)) ?? other;
   const changes = {
     work: B.reviewScale * (now.quality - last.quality) / last.bar,
     bar: B.reviewScale * now.quality * (1 / now.bar - 1 / last.bar),

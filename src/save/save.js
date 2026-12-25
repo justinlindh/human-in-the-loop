@@ -177,6 +177,8 @@ function normalize(state) {
   for (const p of state.products) p.reviewBase ??= p.score;
   for (const p of state.products) { p.causeOrder ??= []; p.releaseFreshness ??= null; p.scoreReason ??= null; p.scoreParts ??= null; }
   for (const p of state.products) p.launchNote ??= false;
+  // A product the company built starts its record of releases with what it has now; a bought one has none yet.
+  for (const p of state.products) if (!('release' in p)) p.release = p.reviews?.length || p.scoreReason ? { week: null, version: p.version, score: p.score, stats: { ...p.stats }, before: null } : null;
   // Whoever a product is for is picked at its next release when nobody was asked.
   for (const x of [...state.projects, ...state.products]) x.audience ??= null;
   for (const j of state.projects) j.audienceCost ??= null;
