@@ -31,6 +31,7 @@ const KNOCK_S = 0.35;
 const SHOT_ASPECT = 1.3;       // a window narrower than this gets a wider lens, so the shot keeps its sides
 const WIDEST = 84;             // degrees
 const PACE = [0.8, 2.5], PACE_S = 1 / 60;   // metres a second: under the first the camera only drifts, over the second it is on its way; seconds either side that is measured over
+const PASSES = { near: [0.8, 1.15], span: [0.12, 0.4], step: 0.08 };   // metres from the camera's way to an upright it flies right by, and well clear of; seconds from passing it, likewise; seconds between looks along the way
 const { tan, log, exp, atan2, hypot, sin, cos, PI } = Math;
 const half = (fov) => tan((fov * PI) / 360);
 // Half the height of what a lens of `fov` degrees shows a metre away, in a window of this shape.
@@ -232,6 +233,17 @@ export function createSwoop({ rig, onEnd = () => {}, onSettle = () => {} }) {
     aim(t);
     return true;
   }
+  // The camera's way just before and just after now, as points `at` seconds from now.
+  let ahead = { t: null, way: [] };
+  function wayNow() {
+    if (ahead.t === t && ahead.shot === shot) return ahead.way;
+    const last = shot.keys.at(-1).t, at = [];
+    for (let s = -PASSES.span[1]; s < PASSES.span[1] + 1e-6; s += PASSES.step) at.push(s);
+    const way = along(shot.keys, at.map((s) => Math.min(last, Math.max(0, t + s)))).map((f, i) => ({ at: at[i], pos: f.pos }));
+    ahead = { t, shot, way };
+    return way;
+  }
+
   return {
     camera, play, step, cancel, home, hold, along,
     get held() { return !!shot && held; },
@@ -241,6 +253,21 @@ export function createSwoop({ rig, onEnd = () => {}, onSettle = () => {} }) {
       if (!shot || held) return 0;
       const last = shot.keys.at(-1).t, [a, b] = along(shot.keys, [Math.max(0, t - PACE_S), Math.min(last, t + PACE_S)]).map((f) => f.pos);
       return THREE.MathUtils.smoothstep(hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / (2 * PACE_S), ...PACE);
+    },
+    // Whether the camera is flying right by an upright at x, z, `h` metres tall: 1 as it passes, 0 a moment
+    // before and after, 0 for one it stays clear of, and 0 while it stands or drifts.
+    passing(x, z, h) {
+      const pace = this.pace;
+      if (!pace) return 0;
+      const way = wayNow(), { smoothstep, clamp } = THREE.MathUtils;
+      let most = 0;
+      for (let i = 1; i < way.length; i++) {
+        const { at: s, pos: p } = way[i - 1], { at: e, pos: q } = way[i], dx = q[0] - p[0], dz = q[2] - p[2];
+        const k = clamp(((x - p[0]) * dx + (z - p[2]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+        const gap = hypot(p[0] + dx * k - x, Math.max(0, p[1] + (q[1] - p[1]) * k - h), p[2] + dz * k - z);
+        most = Math.max(most, (1 - smoothstep(gap, ...PASSES.near)) * (1 - smoothstep(Math.abs(s + (e - s) * k), ...PASSES.span)));
+      }
+      return pace * most;
     },
   };
 }

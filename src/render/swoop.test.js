@@ -105,6 +105,32 @@ describe('how fast the camera flies', () => {
   });
 });
 
+describe('a pillar by the camera on its way', () => {
+  // From 6 m left of the middle to 6 m right of it in two seconds, there two more, 1.6 m up.
+  const from = (x, t) => ({ t, pos: [x, 1.6, 0], look: [x, 1.6, 8], fov: 40 });
+  const most = (x, z, h, keys = [from(-6, 0), from(6, 2), from(6.02, 4)]) => {
+    const s = createSwoop({ rig: fakeRig() }), out = [];
+    s.play('ending', keys);
+    while (s.step(1 / 60)) out.push([s.t, s.passing(x, z, h)]);
+    return out;
+  };
+
+  it('clears away as the camera flies through where it stands, and only then', () => {
+    const at = most(0, 0, 2.8), gone = at.filter(([, k]) => k > 0.99).map(([t]) => t);
+    expect(gone.some((t) => Math.abs(t - 1) < 0.03)).toBe(true);
+    for (const [t, k] of at) if (Math.abs(t - 1) > 0.5) expect(k).toBe(0);
+  });
+
+  it('stays as it is when the camera flies clear of it, or over it', () => {
+    expect(Math.max(...most(0, 1.3, 2.8).map(([, k]) => k))).toBe(0);
+    expect(Math.max(...most(0, 0, 0.3).map(([, k]) => k))).toBe(0);
+  });
+
+  it('is there again once the camera stands beside it', () => {
+    for (const [t, k] of most(6.5, 0.3, 2.8)) if (t > 2.6 && t < 3.9) expect(k).toBe(0);
+  });
+});
+
 describe('the office move', () => {
   it('comes in on the side the overhead view has open, from all four views', () => {
     for (const at of [FLOOR, HQ]) for (const yaw of VIEWS) {

@@ -398,8 +398,10 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
       const look = swoop.camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
       return swoop.t < Y2K.leave || look.dot(watched.in) < 0.2 ? watched.wall : null;
     },
-    // How fast the camera flies, 0 to 1: a column it flies close by clears away (office.js fadeColumns).
+    // How fast the camera flies, 0 to 1, and whether it flies right by a column, which then clears away
+    // (office.js fadeColumns).
     get pace() { return swoop.pace; },
+    passing(x, z, h) { return swoop.passing(x, z, h); },
     // Checks: what is playing, what its flight passes through (clearest), how far in, and where the camera is.
     get debug() { return swoop.active ? { kind: swoop.kind, way, t: +swoop.t.toFixed(2), pos: swoop.camera.position.toArray().map((v) => +v.toFixed(2)), fov: +swoop.camera.fov.toFixed(1) } : null; },
   };

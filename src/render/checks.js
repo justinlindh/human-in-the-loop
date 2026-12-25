@@ -2537,7 +2537,7 @@ function flyPast(R, S, kind) {
     for (let i = 0; R.swoop.step(1 / 60) && R.swoop.active; i++) {
       const camera = R.swoop.camera;
       camera.getWorldPosition(pos);
-      R.office.fadeColumns(camera, [], 1 / 60, R.swoop.pace);
+      R.office.fadeColumns(camera, [], 1 / 60, R.swoop.passing);
       if (i % 3 === 0) {
         way.subVectors(pos, was);
         cast.far = way.length();
@@ -2860,8 +2860,9 @@ export async function runEndingChecks(R, S, { dt = 1 / 30 } = {}) {
             if (hit) out.through ??= `${hit.object.material?.name || hit.object.name || 'mesh'} at ${t.toFixed(2)} s`;
           }
           for (const p of S.staff) if (p.id !== id && !R.walkOf(p.id)?.hidden) out.headNear = Math.min(out.headNear, Math.hypot(...R.eyesOf(p.id).map((v, k) => v - pos.getComponent(k))));
-          for (const c of R.office.current.columns ?? []) out.ghost = Math.min(out.ghost, c.fade);
         }
+        // One that the camera flies right by clears away for that moment.
+        if (t > start.face && t < start.leave) for (const c of R.office.current.columns ?? []) out.ghost = Math.min(out.ghost, c.fade);
         was.copy(pos);
         for (const p of S.staff) {
           const w = R.walkOf(p.id), at = spots.get(p.id);

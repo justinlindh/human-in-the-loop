@@ -642,11 +642,11 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       screens.setWindowView(surroundings?.windowView ?? null);
       // In first person and in a swoop nobody is hidden behind a column the way the overhead view hides
       // them (a swoop stops clear of columns), and a faded one reads as a ghost: all solid, but for any
-      // that the camera flies close by on its way.
+      // that the camera flies right by on its way.
       // The same goes for a board and whoever stands at the far side of it.
       if (staff && office && (!flying || fly.path.fade)) {
         const whole = inside || swooping;
-        office.fadeColumns(cam, whole ? [] : staff.positions(), dt, swoops.pace);
+        office.fadeColumns(cam, whole ? [] : staff.positions(), dt, swooping ? swoops.passing : null);
         office.fadeBoards(cam, whole ? { standing: [], still: [] } : { standing: staff.standing(), still: staff.still() }, dt);
       }
       // A screen takeover is a staged moment: it plays on behind a decision card.
@@ -722,10 +722,14 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     get THREE() { return import.meta.env?.DEV ? THREE : undefined; },
     // Staging probe (probe.js): how staff member `id` reads on screen this frame.
     // A staff id or a moment's own actor ('visitor:0'); for a staged prop (its id or its kind), how
-    // much of it the camera sees and what hides it. While a swoop films, `film` is how they read there.
+    // much of it the camera sees and what hides it. While a swoop films, `film` is how they read
+    // there, and `fadeOver` counts what is faded over them in that picture.
     probe(id) {
       const P = probeFor();
-      if (charOf(id)) return { ...P.measure(id), film: swoops.active ? P.film(id, swoops.camera) : null };
+      if (charOf(id)) {
+        const m = P.measure(id), film = swoops.active ? P.film(id, swoops.camera) : null;
+        return { ...m, film, fadeOver: film ? film.fadeOver : m.fadeOver };
+      }
       const prop = propOf(id);
       if (!prop) return null;
       const [v] = P.seen(prop, [0]);
