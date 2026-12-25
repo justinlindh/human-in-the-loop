@@ -3,8 +3,9 @@
 // camera stays where it is. While something else has the floor, or the piece's model is still loading, it waits a
 // little, and is dropped if that takes long.
 // A standup holds it back only when everybody near is in it, and not when the player asks to see it.
-// UI and audio hear `hitl:ambitionStep` { id, stage, seconds } on the frame the piece grows, every time it plays, and
-// `hitl:ambitionCheer` { staffId, seconds } as each person's arms go up. Nothing cuts it short.
+// UI and audio hear `hitl:ambitionStep` { id, stage, seconds, inView } on the frame the piece grows, every time it
+// plays, and `hitl:ambitionCheer` { staffId, seconds } as each person's arms go up. Nothing cuts it short.
+// inView: the player asked to see it, or the piece is in the picture and under no panel.
 // For a player who missed it, again() plays it once more (index.js showAmbitionPiece), and this time everybody who
 // cheers can be seen doing it from where the camera ends up: some may have to run up to the piece for it, and
 // anybody who passes close by stops and joins in.
@@ -125,7 +126,7 @@ export function createAmbitionSteps({ office, recs, free, cheer, clear, stands =
     if (watched) Object.assign(watched, { cast: new Set(cast.map((c) => c.r)), left: playing - ASKED.late });
     act(cast, at, piece);
     burst(at);
-    tell('hitl:ambitionStep', { id, stage, seconds: STEP.after + STEP.look + STEP.cheer });
+    tell('hitl:ambitionStep', { id, stage, seconds: STEP.after + STEP.look + STEP.cheer, inView: !!asked || inPicture(at) });
   }
   function act(cast, at, piece, after = STEP.after) {
     cheer(cast.map((c) => c.r), (r, k) => ({

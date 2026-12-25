@@ -94,10 +94,14 @@ function play() {
   out.voices = { told: voices.splice(0), cast: [...seen], up };
   out.back = [...seen].every((id) => !R.walkOf(id)?.temp);
 
-  // Two steps in one week are one cheer, for the later.
+  // Two steps in one week are one cheer, for the later. The camera looks at the far corner meanwhile.
+  const { x, z, zoom } = R.view(), away = R.office.current.ambition.group.position;
+  R.focusAt(-Math.sign(away.x) * 20, -Math.sign(away.z) * 20, 3);
   R.handleEvents([{ type: 'ambitionStep', id: 'craft', step: 0, stage: 1 }, { type: 'ambitionStep', id: 'craft', step: 1, stage: 2 }], S);
   run(8);
+  out.offView = told.map((d) => d.inView);
   out.two = told.splice(0).map((d) => d.stage);
+  R.focusAt(x, z, zoom);
 
   // The step that comes with the last one leaves it to the closing scene.
   R.handleEvents([{ type: 'ambitionStep', id: 'craft', step: 1, stage: 2 }, { type: 'ambitionDone', id: 'craft', step: 2 }], S);
@@ -218,9 +222,10 @@ describe('a step of what the company is for', () => {
     expect(out.first.looked).toBeGreaterThan(STEP.look - 0.1);
     expect(out.first.spotlight).toBe(false);
     expect(out.first.last - out.first.first).toBeLessThan(5);
-    expect(out.first.told).toEqual([{ id: 'craft', stage: 1, seconds: STEP.after + STEP.look + STEP.cheer }]);
+    expect(out.first.told).toEqual([{ id: 'craft', stage: 1, seconds: STEP.after + STEP.look + STEP.cheer, inView: true }]);
     expect(out.back).toBe(true);
   });
+  it('tells whether the piece is in the picture', () => expect(out.offView).toEqual([false]));
   it('tells of each person as their arms go up', () => {
     const { told, cast, up } = out.voices;
     expect(told.map((v) => v.staffId).sort()).toEqual([...cast].sort());
@@ -267,7 +272,7 @@ describe('a step of what the company is for', () => {
   });
   it('and after the cheer that is running, once however often it is pressed', () => {
     expect(out.shown.during).toBe(1);
-    expect(out.shown.told).toEqual(Array(2).fill({ id: 'craft', stage: 1, seconds: STEP.after + STEP.look + STEP.cheer }));
+    expect(out.shown.told).toEqual(Array(2).fill({ id: 'craft', stage: 1, seconds: STEP.after + STEP.look + STEP.cheer, inView: true }));
     expect(out.shown.left).toBe(0);
   });
   it('and has nothing to show without a piece', () => expect(out.shown.gone).toBe(false));
