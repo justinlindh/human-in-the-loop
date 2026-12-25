@@ -815,7 +815,7 @@ if (isMain) {
   const runs = players.map((player) => simulatePacing({
     spotlights: !a['no-spotlights'], seed: num('seed') ?? 1, speed: num('speed') ?? 1, bot: typeof a.bot === 'string' ? a.bot : 'sensible', player,
     minutes: num('minutes'), weeks: num('weeks'), frame: num('frame') ?? 1 / 30, weekSeconds: num('week-seconds') ?? WEEK_SECONDS,
-    updates: ['hints', 'all'].includes(a.updates) ? a.updates : false,
+    updates: a.updates ?? false,
   }));
   if (a.check) {
     let failed = false;
