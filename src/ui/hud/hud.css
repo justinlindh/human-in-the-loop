@@ -459,10 +459,12 @@
 @media (max-width: 699px) {
   .hitl .hud.hud-narrow .hud-stat.hud-s-extra { display: none; }
 }
-/* The narrowest tablets give up padding, so the longest figures keep inside the bar. */
 @media (max-width: 759px) {
-  .hitl .hud.hud-narrow .hud-top { column-gap: 4px; padding-right: 4px; }
   .hitl .hud.hud-narrow .hud-company { max-width: 5.5em; }
+}
+/* The narrower tablets give up padding, so the longest figures keep inside the bar. */
+@media (max-width: 830px) {
+  .hitl .hud.hud-narrow .hud-top { column-gap: 4px; padding-right: 4px; }
   .hitl .hud.hud-narrow .hud-money { padding-inline: var(--space-1); margin-inline: 0; }
   .hitl .hud.hud-narrow .hud-counter { font-size: var(--text-number-s); padding-inline: var(--space-1); }
   .hitl .hud.hud-narrow .hud-figrow .hud-runway { white-space: normal; max-width: 7em; line-height: 1.1; }
