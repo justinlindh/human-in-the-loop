@@ -53,8 +53,9 @@ describe('dot-com career', () => {
     expect(dispatch(s, { type: 'setAutomation', fn: 'engineering', level: 1, model: 'chatgbt' }).ok).toBe(false);
     expect(s.unlocks['policy.pair']).toBeUndefined();
     expect(dispatch(s, { type: 'setPolicy', id: 'pair', on: true }).ok).toBe(false);
-    expect(dispatch(s, { type: 'runCampaign', channel: 'producthunt', projectId: s.projects[0].id }).ok).toBe(false);
-    expect(dispatch(s, { type: 'runCampaign', channel: 'content', projectId: s.projects[0].id }).ok).toBe(true);
+    const product = addProduct(s, { angle: 'web', model: null });
+    expect(dispatch(s, { type: 'runCampaign', channel: 'content', productId: product.id }).reason).toBe('That runs by itself at launch now');
+    expect(dispatch(s, { type: 'runCampaign', channel: 'documentary', productId: product.id }).reason).toBe('This channel is not available in this era');
   });
 
   it('advances demand even when an unrelated decision holds the IPO card', () => {
