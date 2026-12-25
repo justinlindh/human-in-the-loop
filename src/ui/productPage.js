@@ -190,9 +190,10 @@ export function createProductPage(ctx) {
           h('span', null, `${p.boxed ? 'Copies out' : 'Customers'}: ${num(p.boxed?.installed ?? p.customers)}, `,
             h(`span.hud-trend${net < 0 ? '.hud-losing' : ''}`, { text: trend(net) })),
           h('span', { text: down[0].toUpperCase() + down.slice(1) })),
-        week(s, p), ...staffed.map((c) => helpers(s, c, redraw)), list]).filter(Boolean),
+        // How its people take it sits right under what it brings in.
+        week(s, p), fitCard(p, s), ...staffed.map((c) => helpers(s, c, redraw)), list]).filter(Boolean),
       p.scoreReason ? h('p.scorereason', { text: `v${p.version} scored ${p.score.toFixed(1)}. ${p.scoreReason.text}.` }) : null,
-      fitCard(p),
+      o ? fitCard(p, s) : null,
       ownerLine(s, p),
       actions(ctx, s, p, leave),
       h('button.btn.hud-pmore',{ type: 'button', text: 'More about this product', onclick: () => leave('reports', { productId: p.id }) }),

@@ -4,7 +4,7 @@ import { createGame, dispatch, audienceFit } from '../sim/index.js';
 import { B } from '../sim/balance.js';
 import { buildPanel } from './panels/build.js';
 import { marketingPanel } from './panels/marketing.js';
-import { askLabel, buildLine, campaignLine, fitCard, missLine, verdictLine } from './audience.js';
+import { askLabel, buildLine, campaignLine, fitCard, missLine, toldLines, verdictLine } from './audience.js';
 
 const was = B.audience.enabled;
 beforeEach(() => { B.audience.enabled = true; });
@@ -41,12 +41,30 @@ describe('the words', () => {
     expect(campaignLine({ name: 'Paid Ads', campaign: 'update', cost: 0 })).toMatch(/smaller and free/);
     expect(campaignLine({ name: 'Paid Ads', campaign: 'ran', cost: 0 })).toMatch(/running, free/);
   });
-  it('says what a missed ask leaves to do, and what the product had', () => {
-    const asks = [{ key: 'kind', want: 'everyday', met: false }, { key: 'approach', met: true }, { key: 'strength', stat: 'polish', need: 27, have: 21, met: false }];
-    expect(missLine(asks)).toBe('An update with more Polish can still win that. Designers add the most Polish. Its kind and approach stay as they are.');
+  it('says whether a missed ask can still change, and what the product has', () => {
+    const asks = [{ key: 'kind', want: 'everyday', met: false }, { key: 'approach', met: true }, { key: 'strength', stat: 'polish', need: 27, have: 22, met: false }];
+    expect(missLine(asks)).toBe('Polish 22% of 27%. More polish in the next update raises it.');
+    expect(missLine([asks[0], asks[1]])).toBe('This can\u2019t change.');
+    const first = [{ key: 'kind', want: 'first', met: false }];
+    expect(missLine(first, 'Inboxify')).toBe('Not the first while you also sell Inboxify.');
+    expect(missLine(first)).toBe('The next update counts it as the first of its kind.');
     expect(missLine(asks.map((a) => ({ ...a, met: true })))).toBe('');
     const card = fitCard({ audience: 'everybody', angle: 'freemium', audienceFit: { met: 1, asks, name: 'Paid Ads', campaign: 'ran', cost: 5000 } });
-    expect(card.textContent).toContain('Polish 27%, had 21%');
+    expect(card.querySelector('.asks').textContent).toContain('Polish 22% of 27%');
+  });
+  it('tells how an update went', () => {
+    const asks = (kind, polish, have) => [{ key: 'kind', want: 'first', met: kind }, { key: 'approach', met: true }, { key: 'strength', stat: 'polish', need: 27, have, met: polish }];
+    const fit = (met, a) => ({ met, asks: a, name: 'Paid Ads', campaign: 'update', cost: 0 });
+    const s = { products: [{ id: 'p2', name: 'Inboxify', category: 'email', killed: false }] };
+    const said = (now, prev) => toldLines(s, { id: 'p1', category: 'email', audience: 'everybody', audienceFit: now }, prev);
+    expect(said(fit(3, asks(true, true, 28)), fit(2, asks(true, false, 22))))
+      .toEqual({ changed: true, lines: ['Everybody loves it now: 3 of 3, was 2', 'Polish made it: 28% of 27%'] });
+    expect(said(fit(2, asks(true, false, 24)), fit(3, asks(true, true, 28))).lines)
+      .toEqual(['Everybody likes it now: 2 of 3, was 3', 'Polish fell to 24% of 27%']);
+    expect(said(fit(2, asks(false, true, 28)), fit(3, asks(true, true, 28))).lines[1]).toBe('You also sell Inboxify now');
+    expect(said(fit(2, asks(true, false, 22)), fit(2, asks(true, false, 21))))
+      .toEqual({ changed: false, lines: ['Everybody likes it: 2 of 3', 'Still short: Polish 22% of 27%'] });
+    expect(said(fit(3, asks(true, true, 28)), null).lines).toEqual(['Everybody loves it: 3 of 3', 'Paid Ads runs again, free']);
   });
   it('puts the third ask on one line for the build card', () => {
     const fit = (have, met) => ({ asks: [{}, {}, { stat: 'polish', need: 27, have, met }] });
@@ -76,6 +94,16 @@ describe('the new product form', () => {
     const card = el.querySelector('.card.proj .fitbuild');
     expect(card.dataset.audience).toBe('fans');
     expect(text(card)).toContain(`needs ${audienceFit(s, s.projects.at(-1), 'fans').asks[2].need}%`);
+  });
+
+  it('repeats the agreed price on the project card, and says when the cash is short of it', () => {
+    const s = game();
+    const ctx = ctxFor(s);
+    s.projects.push({ id: 'j9', kind: 'new', name: 'Inboxer', category: s.products[0]?.category ?? 'email', angle: 'freemium', audience: 'fans', audienceCost: 11100, progress: 1, pointsNeeded: 100, stats: {} });
+    s.cash = 500000;
+    const el = open((c) => buildPanel(c, { projectId: 'j9' }), ctx);
+    const line = el.querySelector('.card.proj .fitads');
+    expect(line.textContent).toBe('Ads at launch $11.1K');
   });
 
   it('shows none of it while the rule is off', () => {

@@ -239,7 +239,7 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     const master = masterLine(p);
     const dock = h('div.modal-dock');
     backdrop.classList.remove('docked');
-    const body = h('div.mbody', null, h('div.revs', null, ...cards), final, fitCard(p),
+    const body = h('div.mbody', null, h('div.revs', null, ...cards), final, fitCard(p, s),
       master ? h('div.small.masterline', { text: master }) : null,
       orders ? h('div.ordercard', null, h('b', { text: 'Order your first batch' }), h('span.small.muted', { text: 'Boxes only sell once copies are in stock.' }), orders.el) : null,
       h('div.row.lfoot', null, nextSteps(s, p), h('span.spacer'), ok));

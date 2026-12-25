@@ -300,9 +300,9 @@ export function buildPanel(ctx, arg) {
         setText(pct, testWait(st, cur) ?? `${Math.floor(Math.min(1, f) * 100)}%  ${fmtNum(cur.progress)}/${fmtNum(cur.pointsNeeded)}`);
         const mx = Math.max(1, ...STAT_INFO.map((x) => cur.stats?.[x.id] ?? 0));
         for (const x of statEls) { const v = cur.stats?.[x.st.id] ?? 0; setWidth(x.f, v / mx); setText(x.v, Math.round(v)); }
-        // Only a first launch is paid for; an update's campaign is free.
-        const price = who && cur.kind === 'new' ? audienceCampaign(st, forWhom).cost : 0;
-        who?.set(audienceFit(st, cur, forWhom), st.cash < price ? price : 0);
+        // Only a first launch is paid for, at the price agreed when it started; an update's campaign is free.
+        who?.set(audienceFit(st, cur, forWhom), cur.kind === 'update'
+          ? { free: audienceCampaign(st, forWhom).name } : { price: cur.audienceCost ?? null, cash: st.cash });
       });
     }
 

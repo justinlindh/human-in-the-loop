@@ -121,8 +121,7 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
     return tile(form.size === id, locked, pick('size', id), icon(`size.${id}`, { size: 44 }), SIZE_NAME[id], locked ? 'Needs a bigger office' : fmtMoney(sz.cost), said);
   });
 
-  // Who it is for. Nobody is picked for the player, and the campaign's price is marked as about, since it is
-  // worked out again at launch.
+  // Who it is for. Nobody is picked for the player. The campaign's price is fixed when building starts.
   const forWhom = audienceOn() ? form.audience : null;
   const adPrice = h('b.num');
   // Where the foot is one row, the price rides under Costs instead of taking a figure of its own.
@@ -206,10 +205,10 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
     setClass(after, `num${st.cash < B.sizes[form.size].cost ? ' bad-t' : ''}`);
     if (audienceOn()) {
       const c = form.audience ? audienceCampaign(st, form.audience) : null;
-      setText(adPrice, c ? `~${fmtMoney(c.cost)}` : '?');
-      setText(adUnder, c ? `+~${fmtMoney(c.cost)} ads` : '+ ads');
+      setText(adPrice, c ? fmtMoney(c.cost) : '?');
+      setText(adUnder, c ? `+${fmtMoney(c.cost)} ads` : '+ ads');
       setText(whoSays, c
-        ? `${c.name} at launch: ${AUDIENCE_WORDS[form.audience].brings}. Costs a week of income, about ${fmtMoney(c.cost)}, paid then.`
+        ? `${c.name} starts by itself at launch: ${AUDIENCE_WORDS[form.audience].brings}. You pay ${fmtMoney(c.cost)} for it then.`
         : 'Pick who it is for. Their campaign starts by itself at launch.');
     }
     // The copy of the game is only played again when the choice or the week has moved.

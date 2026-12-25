@@ -9,6 +9,10 @@
 .hitl .hud .hud-bwork { font-size: var(--text-note); color: var(--ink-soft); line-height: 1.3; }
 .hitl .hud .hud-bwork[hidden], .hitl .hud[data-size="phone"] .hud-bwork { display: none; }
 .hitl .hud .hud-build .hud-wire { --size-bead: 11px; }
+/* How an update went, on the card that says it shipped: two lines, on a phone too. */
+.hitl .hud .hud-btold { display: flex; flex-direction: column; font-size: var(--text-note); line-height: 1.3; }
+.hitl .hud .hud-btold > :first-child { font-weight: 700; }
+.hitl .hud .hud-btold[hidden], .hitl .hud .hud-btold > [hidden] { display: none; }
 /* The wire runs the whole row (less its own padding): the gap in the middle takes up the length. */
 .hitl .hud:not([data-size="phone"]) .hud-build { container-type: inline-size; }
 .hitl .hud:not([data-size="phone"]) .hud-build .hud-wire { --run: calc(100cqw - 10px); }
@@ -37,6 +41,8 @@
 /* Waiting, the meter is full and the line is long: the one-line row gives its room to the name. */
 .hitl .hud[data-size="phone"] .hud-build.hud-waiting .hud-wire { display: none; }
 .hitl .hud[data-size="phone"] .hud-morebuilds { min-height: 44px; flex: none; }
+.hitl .hud[data-size="phone"] .hud-build.hud-told { flex-direction: column; align-items: stretch; }
+.hitl .hud[data-size="phone"] .hud-build.hud-told .hud-wire { display: none; }
 .hitl .hud[data-size="phone"].hud-building .hud-needs { top: 236px; max-height: calc(100% - 428px); }
 /* An open panel takes the right side: with room, the column steps left of it, and without, it waits. */
 .hitl.has-hud.s-drawer.s-drawer .hud[data-size="desktop"] .hud-builds { right: calc(var(--hud-drawer-w) + var(--hud-edge) + 8px); }

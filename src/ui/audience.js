@@ -4,6 +4,7 @@ import { h, fmtMoney, setText, setWidth, setHidden, toggleClass } from './dom.js
 import { B, ANGLE, CHANNELS } from './content.js';
 import { STAT } from './stats.js';
 import { eraAtLeast } from '../sim/eras.js';
+import { liveProducts } from '../sim/projects.js';
 import { icon } from './icons.js';
 
 export const audienceOn = () => !!B.audience?.enabled;
@@ -49,22 +50,54 @@ export function askRow(label, met) {
   return el;
 }
 
-// A missed strength also says what the product had, so the gap is readable.
+// A missed strength also says what the product has, so the gap is readable.
 const askSaid = (a, angle) => (a.key === 'strength' && a.met === false && a.have !== null && a.have !== undefined
-  ? `${askLabel(a, angle)}, had ${a.have}%` : askLabel(a, angle));
+  ? strengthFigure(a) : askLabel(a, angle));
 
 export const askList = (asks, angle) => h('span.asks', null, ...asks.map((a) => askRow(askSaid(a, angle), a.met)));
 
 const MAKERS = { polish: 'Designers add the most Polish', reliability: 'Engineers add the most Reliability', novelty: 'Designers and marketers add New ideas' };
 
-// What the player can still do about the asks that were missed.
-export function missLine(asks) {
-  const short = asks.find((a) => a.key === 'strength' && a.met === false);
-  const fixed = asks.some((a) => a.key !== 'strength' && a.met === false);
-  return [
-    short ? `An update with more ${statName(short.stat)} can still win that. ${MAKERS[short.stat] ?? ''}`.trim().replace(/([^.])$/, '$1.') : null,
-    fixed ? 'Its kind and approach stay as they are.' : null,
-  ].filter(Boolean).join(' ');
+const strengthFigure = (a) => `${statName(a.stat)} ${a.have}% of ${a.need}%`;
+const isFirst = (a) => a.key === 'kind' && a.want === 'first';
+// The other product on sale that stops this one being the first of its kind.
+const rivalName = (s, product) => (s ? liveProducts(s).find((p) => p.category === product.category && p.id !== product.id)?.name : null) ?? null;
+
+// Whether a missed ask can still change: one line for the one that can, however many were missed.
+export function missLine(asks, rival = null) {
+  const missed = asks.filter((a) => a.met === false);
+  const short = missed.find((a) => a.key === 'strength');
+  if (short) return `${strengthFigure(short)}. More ${statName(short.stat).toLowerCase()} in the next update raises it.`;
+  if (missed.some(isFirst)) return rival ? `Not the first while you also sell ${rival}.` : 'The next update counts it as the first of its kind.';
+  return missed.length ? 'This can\u2019t change.' : '';
+}
+
+// How an update went down, for the card that says it shipped: two lines and whether anything changed. `prev` is
+// the product's fit from before the update, or null when nobody had counted it.
+export function toldLines(s, product, prev) {
+  const fit = audienceOn() ? product?.audienceFit : null;
+  if (!fit || !AUDIENCE_WORDS[product.audience]) return null;
+  const was = prev?.met ?? fit.met;
+  const changed = was !== fit.met;
+  const said = verdictLine(product.audience, fit.met);
+  const verdict = changed ? `${said.replace(':', ' now:')}, was ${was}` : said;
+  const rival = rivalName(s, product);
+  let why;
+  if (fit.met > was) {
+    const a = fit.asks.find((x, i) => x.met && !prev.asks[i].met);
+    why = a?.key === 'strength' ? `${statName(a.stat)} made it: ${a.have}% of ${a.need}%`
+      : a && isFirst(a) ? 'First of its kind now' : a ? `${askLabel(a, product.angle)} now` : '';
+  } else if (fit.met < was) {
+    const a = fit.asks.find((x, i) => !x.met && prev.asks[i].met);
+    why = a?.key === 'strength' ? `${statName(a.stat)} fell to ${a.have}% of ${a.need}%`
+      : a && isFirst(a) && rival ? `You also sell ${rival} now` : a ? `Lost: ${askLabel(a, product.angle)}` : '';
+  } else {
+    const missed = fit.asks.filter((a) => a.met === false);
+    const a = missed.find((x) => x.key === 'strength') ?? missed[0];
+    why = a ? `Still short: ${a.key === 'strength' ? strengthFigure(a) : askLabel(a, product.angle)}`
+      : fit.name && fit.campaign === 'update' ? `${fit.name} runs again, free` : '';
+  }
+  return { lines: [verdict, why], changed };
 }
 
 // What became of the campaign at the last release, from the product's saved fit.
@@ -77,19 +110,21 @@ export function campaignLine(fit) {
 
 // The card for a released product: how its people took it, the three asks, and the campaign. Null while
 // nobody has counted its fit.
-export function fitCard(product) {
+export function fitCard(product, s) {
   const fit = audienceOn() ? product.audienceFit : null;
   if (!fit || !AUDIENCE_WORDS[product.audience]) return null;
+  const next = missLine(fit.asks, rivalName(s, product));
   return h('div.fitcard', { dataset: { audience: product.audience } },
     h('div.fitline', null, audienceArt(product.audience, 48), h('div.fitwords', null,
       h('b.fitverdict', { text: verdictLine(product.audience, fit.met) }),
       askList(fit.asks, product.angle))),
-    missLine(fit.asks) ? h('div.small.fitnext', { text: missLine(fit.asks) }) : null,
+    next ? h('div.small.fitnext', { text: next }) : null,
     fit.name ? h('div.small.fitcampaign', { text: campaignLine(fit) }) : null);
 }
 
 // On a project being built: who it is for, the two asks already settled, and the third filling up.
-// Returns the element and `set(fit)`, which only moves what changed.
+// Returns the element and `set(fit, ads)`, which only moves what changed. `ads` is what its launch will run:
+// { price, cash } for a new product's agreed price, { free: name } for an update's campaign.
 export function fitProgress(id, fit, angle) {
   const [kind, approach, strength] = fit.asks;
   const rows = [kind, approach].map((a) => askRow(askLabel(a, angle), a.met));
@@ -97,17 +132,19 @@ export function fitProgress(id, fit, angle) {
   const fill = h('i');
   const mark = h('b');
   const figure = h('span.num');
-  const short = h('div.small.bad-t.fitshort', { hidden: true });
+  const adLine = h('div.small.fitads', { hidden: true });
   const makers = h('div.small.fitnext', { text: `${MAKERS[strength.stat]}.` });
   const el = h('div.fitcard.fitbuild', { dataset: { audience: id } },
     h('div.fitline', null, audienceArt(id, 28), h('b', { text: `For ${AUDIENCE_WORDS[id].name}` }), h('span.asks', null, ...rows)),
     h('div.fitthird', null, third, h('div.fittrack', null, fill, mark), figure),
-    makers, short);
+    makers, adLine);
   const thirdRow = { el: third, mark: third.querySelector('.askmark'), said: third.querySelector('.sr-only') };
-  // price: what a launch today would pay that the cash can't cover, or 0.
-  function set(next, price = 0) {
-    setText(short, price ? `Not enough cash for the ads: about ${fmtMoney(price)} today.` : '');
-    setHidden(short, !price);
+  function set(next, { price = null, cash = 0, free = null } = {}) {
+    const poor = price !== null && cash < price;
+    setText(adLine, free ? `${free} runs again when it ships, smaller and free.`
+      : price === null ? '' : `Ads at launch ${fmtMoney(price)}${poor ? '. Not enough cash for them today.' : ''}`);
+    toggleClass(adLine, 'bad-t', poor);
+    setHidden(adLine, !free && price === null);
     const a = next.asks[2];
     // The mark stands mid-track, so there is room to see how far past the need the work has gone.
     const full = a.need * 2;

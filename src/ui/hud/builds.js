@@ -4,14 +4,15 @@ import { h, setText, setHidden, toggleClass } from '../dom.js';
 import { createWire } from './beads.js';
 import { projectLabel, automatedProject } from '../panels/common.js';
 import { testWork, testWait } from '../firstTest.js';
-import { audienceOn, buildLine } from '../audience.js';
+import { audienceOn, buildLine, toldLines } from '../audience.js';
 import { audienceFit } from '../../sim/audience.js';
 
 const KINDS = new Set(['new', 'update']);
 const SHOWN = { desktop: 3, small: 2, phone: 1 };
 const ALMOST = 0.8;
-// How long a finished one stays, full.
+// How long a finished one stays, full; longer when the card says something changed.
 const SHIPPED_MS = 4000;
+const CHANGED_MS = 8000;
 
 export const built = (s) => (s.projects ?? []).filter((j) => KINDS.has(j.kind));
 export const share = (j) => (j.pointsNeeded > 0 ? Math.min(1, j.progress / j.pointsNeeded) : 0);
@@ -34,7 +35,7 @@ export function weeksLeft(j, pace) {
   return pace > 0 ? Math.max(1, Math.ceil((j.pointsNeeded - j.progress) / pace)) : null;
 }
 
-export function createBuilds({ open, watch, now = () => performance.now() }) {
+export function createBuilds({ open, openProduct = null, watch, now = () => performance.now() }) {
   const el = h('div.hud-builds', { 'data-occludes': '', hidden: true });
   // A phone has no room to unfold the list over the office, so "+N" opens the projects in Products instead.
   const more = h('button.hud-btn.hud-morebuilds', { type: 'button', hidden: true, onclick: () => { if (phone) open(first); else { all = !all; sig = ''; } } });
@@ -43,6 +44,8 @@ export function createBuilds({ open, watch, now = () => performance.now() }) {
   const seen = new Map();   // project id -> { week, progress, pace }
   let sig = '';
   let all = false;
+  // Updates that have just launched: product id -> its fit from before, until its card has said how it went.
+  const launches = new Map();
 
   function row(id) {
     const name = h('b.hud-bname');
@@ -50,21 +53,48 @@ export function createBuilds({ open, watch, now = () => performance.now() }) {
     const work = h('span.hud-bwork', { hidden: true });
     const wire = createWire('stamina');
     const who = h('span.hud-bwork.hud-bfit', { hidden: true });
-    const b = h('button.hud-build', {
-      type: 'button', onclick: () => open(id),
+    const told = [h('span'), h('span')];
+    const toldEl = h('span.hud-btold', { hidden: true }, ...told);
+    const r = { name, note, work, who, told, toldEl, wire, shippedAt: null, productId: null, changed: false };
+    r.el = h('button.hud-build', {
+      // A shipped update leads to its product.
+      type: 'button', onclick: () => (r.shippedAt !== null && r.productId && openProduct ? openProduct(r.productId) : open(id)),
       onpointerenter: () => watch(id), onpointerleave: () => watch(null), onfocus: () => watch(id), onblur: () => watch(null),
-    }, h('span.hud-bhead', null, name, note), work, wire.el, who);
-    return { el: b, name, note, work, who, wire, shippedAt: null };
+    }, h('span.hud-bhead', null, name, note), work, wire.el, who, toldEl);
+    return r;
+  }
+
+  function ship(r) {
+    r.shippedAt = now();
+    r.wire.set(100);
+    setText(r.note, 'Shipped!');
+    toggleClass(r.el, 'hud-shipped', true);
+    toggleClass(r.el, 'hud-stuck', false);
+  }
+
+  function tell(s, r) {
+    const prev = launches.get(r.productId);
+    launches.delete(r.productId);
+    const said = toldLines(s, s.products.find((p) => p.id === r.productId), prev);
+    if (!said) return;
+    r.changed = said.changed;
+    said.lines.forEach((line, i) => { setText(r.told[i], line); setHidden(r.told[i], !line); });
+    setHidden(r.work, true);
+    setHidden(r.who, true);
+    setHidden(r.toldEl, false);
+    toggleClass(r.el, 'hud-told', true);
   }
 
   return {
     el,
+    launched(productId, prev) { launches.set(productId, prev ?? null); },
     update(s, size) {
       // Another company's projects (a new game, a loaded save) are not these ones finishing.
       if (s !== company) {
         company = s;
         seen.clear();
         rows.clear();
+        launches.clear();
         el.replaceChildren();
         all = false;
         sig = '';
@@ -87,16 +117,12 @@ export function createBuilds({ open, watch, now = () => performance.now() }) {
         if (list.some((j) => j.id === id)) continue;
         const r = rows.get(id);
         const near = was.progress + Math.max(was.pace * 1.25, was.need * 0.2) >= was.need;
-        if (r && r.shippedAt === null && s.week !== was.week && near) {
-          r.shippedAt = now();
-          r.wire.set(100);
-          setText(r.note, 'Shipped!');
-          toggleClass(r.el, 'hud-shipped', true);
-        }
+        if (r && r.shippedAt === null && (launches.has(r.productId) || (s.week !== was.week && near))) ship(r);
         seen.delete(id);
       }
+      for (const r of rows.values()) if (r.shippedAt !== null && launches.has(r.productId)) tell(s, r);
       for (const [id, r] of rows) {
-        if (seen.has(id) || (r.shippedAt !== null && now() - r.shippedAt < SHIPPED_MS)) continue;
+        if (seen.has(id) || (r.shippedAt !== null && now() - r.shippedAt < (r.changed ? CHANGED_MS : SHIPPED_MS))) continue;
         r.el.remove();
         rows.delete(id);
         watch(null);
@@ -107,6 +133,7 @@ export function createBuilds({ open, watch, now = () => performance.now() }) {
       for (const j of order) {
         let r = rows.get(j.id);
         if (!r) { r = row(j.id); rows.set(j.id, r); }
+        r.productId = j.kind === 'update' ? j.productId : null;
         // A build whose work is done and waits for its question isn't stuck, whoever is on it.
         const waiting = testWait(s, j);
         const why = waiting ? null : stuckWhy(s, j);
@@ -127,7 +154,8 @@ export function createBuilds({ open, watch, now = () => performance.now() }) {
         toggleClass(r.el, 'hud-almost', !why && done >= ALMOST);
         r.wire.set(done * 100);
       }
-      const done = [...rows.values()].filter((r) => r.shippedAt !== null);
+      // A change comes first, since a phone shows only one.
+      const done = [...rows.values()].filter((r) => r.shippedAt !== null).sort((a, b) => b.changed - a.changed);
       const show = SHOWN[size] ?? SHOWN.desktop;
       const listed = [...done, ...order.map((j) => rows.get(j.id))];
       const open_ = all && !phone;

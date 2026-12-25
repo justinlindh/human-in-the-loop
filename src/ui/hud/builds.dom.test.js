@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { createGame } from '../../sim/index.js';
+import { B } from '../../sim/balance.js';
 import { createBuilds, stuckWhy, weeksLeft } from './builds.js';
 
 vi.hoisted(() => vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({}) }))));
@@ -70,6 +71,34 @@ describe('what is being built', () => {
     t = 5000;
     builds.update(s, 'desktop');
     expect(builds.el.hidden).toBe(true);
+  });
+
+  it('says how a shipped update went, puts a change first, and leads to the product', () => {
+    B.audience.enabled = true;
+    let t = 0;
+    const opened = [];
+    const builds = createBuilds({ open: () => {}, openProduct: (id) => opened.push(id), watch: () => {}, now: () => t });
+    document.body.append(builds.el);
+    const stats = { features: 1, polish: 1, reliability: 1, novelty: 1 };
+    const s = game([job(), job({ id: 'u1', kind: 'update', name: 'Mailer', productId: 'p1', progress: 5, stats })]);
+    const asks = (polish, have) => [{ key: 'kind', want: 'everyday', met: true }, { key: 'approach', met: true }, { key: 'strength', stat: 'polish', need: 27, have, met: polish }];
+    s.products = [{ id: 'p1', name: 'Mailer', category: 'email', audience: 'everybody', version: 2, stats,audienceFit: { met: 3, asks: asks(true, 28), name: 'Paid Ads', campaign: 'update', cost: 0 } }];
+    builds.update(s, 'desktop');
+    s.week += 1;
+    s.projects = [];
+    builds.launched('p1', { met: 2, asks: asks(false, 22) });
+    builds.update(s, 'phone');
+    const card = builds.el.querySelector('.hud-build.hud-told');
+    expect(card.querySelector('.hud-btold').textContent).toBe('Everybody loves it now: 3 of 3, was 2Polish made it: 28% of 27%');
+    card.click();
+    expect(opened).toEqual(['p1']);
+    t = 6000;
+    builds.update(s, 'phone');
+    expect(builds.el.querySelector('.hud-build.hud-told')).not.toBeNull();
+    t = 9000;
+    builds.update(s, 'phone');
+    expect(builds.el.querySelector('.hud-build.hud-told')).toBeNull();
+    B.audience.enabled = false;
   });
 
   it('opens Products from "+N" on a phone instead of stacking rows over the office', () => {
