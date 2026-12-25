@@ -2,7 +2,7 @@ import { emitMomentTalk, momentTalkSystem } from './moment-talk.js';
 import { B } from './balance.js';
 import { exitMrr } from './endgame.js';
 import { chance, pick, weighted } from './rng.js';
-import { registerAction, registerSystem, decisionGateOpen } from './registry.js';
+import { registerAction, registerSystem, decisionGateOpen, detailsOf } from './registry.js';
 import { newId } from './util.js';
 import { hasMentor, menteeOf, hireProblem } from './staff.js';
 import { liveProducts } from './projects.js';
@@ -64,7 +64,8 @@ export function fillText(state, rng, text, subjectId, vars = null) {
   const person = state.staff.find((p) => p.id === subjectId) ?? state.candidates?.find((c) => c.id === subjectId);
   const product = state.products.find((p) => p.id === subjectId);
   const v = vars ?? decisionVars(state, rng, subjectId);
-  return periodText(state, text)
+  const own = Object.entries(v.fill ?? {}).reduce((t, [key, words]) => t.replaceAll(`{${key}}`, words), periodText(state, text));
+  return own
     .replaceAll('{name}', person?.name ?? 'Someone')
     .replaceAll('{founder}', v.founder ?? 'A founder')
     .replaceAll('{product}', v.product ?? product?.name ?? liveProducts(state).at(-1)?.name ?? 'production')
@@ -179,9 +180,13 @@ export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, a
     }
   }
   if (state.flags.deskWait) delete state.flags.deskWait[waitKey];
+  const details = detailsOf(state, eventId, subjectId);
+  if (details === null) return false;
+  if (details?.subjectId !== undefined) subjectId = details.subjectId;
   if (spaced) state.flags.lastDecisionWeek = state.week;
   if (ev.marks) state.flags[ev.marks] = state.week;
   const vars = own ?? decisionVars(state, ctx.rng, subjectId);
+  if (details?.fill) vars.fill = details.fill;
   takeIncident(state, eventId, vars);
   const { size, agree } = decisionSize(state, { eventId, subjectId, vars });
   // A small decision doesn't stop the clock: it opens in Yak as a prompt. One the player asked to see, or that
@@ -196,10 +201,11 @@ export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, a
     title: fill(ev.title),
     text: fill(text ?? ev.text),
     choices: ev.choices.map((c, i) => {
-      const why = choiceBlocker(state, c, subjectId);
+      const why = details?.blocked?.[c.effects?.renew ?? c.effects?.letOut] ?? choiceBlocker(state, c, subjectId);
       return { label: fill(c.label), hint: fill(firstTestHint(state, c)), available: !why, reason: why, agree: agree[i] };
     }),
     stage: ev.stage ? { ...ev.stage, ...stageTile(state, ev.stage.anchor, subjectId) } : null,
+    ...details?.fields,
   };
   noteFirstAskSeen(state, eventId);
   ctx.emit({ type: 'decision' });
@@ -564,7 +570,7 @@ function raiseLine(state, fx, subjectId) {
   return parts.length ? `Payroll: ${parts.join(', ')}.` : null;
 }
 
-registerAction('resolveDecision', (ctx, { choice }) => {
+registerAction('resolveDecision', (ctx, { choice, productId }) => {
   const { state } = ctx;
   const d = state.pendingDecision;
   if (!d) return { ok: false, reason: 'No decision pending' };
@@ -573,10 +579,14 @@ registerAction('resolveDecision', (ctx, { choice }) => {
   const c = ev.choices[choice];
   const why = choiceBlocker(state, c, d.subjectId);
   if (why) return { ok: false, reason: why };
+  // "Another one" on a renewal needs the product the player picked from the card's list.
+  const other = c.effects?.renew === 'other';
+  if (other && !d.renewal?.others.some((x) => x.productId === productId)) return { ok: false, reason: 'Pick a product' };
+  const subjectId = other ? productId : d.subjectId;
   state.pendingDecision = null;
-  ctx.emit({ type: 'decisionResolved', eventId: d.eventId, choice, subjectId: d.subjectId ?? null });
-  if (c.outcome) ctx.emit({ type: 'toast', text: fillText(state, ctx.rng, c.outcome, d.subjectId, d.vars), tone: 'info' });
-  applyEffects(ctx, c.effects, d.subjectId, d.eventId, d.vars);
+  ctx.emit({ type: 'decisionResolved', eventId: d.eventId, choice, subjectId: subjectId ?? null });
+  if (c.outcome) ctx.emit({ type: 'toast', text: fillText(state, ctx.rng, c.outcome, subjectId, d.vars), tone: 'info' });
+  applyEffects(ctx, c.effects, subjectId, d.eventId, d.vars);
   // A granted item is paid for by the choice's cash when it has any, so it is placed without charging again.
   if (c.grant) {
     placeNow(ctx, c.grant.item, findSpot(layoutOf(state), state.office.placed, c.grant.item));

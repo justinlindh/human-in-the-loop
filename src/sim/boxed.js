@@ -86,7 +86,10 @@ export function ageInstalls(p) {
   return aged;
 }
 
-export const installedCustomers = (p) => p.customers + (p.boxed?.installed ?? 0);
+// What one more copy sold brings in once it is made and the retailer has its share.
+export const copyBrings = () => B.preinternet.price * (1 - B.preinternet.retailerShare) - B.preinternet.unitCost;
+
+export const installedCustomers =(p) => p.customers + (p.boxed?.installed ?? 0);
 export const boxRevenue = (state) => state.products.reduce((n, p) => n + (p.boxed && !p.killed
   && (p.boxed.salesWeek === state.week || p.boxed.salesWeek === state.week - 1) ? p.boxed.weeklyNet : 0), 0);
 const liveBox = (p) => !!p?.boxed && !p.killed;

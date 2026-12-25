@@ -39,6 +39,7 @@ import { advice } from './advisors.js';
 import { companyChoices, costlyChoices } from './sizes.js';
 import { careerPaths } from './progression.js';
 import { AUDIENCES, bestAudience } from './audience.js';
+import { paceOn } from './pace.js';
 
 // Where the events of the bots' own dispatches go while botTurn or botDecide runs (null: dropped).
 let sink = null;
@@ -326,10 +327,12 @@ let humansOnly = false;
 const stalled = (s, j) => !crewOf(s, j).length && !(!humansOnly && s.automation.engineering.level > 0 && AUTOMATED_KINDS.has(j.kind));
 
 // Starts updates only when no stalled project is already waiting, and cancels optional projects that have
-// sat stalled (nobody on them and no automation) for botCancelUnstaffedWeeks.
+// sat stalled (nobody on them and no automation) for botCancelUnstaffedWeeks. Under B.pace the office suggests the
+// updates, and one the bot agreed to stays.
 function maintainProducts(s) {
+  const optional = paceOn() ? ['craft', 'refactor'] : ['update', 'craft', 'refactor'];
   for (const j of [...s.projects]) {
-    if (['update', 'craft', 'refactor'].includes(j.kind) && stalled(s, j) && s.week - j.startedWeek >= B.botCancelUnstaffedWeeks) {
+    if (optional.includes(j.kind) && stalled(s, j) && s.week - j.startedWeek >= B.botCancelUnstaffedWeeks) {
       dispatch(s, { type: 'cancelProject', projectId: j.id });
     }
   }
@@ -340,7 +343,7 @@ function maintainProducts(s) {
   for (const p of liveProducts(s)) {
     const busy = s.projects.some((j) => j.productId === p.id);
     if (p.migrationDueWeek !== null && !busy) dispatch(s, { type: 'startProject', kind: 'migration', productId: p.id });
-    else if (p.novelty < 3 && !busy && s.cash > 50000 && !waiting() && (automated || free())) dispatch(s, { type: 'startProject', kind: 'update', productId: p.id });
+    else if (!paceOn() && p.novelty < 3 && !busy && s.cash > 50000 && !waiting() && (automated || free())) dispatch(s, { type: 'startProject', kind: 'update', productId: p.id });
   }
   if (s.comprehensionDebt > 40 && !s.projects.some((j) => j.kind === 'refactor') && !waiting() && free()) dispatch(s, { type: 'startProject', kind: 'refactor' });
 }
@@ -528,7 +531,7 @@ function takeOffers(s, noHelper = () => {}) {
   const failing = needsSignals(s).weakProducts.map((w) => w.productId);
   if (s.outage?.unrecoverable && !failing.includes(s.outage.productId)) failing.push(s.outage.productId);
   for (const productId of failing) {
-    const fixable = productCauses(s, productId).filter((c) => c.fix);
+    const fixable = productCauses(s, productId).filter((c) => c.fix && !(paceOn() && c.fix === 'update'));
     // A list of nothing but burnt-out people is as good as an empty one.
     const spent = new Set(s.staff.filter((p) => p.mood === 'burnout').map((p) => p.id));
     const alone = fixable.filter((c) => c.fix === 'staff' && c.helpers.every((h) => spent.has(h.staffId)));
@@ -654,15 +657,26 @@ export function botAsks(s, { onEvents = null } = {}) {
   } finally { sink = prev; }
 }
 
+// The bots renew what the office suggests, the follower any product on the card, and every bot releases what is done.
+// Null when another card is open.
+function aboutRenewal(name, s) {
+  const d = s.pendingDecision;
+  const at = (key, value) => EVENTS[d.eventId].choices.findIndex((c) => c.effects?.[key] === value);
+  if (d.release) return { choice: at('letOut', 'release') };
+  if (!d.renewal) return null;
+  const { productId } = name === 'follower' ? anyOf(s, 'renewal', [d.renewal, ...d.renewal.others]) : d.renewal;
+  return productId === d.renewal.productId ? { choice: at('renew', 'agree') } : { choice: at('renew', 'other'), productId };
+}
+
 export function botDecide(name, s, { onEvents = null } = {}) {
   const prev = sink;
   sink = onEvents;
   let bridges = 0;
   try {
     for (let guard = 0; s.pendingDecision && guard < 5; guard++) {
-      const pickIdx = pickDecision(s, CHOOSERS[name]);
+      const { choice: pickIdx, productId } = aboutRenewal(name, s) ?? { choice: pickDecision(s, CHOOSERS[name]) };
       if (s.pendingDecision.eventId === 'bridge_loan' && pickIdx === 0) bridges++;
-      const res = dispatch(s, { type: 'resolveDecision', choice: pickIdx });
+      const res = dispatch(s, { type: 'resolveDecision', choice: pickIdx, ...(productId ? { productId } : {}) });
       if (!res.ok) for (let c = 0; c < 4 && s.pendingDecision; c++) dispatch(s, { type: 'resolveDecision', choice: c });
     }
   } finally {

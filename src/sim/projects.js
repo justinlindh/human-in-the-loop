@@ -29,6 +29,9 @@ import { newInventory, applyMaster, launchEvent } from './boxed.js';
 import { announceLaunch, recordRelease, releaseFigures } from './launch-note.js';
 import { scoreParts, newReason, updateReason } from './score-reason.js';
 import { audienceCampaign, isAudience, releaseToAudience } from './audience.js';
+import { paceOn } from './pace.js';
+import { relaunchFor } from './products.js';
+import { addExtraWork, holdRenewal, inExtraWeeks, renewedScore } from './renewal.js';
 
 const STAT_LABEL = { features: 'Features', polish: 'Polish', reliability: 'Reliability', novelty: 'New ideas' };
 
@@ -47,11 +50,10 @@ export const findProduct = (state, id) => state.products.find((p) => p.id === id
 // A product's work with an update's added to it.
 export const updatedStats = (product, update) => Object.fromEntries(STATS.map((st) => [st, product.stats[st] * B.updateKeeps + update.stats[st]]));
 
-// Scores a finished project. Quality is stat points per point of effort (the team's skill mix),
-// judged against a bar that rises each year the project started, up to a cap; combo fit and trends add or subtract a flat amount.
-// Uses rng for per-outlet noise.
-// `remember` is for reviews the player will see: their quotes join the run's memory (see pressReviews).
-export function reviewScore(state, project, { remember = false } = {}) {
+// What reviewers make of a finished project's work, before each outlet's own taste. Quality is stat points per point of
+// effort (the team's skill mix), judged against a bar that rises each year the project started, up to a cap; combo fit and
+// trends add or subtract a flat amount.
+export function judgeWork(state, project) {
   const stats = project.stats;
   const total = sum(STATS, (st) => stats[st]);
   const yearIndex = marketYear(state, project.startedWeek ?? state.week);
@@ -64,11 +66,18 @@ export function reviewScore(state, project, { remember = false } = {}) {
   const starved = BALANCED.filter((st) => total <= 0 || stats[st] / total < B.balancePenaltyBelow);
   const pulls = { quality: B.reviewScale * (quality / bar - 1), fit: B.fitScoreScale * (fit - 1), balance: -B.balancePenalty * starved.length };
   const base = clamp(B.reviewBase + pulls.quality + pulls.fit + pulls.balance, 1, 10);
-  const reviews = pressReviews(state, base, { update: project.kind === 'update', remember });
-  return { score: meanScore(reviews), reviews, base, fit, quality, pulls, starved, bar, combo, trend };
+  return { base, fit, quality, pulls, starved, bar, combo, trend };
 }
 
-const BALANCED = ['features', 'polish', 'reliability'];
+// Scores a finished project. Uses rng for per-outlet noise.
+// `remember` is for reviews the player will see: their quotes join the run's memory (see pressReviews).
+export function reviewScore(state, project, { remember = false } = {}) {
+  const made = judgeWork(state, project);
+  const reviews = pressReviews(state, made.base, { update: project.kind === 'update', remember });
+  return { score: meanScore(reviews), reviews, ...made };
+}
+
+export const BALANCED =['features', 'polish', 'reliability'];
 
 // The product score is the outlets' mean at the precision the game shows.
 const meanScore = (reviews) => round(sum(reviews, (r) => r.score) / reviews.length, 1);
@@ -140,6 +149,12 @@ function baseProject(state, fields) {
   };
 }
 
+// The project that updates a product, started this week.
+export const updateProject = (state, pr) => ({
+  kind: 'update', name: `${pr.name} v${pr.version + 1}`, category: pr.category, angle: pr.angle, model: pr.model, size: pr.size, productId: pr.id,
+  pointsNeeded: (B.sizes[pr.size].points * B.updatePointsMult) * (1 + B.pointsGrowthPerYear * marketYear(state)),
+});
+
 function validateNew(state, a) {
   const size = B.sizes[a.size];
   if (!size) return 'Unknown size';
@@ -180,11 +195,10 @@ registerAction('startProject', (ctx, a) => {
     if (a.kind === 'migration' && pr.migrationDueWeek === null) return { ok: false, reason: 'No migration needed' };
     if (state.projects.some((j) => j.productId === pr.id && j.kind === a.kind)) return { ok: false, reason: 'Already in progress' };
     if (!freeBuilders(state)) return { ok: false, reason: 'Nobody is free to build it' };
-    const isUpdate = a.kind === 'update';
-    project = baseProject(state, {
-      kind: a.kind, name: isUpdate ? `${pr.name} v${pr.version + 1}` : `${pr.name} migration`,
-      category: pr.category, angle: pr.angle, model: isUpdate ? pr.model : (state.flags[`migrateTo_${pr.id}`] ?? pr.model), size: pr.size, productId: pr.id,
-      pointsNeeded: (isUpdate ? B.sizes[pr.size].points * B.updatePointsMult : B.migrationPoints) * (1 + B.pointsGrowthPerYear * yearIndex),
+    project = baseProject(state, a.kind === 'update' ? updateProject(state, pr) : {
+      kind: a.kind, name: `${pr.name} migration`,
+      category: pr.category, angle: pr.angle, model: state.flags[`migrateTo_${pr.id}`] ?? pr.model, size: pr.size, productId: pr.id,
+      pointsNeeded: B.migrationPoints * (1 + B.pointsGrowthPerYear * yearIndex),
     });
   } else if (a.kind === 'refactor' || a.kind === 'craft') {
     if (state.projects.some((j) => j.kind === a.kind)) return { ok: false, reason: 'Already in progress' };
@@ -289,17 +303,20 @@ function complete(ctx, j) {
     // as it was.
     const review = reviewScore(state, j);
     const prevScore = pr.score;
-    const target = clamp(pr.score + review.base - (pr.reviewBase ?? pr.score), 1, 10);
+    const work = scoreParts(state, j, team, review);
+    const renewed = paceOn() ? renewedScore(j, pr, work, review.base) : null;
+    const target = renewed ? renewed.target : clamp(pr.score + review.base - (pr.reviewBase ?? pr.score), 1, 10);
     pr.reviewBase = review.base;
     // Seeded from things fixed to the product (its launch week, version and place in the product list), never its
     // id, so ids handed out elsewhere cannot change the scores an update gets.
     const shown = createRng(state.seed * 7577 + state.week * 131 + (pr.launchedWeek ?? 0) * 97 + pr.version * 13 + state.products.indexOf(pr) * 7919);
     const reviews = pressReviews(state, target, { update: true, centered: true, rng: shown, remember: true });
-    Object.assign(pr, { score: meanScore(reviews), reviews, version: pr.version + 1, novelty: Math.min(10, pr.novelty + B.updateFreshness), wrapperHit: false });
+    Object.assign(pr, { score: meanScore(reviews), reviews, version: pr.version + 1, novelty: Math.min(10, Math.max(pr.novelty + B.updateFreshness, renewed ? pr.releaseFreshness ?? 0 : 0)), wrapperHit: false });
     pr.releaseFreshness = pr.novelty;
+    if (renewed) pr.relaunch = relaunchFor(state, pr);
     pr.ownerId = ownerFrom(team) ?? pr.ownerId;
     noteRelease(state, pr);
-    const made = scoreParts(state, j, team, review);
+    const made = renewed?.parts ?? work;
     Object.assign(pr, { scoreReason: updateReason(pr.score, prevScore, made, pr.scoreParts ?? null, pr.version), scoreParts: made });
     const prevAudienceFit = pr.audienceFit ?? null;
     releaseToAudience(state, pr, { first: false });
@@ -365,6 +382,7 @@ export function projectsSystem(ctx) {
       const bonus = reviews && st === 'reliability' ? 1 + B.reviewsReliabilityBonus : 1;
       j.stats[st] += gained[st] * speed * f * bonus;
     }
+    if (inExtraWeeks(state, j)) addExtraWork(j, gained);
     j.progress = Math.min(j.pointsNeeded, j.progress + step * f);
     j.agentEffort = (j.agentEffort ?? 0) + (ctx.weekAgentEffort?.[j.id] ?? 0) * speed * f;
     const top = [...(ctx.contributors?.[j.id] ?? [])]
@@ -375,7 +393,7 @@ export function projectsSystem(ctx) {
       if (n > 0) ctx.emit({ type: 'bubble', staffId: c.staffId, text: `+${n} ${STAT_LABEL[best]}`, tone: best });
     }
     if (j.progress < j.pointsNeeded) openingBeats(ctx, j);
-    else if (!holdFirstLaunch(state, j)) complete(ctx, j);
+    else if (!holdFirstLaunch(state, j) && !holdRenewal(ctx, j)) complete(ctx, j);
   }
 }
 
@@ -412,7 +430,9 @@ const CANCEL_LINES = [
 
 // Cancels an unfinished project: progress is lost, nothing is refunded, its people go idle, and campaigns
 // aimed at it end. Someone who worked on it (or a founder) says so in Yak.
-registerAction('cancelProject', (ctx, { projectId }) => {
+registerAction('cancelProject', (ctx, { projectId }) => cancelProject(ctx, projectId));
+
+export function cancelProject(ctx, projectId) {
   const { state } = ctx;
   const j = state.projects.find((x) => x.id === projectId);
   if (!j) return { ok: false, reason: 'No such project' };
@@ -428,4 +448,4 @@ registerAction('cancelProject', (ctx, { projectId }) => {
   state.projects = state.projects.filter((x) => x.id !== j.id);
   if (voice) emitChat(ctx, { person: voice, text: pick(ctx.rng, CANCEL_LINES).replaceAll('{project}', j.name) });
   return { ok: true };
-});
+}

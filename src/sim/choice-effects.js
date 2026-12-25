@@ -51,7 +51,7 @@ export const MEASURED = {
   modelBoost: null, workPolicy: ['The work policy changes', null], nocMode: ['Who watches the systems changes', null],
   mission: ['Your mission is set', null], adoptPet: ['A pet joins the office', true], win: ['The game ends', null],
   openOffer: ['An offer to buy the company opens', null], efficiencyCuts: null, dotcom: null, preinternet: null,
-  moonshot: null, lastBet: null, aiInterview: null, legacyPolish: null, resign: null, funding: null,
+  moonshot: null, lastBet: null, aiInterview: null, legacyPolish: null, resign: null, funding: null, renew: null, letOut: null,
   userTest: (v, state) => ({ watch: ['A week later, with better reviews', null],
     skip: [firstTestDone(state) ? 'Launches right away' : 'Launches about a week sooner', true] }[v] ?? null),
 };

@@ -1067,6 +1067,26 @@ staff · raised by a rule
 | Aggressive Bossa Nova | a music night (aggressive bossa nova) |
 | Sad Lo-fi | a music night (sad lofi) |
 
+## Let's renew [product] `renewal_offer`
+
+leadership · raised by a rule
+
+| Choice | Effects |
+|---|---|
+| Agree | renew: agree |
+| Another one | renew: other |
+| Not now | renew: later |
+
+## Is [product] ready? `renewal_release`
+
+leadership · raised by a rule · about one of your live products
+
+| Choice | Effects |
+|---|---|
+| Keep working on it | letOut: extend |
+| Release it anyway | letOut: release |
+| Drop it | letOut: drop |
+
 ## Project [moonshot] `moonshot_pitch`
 
 leadership · raised by a rule · staged: printout

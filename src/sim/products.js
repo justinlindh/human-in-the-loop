@@ -22,6 +22,7 @@ import { ageInstalls, installedCustomers, sellBoxes } from './boxed.js';
 import { addDeal, flushDeals } from './deals.js';
 import { clearSoldDesks } from './left-behind.js';
 import { fitAppeal } from './audience.js';
+import { ageing, relaunchLeft, upkeepOf } from './pace.js';
 
 // Addressable customers in a category right now: the AI market grows toward full size over the early years.
 export function marketSize(state, category) {
@@ -39,7 +40,7 @@ export function productAppeal(state, product) {
     * B.appealScale * (B.sizeAppeal[product.size] ?? 1)
     * (1 + B.marketingAppeal * Math.min(B.teamCounted, sum(onAssignment(state, 'marketing'), (p) => outputMult(state, p) * goodSkill(p, 'novelty'))));
   if (cat.compliance && model && !model.complianceOk) appeal *= B.enterpriseComplianceMult;
-  appeal *= fitAppeal(product);
+  appeal *= fitAppeal(product) * (1 + relaunchLeft(state, product) * (product.relaunch?.pull ?? 0));
   // In the Plateau everyone has the same AI, so polish and a trusted brand are what set a product apart.
   if (eraAtLeast(state, 'plateau')) {
     const total = product.stats.features + product.stats.polish + product.stats.reliability + product.stats.novelty;
@@ -87,7 +88,7 @@ export function supportLoad(state) {
 }
 
 // The maintenance capacity the live products need a week.
-export const maintenanceNeed = (state) => sum(liveProducts(state), (p) => B.maintenancePerProduct + installedCustomers(p) * B.maintenancePerCustomer)
+export const maintenanceNeed = (state) => sum(liveProducts(state), (p) => upkeepOf(installedCustomers(p)))
   * Math.max(0, 1 + perk(state, 'maintenanceNeed'));
 
 // How much someone closes: the seller's strength this week, by how well they build a case.
@@ -138,8 +139,15 @@ export const takenByRival = (state, p, c = competition(state, p)) =>
 
 // The share of the people it could still win that join in a week.
 export const joinRate = (state, p, force) => (B.acquisitionRate + B.hypeAcquisition * p.hype + force.salesBoost) * (1 + state.brand / 200)
-  * Math.max(0, 1 + modifierBonus(state, 'acquisition')) * force.pathAcquisition * dotcomAcquisition(state)
+  * Math.max(0, 1 + modifierBonus(state, 'acquisition')) * force.pathAcquisition * dotcomAcquisition(state) * (1 + B.pace.renewal.launchJoin * relaunchLeft(state, p))
   * (p.boxed || state.era.id !== 'dotcom' ? 1 : 1 + itemBonus(state, 'bannerAcquisition'));
+
+// The second launch a renewal of this product gets if it comes out this week: { until, pull }.
+export function relaunchFor(state, p) {
+  const { launchWeeks, launchPull, launchScore: [none, all], launchShare } = B.pace.renewal;
+  const share = installedCustomers(p) / Math.max(1, marketSize(state, p.category));
+  return { until: state.week + launchWeeks, pull: launchPull * clamp((p.score - none) / (all - none), 0, 1) * clamp(1 - share / launchShare, 0, 1) };
+}
 
 // Copies of a boxed product buyers ask for in a week.
 export const boxDemand = (state, p, target, rate) => Math.max(0, target - p.boxed.installed) * Math.min(1, rate) * (1 + itemBonus(state, 'retailDemand'))
@@ -234,7 +242,7 @@ export function productsSystem(ctx) {
     p.health = clamp(p.health, 0, 100);
     p.uptime = inOutage ? 0 : uptimeAt(state, p.health);
 
-    p.novelty = Math.max(0, p.novelty - B.noveltyDecay);
+    p.novelty = Math.max(0, p.novelty - ageing(shortfall));
     p.mrr = p.customers * customerPays(p, force);
   });
   const weight = sum(sellers, (p) => closing(state, p));

@@ -61,7 +61,7 @@ export const EFFECT_KEYS = [
   'clones', 'priceHike', 'vendorOutage', 'migrateOff', 'modelBoost', 'cond', 'gamble',
   'later', 'modifier', 'followUp', 'awayWeeks', 'setAutomation', 'automationBump', 'pivot', 'teamSalaryPct',
   'consultants', 'clearOutage', 'postmortem', 'buyItem', 'upgradeItem', 'openOffer', 'workPolicy', 'adoptPet', 'rivalHit', 'rivalFate',
-  'mission', 'purpose', 'ransom', 'backupRestore', 'chat', 'teamStrain', 'efficiencyCuts', 'ownerFlag', 'strain', 'nocMode', 'robot', 'funding', 'userTest',
+  'mission', 'purpose', 'ransom', 'backupRestore', 'chat', 'teamStrain', 'efficiencyCuts', 'ownerFlag', 'strain', 'nocMode', 'robot', 'funding', 'userTest', 'renew', 'letOut',
 ];
 
 // What a way of funding the company has over the founders' savings, in the words its card uses.
@@ -1211,6 +1211,30 @@ const list = [
       { label: 'Motivational Polka', hint: 'Accordion. Relentless positivity', effects: { musicNight: 'motivational_polka' }, outcome: 'The accordion starts. Finance joins in first, which surprises everyone.' },
       { label: 'Aggressive Bossa Nova', hint: 'Smooth, but with intent', effects: { musicNight: 'aggressive_bossa_nova' }, outcome: 'It is gentle. It is also somehow a threat. People sway carefully.' },
       { label: 'Sad Lo-fi', hint: 'Beats to reflect on the roadmap to', effects: { musicNight: 'sad_lofi' }, outcome: 'Everyone nods slowly. One person dances like no one is watching. Everyone is watching.' },
+    ],
+  },
+  // Renewing products, under B.pace. {gain} is what it brings a month and {work} how long it takes; {score}, {was} and
+  // {why} say what a finished version would lose. See src/sim/renewal.js.
+  {
+    id: 'renewal_offer', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, waits: true, size: 'ordinary', defaultChoice: 2,
+    when: () => true,
+    title: 'Let\'s renew {product}',
+    text: '{product} is starting to show its age. A new version would bring in about {gain} more a month than leaving it alone. {work}',
+    choices: [
+      { label: 'Agree', hint: 'The office puts free people on it. You can change who', effects: { renew: 'agree' }, outcome: '{product} gets a new version. Someone has already renamed the branch twice.' },
+      { label: 'Another one', hint: 'Pick a different product', effects: { renew: 'other' }, outcome: '{product} it is. The office pretends that was its second choice all along.' },
+      { label: 'Not now', hint: 'Nothing is renewed. The office asks again in a few months', effects: { renew: 'later' }, outcome: 'Fine. {product} goes back to being a classic.' },
+    ],
+  },
+  {
+    id: 'renewal_release', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: 'randomProduct', waits: true, size: 'ordinary', defaultChoice: 1,
+    when: () => true,
+    title: 'Is {product} ready?',
+    text: 'The new {product} is done, but it would score {score} instead of {was}: {why}. Nobody has pressed the button yet.',
+    choices: [
+      { label: 'Keep working on it', hint: '{extra} more weeks with the same people. It can win back the old score', effects: { letOut: 'extend' }, outcome: '{extra} more weeks. The team takes the "almost done" sign down again.' },
+      { label: 'Release it anyway', hint: 'It comes out now, with the lower score', effects: { letOut: 'release' }, outcome: 'Out it goes. Done is a feature too.' },
+      { label: 'Drop it', hint: 'The work is lost and the old version stays', effects: { letOut: 'drop' }, outcome: 'The old {product} stays. It never knew how close it came.' },
     ],
   },
   // The moonshot lab: funded from Consolidation, checked on every 26 weeks, and opened after two years.
