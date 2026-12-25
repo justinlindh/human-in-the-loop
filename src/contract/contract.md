@@ -98,7 +98,8 @@ Product = {
   userTest,      // null, or { problem, fixed }, copied from its project at launch (see "The first user test")
   scoreReason,   // saved; why the last version shipped scored what it did (see "Why a launch scored what it did"); null for an acquired product, and in a save without it until the next release
   scoreParts,    // saved; what that score was made of, kept so the next update can be compared with it. sim's own: UI and render never read it
-  launchNote,    // boolean, saved; true from a launch without a card until the player dismisses its note (see "Which launches get a card"); false in a save without it
+  release,       // saved; its last launch or update as it was on the day (see "What a launch and an update show"); null for an acquired product
+  launchNote,    // boolean, saved; true from a launch or update without a card until the player dismisses its note (see "Which launches get a card"); false in a save without it
   audience, audienceFit,   // saved; who it is for and how well it fits them (see "Who a product is for"); both null in a save without them
 }
 ```
@@ -1250,16 +1251,37 @@ scoreReason: { cause, effect, text }   // on the launch event, and on the produc
 
 ```js
 launch.card: boolean                              // on the launch event: true when this launch deserves the card that stops the clock
-product.launchNote: boolean                       // saved; true from a new product's launch with card false until the player dismisses the note
+product.launchNote: boolean                       // saved; true from a launch or update with card false until the player dismisses the note
 { type: 'dismissLaunchNote', productId }          // -> { ok: true }; clears it. Refused with 'No note for that product' when there is none
 ```
 
-- `card` is true for the company's first product, the first one it launches in a category, a score of 9 or more or under 5, and a boxed product that waits for its first order (`orderPending`). An update never gets a card: its `card` is false, and it leaves no note.
+- `card` is true for the company's first product, the first one it launches in a category, a score of 9 or more or under 5, and a boxed product that waits for its first order (`orderPending`). An update never gets a card: its `card` is false, and it leaves a note.
 - Only launches the player made count as "first": products that came with a company the player took over or bought don't, and they start without a note.
 - The sim decides, so UI, the attention clock and the pacing tools all follow the same rule. It draws no game randomness.
 - **The note stays until the player dismisses it,** at any speed and through a save and a load. It doesn't stop the clock and holds no question back. It goes when the product is shut down or sold.
-- UI shows one note at a time, the newest by `launchedWeek`, with the number of others waiting. Pressing it opens the full card.
-- **The quiet after it:** a new product's launch with `card` false starts the attention clock's quiet run, as the closing of a card does.
+- UI shows one note at a time, the newest by `release.week` (`launchedWeek` in a save without it), with the number of others waiting. Pressing it opens the full card.
+- A product has one note at most: the next update's takes the place of the one before.
+- **The quiet after it:** a new product's launch with `card` false starts the attention clock's quiet run, as the closing of a card does. An update's doesn't.
+
+### What a launch and an update show (#3205)
+
+The four stats the player watched grow stay visible on launch day, and an update shows what it changed. The numbers and the wording are the designer's, on #3205.
+
+```js
+product.release: null | {
+  week, version, score,     // of the last launch or update
+  stats,                    // { features, polish, reliability, novelty }: the points on that day, after everything the launch adds
+  before,                   // null for a launch; for an update { score, stats, audienceFit }, as they were just before it
+}
+```
+
+- **It is a record of the day and never changes afterwards.** `product.stats`, `score` and `audienceFit` can, so the launch card, the note and the product page read `release` for these figures. A card opened later, or after a load, says the same as on the day.
+- It is set before the `launch` event goes out.
+- **UI shows the points,** rounded to whole numbers, and works out the change from the rounded ones, so that the sum on the screen is right. It never shows a share for a stat, apart from the audience's own line.
+- **A drop is shown as clearly as a rise.** Below 5% either way, the numbers stay but don't stand out.
+- **A save without it** starts with the product's stats, score and version of that moment, `week` null and `before` null: the four stats show without a change until the next update. An acquired product keeps null until its first update, whose `before` holds what the company bought.
+- When an update's reason is too little of one quality, its `scoreReason.text` ends in "this time" ("Not enough polish this time"), because the product as a whole can still have enough.
+- Reading and saving it draws no game randomness, and no score or rule changes.
 
 ### The first $1M month (#2817)
 
