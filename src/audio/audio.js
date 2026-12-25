@@ -243,6 +243,8 @@ export function createAudio({ quality = 'high' } = {}) {
     addEventListener('hitl:launchScene', (e) => runD(director.launchScene(e.detail, now())));
     addEventListener('hitl:spotlight', (e) => runD(director.sceneChange(e.detail, now())));
     addEventListener('hitl:ambitionScene', (e) => runD(director.ambitionScene(e.detail, now())));
+    addEventListener('hitl:ambitionStep', (e) => runD(director.ambitionStep(e.detail, now())));
+    addEventListener('hitl:ambitionCheer', (e) => runD(director.ambitionCheer(e.detail, stateNow(), now())));
     addEventListener('hitl:characterClick', (e) => runD(director.poke(e.detail?.staffId, stateNow(), now())));
     addEventListener('hitl:audioSettings', (e) => {
       const d = e.detail ?? {};
