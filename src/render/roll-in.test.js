@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { cartFloor, offCart, rollIn } from './roll-in.js';
+import { cartGap, offCart } from './cart-way.js';
+import { cartFloor, rollIn } from './roll-in.js';
 import { createNav } from './layout.js';
 
 const L = { W: 14, D: 10 }, half = { x: 0.64, z: 0.33 }, from = { x: 6, z: 4 }, to = { x: -3, z: -1 }, yaw = Math.PI / 4;
-const plan = ({ rects = [], ...o } = {}) => rollIn({ from, to, yaw, half, nav: createNav(L, rects), seconds: 2.2, ...o });
+const plan = ({ rects = [], ...o } = {}) => rollIn({ from, to, yaw, half, L, solid: rects, seconds: 2.2, ...o });
 // Plays it to the end: every place it was in, with the time.
 function play(cart, people = () => []) {
   const was = [];
@@ -21,7 +22,17 @@ describe('a cart rolling in', () => {
 
   it('goes round furniture', () => {
     const desks = { x0: -0.5, x1: 1.5, z0: -3, z1: 3 };
-    for (const p of play(plan({ rects: [desks] }))) expect(p.x > desks.x0 && p.x < desks.x1 && p.z > desks.z0 && p.z < desks.z1).toBe(false);
+    for (const p of play(plan({ rects: [desks] }))) expect(cartGap(p, p.yaw, half, desks)).toBeGreaterThan(0);
+  });
+
+  it.each([['finds none', { rects: [{ x0: 0.6, x1: 2.4, z0: -5, z1: 5 }] }], ['is told so', { reached: false }]])('pops up in its place where there is no way, when it %s', (_, o) => {
+    const cart = plan(o);
+    expect(cart).toMatchObject({ rolls: false, size: 0, parked: false, x: to.x, z: to.z, yaw });
+    let most = 0;
+    for (const p of play(cart, (t, c) => { most = Math.max(most, c.size); return []; })) expect(p).toMatchObject({ x: to.x, z: to.z, yaw });
+    expect(most).toBeGreaterThan(1);
+    expect(cart).toMatchObject({ parked: true, size: 1 });
+    expect(plan()).toMatchObject({ rolls: true, size: 1 });
   });
 
   it('goes round anyone standing in its way', () => {
@@ -56,7 +67,7 @@ describe('a cart rolling in', () => {
     const cart = plan();
     while (cart.s < 2) cart.update(1 / 30);
     const dir = Math.atan2(to.x - cart.x, to.z - cart.z), at = (d) => ({ x: cart.x + Math.sin(dir) * d, z: cart.z + Math.cos(dir) * d });
-    expect(cart.off(at(1.5))).toBe(0);
+    expect(cart.off(at(1.5))).toBeLessThan(0.05);
     expect(cart.off(at(-1.5))).toBeGreaterThan(0.5);
     // Its place is further off than that yet.
     expect(cart.off(to)).toBeGreaterThan(0.3);

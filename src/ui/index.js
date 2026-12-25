@@ -397,6 +397,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   const popups = createPopups({ layer, ctx, toasts, resolutionFor: (d, s) => resolutions.forDecision(d, s), restoreDock: () => toasts.setDock(menu.current ? menu.dockEl : null), elsewhere: (d) => !!hud.handles(d), decisionKey: (e) => !!hud.onKey(e) });
   decisionOpen = () => popups.open;
   ui.openLaunch = (productId) => popups.openLaunch(productId);
+  ui.missedLaunches = popups.missed;
   const testHold = createCardHold(() => controls.renderer ?? controls.getRenderer?.() ?? null);
   let testResult = false; // the next toast is the user test's result, shown by the caption instead
   const gameover = createGameOver({ layer, controls, sfx, act, onHold: () => swoopFade.hide(), parts: () => true, putAway: () => toasts.clear() });
