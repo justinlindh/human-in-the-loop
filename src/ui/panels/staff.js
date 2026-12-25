@@ -3,7 +3,8 @@ import { meaningHelp } from '../meaningHelp.js';
 import { h, setText, setWidth, fmtMoney } from '../dom.js';
 import { B, MOOD_INFO, traitInfo, roleName } from '../content.js';
 import { portrait, liveView, tabs, confirmButton, sparkline, moodColor } from '../widgets.js';
-import { assignmentOptions, mentorOf, menteeOf, isAvailable, countingSkill } from './common.js';
+import { worthLine, worthOf } from '../jobWorth.js';
+import { assignmentOptions,mentorOf, menteeOf, isAvailable, countingSkill } from './common.js';
 import { icon } from '../icons.js';
 import { STATS } from '../stats.js';
 import { hireView } from './hire.js';
@@ -102,7 +103,7 @@ function assignSelect(ctx, s, p, highlight = false) {
     title: 'What they work on',
     value: `${p.assignment.type}:${p.assignment.targetId ?? ''}`,
     disabled: p.mood === 'away',
-    options: Object.values(groups).flat().map((o) => ({ ...o, sub: countingSkill(p, o.type) })),
+    options: Object.values(groups).flat().map((o) => ({ ...o, sub: o.sub ?? countingSkill(p, o.type) })),
     onChange: (v, o) => ctx.act({ type: 'assign', staffId: p.id, assignment: { type: o.type, targetId: o.targetId } }),
   });
   if (highlight) pk.el.classList.add('advhi');
@@ -288,7 +289,8 @@ export function staffPanel(ctx, arg) {
       acts.append(h('div.act', null, h('b', null, icon('hardProblem'), ' Hard problem'), h('span.small.muted', { text: 'Something gnarly only a human can crack. Ideas and meaning.' }),
         h('button.btn.small', { disabled: away || p.assignment.type === 'hardProblem', onclick: () => assign('hardProblem') }, p.assignment.type === 'hardProblem' ? 'On it' : 'Assign')));
     }
-    acts.append(h('div.act', null, h('b', null, icon('oversight'), agentsHere(s) ? ' Checking the agents' : ' Checking the work'), h('span.small.muted', { text: agentsHere(s) ? 'Watches the agents. Catching incidents feels great.' : "Reviews the team's work. Catching problems early feels great." }),
+    acts.append(h('div.act', null, h('b', null, icon('oversight'), agentsHere(s) ? ' Checking the agents' : ' Checking the work'),
+      worthLine(worthOf(s, 'oversight')) ?? h('span.small.muted', { text: agentsHere(s) ? 'Watches the agents. Catching incidents feels great.' : "Reviews the team's work. Catching problems early feels great." }),
       h('button.btn.small', { disabled: away || p.assignment.type === 'oversight', onclick: () => assign('oversight') }, p.assignment.type === 'oversight' ? 'On duty' : 'Assign')));
     acts.append(h('div.act', null, h('b', null, icon('sabbatical'), ' Sabbatical'), h('span.small.muted', { text: s.policies?.sabbatical ? `${B.sabbaticalWeeks ?? 4} weeks off. Comes back refreshed.` : 'Needs the Sabbatical Program policy.' }),
       h('button.btn.small', { disabled: away || booked, onclick: () => assign('sabbatical') }, away ? 'Away' : booked ? 'Leave booked' : 'Send')));

@@ -4,7 +4,7 @@ import { h } from './dom.js';
 import { B, roleName } from './content.js';
 import { portrait } from './widgets.js';
 import { doingText } from './panels/common.js';
-import { staffingNote } from './staffing.js';
+import { jobDoes, worthLine, worthOf } from './jobWorth.js';
 import { idleStaff, exhaustedStaff } from './needs.js';
 import { personPoints } from '../sim/work.js';
 import { overseerCandidates, overseerHours } from './panels/automation.js';
@@ -65,8 +65,8 @@ export function createPickPeople(ctx) {
     const redraw = () => {
       const s = ctx.getState();
       const people = def.people(s);
-      const count = staffingNote(s, kind);
-      body.replaceChildren(...(count ? [h('p.small', { text: `On it: ${count}.` })] : []), ...(people.length ? people.map((p) => h('div.pk-row', null,
+      const worth = worthOf(s, kind);
+      body.replaceChildren(...(worth ? [h('p', null, h('span.jw-does', { text: `${jobDoes(kind)} ` }), worthLine(worth))] : []),...(people.length ? people.map((p) => h('div.pk-row', null,
         portrait(p, 44),
         h('div.pk-who', null, h('b', { text: p.name }), h('span', { text: `${roleName(p.role)}. ${doingText(s, p)}${def.adds?.(s, p) ?? ''}` })),
         def.button(ctx, s, p, redraw, close)))

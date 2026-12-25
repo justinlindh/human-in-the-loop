@@ -1,7 +1,6 @@
-// How many are on maintenance or support, and how many the work needs. Read from state; nothing here changes it.
+// Whether maintenance is short of people, for the needs list. Read from state; nothing here changes it.
 import { capacityOf } from './content.js';
-import { needsSignals } from '../sim/needs.js';
-import { maintenanceNeed, shortOf, supportLoad } from '../sim/products.js';
+import { maintenanceNeed, shortOf } from '../sim/products.js';
 import { planWork } from '../sim/work.js';
 
 const onUpkeep = (s) => s.staff.filter((p) => p.assignment?.type === 'maintenance' && p.mood !== 'away').length;
@@ -23,27 +22,3 @@ export const upkeepShort = (s) => ((s.ops?.maintenanceShortfall ?? 0) > 0.05 ? s
 
 // Whether that many more is more than the office has room for, so a head count is not the advice to give.
 export const upkeepBeyond = (s, short) => short > Math.max(1, capacityOf(s) - onUpkeep(s));
-
-function supportNote(s) {
-  const { have, need, supporters, peopleHours } = supportLoad(s);
-  if (!(need > 0)) return '';
-  const on = supporters.length;
-  if (have / need >= 0.995) return on ? `${on} on it, enough` : '';
-  const covered = `${Math.round((have / need) * 100)}% covered`;
-  const lost = 'customers are leaving';
-  if (!on) return `nobody on it, ${covered}, ${lost}`;
-  return peopleHours > 0 ? `${on} of ${on + Math.ceil((need - have) / (peopleHours / on))}, ${covered}, ${lost}` : `${covered}, ${lost}`;
-}
-
-function maintenanceNote(s) {
-  const on = onUpkeep(s);
-  if (!on) return needsSignals(s).noMaintenance ? 'nobody on it' : '';
-  // Not the warning's check: somebody just moved off shows here before a week has run.
-  const short = shortNow(s);
-  if (!short) return `${on} on it, enough`;
-  return short === Infinity ? `${on} on it, not enough` : `${on} of ${on + short}`;
-}
-
-// The count to show beside a job: '1 of 2' where more are needed. Empty for any other job, and where there is
-// no work of that kind yet.
-export const staffingNote = (s, type) => (type === 'maintenance' ? maintenanceNote(s) : type === 'support' ? supportNote(s) : '');

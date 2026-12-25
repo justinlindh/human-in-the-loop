@@ -1,0 +1,82 @@
+// What a job does, how many it has and needs, and what one more person would bring. The numbers are sim's
+// (jobWorth); this words and draws them.
+import { jobWorth } from '../sim/index.js';
+import { h } from './dom.js';
+
+export const WORTH_JOBS = ['sales', 'marketing', 'support', 'maintenance', 'oversight', 'security'];
+
+const DOES = {
+  sales: 'Customers arrive sooner',
+  marketing: 'Builds hype',
+  support: 'Keeps customers from leaving',
+  maintenance: 'Keeps products working',
+  oversight: 'Catches mistakes',
+  security: 'Holds off attacks',
+};
+export const jobDoes = (type) => DOES[type] ?? '';
+
+const cache = new WeakMap();
+// Everything that can move an answer between two weeks. All six are worked out together and kept, so a redraw
+// check costs a string.
+const keyOf = (s) => [s.week, s.products?.length, s.projects?.length, ...Object.values(s.automation ?? {}).map((a) => a.level),
+  ...s.staff.map((p) => `${p.id}${p.assignment?.type}${p.assignment?.targetId ?? ''}${p.mood}`)].join();
+
+// null for any other job, and where there is no work of that kind yet.
+export function worthOf(s, type) {
+  if (!DOES[type]) return null;
+  const key = keyOf(s);
+  let entry = cache.get(s);
+  if (entry?.key !== key) {
+    // A mock game (?mock=) keeps no pets list.
+    const read = { pets: [], ...s };
+    entry = { key, all: Object.fromEntries(WORTH_JOBS.map((t) => [t, jobWorth(read, t)])) };
+    cache.set(s, entry);
+  }
+  return entry.all[type];
+}
+
+const amount = (v) => (v >= 10 ? Math.round(v) : v);
+const GAIN = {
+  customers: (v) => `+${amount(v)} customers a week`,
+  hype: (v) => `+${amount(v)} hype a week`,
+  pct: (v) => `+${amount(v)}% covered`,
+  points: (v) => `+${amount(v)} security`,
+};
+
+// The count, and what to make of it.
+function words(w) {
+  if (w.enough) return { count: w.have ? `${w.have} on it` : 'Covered', tail: w.type === 'security' ? 'Enough' : "More won't help" };
+  const count = w.need ? `${w.have} of ${w.need}` : `${w.have} on it`;
+  if (w.gain) return { count, tail: `1 more: ${GAIN[w.gain.unit](w.gain.value)}` };
+  return { count, tail: w.need ? '' : 'Not enough' };
+}
+
+export function worthText(w) {
+  if (!w) return '';
+  const { count, tail } = words(w);
+  return tail ? `${count} · ${tail}` : count;
+}
+
+// One mark for each person up to this many; a bar beyond it.
+const PIPS = 8;
+
+// A person for each one needed, filled for those on it. Where nobody can say how many are needed, those on it and
+// one more in outline. Enough is a tick.
+function marks(w) {
+  if (w.enough) return h('span.jw-tick', { text: '✓' });
+  const need = w.need ?? w.have + 1;
+  if (need > PIPS) {
+    const fill = h('i');
+    fill.style.width = `${Math.round((100 * w.have) / need)}%`;
+    return h('span.jw-bar', null, fill);
+  }
+  return h('span.jw-pips', null, ...Array.from({ length: need }, (_, i) => h(`i.jw-pip${i < w.have ? '.on' : ''}${w.need ? '' : '.open'}`)));
+}
+
+// The line: marks, the count, and what one more would bring. null when there is nothing to say.
+export function worthLine(w) {
+  if (!w) return null;
+  const { count, tail } = words(w);
+  return h(`span.jw${w.enough ? '.full' : ''}`, { dataset: { job: w.type } }, marks(w), h('span.jw-count', { text: count }),
+    tail ? h('span.jw-tail', { text: tail }) : null);
+}
