@@ -15,6 +15,13 @@
 .hitl .hud[data-size="phone"] .hud-calendar.hud-hasamb > :not(.amb-chip) { display: none; }
 .hitl .hud[data-size="phone"] .amb-chip { flex: 1; min-width: 0; }
 .hitl .hud[data-size="phone"] .amb-chip-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+/* Sideways, a row of its own would lie under the speed keys: it takes the room between the money and
+   "Numbers". An open menu narrows the bar past that, and its Reports tab has the step. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .hitl .hud[data-size="phone"] .hud-top .hud-calendar.hud-hasamb { grid-column: 1; grid-row: 2; width: auto; min-width: 0; margin: 0 80px 0 120px; padding: 0; border: 0; }
+  .hitl.s-drawer .hud[data-size="phone"] .hud-top .hud-calendar.hud-hasamb,
+  .hitl.hud-asking .hud[data-size="phone"] .hud-top .hud-calendar.hud-hasamb { display: none; }
+}
 /* The title asks the question already, so a short screen or a phone gives the room to the answers. */
 .hitl.hud-ambcard .hud[data-size="phone"] .hud-band .hud-asker,
 .hitl.hud-ambcard .hud[data-size="phone"] .hud-bandbody > p { display: none; }
