@@ -9,3 +9,6 @@
 .hitl .hud-nobody, .hitl .hud-why, .hitl .hud-heading { margin: 0; }
 .hitl .hud-heading b { color: var(--danger-ink); }
 .hitl .hud .hud-bwork.hud-bad { color: var(--danger-ink); }
+/* A phone's build line has no work line, except to warn that a renewal would score lower. */
+.hitl .hud[data-size="phone"] .hud-bwork.hud-bad:not([hidden]) { display: block; order: 1; flex-basis: 100%; }
+.hitl .hud[data-size="phone"] .hud-build.hud-warned { flex-wrap: wrap; row-gap: 0; }
