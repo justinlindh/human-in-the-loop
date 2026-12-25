@@ -1348,7 +1348,8 @@ jobWorth(state, type) -> { type, have, need, enough, gain } | null   // pure exp
 // enough: true when one more would do nothing worth saying
 // gain: what one more adds now, { value, unit: 'customers' | 'hype' | 'pct' | 'points' }; customers and hype are per week
 //   null when there are enough, or when one person alone would change nothing visible
-//   it goes by the best idle person who can do the job, then by the best who could be moved, then by a typical mid-level hire
+//   it is about one person more, never one moved from another job: the best idle person who can do it, otherwise a typical mid-level hire
+//   'marketing' counts everything a marketer does in customers, and says 'hype' only when that brings no customers worth saying
 ```
 
 - UI shows `have` and `need` as a bar, what one more would bring from `gain`, and that more won't help when `enough` is true. It works out none of these itself.
