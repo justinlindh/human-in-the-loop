@@ -3,7 +3,7 @@
 import * as sim from '../../sim/index.js';
 import { h, setText, fmtMoney } from '../dom.js';
 import { portrait, roleChip } from '../widgets.js';
-import { choiceView, totals, shortAmount } from './model.js';
+import { choiceView, totals, shortAmount, hintBeyond } from './model.js';
 import { meaningShown } from '../v2content.js';
 import { backUpTitle, recoveryText, tookText } from '../incident.js';
 
@@ -121,11 +121,13 @@ export function createQuestion({ root, choose, onPreview, resolutionFor = () => 
       const same = shares.length && shares.every((n) => n === shares[0]);
       const share = same ? `${touches}, ${shortAmount({ ...v.cells.strain, amount: shares[0] })} each` : touches;
       const sub = (big ? [share] : [share, ...v.notes]).filter(Boolean).join(' · ');
+      // The hint says in words what the figures cannot.
+      const brand = figure(v, 'brand')?.text;
+      const hint = hintBeyond(c.hint, [...v.notes, figure(v, 'cash')?.text, brand && `Brand ${brand}`, off && c.reason]);
       const words = h('span.hud-what', null, h('b', { text: c.label }),
         marking && c.agree ? h('span.hud-changes', { text: 'Changes the company' }) : null,
-        // The hint says in words what the figures cannot, so it is always on the row.
         off && c.reason ? h('span.hud-sub', { text: c.reason }) : null,
-        c.hint ? h('span.hud-sub.hud-hint', { text: c.hint }) : null,
+        hint ? h('span.hud-sub.hud-hint', { text: hint }) : null,
         sub ? h('span.hud-sub', { text: sub }) : null);
       // Side by side, every choice has the same rows, so they read across.
       const rows = !big ? null : h('span.hud-rows', null,
