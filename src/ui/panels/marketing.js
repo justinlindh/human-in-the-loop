@@ -1,4 +1,4 @@
-import { h, setText, setWidth, fmtMoney, toggleClass } from '../dom.js';
+import { h, setText, setWidth, setHidden, fmtMoney, toggleClass } from '../dom.js';
 import { CHANNELS, CHANNEL, B, OFFICE_STAGES } from '../content.js';
 import { periodChannel } from '../../data/early-eras.js';
 import { ERA } from '../v2content.js';
@@ -6,7 +6,7 @@ import { campaignCost, hypeJab } from '../../sim/marketing.js';
 import { eraAtLeast } from '../../sim/eras.js';
 import { liveView, meter } from '../widgets.js';
 import { icon } from '../icons.js';
-import { audienceOn, audienceArt, bigCampaigns, AUDIENCE_WORDS } from '../audience.js';
+import { audienceOn, audienceArt, bigCampaigns, brandHeld, AUDIENCE_WORDS } from '../audience.js';
 
 // A campaign target is a live product or a pre-launch 'new' project (hype banks until launch).
 function targets(s) {
@@ -89,9 +89,14 @@ function shortPanel(ctx, arg) {
         const more = group.length > 1 ? `, and ${group.length - 1} more` : '';
         const fill = h('i', { style: { background: '#ffb020' } });
         const left = h('span.fitleft.num');
+        const held = h('div.small.bad-t.fitheld', { hidden: true });
         const ids = new Set(group.map((x) => x.id));
         const total = (x) => (x.channel ? CHANNEL[x.channel]?.weeks ?? x.weeksLeft : Math.max(B.audience.hypeWeeks, B.audience.brandWeeks));
         bind((st) => {
+          const product = st.products.find((p) => p.id === cp.productId);
+          const why = product ? brandHeld(st, product) : '';
+          setText(held, why);
+          setHidden(held, !why);
           // The line counts down the campaign with the longest to run.
           let last = null;
           for (const x of st.campaigns) if (ids.has(x.id) && (!last || x.weeksLeft > last.weeksLeft)) last = x;
@@ -102,7 +107,7 @@ function shortPanel(ctx, arg) {
         return h('div.fitcard.fitrunning', { dataset: { campaign: cp.id } },
           h('div.fitline', null, own ? audienceArt(cp.audience, 24) : icon(`channel.${cp.channel}`),
             h('span.fitwhat', null, h('b', { text: tname ?? '?' }), ` \u00b7 ${what}${more}`), left),
-          h('div.bar', null, fill));
+          h('div.bar', null, fill), held);
       });
       if (rows.length > RUNNING_OPEN) {
         running.push(h('button.btn.small.fitall', { onclick: () => { all = !all; view.update(ctx.getState(), true); } },

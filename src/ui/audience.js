@@ -5,6 +5,7 @@ import { B, ANGLE, CHANNELS } from './content.js';
 import { STAT } from './stats.js';
 import { eraAtLeast } from '../sim/eras.js';
 import { liveProducts } from '../sim/projects.js';
+import { campaignBrandShare } from '../sim/index.js';
 import { icon } from './icons.js';
 
 export const audienceOn = () => !!B.audience?.enabled;
@@ -108,6 +109,14 @@ export function toldLines(s, product, prev) {
   return { lines: [verdict, why], changed };
 }
 
+// Why the launch campaign of a product in poor health is not building the company's name; empty while it does.
+export function brandHeld(s, product) {
+  const share = s ? campaignBrandShare(s, product) : null;
+  if (share === null || share >= 1) return '';
+  return share <= 0 ? 'Too many problems: this campaign isn\u2019t building your name.'
+    : `Problems: this campaign builds your name at only ${Math.round(share * 100)}%.`;
+}
+
 // Whether the campaign this product's last release started is still running.
 export const campaignOn = (s, product) => !!s?.campaigns?.some((c) => c.audience && c.productId === product.id);
 
@@ -126,12 +135,14 @@ export function fitCard(product, s) {
   const fit = audienceOn() ? product.audienceFit : null;
   if (!fit || !AUDIENCE_WORDS[product.audience]) return null;
   const next = missLine(fit.asks, rivalName(s, product), product.angle);
+  const held = brandHeld(s, product);
   return h('div.fitcard', { dataset: { audience: product.audience } },
     h('div.fitline', null, audienceArt(product.audience, 48), h('div.fitwords', null,
       h('b.fitverdict', { text: verdictLine(product.audience, fit.met) }),
       askList(fit.asks, product.angle))),
     next ? h('div.small.fitnext', { text: next }) : null,
-    fit.name ? h('div.small.fitcampaign', { text: campaignLine(fit, campaignOn(s, product)) }) : null);
+    fit.name ? h('div.small.fitcampaign', { text: campaignLine(fit, campaignOn(s, product)) }) : null,
+    held ? h('div.small.bad-t.fitheld', { text: held }) : null);
 }
 
 // A new product's agreed campaign that today's cash wouldn't cover.
