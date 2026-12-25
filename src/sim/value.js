@@ -21,11 +21,21 @@ const ruleFor = (s) => ({ short: cashWarning(s), income: true });
 
 // Effects that take cash, some without a `cash` amount of their own.
 const spends = (fx) => fx.cash < 0 || !!(fx.consultants || fx.ransom || fx.agentAudit || fx.agentInvoice || (fx.summit && fx.summit !== 'skip'));
+// Keys whose price is only known when they happen.
+const PRICED_KEYS = ['buyItem', 'upgradeItem', 'rivalMerge', 'acquireBest', 'expandNow'];
+const PRICED_VALUES = { dotcom: ['float', 'retain', 'y2k_consultant'], preinternet: ['cd', 'verify'], moonshot: ['start', 'continue'], lastBet: ['moonshot', 'foundation'] };
+const priced = (fx) => PRICED_KEYS.some((k) => fx[k]) || Object.entries(PRICED_VALUES).some(([k, values]) => values.includes(fx[k]));
+// Every way effects can turn out, at once or later.
+const turnsOut = (fx) => [fx.cond?.then, fx.cond?.else, fx.gamble?.effects, fx.gamble?.else, ...(fx.later ?? []).map((l) => l.effects)];
 // Whether effects cost money: at once, as a raise, or in one of the ways they can turn out.
 export function costsMoney(fx, depth = 0) {
   if (!fx || depth > 3) return false;
-  return spends(fx) || fx.salaryPct > 0 || fx.teamSalaryPct > 0
-    || [fx.cond?.then, fx.cond?.else, fx.gamble?.effects, fx.gamble?.else, ...(fx.later ?? []).map((l) => l.effects)].some((n) => costsMoney(n, depth + 1));
+  return spends(fx) || priced(fx) || fx.salaryPct > 0 || fx.teamSalaryPct > 0 || turnsOut(fx).some((n) => costsMoney(n, depth + 1));
+}
+// Whether somebody leaves the company through them.
+export function letsGo(fx, depth = 0) {
+  if (!fx || depth > 3) return false;
+  return !!fx.resign || !!fx.efficiencyCuts || turnsOut(fx).some((n) => letsGo(n, depth + 1));
 }
 // A modifier that works against the player.
 const harmful = (m) => (MODIFIER_KEYS[m.key]?.goodWhen === 'down' ? m.value > 0 : m.value < 0);

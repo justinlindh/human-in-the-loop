@@ -3,7 +3,7 @@ import { registerAction, registerSystem } from './registry.js';
 import { EVENTS } from '../data/events.js';
 import { EVENT_MAIL } from '../data/mail.js';
 import { ASK_DEFAULTS } from '../data/ask-defaults.js';
-import { raiseDecision, choiceBlocker, helpers, tellUnseen } from './events.js';
+import { raiseDecision, choiceBlocker, helpers, onlyPlayer, tellUnseen } from './events.js';
 import { firstAskMissed, waitsUntilSeen } from './first-asks.js';
 import { openEventPrompt, openQueuedStaffPrompt } from './prompts.js';
 import { openEventMail, sendTemplate } from './mail.js';
@@ -24,12 +24,13 @@ const RANK = { emergency: 0, normal: 1, low: 2 };
 
 // A choice only the player can make (`noExpire` or `waits` in its data, or `paceWaits` under B.pace): it goes ahead of
 // everyday questions and never expires, goes stale or counts toward the cap.
-const noExpire = (ev) => !!(ev?.noExpire || (ev?.paceWaits && paceOn()));
-export const mustAsk = (ev) => noExpire(ev) || !!ev?.waits;
-// The first ask of an `untilSeen` event is one too: it was queued without an expiresWeek, and later ones have it.
+const noExpire = (ev) => !!(ev?.noExpire || (ev?.paceWaits === 'early' && paceOn()));
+export const mustAsk = (ev) => noExpire(ev) || !!ev?.waits || !!(ev?.paceWaits && paceOn());
+// Two more were queued without an expiresWeek: the first ask of an `untilSeen` event, and under B.pace one the office
+// may not settle (onlyPlayer).
 export function needsAnswer(ask) {
   const ev = EVENTS[ask.ref?.eventId];
-  return mustAsk(ev) || (ev?.firstAsk === 'untilSeen' && ask.expiresWeek === null);
+  return mustAsk(ev) || (ask.expiresWeek === null && (ev?.firstAsk === 'untilSeen' || (paceOn() && ask.kind === 'decision' && ask.priority !== 'emergency')));
 }
 // Whether the attention clock may open it early above 1x.
 export const opensEarly = (ask) => noExpire(EVENTS[ask.ref?.eventId]);
@@ -60,7 +61,7 @@ function enqueue(ctx, { kind, priority, ref, defaultChoice, attackId = null, rus
   state.asks ??= [];
   state.flags.askSeq = (state.flags.askSeq ?? 0) + 1;
   const ev = EVENTS[ref.eventId];
-  const waits = priority === 'emergency' || mustAsk(ev) || waitsUntilSeen(state, ev);
+  const waits = priority === 'emergency' || mustAsk(ev) || waitsUntilSeen(state, ev) || (kind === 'decision' && onlyPlayer(state, ev, ref.subjectId));
   const ask = {
     id: `ask${state.flags.askSeq}`, kind, priority, week: state.week, expiresWeek: waits ? null : state.week + B.attention.staleWeeks, defaultChoice, ref, attackId, rush,
   };
@@ -122,6 +123,9 @@ export function headAsk(state) {
 
 const removeAsk = (state, id) => { state.asks = state.asks.filter((a) => a.id !== id); };
 
+// Whether what a question is about has left the company or been shut down since.
+const subjectGone = (state, id) => !!id && ![state.staff, state.candidates, state.products.filter((p) => !p.killed)].some((list) => (list ?? []).some((x) => x.id === id));
+
 function open(ctx, ask) {
   const { state } = ctx;
   const { ref } = ask;
@@ -129,6 +133,8 @@ function open(ctx, ask) {
   if (ref.promptTemplate) return openQueuedStaffPrompt(ctx, ref);
   const ev = EVENTS[ref.eventId];
   if (!ev) return false;
+  // Under B.pace a question can wait for years, and there may be nobody left to ask about.
+  if (paceOn() && ask.kind === 'decision' && needsAnswer(ask) && subjectGone(state, ref.subjectId)) return false;
   // A scripted beat whose condition no longer holds (an offer to a company that stopped qualifying) has gone stale.
   if (ev.scripted && ev.when && !ev.when(state, helpers(state))) return false;
   if (ask.kind === 'decision') return raiseDecision(ctx, ev.id, ref.subjectId, { fromQueue: true, asked: true, vars: ref.vars ?? null });

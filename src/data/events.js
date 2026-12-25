@@ -35,7 +35,7 @@ const QUIET_TEST_CHOICES = [
 // quietLine: { channel, text, important } replaces the usual Yak line of a quiet event; Yak never drops an important one.
 // quiet: 'notice': news, not a question. It always takes its default choice and its quietLine tells the player.
 // noExpire: the question waits until the player answers, and may open early above 1x. waits: it waits too, but never opens early.
-// paceWaits: as noExpire, but only with B.pace on. paceWords, earlyWords: { title, text, hints } that replace the card's
+// paceWaits: as waits, but only with B.pace on; 'early': as noExpire. paceWords, earlyWords: { title, text, hints } that replace the card's
 // own with B.pace on, and when the player opens it before it is due.
 // alwaysCard: a roll always brings it to the player as a question, never settled quietly; it can still run out.
 // firstAsk: 'always' | 'whenQuiet' | 'untilSeen': a question until the player has seen it once in this company (listed in first-asks.js).
@@ -106,7 +106,7 @@ const list = [
     ],
   },
   {
-    id: 'resignation_letter', kind: 'staff', weight: 4, cooldownWeeks: 12, random: true, subject: 'burnoutStaff',
+    id: 'resignation_letter', kind: 'staff', weight: 4, cooldownWeeks: 12, random: true, subject: 'burnoutStaff', paceWaits: true,
     when: () => true,
     stage: { prop: 'envelope', anchor: 'subjectDesk' },
     title: 'A letter on your desk',
@@ -125,7 +125,7 @@ const list = [
     auto: { teamMeaning: -1 },
   },
   {
-    id: 'poached_by_bigco', kind: 'staff', weight: 2, cooldownWeeks: 26, random: true, subject: 'seniorStaff', oncePerSubject: true,
+    id: 'poached_by_bigco', kind: 'staff', weight: 2, cooldownWeeks: 26, random: true, subject: 'seniorStaff', oncePerSubject: true, paceWaits: true,
     when: (s) => s.week >= 26,
     title: 'A recruiter is circling',
     text: '{incumbent} offered {name} a job with a title that has three words and one of them is "Principal".',
@@ -230,7 +230,7 @@ const list = [
     ],
   },
   {
-    id: 'no_show_again', kind: 'staff', weight: 0, cooldownWeeks: 0, random: false, subject: null,
+    id: 'no_show_again', kind: 'staff', weight: 0, cooldownWeeks: 0, random: false, subject: null, paceWaits: true,
     when: () => true,
     title: '{name} vanished again',
     text: 'Same empty desk, same "focusing" status. The plant has given up.',
@@ -438,7 +438,7 @@ const list = [
     ],
   },
   {
-    id: 'big_customer_threat', kind: 'market', weight: 2, cooldownWeeks: 26, random: true, subject: 'randomProduct', paceWaits: true,
+    id: 'big_customer_threat', kind: 'market', weight: 2, cooldownWeeks: 26, random: true, subject: 'randomProduct', paceWaits: 'early',
     when: (s, h) => h.live.some((p) => p.customers > 500),
     title: 'Your biggest customer is unhappy',
     text: 'Your largest {product} account says {incumbent} offered them a 40% discount. They want to "talk".',
@@ -1256,7 +1256,7 @@ const list = [
     ],
   },
   {
-    id: 'moonshot_checkin', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, happensUnseen: true, paceWaits: true, size: 'company',
+    id: 'moonshot_checkin', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, happensUnseen: true, paceWaits: 'early', size: 'company',
     quietLine: { channel: 'general', important: true, text: 'Project {moonshot} had its check-in and carries on, at {moonshotWeekly} a week. The curtain is now load-tested.' },
     when: () => true,
     title: 'Project {moonshot}: the check-in',
