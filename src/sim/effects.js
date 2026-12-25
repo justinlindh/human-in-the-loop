@@ -124,7 +124,7 @@ function pivot(ctx) {
   state.projects.push({
     id: newId(state, 'j'), kind: 'new', name: `${weakest.name} 2`, category: best.c, angle: best.a, model, size: 'medium', researchId: null,
     pointsNeeded: B.sizes.medium.points * (1 + B.pointsGrowthPerYear * marketYear(state)), progress: 0, stats: { features: 0, polish: 0, reliability: 0, novelty: 0 },
-    productId: null, startedWeek: state.week, bankedHype: 0, audience: null,
+    productId: null, startedWeek: state.week, bankedHype: 0, audience: null, audienceCost: null,
   });
   applyCompatibility(state, state.projects.at(-1));
   const dropped = cancelled.length ? ` Cancelled: ${cancelled.map((j) => j.name).join(', ')}.` : '';
@@ -218,7 +218,7 @@ export function applyEffects(ctx, fx, subjectId = null, source = null, vars = nu
     state.projects.push({
       id, kind: 'craft', name: 'Craft project', category: null, angle: null, model: null, size: 'small', researchId: null,
       pointsNeeded: B.craftPoints, progress: 0, stats: { features: 0, polish: 0, reliability: 0, novelty: 0 },
-      productId: null, startedWeek: state.week, bankedHype: 0, audience: null,
+      productId: null, startedWeek: state.week, bankedHype: 0, audience: null, audienceCost: null,
     });
   }
   if (fx.pivot) pivot(ctx);

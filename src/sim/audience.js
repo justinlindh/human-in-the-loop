@@ -36,8 +36,8 @@ export function audienceFit(state, target, audience) {
 export const bestAudience = (state, target) => AUDIENCES.reduce((best, id) =>
   (audienceFit(state, target, id).met > audienceFit(state, target, best).met ? id : best));
 
-// What the campaign for an audience would be if it ran today. hype and brand are totals, before the product's fit and
-// the marketers.
+// What the launch campaign of a product started today would be. cost is agreed then, and the launch charges it. hype
+// and brand are totals, before the product's fit and the marketers.
 export function audienceCampaign(state, audience) {
   const { cost, incomeWeeks, hypeWeeks, brandWeeks, hype, brand } = B.audience;
   return {
@@ -58,15 +58,15 @@ export function campaignWeek(c) {
 }
 
 // Counts a released product's fit, saves it and starts its campaign: paid at a first launch, smaller and free at an
-// update. A first launch that nobody picked an audience for is free too, since nobody was told a price.
-export function releaseToAudience(state, product, { first }) {
+// update. price is what the project agreed when it started (audienceCost); without one a first launch is free too,
+// since nobody was told a price.
+export function releaseToAudience(state, product, { first, price = null }) {
   if (!B.audience.enabled) return;
-  const picked = product.audience !== null && product.audience !== undefined;
-  if (!picked) product.audience = bestAudience(state, product);
+  product.audience ??= bestAudience(state, product);
   const { audience } = product;
   const { met, asks } = audienceFit(state, product, audience);
-  const { name, cost: price } = audienceCampaign(state, audience);
-  const cost = first && picked ? price : 0;
+  const { name } = audienceCampaign(state, audience);
+  const cost = first ? price ?? 0 : 0;
   const ran = state.cash >= cost || cost === 0;
   product.audienceFit = { met, asks, campaign: !ran ? 'noCash' : first ? 'ran' : 'update', name, cost };
   if (!ran) return;
