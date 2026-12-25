@@ -47,13 +47,19 @@ function play() {
   out.none = { told: told.length, cast: cast().length };
 
   await setupAmbitionStep(R, S, { id: 'craft', stage: 1 });
-  const seen = new Set(), beats = new Set(), piece = R.office.current.ambition.group.position;
-  let spotlight = false, first = null, last = 0, up = 0;
+  const seen = new Set(), beats = new Set(), walked = new Set(), looks = {};
+  let spotlight = false, first = null, last = 0;
   run(8, (t) => {
-    for (const id of cast()) { seen.add(id); beats.add(R.moments.staging(id)?.beat); first ??= t; last = t; }
+    for (const id of cast()) {
+      const beat = R.moments.staging(id)?.beat;
+      seen.add(id); beats.add(beat); first ??= t; last = t;
+      if (beat === 'walk') walked.add(id);
+      if (beat === 'look' && walked.has(id)) looks[id] = (looks[id] ?? 0) + 1 / 30;
+    }
     spotlight ||= !!R.spotlight();
   });
-  out.first = { told: told.splice(0), cast: seen.size, beats: [...beats], spotlight, first, last };
+  const looked = Math.max(0, ...Object.values(looks));
+  out.first = { told: told.splice(0), cast: seen.size, beats: [...beats], looked, spotlight, first, last };
   out.back = [...seen].every((id) => !R.walkOf(id)?.temp);
 
   // Two steps in one week are one cheer, for the later.
@@ -99,6 +105,7 @@ describe('a step of what the company is for', () => {
     expect(out.first.cast).toBeGreaterThanOrEqual(2);
     expect(out.first.cast).toBeLessThanOrEqual(STEP.most);
     expect(out.first.beats).toEqual(['walk', 'look', 'cheer']);
+    expect(out.first.looked).toBeGreaterThan(STEP.look - 0.1);
     expect(out.first.spotlight).toBe(false);
     expect(out.first.last - out.first.first).toBeLessThan(5);
     expect(out.first.told).toEqual([{ id: 'craft', stage: 1, seconds: STEP.after + STEP.look + STEP.cheer }]);

@@ -2232,7 +2232,7 @@ export async function runCelebrationChecks(R, S, { dt = 1 / 30 } = {}) {
     if (kind === 'growth') promoted.path = 'tech_lead';
     else if (kind === 'game') setupGame(R, S, { seconds: 8, walker: false });
     else if (kind === 'deal') setupDeal(R, S);
-    else if (kind === 'ambition_step') await setupAmbitionStep(R, S);
+    else if (kind === 'ambition_step') await setupAmbitionStep(R, S, { passer: true });
     else if (kind === 'click') setupClick(R, S);
     else if (kind === 'ai_interview') setupAiInterview(R, S, { settle: 0 });
     else if (kind === 'farewell') setupFired(R, S, { reason: 'moved_on' });
@@ -2244,7 +2244,7 @@ export async function runCelebrationChecks(R, S, { dt = 1 / 30 } = {}) {
       const actors = R.moments.active.filter(([, m]) => m === kind);
       if (actors.length) seen = true;
       // Everyone at a company party gets up at once, from desks side by side and back to back.
-      if (kind === 'company_party' && actors.length) (cast ??= crowdMeasure(R, S, { ids: actors.map(([id]) => id) })).sample(dt);
+      if ((kind === 'company_party' || kind === 'ambition_step') && actors.length) (cast ??= crowdMeasure(R, S, { ids: actors.map(([id]) => id) })).sample(dt);
       if (seen && !actors.length) { ended = true; break; }
       if (i % 3) continue;
       for (const [id] of actors) {
@@ -2863,8 +2863,8 @@ export function pieceTiles(R) {
 }
 
 // The first or second step of what the company is for (ambition-step.js), as if it had just been reached: its piece
-// stands in the office as that step leaves it, and the nearest cheer.
-export async function setupAmbitionStep(R, S, { id = 'craft', stage = 1 } = {}) {
+// stands in the office as that step leaves it, and the nearest cheer. passer: whether somebody is just walking past it.
+export async function setupAmbitionStep(R, S, { id = 'craft', stage = 1, passer = false } = {}) {
   const { loadModels } = await import('./models.js'), { PIECE, ambitionModels } = await import('./ambition.js');
   await loadModels(ambitionModels({ ambition: { id } }));
   if (!S.office.placed.some((p) => p.itemId === PIECE)) {
@@ -2875,6 +2875,17 @@ export async function setupAmbitionStep(R, S, { id = 'craft', stage = 1 } = {}) 
   S.pendingDecision = null;
   S.ambition = { id, stage, steps: [], finished: [], paidSteps: [], closing: null };
   R.sync(S);
+  if (passer) {
+    const at = R.office.current.ambition.group.position, nav = R.office.nav();
+    const beside = Array.from({ length: 12 }, (_, i) => nav.freePoint(at.x + Math.cos(i * Math.PI / 6) * 2, at.z + Math.sin(i * Math.PI / 6) * 2));
+    // The two places beside it with the longest way between them, and somebody who has no chair to be in.
+    const ways = beside.flatMap((a) => beside.map((b) => ({ a, b, far: Math.hypot(a.x - b.x, a.z - b.z), way: nav.path(a, b) }))).filter((w) => w.way?.length && w.far < 6);
+    const { a, b } = ways.sort((p, q) => q.far - p.far)[0];
+    const who = S.staff.find((p) => { const w = R.walkOf(p.id); return w && !w.hidden && !w.temp && !p.remote && p.mood !== 'away' && p.mood !== 'burnout'; }).id;
+    R.standAt(who, a.x, a.z);
+    R.walkTo(who, b.x, b.z);
+    window.__advance(6);
+  }
   R.handleEvents([{ type: 'ambitionStep', id, step: stage - 1, stage, name: '', paid: 0 }], S);
 }
 
