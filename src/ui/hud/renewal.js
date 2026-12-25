@@ -53,22 +53,13 @@ function choiceButton(n, c, { label = c.label, sub, extra = null, cost = null, r
 
 const fig = (text, bad) => h(`b.hud-fig${bad ? '.hud-bad' : ''}`, { text });
 
-// The office suggests one product. "Another one" turns the card to the others, best first, each with the same
-// figures, and pressing one starts that one.
-function offer(s, d, { choose, redraw, picking }) {
-  const r = d.renewal;
+// The office suggests one product. "Another one" turns the card to the next, best first and round again, so
+// whichever is agreed to has its figures and its Agree on the card.
+function offer(s, d, { choose, redraw, at }) {
+  const all = [d.renewal, ...(d.renewal.others ?? [])];
+  const i = at % all.length;
+  const r = all[i];
   const name = (id) => byId(s.products, id)?.name ?? 'it';
-  const others = r.others ?? [];
-  if (picking && others.length) {
-    return [
-      h('div.hud-title', null, h('h2', { text: 'Which one instead?' })),
-      h('div.hud-choices', null,
-        ...others.map((o, i) => h('button.hud-choice.hud-other', { type: 'button', onclick: () => choose(1, { productId: o.productId }) },
-          h('span.hud-key', { text: String(i + 1) }),
-          h('span.hud-what', null, h('b', { text: name(o.productId) }), ...figures(s, o)))),
-        h('button.hud-btn.hud-back', { type: 'button', text: 'Back', onclick: () => redraw(false) })),
-    ];
-  }
   const crew = people(s, r.crewIds);
   const [yes, another, no] = d.choices;
   return [
@@ -79,9 +70,10 @@ function offer(s, d, { choose, redraw, picking }) {
       choiceButton(1, yes, {
         sub: !crew.length ? 'It starts when somebody is free.'
           : `${crew.length === 1 ? first(crew[0]) : 'They'} start${crew.length === 1 ? 's' : ''} on ${name(r.productId)}.`,
-        run: () => choose(0),
+        // The suggestion is agreed to as it stands; another product is named.
+        run: () => (i === 0 ? choose(0) : choose(1, { productId: r.productId })),
       }),
-      choiceButton(2, another, { sub: another.available === false ? '' : 'See the others.', run: () => (others.length ? redraw(true) : choose(1)) }),
+      choiceButton(2, another, { sub: another.available === false ? '' : 'Shows the next best product.', run: () => (all.length > 1 ? redraw(i + 1) : choose(1)) }),
       choiceButton(3, no, { sub: 'Products keep aging. You\'re asked again later.', run: () => choose(2) })),
   ];
 }

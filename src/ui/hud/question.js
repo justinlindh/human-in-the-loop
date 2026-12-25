@@ -82,7 +82,7 @@ export function createQuestion({ root, choose, onPreview, resolutionFor = () => 
     onPreview(i < 0 ? null : views[i]);
   }
 
-  let picking = false;
+  let at = 0; // which of a renewal's products the card shows
   function renewal(s, d) {
     big = false;
     buttons = [];
@@ -90,14 +90,14 @@ export function createQuestion({ root, choose, onPreview, resolutionFor = () => 
     el.classList.remove('hud-band', 'hud-looking');
     scroller = el;
     el.replaceChildren(...renewalCard(s, d, {
-      choose, picking,
-      redraw: (on) => { picking = on; renewal(latest, d); },
+      choose, at,
+      redraw: (next) => { at = next; renewal(latest, d); },
     }), below);
     requestAnimationFrame(more);
   }
 
   function build(s, d) {
-    picking = false;
+    at = 0;
     if (isRenewalQuestion(d)) { renewal(s, d); return; }
     const parts = sim.choiceEffects?.(s, d) ?? [];
     const here = new Set(s.staff.map((p) => p.id));

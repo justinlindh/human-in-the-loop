@@ -48,15 +48,15 @@ describe('the renewal suggestion', () => {
     expect(card(s, offer(s, { crewIds: [], weeks: null, borrowed: null })).text()).toContain('Nobody is free. It starts as soon as somebody is.');
   });
 
-  it('turns to the other products for "Another one", by key or press, and picks one', () => {
+  it('turns to the next product for "Another one", by key or press, and agrees to the one shown', () => {
     const s = game();
     const c = card(s, offer(s));
     expect(c.q.onKey({ key: '2' })).toBe(true);
     expect(c.choose).not.toHaveBeenCalled();
-    expect(c.text()).toContain('Deskbot');
+    expect(c.text()).toContain('Renew Deskbot?');
     c.buttons()[0].click();
     expect(c.choose).toHaveBeenCalledWith(1, { productId: 'pr2' });
-    document.querySelector('.hud-back').click();
+    c.buttons()[1].click();
     expect(c.text()).toContain('Renew Inboxer?');
   });
 });

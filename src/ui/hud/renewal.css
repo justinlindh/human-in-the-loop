@@ -8,6 +8,4 @@
 .hitl .hud-borrowed { display: block; color: var(--danger-ink); }
 .hitl .hud-nobody, .hitl .hud-why, .hitl .hud-heading { margin: 0; }
 .hitl .hud-heading b { color: var(--danger-ink); }
-.hitl .hud .hud-other .hud-what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.hitl .hud .hud-back { align-self: flex-start; min-height: 44px; }
 .hitl .hud .hud-bwork.hud-bad { color: var(--danger-ink); }
