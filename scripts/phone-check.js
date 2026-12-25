@@ -552,10 +552,12 @@ const CHECKS = {
     await page.evaluate(async () => {
       const { startOutage } = await import('/src/sim/incidents.js');
       const s = window.__HITL.state;
+      // Something being built moves the card and the notices over.
+      window.__HITL.dispatch({ type: 'startProject', kind: 'new', name: 'Chartster', category: 'email', angle: 'boxed', model: null, size: 'small' });
       startOutage({ state: s, rng: { next: () => 0.3, int: (a) => a, pick: (a) => a[0], chance: () => false }, emit: () => {} },
         { productId: s.products[s.products.length - 1].id, kind: 'outage', severity: 3, cause: 'A bad deploy took the database down.' });
     });
-    for (const size of [before, { width: 700, height: 1000 }, { width: 900, height: 1200 }]) {
+    for (const size of [before, { width: 700, height: 1000 }, { width: 900, height: 1200 }, { width: 960, height: 540 }]) {
       await page.setViewportSize(size);
       await page.evaluate(() => { const s = window.__HITL.state; s.pendingDecision = null; s.asks = []; });
       await wait(page, 1500);
@@ -571,8 +573,17 @@ const CHECKS = {
         const card = box(document.querySelector('.hitl .inccard'));
         const line = box(document.querySelector('.hitl .hud-needs'));
         const over = !!card?.width && !!line?.width && line.left < card.right && card.left < line.right && line.top < card.bottom && card.top < line.bottom;
-        return { touching, out, card: !!card?.width, over };
+        const covered = [...document.querySelectorAll('.hitl .inccard .incfoot .btn')].filter((b) => {
+          const r = box(b);
+          return !b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+        }).map((b) => b.textContent);
+        const notices = document.querySelector('.hitl .toasts');
+        // Upright, the card stands where notices do; on its side it is under them as on a desktop.
+        const under = window.innerHeight > window.innerWidth && !!card?.width && !!notices && window.innerWidth -parseFloat(getComputedStyle(notices).right) > card.left;
+        return { touching, out, card: !!card?.width, over, covered, under };
       });
+      if (seen.covered.length) fails.push(`${size.width}: the card's buttons are out of sight: ${seen.covered.join(', ')}`);
+      if (seen.under) fails.push(`${size.width}: a notice runs under the outage card`);
       if (seen.touching) fails.push(`${size.width}: ${seen.touching} of the top bar's cells touch the one before`);
       if (seen.out.length) fails.push(`${size.width}: figures stick out of the top bar: ${seen.out.join(', ')}`);
       if (!seen.card) fails.push(`${size.width}: the outage has no card`);

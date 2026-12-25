@@ -278,7 +278,7 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     toggleClass(needs, 'hud-folded', folded);
     if (!lead) return needs.replaceChildren();
     const head = h('button.hud-needhead', { type: 'button', onclick: () => { unfolded = !unfolded; needsSig = ''; } },
-      h('span.hud-count', { text: String(rows.length) }), h('b', { text: folded ? lead.title :`${rows.length === 1 ? 'thing needs' : 'things need'} you` }),
+      h('span.hud-count', { text: String(rows.length) }), h('b', { text: folded ? lead.title : `${rows.length === 1 ? 'thing needs' : 'things need'} you` }),
       root.dataset.size === 'desktop' ? null : h('span.hud-fold', { 'aria-hidden': 'true', text: folded ? '▾' : '▴' }));
     head.setAttribute('aria-expanded', String(!folded));
     const shown = allRows ? rows : rows.slice(0, SHOWN);

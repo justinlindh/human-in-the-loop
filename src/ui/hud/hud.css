@@ -447,10 +447,10 @@
 /* Full meters and a weekly rate have to fit a 768 px tablet. */
 .hitl .hud.hud-narrow .hud-top { width: calc(100% - 16px); max-width: calc(100% - 16px); justify-content: space-between; column-gap: 6px; padding-right: 6px; }
 /* The outage card stands on the right under the keys, clear of the needs list on the left. */
-@media (min-width: 481px) and (max-width: 1023px) and (min-height: 501px) {
+@media (min-width: 481px) and (max-width: 1023px) and (min-height: 501px) and (orientation: portrait) {
   .hitl.has-hud.s-small.s-small.s-small.s-small .inccard { right: 8px; top: var(--hud-under-keys, 15em); max-height: calc(100% - var(--hud-under-keys, 15em) - 96px); overflow-y: auto; touch-action: pan-y; }
-  /* A notice stops short of the card. */
-  .hitl.has-hud.s-small.s-small.s-small.s-small.incident-open .toasts { right: calc(21em + 16px); }
+  /* A notice stops short of the card, also while something is being built. */
+  .hitl.has-hud.s-small.s-small.s-small.s-small.s-small.incident-open .toasts { right: calc(21em + 16px); }
 }
 .hitl .hud.hud-narrow .hud-company { max-width: 6.5em; padding-inline: var(--space-1); }
 .hitl .hud.hud-narrow .hud-mlabel { gap: 2px; }
