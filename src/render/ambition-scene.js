@@ -61,7 +61,7 @@ const GIVES_S = 0.9;              // seconds before the last picture that the fu
 // How far the whole of it may turn from the player's view: further where the close camera films it, which
 // goes round to wherever its front is.
 const turned = (...a) => a.map((d) => (d * PI) / 180), TURNS = turned(0, 30, -30, 60, -60), QUARTER = turned(90, -90), ROUND = [...QUARTER, ...turned(120, -120)];
-const FILMED_WELL = 3;            // the close camera's best answer: nothing tall in the side of any picture
+const FILMED_WELL = 3.5;          // the close camera's best answer: nothing tall in the side of any picture, and no low wall before the last
 const SIGHT_M = 20;               // how far toward the overhead camera the view is best free
 const KEEP = { side: 2.4, front: 5, behind: -1.8 }, AHEAD_M = 0.5;   // nobody else walks in here; how far before it a walker stops
 // The overhead shot (momentcam.js), without the close camera: the piece with everybody round it, or the

@@ -2992,7 +2992,7 @@ async function playClosing(R, S, { id, close, dt, blocked = false }) {
   const frame = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
   const { placedTransform } = await import('./layout.js');
   await setupAmbition(R, S, { id, close });
-  const out = { frames: 0, inside: 0, pair: 0, piece: 0, through: null, by: null, shelf: null, ...own.now() }, { targets, drawn } = inTheWay(R);
+  const out = { frames: 0, inside: 0, pair: 0, piece: 0, through: null, by: null, shelf: null, walled: [], ...own.now() }, { targets, drawn } = inTheWay(R);
   const worst = (key, value, who) => { if (value > out[key]) { out[key] = value; if (value >= 0.01) out.by = who; } };
   let people = [];
   for (let i = 0; i < 30 * 110 && R.ambition.debug.phase !== 'settled' && R.ambition.wanted; i++) {
@@ -3035,6 +3035,14 @@ async function playClosing(R, S, { id, close, dt, blocked = false }) {
   if (phase === 'settled') {
     const cam = filmed && R.swoop.active ? R.swoop.camera : R.camera;
     own.last(out, { R, scene, lens: (at) => (cam === R.camera ? R.camera.getWorldDirection(new THREE.Vector3()).negate() : cam.getWorldPosition(new THREE.Vector3()).sub(at)) });
+    // Whose feet the panelling of a back wall covers, which stands on when the wall itself is cut away.
+    const bands = R.office.current.root.getObjectByName('era');
+    if (cam !== R.camera && bands) for (const c of people) {
+      way.set(c.x, 0.1, c.z).sub(cam.getWorldPosition(pos));
+      cast.far = way.length();
+      cast.set(pos, way.normalize());
+      if (solidHits(cast, bands).length) out.walled.push(c.id);
+    }
   }
   return { out, phase, filmed, people: people.length, frame };
 }
@@ -3064,16 +3072,16 @@ function shelfBefore(R, S, placedTransform, lens, at, people) {
 }
 
 // A closing scene in each of the four views, with the close camera and without. Nobody in the scene stands in
-// furniture, in the piece or in each other; the close camera goes through nothing; once the ending is answered
-// nothing of it is left and the piece is the office's again; and what CLOSING_CHECKS asks of it holds. Then
-// once more with a bookcase in front of the last picture, which gives way and is whole again afterwards.
+// furniture, in the piece or in each other; the close camera goes through nothing, and no low wall stands
+// before anybody's feet in its last picture; once the ending is answered nothing of it is left and the piece
+// is the office's again; and what CLOSING_CHECKS asks of it holds. Then once more with a bookcase in front of the last picture, which gives way and is whole again afterwards.
 export async function runAmbitionChecks(R, S, { id = 'growth', dt = 1 / 30 } = {}) {
   const extra = id === 'growth' ? await import('./ambition-rocket.js') : {}, results = [], pct = (v) => +(100 * v).toFixed(1);
   for (let i = 0; i < 240; i++) { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); }
   for (let view = 0; view < 4; view++) for (const close of [true, false]) {
     const { out, phase, filmed, people, frame } = await playClosing(R, S, { id, close, dt }), { ok, ...own } = CLOSING_CHECKS[id].row(out, extra), left = answerClosing(R, S, id, frame);
-    const pass = phase === 'settled' && filmed === close && people >= 3 && out.inside < 0.01 && out.piece < 0.01 && out.pair < 0.01 && !out.through && !left && ok;
-    results.push({ name: `moment:ambition:${id}-${close ? 'close' : 'overhead'}-${view}`, pass, phase, filmed, seconds: +(out.frames / 30).toFixed(2), people, insidePct: pct(out.inside), piecePct: pct(out.piece), pairPct: pct(out.pair), by: out.by, ...own, cameraThrough: out.through, left });
+    const pass = phase === 'settled' && filmed === close && people >= 3 && out.inside < 0.01 && out.piece < 0.01 && out.pair < 0.01 && !out.through && !out.walled.length && !left && ok;
+    results.push({ name: `moment:ambition:${id}-${close ? 'close' : 'overhead'}-${view}`, pass, phase, filmed, seconds: +(out.frames / 30).toFixed(2), people, insidePct: pct(out.inside), piecePct: pct(out.piece), pairPct: pct(out.pair), by: out.by, ...own, cameraThrough: out.through, behindWall: out.walled, left });
     if (close) continue;
     R.rotateView(1);
     for (let i = 0; i < 150; i++) frame();
