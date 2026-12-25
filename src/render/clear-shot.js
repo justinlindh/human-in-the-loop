@@ -1,7 +1,8 @@
 // Where in the window a filmed moment fits clear of the interface: the panels over the scene mark
 // themselves with data-occludes, and what is left between them is searched for the best place.
 //
-// panelsOver(canvas) -> [{ left, right, top, bottom }] in CSS px from the canvas's corner
+// panelsOver(canvas, but) -> [{ left, right, top, bottom }] in CSS px from the canvas's corner
+//   but   a selector that narrows which of them count, as ':not(.hud-label)'
 // clearShot({ w, h, home, size, panels, now, whole }) -> { x, y, fit }: where the subject's middle goes, in the same px
 //   home  where it goes with nothing in the way; size the room it wants, { w, h }
 //   now   where it is already: kept while that stays clear, so a panel closing never moves the shot
@@ -12,10 +13,10 @@
 
 const GAP = 20;           // px kept between the subject's room and a panel
 
-export function panelsOver(canvas) {
+export function panelsOver(canvas, but = '') {
   if (typeof document === 'undefined' || !canvas?.getBoundingClientRect) return [];
   const b = canvas.getBoundingClientRect(), out = [];
-  for (const el of document.querySelectorAll('[data-occludes]:not([role="tooltip"])')) {
+  for (const el of document.querySelectorAll(`[data-occludes]:not([role="tooltip"])${but}`)) {
     const r = el.getBoundingClientRect();
     if (r.width > 0 && r.height > 0) out.push({ left: r.left - b.left, right: r.right - b.left, top: r.top - b.top, bottom: r.bottom - b.top });
   }
