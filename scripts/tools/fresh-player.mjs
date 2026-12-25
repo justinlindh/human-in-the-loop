@@ -56,7 +56,7 @@ export const KINDS = {
   // Players on a person's time (fresh-human.mjs): the game runs while they read and react, their
   // minutes are minutes of play, and two may sit at once, since the machine's speed changes nothing.
   past: {
-    screen: 'desktop', human: true, line: 'You like management games. Pick a start in the past, whichever you like, and play to win.',
+    screen: 'desktop', human: true, line: 'You like management games. Start your company in an earlier year than the Classic start, whichever earlier one you like, and play to win.',
     maxMinutes: 240, context: 80000, diaryHead: 8000, diaryTail: 30000, wholeGame: true, review: true,
   },
   classic: {
