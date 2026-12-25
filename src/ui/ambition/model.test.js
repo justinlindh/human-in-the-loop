@@ -31,6 +31,8 @@ describe('what a change of mind takes away', () => {
     const low = changeCost({ purpose: { value: start - 5 } }, status({ stage: 0 }), 'trust');
     expect(low).not.toContain('Purpose');
     expect(low).not.toContain('office');
+    const unplaced = changeCost({ purpose: { value: start } }, { ...status({ stage: 1 }), noRoom: true }, 'trust');
+    expect(unplaced).not.toContain('office');
   });
 
   it('leaves out an ambition already reached', () => {

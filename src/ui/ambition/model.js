@@ -46,7 +46,7 @@ export function changeCost(s, status, to) {
   const start = B.purposeStart?.[to] ?? now;
   return [
     'All three steps restart at zero. A step already paid never pays again.',
-    status.stage > 0 ? 'The thing in the office goes.' : null,
+    status.stage > 0 && !status.noRoom ? 'The thing in the office goes.' : null,
     start < now ? `Purpose drops from ${now} to ${start}.` : null,
   ].filter(Boolean).join(' ');
 }
