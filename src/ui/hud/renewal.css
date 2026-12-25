@@ -19,5 +19,6 @@
   .hitl .hud .hud-renewrow { min-height: 44px; padding-block: 0; }
 }
 /* A phone's build line has no work line, except to warn that a renewal would score lower. */
-.hitl .hud[data-size="phone"] .hud-bwork.hud-bad:not([hidden]) { display: block; order: 1; flex-basis: 100%; }
+.hitl .hud[data-size="phone"] .hud-bwork.hud-bad:not([hidden]),
+.hitl .hud[data-size="phone"] .hud-bwork.hud-extra:not([hidden]) { display: block; order: 1; flex-basis: 100%; }
 .hitl .hud[data-size="phone"] .hud-build.hud-warned { flex-wrap: wrap; row-gap: 0; }

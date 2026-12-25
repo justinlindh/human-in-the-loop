@@ -15,7 +15,7 @@ import { brokenTime } from '../sim/products.js';
 import { runwayAfterHire } from '../sim/hire-runway.js';
 import { runwayLine } from './hireRunway.js';
 import { renewalSection } from './hud/renewal.js';
-import { averageNet, losingLine, monthLoss, shownLosing, supportAdvice } from './losing.js';
+import { averageNet, losingLine, monthLoss, repairLine, shownLosing, supportAdvice } from './losing.js';
 
 const lowerFirst = (t) => t[0].toLowerCase() + t.slice(1);
 const weeks = (n) => `${n} ${n === 1 ? 'week' : 'weeks'}`;
@@ -190,6 +190,7 @@ export function createProductPage(ctx) {
     const staffed = rest.filter((c) => CAUSE_JOBS[c.key] && c.fix === 'staff' && c !== support);
     const paced = !!B.pace?.enabled;
     const form = paced ? shownLosing(s, p) : null;
+    const repair = paced ? repairLine(s, p, form) : '';
     // An average loss too small to round to one a week is still not holding steady.
     const slight = paced && !p.boxed && net === 0 && averageNet(s, p) < 0 ? monthLoss(s, p) : null;
     // With the paced weeks on, what answers a cause stands in its own row. An outage keeps help for the rest shut.
@@ -225,6 +226,8 @@ export function createProductPage(ctx) {
               { text: slight ? `losing about ${num(slight.customers)} a month` : trend(net) })),
           h('span', { text: down[0].toUpperCase() + down.slice(1) })),
         form === 'fast' ? h('p.yp-fast', { text: `↓ ${losingLine(s, p, form)}` }) : null,
+        form === 'alarm' ? h('p.bad-t', { text: losingLine(s, p, form) }) : null,
+        repair ? h('p.yp-calm', { text: repair }) : null,
         // How its people take it sits right under what it brings in. With that card up, the four stats wait
         // under the causes, which are what the player has to act on.
         week(s, p), fit ?? releaseBlock(p, s), ...(paced ? [] : staffed.map((c) => helpers(s, c, redraw))), list, fit ? releaseBlock(p, s) : null]).filter(Boolean),
@@ -249,7 +252,7 @@ export function createProductPage(ctx) {
       Object.values(productMoney(s, p)).map(weekMoney), productTrend(s, p).word,
       s.projects.some((j) => j.kind === 'update' && j.productId === p.id), s.unlocks?.marketing,
       renewalSection(s, p)?.textContent,
-      B.pace?.enabled ? [shownLosing(s, p), averageNet(s, p), supportAdvice(s)] : null,
+      B.pace?.enabled ? [shownLosing(s, p), averageNet(s, p), supportAdvice(s), repairLine(s, p, shownLosing(s, p))] : null,
       // What each responder's row says moves with their job, which the outage itself does not record.
       (s.outage?.responderIds ?? []).map((id) => { const q = s.staff.find((x) => x.id === id); return q ? `${q.mood}${held(s, q)}` : ''; })]);
     if (!force && sig === page.sig) return;

@@ -350,7 +350,7 @@ export function buildPanel(ctx, arg) {
     // On the screen Marketing is a tab of this menu, and each live product opens it picked.
     // A failing product the player left is off "things need you", so it keeps a mark here.
     const isLeft = ctx.leftNeeds?.for(s);
-    const failing = (p) => p.health < B.needsYou.health && !!isLeft?.(`weak:${p.id}`);
+    const failing = (p) => p.health < B.needsYou.health && !!(isLeft?.(`weak:${p.id}`) || (B.pace?.enabled && isLeft?.('upkeepShort')));
     const promote = (!s.unlocks || s.unlocks.marketing != null) && canPromote(s);
     if (live.length && (promote || live.some(failing))) out.push(h('div.section.newonly', { style: { marginTop: '1em' } }, h('h3', null, 'Live products'),
       ...live.map((p) => h('div.row.liverow', { dataset: { live: p.id } }, h('b', { text: `${p.name} v${p.version}` }), h('span.small.muted', { text: `score ${p.score.toFixed(1)}` }),

@@ -53,6 +53,23 @@ describe('the maintenance warning', () => {
     expect(out[0].note).toMatch(/3 small products are breaking down too\.$/);
   });
 
+  it('keeps one row at the calmer pace, and says for a while that the trouble is over', () => {
+    const { s, p } = company(10);
+    B.pace ??= {};
+    B.pace.enabled = true;
+    over.now = { upkeepShort: false, upkeepLosing: true, noMaintenance: false };
+    expect(rows(s)).toMatchObject([{ key: 'upkeepShort', productId: p.id, leave: ['upkeepShort'] }]);
+    expect(rows(s, (k) => k === 'upkeepShort')).toEqual([]);
+    p.health = 100;
+    over.now = { upkeepShort: false, upkeepLosing: false, noMaintenance: false, weakProducts: [] };
+    s.week += B.pace.chores.solvedWeeks;
+    expect(rows(s)).toMatchObject([{ key: 'upkeepShort', calm: true, text: 'Maintenance keeps up again' }]);
+    expect(standing(s).has('upkeepShort')).toBe(true);
+    s.week += 1;
+    expect(rows(s)).toEqual([]);
+    expect(standing(s).has('upkeepShort')).toBe(false);
+  });
+
   it('says nobody is looking after the products only while that costs them health', () => {
     const { s } = company(100);
     B.pace ??= {};

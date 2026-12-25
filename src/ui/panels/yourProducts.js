@@ -7,7 +7,7 @@ import { boxRevenue, outOfStock } from '../../sim/boxed.js';
 import { customerChange } from '../../sim/causes.js';
 import { brokenTime } from '../../sim/products.js';
 import { B } from '../../sim/balance.js';
-import { averageNet, listOrder, losingLine, shownLosing } from '../losing.js';
+import { averageNet, gettingWorse, listOrder, losingLine, repairLine, shownLosing } from '../losing.js';
 
 export const liveOnes = (s) => (s.products ?? []).filter((p) => !p.killed);
 
@@ -44,11 +44,19 @@ function troubles(s, p) {
   if (outOfStock({ products: [p] }).length) out.push(['Sold out', paced ? 'yp-amber' : 'bad-t']);
   if (!paced) {
     if (!p.boxed && customerChange(s, p.id).net < 0) out.push(['Customers are leaving', '']);
-  } else if (form) {
+  }
+  const repair = paced ? repairLine(s, p, form) : '';
+  // The repair line carries a calm loss's figures, so that one is not said twice.
+  if (paced && form && !(repair && form === 'calm')) {
     const line = losingLine(s, p, form);
     if (line) out.push([form === 'fast' ? `↓ ${line}` : line, LOOK[form]]);
   }
-  if (!down && brokenTime(s, p).days) out.push(['Often broken', alarm ? 'bad-t' : 'yp-amber']);
+  if (repair) out.push([repair, 'yp-calm']);
+  else if (!down && brokenTime(s, p).days) {
+    // Amber or red only while it gets worse; a boxed product never mends by itself, so its row stays quiet.
+    const look = !paced ? 'yp-amber' : p.boxed ? 'yp-calm' : alarm ? 'bad-t' : gettingWorse(s) ? 'yp-amber' : 'yp-calm';
+    out.push(['Often broken', look]);
+  }
   if (p.migrationDueWeek != null && p.migrationDueWeek <= s.week) out.push(['Migration overdue', alarm ? 'bad-t' : 'yp-amber']);
   return out;
 }

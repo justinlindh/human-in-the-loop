@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { B } from '../sim/balance.js';
 import { customerChange } from '../sim/causes.js';
 import { game as newGame, addProduct } from '../../tests/sim/helpers.js';
-import { LOSING, averageNet, listOrder, losing, losingLine, monthLoss, shownLosing, supportAdvice, watchLosing } from './losing.js';
+import { LOSING, averageNet, listOrder, losing, losingLine, monthLoss, repairLine, repairWeeks, shownLosing, supportAdvice, watchLosing } from './losing.js';
 
 // A company with one online product to shape.
 function game() {
   const s = newGame(1);
   const p = addProduct(s, { health: 100 });
+  // Nobody can keep the products up, so a sick one keeps getting worse.
+  s.ops.maintenanceShortfall = 1;
   return { s, p };
 }
 // Far more customers than it can keep, or few enough that it gains.
@@ -31,6 +33,28 @@ describe('a product losing customers', () => {
     expect(losingLine(s, p, 'alarm')).toBe('Customers are leaving');
   });
 
+  it('says how long a repair takes, and when maintenance cannot help', () => {
+    const { s, p } = game();
+    const pace = B.pace;
+    B.pace = { ...pace, enabled: true };
+    try {
+      grow(p);
+      p.health = 20;
+      p.baseHealth = 100;
+      // Still getting worse: nothing is being repaired.
+      expect(repairLine(s, p, null)).toBe('');
+      s.ops.maintenanceShortfall = 0;
+      expect(repairWeeks(s, p, 3)).toBeLessThan(repairWeeks(s, p, 1));
+      expect(repairLine(s, p, null)).toMatch(/^Being repaired, (about \d+ weeks|more than a year)\.$/);
+      p.health = p.baseHealth = 30;
+      expect(repairLine(s, p, null)).toMatch(/^Often broken\. Maintenance can\u2019t get it any better/);
+      p.boxed = {};
+      expect(repairLine(s, p, null)).toBe('');
+    } finally {
+      B.pace = pace;
+    }
+  });
+
   it('is nothing for a product that gains', () => {
     const { s, p } = game();
     grow(p);
@@ -48,13 +72,13 @@ describe('a product losing customers', () => {
     expect(shownLosing(s, p)).toBe(null);
   });
 
-  it('keeps an alarm on a product still in trouble for eight weeks without a loss, and no longer', () => {
+  it('keeps an alarm on a product still in trouble for four weeks without a loss, and no longer', () => {
     const { s, p } = game();
     shed(p);
     p.health = 1;
     expect(shownLosing(s, p)).toBe('alarm');
     grow(p);
-    s.week += LOSING.holdWeeks - 1;
+    s.week += LOSING.holdWeeks;
     expect(shownLosing(s, p)).toBe('alarm');
     expect(losingLine(s, p, 'alarm')).toBe('Customers are leaving');
     s.week += 1;

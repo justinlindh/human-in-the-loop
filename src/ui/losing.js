@@ -5,7 +5,7 @@
 import { B } from '../sim/balance.js';
 import { customerChange, productCauses } from '../sim/causes.js';
 import { canTake, runwayAfterHire } from '../sim/hire-runway.js';
-import { totalMrr } from '../sim/products.js';
+import { brokenTime, totalMrr, upkeepHealth } from '../sim/products.js';
 import { liveProducts } from '../sim/projects.js';
 import { weeklyCosts } from '../sim/economy.js';
 import { fmtMoney } from './dom.js';
@@ -14,7 +14,7 @@ import { hireBlocker } from './panels/hire.js';
 export const LOSING = {
   fast: 0.05,        // of its customers in a month: a fast loss
   big: 0.01,         // of the company's monthly revenue: the least a fast loss costs
-  holdWeeks: 8,      // the longest an alarm stays on a product still in trouble that isn't losing
+  holdWeeks: 4,      // that an alarm stays, after the last week that earned it, on a product still in trouble
   averageWeeks: 8,   // of customer changes that say whether a loss is fast, and give its figures
   supportShort: 0.2, // support shortfall that, for supportWeeks in a row, may offer hiring
   supportWeeks: 4,
@@ -41,13 +41,23 @@ export function averageNet(s, p) {
   return kept.list.reduce((a, b) => a + b, 0) / kept.list.length;
 }
 
-const troubled = (s, p) => s.outage?.productId === p.id || p.health < B.needsYou.health || overdue(s, p);
+const down = (s, p) => s.outage?.productId === p.id;
+const troubled = (s, p) => down(s, p) || p.health < B.needsYou.health || overdue(s, p);
+
+// What a week does to an online product's health with the maintenance as it is now.
+const healthRate = (s) => upkeepHealth(s, s.ops?.maintenanceShortfall ?? 0);
+export const gettingWorse = (s) => healthRate(s) <= 0;
+
+// Customers are leaving for a reason that will not go by itself: it is out, or it loses them with its move
+// overdue, or with its health low and falling.
+const alarming = (s, p) => down(s, p)
+  || (customerChange(s, p.id).net < 0 && (overdue(s, p) || (p.health < B.needsYou.health && gettingWorse(s))));
 
 // 'alarm', 'fast', 'calm' or null. An alarm goes by what is true this week, the other two by the average. Online
 // products only.
 export function losing(s, p, avg = averageNet(s, p)) {
   if (p.boxed || p.killed) return null;
-  if (troubled(s, p) && customerChange(s, p.id).net < 0) return 'alarm';
+  if (alarming(s, p)) return 'alarm';
   if (avg >= 0) return null;
   return steep(p, avg) && monthMoney(p, avg) >= LOSING.big * totalMrr(s) ? 'fast' : 'calm';
 }
@@ -62,7 +72,7 @@ export function shownLosing(s, p) {
   const m = memory(s);
   const now = losing(s, p);
   if (now === 'alarm') m.alarm.set(p.id, s.week);
-  return troubled(s, p) && s.week - (m.alarm.get(p.id) ?? -Infinity) < LOSING.holdWeeks ? 'alarm' : now;
+  return troubled(s, p) && s.week - (m.alarm.get(p.id) ?? -Infinity) <= LOSING.holdWeeks ? 'alarm' : now;
 }
 
 // Called as the weeks pass, so a week is counted whether or not anything on screen asked about it.
@@ -101,6 +111,10 @@ export function monthLoss(s, p) {
   };
 }
 
+// A small loss to the company still gives its figures when it is a large share of the product.
+const calmFigures = (n) => `About ${n.customers.toLocaleString('en-US')} fewer ${n.customers === 1 ? 'customer' : 'customers'} a month${n.steep ? ` ${share(n)}` : ''}.`;
+const share = (n) => `(${n.percent}%), ${fmtMoney(n.money)} a month less`;
+
 // The line under a product for its form.
 export function losingLine(s, p, form) {
   if (!form) return '';
@@ -108,11 +122,40 @@ export function losingLine(s, p, form) {
   const n = monthLoss(s, p);
   if (!n) return '';
   const cause = productCauses(s, p.id)[0]?.label;
-  const count = n.customers.toLocaleString('en-US');
-  const share = `(${n.percent}%), ${fmtMoney(n.money)} a month less`;
-  // A small loss to the company still gives its figures when it is a large share of the product.
-  if (form === 'calm') return `About ${count} fewer ${n.customers === 1 ? 'customer' : 'customers'} a month${n.steep ? ` ${share}` : ''}.${cause ? ` ${cause}` : ''}`;
-  return `Losing customers fast: about ${count} a month ${share}.${cause ? ` ${cause}` : ''}`;
+  const because = cause ? ` ${cause}` : '';
+  if (form === 'calm') return `${calmFigures(n)}${because}`;
+  return `Losing customers fast: about ${n.customers.toLocaleString('en-US')} a month ${share(n)}.${because}`;
+}
+
+// The weeks until a product being repaired is no longer broken a whole day a week, or back at the health it
+// launched with where that comes first.
+export function repairWeeks(s, p, rate = healthRate(s)) {
+  let target = p.baseHealth;
+  if (brokenTime(s, p, p.baseHealth).days === 0) {
+    let low = p.health;
+    for (let i = 0; i < 30; i++) {
+      const mid = (low + target) / 2;
+      if (brokenTime(s, p, mid).days === 0) target = mid;
+      else low = mid;
+    }
+  }
+  return Math.max(1, Math.ceil((target - p.health) / rate - 1e-6));
+}
+
+// What maintenance is doing for an online product that is still broken a day a week or more, and what it costs
+// meanwhile. Empty while it gets worse, and during an outage.
+export function repairLine(s, p, form) {
+  if (p.boxed || p.killed || down(s, p) || brokenTime(s, p).days < 1) return '';
+  const rate = healthRate(s);
+  if (rate <= 0) return '';
+  if (p.health >= p.baseHealth) return 'Often broken. Maintenance can\u2019t get it any better, an update can.';
+  const weeks = repairWeeks(s, p, rate);
+  const line = `Being repaired, ${weeks > 52 ? 'more than a year' : `about ${weeks} ${weeks === 1 ? 'week' : 'weeks'}`}.`;
+  // A fast loss has its own line with its figures.
+  if (form === 'fast') return line;
+  const n = monthLoss(s, p);
+  if (n) return `${line} ${calmFigures(n)}`;
+  return form !== 'alarm' && averageNet(s, p) < 0 ? `${line} Customers are still leaving.` : line;
 }
 
 // The order the list opens in: alarms, then fast losses, the most money first, then the rest.

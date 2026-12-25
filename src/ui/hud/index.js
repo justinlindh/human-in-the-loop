@@ -255,6 +255,11 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
   }
 
   function needRow(s, r) {
+    // News that a trouble is over asks for nothing.
+    if (r.tone === 'calm') {
+      return h('div.hud-row.hud-t-calm', { 'data-need-key': r.key }, icon(r.icon, { size: 40 }),
+        h('div.hud-rowbody', null, h('b', { text: r.title }), h('span', { text: r.note })));
+    }
     const pic = r.person ? portraitImg(r.person, 54) : img(r.tone === 'danger' ? 'alert-danger' : 'alert-question', 66);
     // The yellow button is the one that opens the thing, unless the quick action is the fix itself.
     const lead = !!r.quick?.lead;
@@ -277,8 +282,9 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     setHidden(needs, !lead);
     toggleClass(needs, 'hud-folded', folded);
     if (!lead) return needs.replaceChildren();
+    const count = rows.filter((r) => r.tone !== 'calm').length;
     const head = h('button.hud-needhead', { type: 'button', onclick: () => { unfolded = !unfolded; needsSig = ''; } },
-      h('span.hud-count', { text: String(rows.length) }), h('b', { text: folded ? lead.title : `${rows.length === 1 ? 'thing needs' : 'things need'} you` }),
+      count ? h('span.hud-count', { text: String(count) }) : null, h('b', { text: folded || !count ? lead.title : `${count === 1 ? 'thing needs' : 'things need'} you` }),
       root.dataset.size === 'desktop' ? null : h('span.hud-fold', { 'aria-hidden': 'true', text: folded ? '▾' : '▴' }));
     head.setAttribute('aria-expanded', String(!folded));
     const shown = allRows ? rows : rows.slice(0, SHOWN);

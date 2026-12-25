@@ -97,6 +97,26 @@ function failingRow(s, weak) {
   return { ...row, note: says(s, worst, `${name(worst)} is the worst.`), verb: `See ${name(worst)}`, go: ['reports', { productId: worst.p.id }] };
 }
 
+// The products breaking down for lack of maintenance, among those with a row of their own.
+function sickProducts(s, sig) {
+  return sig.weakProducts.filter((w) => w.productId !== s.outage?.productId)
+    .map((w) => { const p = s.products.find((x) => x.id === w.productId); return { p, cause: failingCause(s, p, sig) }; })
+    .filter((w) => w.cause);
+}
+
+// With the paced weeks on, one row stands for all the trouble maintenance is the reason for. 'now' while there
+// is trouble, 'over' for some weeks after it ends, else null. Kept per game, in memory only.
+const lastShort = new WeakMap();
+function upkeepTrouble(s, sig, sick) {
+  if (!B.pace?.enabled) return null;
+  if (sick.some((w) => w.cause === 'maint') || (sig.upkeepShort && sig.upkeepLosing !== false)) {
+    lastShort.set(s, s.week);
+    return 'now';
+  }
+  const since = s.week - (lastShort.get(s) ?? -Infinity);
+  return sig.upkeepShort || (since >= 0 && since <= B.pace.chores.solvedWeeks) ? 'over' : null;
+}
+
 // The rows, most urgent first. `extra` are rows other parts of the interface add (ready made), and `left(key)`
 // says whether the player left that problem. A row with `urgent` set can't be left.
 export function needList(s, { extra = [], left = () => false } = {}) {
@@ -151,10 +171,11 @@ export function needList(s, { extra = [], left = () => false } = {}) {
     });
   }
   // Failing products, one row for all of them. A product in an outage has the outage's row.
-  const sick = sig.weakProducts.filter((w) => w.productId !== o?.productId)
-    .map((w) => { const p = s.products.find((x) => x.id === w.productId); return { p, cause: failingCause(s, p, sig) }; })
-    .filter((w) => w.cause);
-  const weak = sick.filter((w) => !left(`weak:${w.p.id}`));
+  const paced = !!B.pace?.enabled;
+  const sick = sickProducts(s, sig);
+  const upkeep = upkeepTrouble(s, sig, sick);
+  const merged = paced ? sick.filter((w) => w.cause === 'maint') : [];
+  const weak = sick.filter((w) => !merged.includes(w) && !left(`weak:${w.p.id}`));
 
   const count = live(s).length;
   const one = count === 1 ? live(s)[0].name : null;
@@ -162,7 +183,7 @@ export function needList(s, { extra = [], left = () => false } = {}) {
   // A product already failing for lack of maintenance says so on its own row. With the office doing the chores a
   // little short is nothing to act on, so the sim's one warning takes the place of the head count.
   const onItsRow = sick.some((w) => w.cause === 'maint');
-  if (sig.upkeepShort) {
+  if (paced ? upkeep === 'now' : sig.upkeepShort) {
     if (!onItsRow && !left('upkeepShort')) {
       out.push({
         key: 'upkeepShort', icon: 'refresh', verb: 'Pick someone', go: ['pick', 'maintenance'], leave: ['upkeepShort'],
@@ -186,10 +207,15 @@ export function needList(s, { extra = [], left = () => false } = {}) {
             : `${wearing} An update, or a stronger engineer on it, would help.` });
     }
   }
-  if (weak.length) {
-    const row = failingRow(s, weak);
-    const small = sig.upkeepShort && sig.smallWeak && weak.some((w) => w.cause === 'maint');
-    out.push(small ? { ...row, note: `${row.note} ${smallLine(sig.smallWeak)} too.` } : row);
+  const withSmall = (row, rows) => (sig.upkeepShort && sig.smallWeak && rows.some((w) => w.cause === 'maint')
+    ? { ...row, note: `${row.note} ${smallLine(sig.smallWeak)} too.` } : row);
+  // The same key as the warning above, so it stays one row, left or not, as its words change.
+  if (merged.length && !left('upkeepShort')) {
+    out.push(withSmall({ ...failingRow(s, merged), key: 'upkeepShort', leave: ['upkeepShort'], productId: merged[0].p.id }, merged));
+  }
+  if (weak.length) out.push(withSmall(failingRow(s, weak), weak));
+  if (upkeep === 'over' && !left('upkeepShort') && !out.some((r) => r.key === 'upkeep')) {
+    out.push({ key: 'upkeepShort', icon: 'refresh', calm: true, leave: [], text: 'Maintenance keeps up again', note: 'Broken products are being repaired.' });
   }
   if (!checked(s) && agentRisk(s) >= B.needsYou.oversightRisk && !left('oversight')) {
     out.push({
@@ -253,7 +279,8 @@ export function needList(s, { extra = [], left = () => false } = {}) {
   }
   if (!left(FIRST_HIRE)) out.push(...firstHireRow(s));
   for (const r of extra) if (!left(r.key)) out.push({ ...r, leave: [r.key] });
-  return out;
+  // A row that only says trouble is over goes last.
+  return out.sort((a, b) => !!a.calm - !!b.calm);
 }
 
 const FIRST_HIRE = 'firstHire';
@@ -316,7 +343,7 @@ export function standing(s) {
   const keys = new Set();
   const sig = needsSignals(s);
   for (const p of s.chatPrompts ?? []) if (!p.resolved) keys.add(`prompt:${p.id}`);
-  if (sig.upkeepShort) keys.add('upkeepShort');
+  if (B.pace?.enabled ? upkeepTrouble(s, sig, sickProducts(s, sig)) : sig.upkeepShort) keys.add('upkeepShort');
   for (const p of s.staff) if (p.pathPending) keys.add(`path:${p.id}`);
   for (const p of live(s)) {
     if (p.health < B.needsYou.health + SOLVED_MARGIN) keys.add(`weak:${p.id}`);

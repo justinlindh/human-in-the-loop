@@ -160,7 +160,7 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
   function lastCompany(slot, state) {
     const m = slot.meta;
     const old = isOldSave(slot);
-    const rows = state ? needRows(state, [], leftNeeds?.for(state)) : [];
+    const rows = state ? needRows(state, [], leftNeeds?.for(state)).filter((r) => r.tone !== 'calm') : [];
     const urgent = rows.find((r) => r.tone === 'danger');
     const last = state ? lastMoment(state) : null;
     const played = ago(m?.savedAt);
