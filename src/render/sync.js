@@ -1661,12 +1661,17 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   const growth = createGrowthMoments();
   let growthGlow = null;
   let growthCast = [];
+  // Seconds until someone with no open floor in view near them looks again.
+  const GROWTH_RETRY_S = 1;
   function startGrowth() {
     if (spotlights.current() || standup || incentives.on) return;
     let spot;
     const beat = growth.take((id) => {
       const r = recs.get(id);
-      return r && !r.hidden && !r.goal?.hidden && !r.temp && !r.path.length && !!(spot = moments.growthSpot(r));
+      if (!r || r.hidden || r.goal?.hidden || r.temp || r.path.length || (r.growthRetry ?? 0) > playTime) return false;
+      spot = moments.growthSpot(r);
+      if (!spot) r.growthRetry = playTime + GROWTH_RETRY_S;
+      return !!spot;
     });
     if (!beat) return;
     if (!growthGlow) {
