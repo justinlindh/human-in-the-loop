@@ -10,9 +10,9 @@ export function registerDecisionGate(eventId, fn) {
 
 export const decisionGateOpen = (state, eventId) => !Object.hasOwn(decisionGates, eventId) || decisionGates[eventId](state);
 
-// What a card brings that is worked out as it opens: fn(state, subjectId) -> { subjectId, fill, fields, blocked }, or null
-// when the card has nothing left to ask. fill: its text placeholders. fields: added to pendingDecision. blocked: why a
-// choice can't be picked, by its `renew` or `letOut` effect.
+// What a card brings that is worked out as it opens: fn(state, subjectId) -> { subjectId, fill, fields, blocked, words }, or
+// null when the card has nothing left to ask. fill: its text placeholders. fields: added to pendingDecision. blocked: why a
+// choice can't be picked, by its `renew` or `letOut` effect. words: { title, text, hints } used instead of the event's own.
 const decisionDetails = {};
 export function registerDecisionDetails(eventId, fn) {
   decisionDetails[eventId] = fn;

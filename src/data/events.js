@@ -35,7 +35,8 @@ const QUIET_TEST_CHOICES = [
 // quietLine: { channel, text, important } replaces the usual Yak line of a quiet event; Yak never drops an important one.
 // quiet: 'notice': news, not a question. It always takes its default choice and its quietLine tells the player.
 // noExpire: the question waits until the player answers, and may open early above 1x. waits: it waits too, but never opens early.
-// paceWaits: as noExpire, but only with B.pace on.
+// paceWaits: as noExpire, but only with B.pace on. paceWords, earlyWords: { title, text, hints } that replace the card's
+// own with B.pace on, and when the player opens it before it is due.
 // alwaysCard: a roll always brings it to the player as a question, never settled quietly; it can still run out.
 // firstAsk: 'always' | 'whenQuiet' | 'untilSeen': a question until the player has seen it once in this company (listed in first-asks.js).
 // dated: it goes ahead of everyday questions and a full queue never drops it; it can still run out (listed in dated-asks.js).
@@ -1245,17 +1246,30 @@ const list = [
     stage: { prop: 'printout', anchor: 'wall' },
     title: 'Project {moonshot}',
     text: 'Your best engineers have a pitch. It is ambitious, expensive, and slightly unhinged. They have named it Project {moonshot}. They made a logo before they made a plan.',
+    paceWords: {
+      text: 'Your best engineers have a pitch. It is ambitious, expensive, and slightly unhinged. They have named it Project {moonshot}. They made a logo before they made a plan. {bank} {lasts}',
+      hints: ['-{moonshotWeekly} a week for up to two years, {total} in all. You can stop it any time', 'Nothing happens'],
+    },
     choices: [
       { label: 'Fund the moonshot', hint: '-{moonshotWeekly} a week for up to two years; you can pull the plug every 26 weeks', effects: { moonshot: 'start', purpose: { craft: 4 } }, leaves: { prop: 'curtain', until: { flag: 'moonshotDone' } }, outcome: 'A corner of the office gets a curtain and a sign that says "do not ask". Everyone asks.' },
       { label: 'Not now', hint: 'Nothing happens', effects: {}, outcome: 'The engineers say "fair enough" and start a smaller, secret version on Fridays.' },
     ],
   },
   {
-    id: 'moonshot_checkin', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, happensUnseen: true, size: 'company',
+    id: 'moonshot_checkin', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, happensUnseen: true, paceWaits: true, size: 'company',
     quietLine: { channel: 'general', important: true, text: 'Project {moonshot} had its check-in and carries on, at {moonshotWeekly} a week. The curtain is now load-tested.' },
     when: () => true,
     title: 'Project {moonshot}: the check-in',
     text: 'The moonshot team presents. There is a demo. The demo works, mostly. They need more time and, it turns out, more money.',
+    paceWords: {
+      text: 'The moonshot team presents. There is a demo. The demo works, mostly. They need more time and, it turns out, more money. It has cost {spent} so far. {lasts} The lab waits for your answer, and costs nothing until then.',
+      hints: ['-{moonshotWeekly} a week for another 26 weeks, {halfYear} in all', 'The spending stops and what it cost is gone. A little fame for trying. There is no second moonshot'],
+    },
+    earlyWords: {
+      title: 'Project {moonshot}: behind the curtain',
+      text: 'You lift a corner of the curtain. Somebody says "not yet" and gently puts it back. The lab costs {moonshotWeekly} a week, {spent} so far. {lasts} {next} is in {wait}.',
+      hints: ['Nothing changes. {next} is in {wait}', 'The spending stops and what it cost is gone. A little fame for trying. There is no second moonshot'],
+    },
     choices: [
       { label: 'Keep going', hint: '-{moonshotWeekly} a week for another 26 weeks', effects: { moonshot: 'continue' }, outcome: 'The curtain stays up. Someone adds a second curtain.' },
       { label: 'Pull the plug', hint: 'The spending stops; a little fame for trying', agree: true, effects: { moonshot: 'stop' }, outcome: 'The team takes it well. The logo is framed in the kitchen.' },

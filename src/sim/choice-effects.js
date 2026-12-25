@@ -10,6 +10,7 @@ import { STATS } from './staff.js';
 import { equityKept, fundingKept } from './endgame.js';
 import { applyEffects, checkCondition, freeMentor } from './effects.js';
 import { firstTestDone } from './first-test.js';
+import { moonshotStatus } from './moonshot.js';
 import { promptChoices } from './prompts.js';
 import { mailChoices } from './mail.js';
 import { EVENTS } from '../data/events.js';
@@ -201,7 +202,9 @@ function measure(cur, fx, subjectId, source, vars, inWeeks) {
     if (words) out.push(part(k, words[0], { inWeeks, good: words[1] }));
   }
   const weekly = after.flags.moonshot?.weekly;
-  if (weekly && (fx.moonshot === 'start' || fx.moonshot === 'continue')) {
+  // Keeping a lab going between its check-ins changes nothing.
+  const asBefore = fx.moonshot === 'continue' && moonshotStatus(state)?.waiting === false;
+  if (weekly && !asBefore && (fx.moonshot === 'start' || fx.moonshot === 'continue')) {
     out.push(part('moonshot', 'Moonshot', { amount: -weekly, unit: 'cashPerWeek', weeks: B.moonshotCheckinWeeks, inWeeks }));
   }
   return out;

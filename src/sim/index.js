@@ -21,6 +21,7 @@ export { jobAfterLeave, personKnowHow } from './staff.js';
 export { opensEarly, isDated } from './asks.js';
 export { awaitsFirstTest } from './first-test.js';
 export { renewalOutlook, renewalPreview } from './renewal.js';
+export { moonshotStatus } from './moonshot.js';
 export { stageIncentive } from './incentives.js';
 export { postOptions } from './posts.js';
 export { goalHelpers, goalText } from './goals.js';

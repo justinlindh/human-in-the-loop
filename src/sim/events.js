@@ -40,7 +40,7 @@ export function summitCost(state, size) {
   return Math.round(B.summitCost[size] * B.summitEraMult[Math.max(0, eraIndex(state))]);
 }
 
-const money = (n) => (n >= 1e6 ? `$${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : `$${Math.round(n / 1000)}k`);
+export const money = (n) => (n >= 1e6 ? `$${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : `$${Math.round(n / 1000)}k`);
 
 export function ransomFor(state) {
   const ask = B.ransomCashShare * Math.max(0, state.cash) + B.ransomMrrMonths * totalMrr(state);
@@ -199,11 +199,11 @@ export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, a
   const fill = (t) => fillText(state, ctx.rng, t, subjectId, vars);
   state.pendingDecision = {
     eventId, subjectId, vars, size: size === 'company' ? 'company' : 'ordinary',
-    title: fill(ev.title),
-    text: fill(text ?? ev.text),
+    title: fill(details?.words?.title ?? ev.title),
+    text: fill(details?.words?.text ?? text ?? ev.text),
     choices: ev.choices.map((c, i) => {
       const why = details?.blocked?.[c.effects?.renew ?? c.effects?.letOut] ?? choiceBlocker(state, c, subjectId);
-      return { label: fill(c.label), hint: fill(firstTestHint(state, c)), available: !why, reason: why, agree: agree[i] };
+      return { label: fill(c.label), hint: fill(details?.words?.hints?.[i] ?? firstTestHint(state, c)), available: !why, reason: why, agree: agree[i] };
     }),
     stage: ev.stage ? { ...ev.stage, ...stageTile(state, ev.stage.anchor, subjectId) } : null,
     ...details?.fields,

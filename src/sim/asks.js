@@ -101,10 +101,11 @@ export function queueTemplateLetter(ctx, templateId, mc, emergency = false) {
   return enqueue(ctx, { kind: 'letter', priority: emergency ? 'emergency' : 'low', ref: { template: templateId, mc }, defaultChoice: null });
 }
 
-// A candidate past its expiresWeek no longer fits: it goes unseen, without an askExpired.
+// A candidate past its expiresWeek no longer fits: it goes unseen, without an askExpired. One that must be answered
+// stays, whatever date it was queued with.
 export function dropStale(ctx) {
   const { state } = ctx;
-  for (const a of (state.asks ?? []).filter((x) => x.expiresWeek !== null && state.week >= x.expiresWeek)) letGo(ctx, a);
+  for (const a of (state.asks ?? []).filter((x) => x.expiresWeek !== null && state.week >= x.expiresWeek && !needsAnswer(x))) letGo(ctx, a);
 }
 
 registerSystem('asks', dropStale, 9);

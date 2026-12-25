@@ -1,9 +1,11 @@
 import { B } from './balance.js';
-import { registerSystem } from './registry.js';
+import { getAction, registerAction, registerDecisionDetails, registerSystem } from './registry.js';
 import { chance, pick } from './rng.js';
 import { newId, clamp } from './util.js';
-import { raiseDecision } from './events.js';
+import { money, raiseDecision } from './events.js';
 import { cardWaiting } from './asks.js';
+import { runway } from './needs.js';
+import { paceOn } from './pace.js';
 import { liveProducts, noteRelease } from './projects.js';
 import { announceLaunch } from './launch-note.js';
 import { SKILLED } from './score-reason.js';
@@ -12,9 +14,12 @@ import { moonshotWeekly } from './economy.js';
 import { testPurpose } from './purpose.js';
 import { emitChat } from './chat.js';
 import { CATEGORIES } from '../data/categories.js';
+import { EVENTS } from '../data/events.js';
 import { MOONSHOT_NAMES } from '../data/forsale.js';
 
 const addFame = (state, n) => { state.fame = clamp((state.fame ?? 0) + n, 0, 100); };
+
+const newLab = (state) => ({ name: MOONSHOT_NAMES[state.seed % MOONSHOT_NAMES.length], active: true, since: state.week, weekly: moonshotWeekly(state), checkins: 0, outcome: null });
 
 // The moonshot lab: 'start' funds it at this week's rate; 'continue' and 'stop' answer a check-in;
 // 'resolve' opens it after the last check-in.
@@ -22,10 +27,12 @@ export function moonshotEffect(ctx, step) {
   const { state, rng } = ctx;
   const m = state.flags.moonshot;
   if (step === 'start') {
-    state.flags.moonshot = { name: MOONSHOT_NAMES[state.seed % MOONSHOT_NAMES.length], active: true, since: state.week, weekly: moonshotWeekly(state), checkins: 0, outcome: null };
+    state.flags.moonshot = { ...newLab(state), ...(paceOn() ? { spent: 0 } : {}) };
   } else if (!m) {
     return;
   } else if (step === 'continue') {
+    // Under B.pace the card can be opened between check-ins, and keeping going then changes nothing.
+    if (paceOn() && !m.unveiling) return;
     m.checkins++;
     // More time asked for at the unveiling counts from the answer.
     if (m.unveiling) m.nextWeek = state.week + B.moonshotCheckinWeeks;
@@ -99,17 +106,28 @@ export function lastBetEffect(ctx, bet) {
   }
 }
 
+const dueWeek = (m) => m.nextWeek ?? m.since + (m.checkins + 1) * B.moonshotCheckinWeeks;
+const lastStretch = (m) => m.checkins + 1 >= B.moonshotCheckins;
+// What the lab has cost. One funded before it was counted is taken to have run every week since.
+const spentOn = (state, m) => m.spent ?? m.weekly * (state.week - m.since);
+
 // Check-ins every moonshotCheckinWeeks while the lab is funded; the unveiling after the last one. While the
-// unveiling waits for the player (`unveiling`), the lab costs nothing.
+// unveiling waits for the player (`unveiling`), the lab costs nothing. Under B.pace every check-in waits like that.
 export function moonshotSystem(ctx) {
   const { state } = ctx;
   const m = state.flags.moonshot;
   if (!m?.active) return;
-  const due = m.nextWeek ?? m.since + (m.checkins + 1) * B.moonshotCheckinWeeks;
-  if (state.week < due) return;
-  if (m.checkins + 1 >= B.moonshotCheckins) {
+  const due = dueWeek(m);
+  if (state.week < due) {
+    // The economy takes this week's share later in the same tick.
+    if (paceOn()) m.spent = spentOn(state, m) + m.weekly;
+    return;
+  }
+  if (lastStretch(m) || paceOn()) {
+    if (paceOn()) m.spent = spentOn(state, m);
     m.unveiling = true;
-    if (!cardWaiting(state, 'moonshot_result')) raiseDecision(ctx, 'moonshot_result', null, { queue: true });
+    const card = lastStretch(m) ? 'moonshot_result' : 'moonshot_checkin';
+    if (!cardWaiting(state, card)) raiseDecision(ctx, card, null, { queue: true });
     return;
   }
   if (m.raisedFor === due) return;
@@ -119,3 +137,56 @@ export function moonshotSystem(ctx) {
 }
 
 registerSystem('moonshot', moonshotSystem, 15);
+
+// The lab's figures. weeksWith and weeksWithout: how many weeks the cash lasts with its weekly cost and without it,
+// 0 when it is below zero already and null when it doesn't run out.
+function figures(state, m, running) {
+  const lasts = (change) => (state.cash < 0 ? 0 : runway(state, change).weeks);
+  const halfYear = m.weekly * B.moonshotCheckinWeeks;
+  return { name: m.name, spent: spentOn(state, m), weekly: m.weekly, halfYear, total: halfYear * B.moonshotCheckins,
+    weeksWith: lasts(running ? 0 : -m.weekly), weeksWithout: lasts(running ? m.weekly : 0) };
+}
+
+// The running lab, for its cards and the curtain in the office; null under the switch or without one. waiting: a card
+// waits for the player and the lab costs nothing. next: what comes next, 'checkin' or 'unveiling', in nextWeek.
+export function moonshotStatus(state) {
+  const m = state.flags.moonshot;
+  if (!paceOn() || !m?.active) return null;
+  return { ...figures(state, m, !m.unveiling), waiting: !!m.unveiling, next: lastStretch(m) ? 'unveiling' : 'checkin', nextWeek: m.unveiling ? null : dueWeek(m) };
+}
+
+const inWeeks = (n) => `${n} ${n === 1 ? 'week' : 'weeks'}`;
+const without = (n) => (n === null ? 'Without it, the cash doesn\'t run out.' : `Without it, ${inWeeks(n)}.`);
+const lasting = ({ weeksWith, weeksWithout }) => (weeksWith === null ? 'What comes in covers it.'
+  : weeksWith === 0 && weeksWithout === 0 ? 'The bank account is empty.' : `Your cash lasts ${inWeeks(weeksWith)} with the lab. ${without(weeksWithout)}`);
+const wordsFor = (state, lab) => ({ spent: lab.spent > 0 ? money(lab.spent) : 'nothing', halfYear: money(lab.halfYear), total: money(lab.total), lasts: lasting(lab),
+  bank: state.cash > 0 ? `You have ${money(state.cash)} in the bank.` : 'You have nothing in the bank.' });
+
+function runningLab(state, eventId) {
+  if (!paceOn()) return undefined;
+  const lab = moonshotStatus(state);
+  if (!lab) return null;
+  const fill = { ...wordsFor(state, lab), next: lab.next === 'unveiling' ? 'The unveiling' : 'The next check-in', wait: inWeeks((lab.nextWeek ?? state.week) - state.week) };
+  const ev = EVENTS[eventId];
+  return { fill, fields: { moonshot: lab }, words: lab.waiting ? ev.paceWords : ev.earlyWords };
+}
+for (const id of ['moonshot_checkin', 'moonshot_result']) registerDecisionDetails(id, (state) => runningLab(state, id));
+
+registerDecisionDetails('moonshot_pitch', (state) => {
+  if (!paceOn()) return undefined;
+  const lab = { ...figures(state, { ...newLab(state), spent: 0 }, false), waiting: false, next: 'checkin', nextWeek: null };
+  return { fill: wordsFor(state, lab), fields: { moonshot: lab }, words: EVENTS.moonshot_pitch.paceWords };
+});
+
+// The curtain in the office: opens the card that waits, or between check-ins the same card early.
+registerAction('openMoonshot', (ctx) => {
+  const { state } = ctx;
+  const lab = moonshotStatus(state);
+  if (!lab) return { ok: false, reason: 'No moonshot is running' };
+  if (state.pendingDecision) return { ok: false, reason: 'Finish the open decision first' };
+  const card = lab.waiting && lab.next === 'unveiling' ? 'moonshot_result' : 'moonshot_checkin';
+  const ask = (state.asks ?? []).find((a) => a.ref?.eventId === card);
+  if (ask) return getAction('presentAsk')(ctx, { askId: ask.id });
+  state.scheduled = state.scheduled.filter((x) => !(x.kind === 'event' && x.payload?.eventId === card));
+  return { ok: raiseDecision(ctx, card, null, { asked: true }) };
+});

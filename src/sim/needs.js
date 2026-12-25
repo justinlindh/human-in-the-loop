@@ -18,9 +18,10 @@ export const committed = (state) => (state.scheduled ?? [])
 const committedCash = (state) => committed(state).map((c) => [Math.max(1, c.week - state.week + 1), c.cash]);
 
 // Whole weeks before cash goes below zero at this week's net plus the cash already scheduled to land, or null when
-// it never does (or is below zero already). `committed` says whether a scheduled change shortened it.
-export function runway(state) {
-  const net = weeklyRevenue(state) - Object.values(weeklyCosts(state)).reduce((a, v) => a + v, 0);
+// it never does (or is below zero already). `committed` says whether a scheduled change shortened it. change: dollars a
+// week to add to the net, for what the player is thinking of starting or stopping.
+export function runway(state, change = 0) {
+  const net = weeklyRevenue(state) - Object.values(weeklyCosts(state)).reduce((a, v) => a + v, 0) + change;
   if (state.cash < 0) return { weeks: null, net, committed: false };
   const plain = net < 0 ? Math.floor(state.cash / -net) : null;
   let cash = state.cash, at = 0, weeks = null;
