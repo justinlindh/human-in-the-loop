@@ -10,6 +10,7 @@ import { STATS } from './staff.js';
 import { equityKept, fundingKept } from './endgame.js';
 import { applyEffects, checkCondition, freeMentor } from './effects.js';
 import { firstTestDone } from './first-test.js';
+import { moonshotStatus } from './moonshot.js';
 import { promptChoices } from './prompts.js';
 import { mailChoices } from './mail.js';
 import { EVENTS } from '../data/events.js';
@@ -51,7 +52,7 @@ export const MEASURED = {
   modelBoost: null, workPolicy: ['The work policy changes', null], nocMode: ['Who watches the systems changes', null],
   mission: ['Your mission is set', null], adoptPet: ['A pet joins the office', true], win: ['The game ends', null],
   openOffer: ['An offer to buy the company opens', null], efficiencyCuts: null, dotcom: null, preinternet: null,
-  moonshot: null, lastBet: null, aiInterview: null, legacyPolish: null, resign: null, funding: null,
+  moonshot: null, lastBet: null, aiInterview: null, legacyPolish: null, resign: null, funding: null, renew: null, letOut: null,
   userTest: (v, state) => ({ watch: ['A week later, with better reviews', null],
     skip: [firstTestDone(state) ? 'Launches right away' : 'Launches about a week sooner', true] }[v] ?? null),
 };
@@ -201,7 +202,9 @@ function measure(cur, fx, subjectId, source, vars, inWeeks) {
     if (words) out.push(part(k, words[0], { inWeeks, good: words[1] }));
   }
   const weekly = after.flags.moonshot?.weekly;
-  if (weekly && (fx.moonshot === 'start' || fx.moonshot === 'continue')) {
+  // Keeping a lab going between its check-ins changes nothing.
+  const asBefore = fx.moonshot === 'continue' && moonshotStatus(state)?.waiting === false;
+  if (weekly && !asBefore && (fx.moonshot === 'start' || fx.moonshot === 'continue')) {
     out.push(part('moonshot', 'Moonshot', { amount: -weekly, unit: 'cashPerWeek', weeks: B.moonshotCheckinWeeks, inWeeks }));
   }
   return out;

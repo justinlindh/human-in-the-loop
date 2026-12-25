@@ -4,6 +4,7 @@ import { calendarWeek } from '../../sim/util.js';
 import { ERA_STARTS } from '../../data/era-modes.js';
 import { categoryName, productSubtitle, CATEGORY, ANGLE } from '../content.js';
 import { liveView, tabs, stars, ideaBy, confirmButton } from '../widgets.js';
+import { canPromote } from '../audience.js';
 import { icon } from '../icons.js';
 import { pressOutlet } from '../press.js';
 import { lineChart, stackedChart, sample } from '../charts.js';
@@ -258,7 +259,7 @@ export function reportsPanel(ctx, arg) {
           h('div.row.pacts', null,
             ownerLine(s, p), h('span.spacer'),
             h('button.btn.small.newonly.whatshurts', { type: 'button', onclick: () => ctx.productPage?.open(p.id) }, 'What is costing it'),
-            !s.unlocks || s.unlocks.marketing != null ? h('button.btn.small.promote.newonly', { type: 'button', onclick: () => ctx.open('marketing', { productId: p.id }) }, 'Promote') : null,
+            (!s.unlocks || s.unlocks.marketing != null) && canPromote(s) ? h('button.btn.small.promote.newonly', { type: 'button', onclick: () => ctx.open('marketing', { productId: p.id }) }, 'Promote') : null,
             updating.has(p.id) ? h('span.pill.good', { text: 'Updating...' })
               : h('button.btn.small.blue', { onclick: () => { if (ctx.act({ type: 'startProject', kind: 'update', productId: p.id }).ok) ctx.sfx('confirm'); } }, icon('update', { size: 12 }), ' Update'),
             confirmButton('Kill', 'Really kill?', 'small.danger', () => ctx.act({ type: 'killProduct', productId: p.id }))));

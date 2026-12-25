@@ -61,7 +61,7 @@ export function createFirstAlarm({ office, recs, spotlights, calmKind, low = () 
       head: HEAD_Y, facing: r.yaw, heads: heads.filter((h) => h.who !== r).map((h) => h.at),
     }));
     const shot = askSwoop('first_alarm', { stars });
-    if (!shot) return no('no shot');
+    if (!shot) return no(askSwoop('why', { of: 'first_alarm' }) ?? 'no shot');
     hadOne = true;
     const { r, d } = people[shot.who];
     // The product is down already, so every screen is held as it was until its turn.

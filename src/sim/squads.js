@@ -2,6 +2,7 @@
 // squad dispatches each member's ordinary assignment, so every other system sees people, not squads.
 import { B } from './balance.js';
 import { newId } from './util.js';
+import { upkeepOf } from './pace.js';
 import { registerAction, registerSystem } from './registry.js';
 import { isUnlocked } from './unlocks.js';
 import { findStaff, tryAssign, defaultAssignment, personKnowHow } from './staff.js';
@@ -177,7 +178,7 @@ export function squadsAfterProject(ctx, project, team, product, { cancelled = fa
     }
     const crew = [];
     if (product && project.kind === 'new' && !cancelled) {
-      const need = B.maintenancePerProduct + product.customers * B.maintenancePerCustomer;
+      const need = upkeepOf(product.customers);
       let covered = 0;
       for (const p of mine.filter((x) => x.role === 'engineer').sort((a, b) => personKnowHow(b) - personKnowHow(a))) {
         if (crew.length && covered >= need) break;

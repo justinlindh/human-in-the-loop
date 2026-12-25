@@ -368,8 +368,15 @@ fi
 [ "${CI_OWN:-}" = 1 ] && [ "${CI_FULL:-}" != 1 ] && bal_mode=github
 # Vitest defaults to a worker per core, so a few runs at once (several PRs gating, or balance beside
 # test:fast) oversubscribe the machine and slow bot-run tests past their timeout. Each run takes its
-# share of the cores the load leaves free (vitest_workers), read when test:fast starts.
+# share of the cores the load leaves free (vitest_workers), read when test:fast starts. A release's test:fast
+# takes the cap instead (fast_workers).
 VITEST_WORKERS="${VITEST_WORKERS:-}"
+# fast_workers <VITEST_WORKERS as given> <this run's share>: the workers test:fast runs with. A release takes
+# the cap whatever the load: the suite costs about the same CPU time at any count, so the few workers a busy
+# machine leaves only stretch it out.
+fast_workers() {
+  if [ -z "$1" ] && [ "${CI_FULL:-}" = 1 ]; then vitest_workers "$(nproc)" 0 1; else echo "$2"; fi
+}
 # The suite is deterministic in its inputs: the sim and its data (which import nothing else), the
 # balance test and its worker, the test config, the lockfile and Node. A pass is recorded under that
 # hash, and the same inputs later skip the suite (a retest, or main moving without touching the sim).
@@ -428,10 +435,10 @@ else
   bal_pid=$!
 fi
 
-if [ -z "$VITEST_WORKERS" ]; then
-  VITEST_WORKERS="$(vitest_workers "$(nproc)" "$(load1)" "$(ci_runs_going)")"
-  timing_log kind=vitest tool=ci-local workers="$VITEST_WORKERS" cores="$(nproc)" load1="$(load1)" runs="$(ci_runs_going)"
-fi
+given_workers="$VITEST_WORKERS"
+[ -n "$VITEST_WORKERS" ] || VITEST_WORKERS="$(vitest_workers "$(nproc)" "$(load1)" "$(ci_runs_going)")"
+FAST_WORKERS="$(fast_workers "$given_workers" "$VITEST_WORKERS")"
+[ -n "$given_workers" ] || timing_log kind=vitest tool=ci-local workers="$VITEST_WORKERS" fast="$FAST_WORKERS" cores="$(nproc)" load1="$(load1)" runs="$(ci_runs_going)"
 # GitHub's test job runs test:fast on every push to main, so the full run plays it here only when that
 # check on this commit is missing or not green.
 github_test_passed() {
@@ -442,7 +449,7 @@ github_test_passed() {
 }
 if [ "${CI_FULL:-}" = 1 ] && github_test_passed; then
   record test:fast "skipped: GitHub's test check passed on this commit" 0; timing_log kind=step tool=ci-local step=test:fast skipped=1 github=1 wall_s=0 exit=0
-else gh_step test:fast test npm run test:fast -- --maxWorkers="$VITEST_WORKERS"; fi
+else gh_step test:fast test npm run test:fast -- --maxWorkers="$FAST_WORKERS"; fi
 # The whole-game cases test:fast leaves out (tests/**/*.full.test.js) play many games, which takes minutes.
 # A PR run does not play them: the main guard (CI_FULL=1) plays all of them when a release is cut.
 # One part of test:full run here. A part that failed on the machine runs once more by itself, so a tools

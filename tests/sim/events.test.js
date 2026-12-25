@@ -1,6 +1,6 @@
 import { describe, it, expect, onTestFinished, beforeEach, afterEach } from 'vitest';
 import { dispatch, tick } from '../../src/sim/index.js';
-import { eventsSystem, eligibleEvents, raiseDecision, resolveSubjects, fillText } from '../../src/sim/events.js';
+import { eventsSystem, eligibleEvents, raiseDecision, resolveSubjects, fillText, decisionVars } from '../../src/sim/events.js';
 import { applyEffects, modifierBonus, processScheduled, expireModifiers } from '../../src/sim/effects.js';
 import { annualSystem } from '../../src/sim/calendar.js';
 import { noteRelease } from '../../src/sim/projects.js';
@@ -410,11 +410,14 @@ describe('content', () => {
 
   it('every event fills its placeholders', () => {
     const s = busy();
+    // Cards that work out words of their own as they open (registerDecisionDetails).
+    const fill = { gain: '$5K', work: 'About 9 weeks of work.', score: '7.0', was: '8.0', why: 'not enough polish', extra: '8' };
     for (const e of Object.values(EVENTS)) {
       const subjects = resolveSubjects(s, e);
       const subjectId = subjects[0]?.id ?? s.products[0].id;
+      const vars = e.id.startsWith('renewal_') ? { ...decisionVars(s, s.rng, subjectId), fill } : null;
       for (const text of [e.title, e.text, ...(e.choices ?? []).map((c) => c.outcome ?? '')]) {
-        expect(fillText(s, s.rng, text, subjectId), `${e.id}: ${text}`).not.toMatch(/[{}]/);
+        expect(fillText(s, s.rng, text, subjectId, vars), `${e.id}: ${text}`).not.toMatch(/[{}]/);
       }
     }
   });

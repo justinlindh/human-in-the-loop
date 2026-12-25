@@ -120,7 +120,7 @@ async function touchPlacement({ page, tap, touch, vp, shot, n0 }) {
   return fails;
 }
 
-const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'smallask', 'testline', 'captip', 'skip','nextskip', 'compare', 'costing', 'startbar', 'shortform', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score', 'stillcards'];
+const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'smallask', 'testline', 'captip', 'skip','nextskip', 'compare', 'costing', 'startbar', 'shortform', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score', 'stillcards', 'tabletbar'];
 const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio', 'founding']);
 // Open bugs a case runs into. A result that is exactly one of these is printed as KNOWN with its
 // issue and does not fail the run; anything else in the same case still does.
@@ -542,6 +542,57 @@ const outOfReach = (page, sel) => page.evaluate((selector) => {
 }, sel);
 
 const CHECKS = {
+  // On an upright tablet with its longest figures and an outage, the top bar's cells stay apart and inside
+  // the bar, and the needs line lies clear of the outage card.
+  async tabletbar({ page, shot }) {
+    const fails = [];
+    const before = page.viewportSize();
+    if (before.width < 700 || before.width >= before.height) return { fails };
+    await longHud(page);
+    await page.evaluate(async () => {
+      const { startOutage } = await import('/src/sim/incidents.js');
+      const s = window.__HITL.state;
+      // Something being built moves the card and the notices over.
+      window.__HITL.dispatch({ type: 'startProject', kind: 'new', name: 'Chartster', category: 'email', angle: 'boxed', model: null, size: 'small' });
+      startOutage({ state: s, rng: { next: () => 0.3, int: (a) => a, pick: (a) => a[0], chance: () => false }, emit: () => {} },
+        { productId: s.products[s.products.length - 1].id, kind: 'outage', severity: 3, cause: 'A bad deploy took the database down.' });
+    });
+    for (const size of [before, { width: 700, height: 1000 }, { width: 900, height: 1200 }, { width: 960, height: 540 }]) {
+      await page.setViewportSize(size);
+      await page.evaluate(() => { const s = window.__HITL.state; s.pendingDecision = null; s.asks = []; });
+      await wait(page, 1500);
+      await shot(`tabletbar-${size.width}`);
+      const seen = await page.evaluate(() => {
+        const box = (e) => e?.getBoundingClientRect();
+        const bar = document.querySelector('.hitl .hud-top');
+        const edge = box(bar);
+        const inner = edge.right - parseFloat(getComputedStyle(bar).borderRightWidth);
+        const cells = [...bar.children].filter((e) => !e.classList.contains('hud-calendar') && box(e).width).map(box).sort((a, b) => a.left - b.left);
+        const touching = cells.filter((c, i) => i && c.left - cells[i - 1].right < 4).length;
+        const out = [...bar.querySelectorAll('.hud-fig')].filter((e) => box(e).width && box(e).right > inner + 1).map((e) => e.textContent);
+        const card = box(document.querySelector('.hitl .inccard'));
+        const line = box(document.querySelector('.hitl .hud-needs'));
+        const over = !!card?.width && !!line?.width && line.left < card.right && card.left < line.right && line.top < card.bottom && card.top < line.bottom;
+        const covered = [...document.querySelectorAll('.hitl .inccard .incfoot .btn')].filter((b) => {
+          const r = box(b);
+          return !b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+        }).map((b) => b.textContent);
+        const notices = document.querySelector('.hitl .toasts');
+        // Upright, the card stands where notices do; on its side it is under them as on a desktop.
+        const under = window.innerHeight > window.innerWidth && !!card?.width && !!notices && window.innerWidth -parseFloat(getComputedStyle(notices).right) > card.left;
+        return { touching, out, card: !!card?.width, over, covered, under };
+      });
+      if (seen.covered.length) fails.push(`${size.width}: the card's buttons are out of sight: ${seen.covered.join(', ')}`);
+      if (seen.under) fails.push(`${size.width}: a notice runs under the outage card`);
+      if (seen.touching) fails.push(`${size.width}: ${seen.touching} of the top bar's cells touch the one before`);
+      if (seen.out.length) fails.push(`${size.width}: figures stick out of the top bar: ${seen.out.join(', ')}`);
+      if (!seen.card) fails.push(`${size.width}: the outage has no card`);
+      if (seen.over) fails.push(`${size.width}: the needs line lies on the outage card`);
+    }
+    await page.setViewportSize(before);
+    return { fails };
+  },
+
   // The cards that come up on their own (launch results, a new era): from the frame a button can first be
   // pressed to a second later, it stays where it is.
   async stillcards({ page, shot }) {
@@ -1797,6 +1848,60 @@ const CHECKS = {
       await tap(page.locator('.hud-riskkey'));
       await wait(page, 300);
     }
+    // The smallest phone on its side, with "who is it for" asked: every answer reads and Start can be had.
+    await page.setViewportSize({ width: 568, height: 320 });
+    await page.evaluate(async () => { (await import('/src/sim/balance.js')).B.audience.enabled = true; });
+    await wait(page, 500);
+    try {
+      // A picked picture redraws the form, which brings the slot the rule adds.
+      await tap(page.locator('.hud-pictures .hud-tile:visible:not(:disabled)').first());
+      await wait(page, 300);
+      await tap(page.locator('.hud-slot:visible', { hasText: 'For whom' }).first());
+      await wait(page, 400);
+      const names = await page.evaluate(() => [...document.querySelectorAll('.whotiles .hud-tile > b')]
+        .map((b) => ({ name: b.textContent, lines: Math.round(b.getBoundingClientRect().height / parseFloat(getComputedStyle(b).lineHeight || '16')) })));
+      if (names.length !== 3) fails.push('568x320: the three answers to who it is for are not offered');
+      for (const n of names) if (n.lines > 1) fails.push(`568x320: "${n.name}" breaks over ${n.lines} lines`);
+      // A project nobody is on puts its line over the form too, and the clock's note stands beside the drawer.
+      await page.evaluate(() => {
+        const s = window.__HITL.state;
+        for (const p of s.staff) if (p.assignment.type === 'project') p.assignment = { type: 'idle', targetId: null };
+        if (s.automation.engineering) s.automation.engineering.level = 0;
+        if (!s.projects.some((j) => j.kind === 'new')) s.projects.push({ id: 'pj_nobody', kind: 'new', name: 'Mailwise', category: 'email', angle: 'summarizer', size: 'small', progress: 0, pointsNeeded: 100, stats: { features: 0, polish: 0, reliability: 0, novelty: 0 } });
+      });
+      for (const [width, height] of [[568, 320], [640, 360]]) {
+        const where = `${width}x${height}`;
+        await page.setViewportSize({ width, height });
+        await wait(page, 700);
+        const answer = page.locator('.whotiles .hud-tile:visible', { hasText: 'Companies' }).first();
+        const bring = async (loc) => { await loc.evaluate((el) => el.scrollIntoView({ block: 'center' })); await wait(page, 300); };
+        if (!await answer.count()) {
+          const slot = page.locator('.hud-slot:visible', { hasText: /For whom|Companies/ }).first();
+          await bring(slot);
+          await tap(slot);
+          await wait(page, 400);
+        }
+        await bring(answer);
+        await tap(answer);
+        await wait(page, 500);
+        const warn = page.locator('.hud-riskkey:visible').first();
+        if (await warn.count()) {
+          await bring(warn);
+          if (!await shown('.hud-riskkey')) fails.push(`${where}: the warning line cannot be brought into view`);
+        } else fails.push(`${where}: no warning line`);
+        const go = page.locator('.hud-figures .btn.go:visible').first();
+        await bring(go);
+        await shot(`startbar-who-${width}`);
+        if (!await shown('.hud-figures .btn.go')) fails.push(`${where}: Start building cannot be brought into view`);
+        else if (await go.isDisabled()) fails.push(`${where}: Start building stays grey with everything picked`);
+        const over = await page.evaluate(() => {
+          const note = document.querySelector('.hud-stopped:not([hidden])')?.getBoundingClientRect();
+          const drawer = document.querySelector('.panel-wrap > .panel')?.getBoundingClientRect();
+          return !!(note?.height && drawer && note.right > drawer.left + 1);
+        });
+        if (over) fails.push(`${where}: the note that the clock is stopped lies over the drawer`);
+      }
+    } catch (e) { fails.push(`the smallest sideways phones: who it is for cannot be picked (${String(e.message).split('\n')[0]})`); await shot('startbar-568'); }
     return { fails };
   },
 
@@ -2009,6 +2114,35 @@ const CHECKS = {
     const opened = await page.evaluate(() => window.__clicks > 0 && [...document.querySelectorAll('.hud-pp-head')].some((e) => e.getBoundingClientRect().width));
     await shot('tap-person');
     if (!opened) fails.push(`a tap on a person did not open them (under the finger: ${await under(page, who)}; clicks heard: ${await page.evaluate(() => window.__clicks)})`);
+    else if (vp.width <= 480 && vp.height >= 800) {
+      // Worn out, their page offers more, and is still no taller than a rested person's. A rested person's
+      // buttons stay in sight under the warning about somebody else.
+      const look = async (strain, others) => {
+        await page.evaluate(([n, rest]) => {
+          const s = window.__HITL.state, id = document.querySelector('.hud-pp-head').dataset.staff;
+          for (const p of s.staff) p.strain = p.id === id ? n : 0;
+          const other = s.staff.find((p) => p.id !== id);
+          if (other) other.strain = rest;
+          window.__HITL_UI.render?.();
+        }, [strain, others]);
+        await page.keyboard.press('Escape'); await wait(page, 300);
+        await page.touchscreen.tap(who.x, who.y); await wait(page, 700);
+        return page.evaluate(() => {
+          const panel = document.querySelector('.hud-pp')?.closest('.panel');
+          if (!panel) return null;
+          const box = panel.getBoundingClientRect();
+          const out = (el) => (el ? el.getBoundingClientRect().bottom > box.bottom + 1 : null);
+          return { top: box.top, cut: out(panel.querySelector('.hud-pp-opt')), footCut: out(panel.querySelector('.hud-pp-foot')) };
+        });
+      };
+      const rested = await look(0, 92);
+      if (rested && rested.footCut !== false) fails.push('a rested person\'s buttons are cut off while somebody else is worn out');
+      const worn = await look(92, 0);
+      await shot('tap-worn');
+      if (!rested || !worn) fails.push('their page did not reopen for the worn-out look');
+      else if (worn.cut !== false) fails.push('a worn-out person\'s page does not open on what would help');
+      else if (worn.top < rested.top - 10)fails.push(`a worn-out person's page stands ${Math.round(rested.top - worn.top)}px taller than a rested one's`);
+    }
     await page.keyboard.press('Escape'); await wait(page, 300);
     return { fails };
   },

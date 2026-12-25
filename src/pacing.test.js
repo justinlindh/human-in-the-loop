@@ -886,6 +886,47 @@ describe('big questions at 2x and 4x', () => {
   });
 });
 
+describe('an order of the sim\'s own (rank, unseen, smallTurn)', () => {
+  const small = (id) => ask(id, 'low');
+  // A small question whose turn it is leads, then the ones with the lowest place.
+  const rank = (a, due) => (a.priority === 'emergency' ? null : a.priority === 'low' ? (due ? 0.5 : 2) : a.place);
+  const at = (id, place, extra = {}) => ({ ...ask(id), place, ...extra });
+  const clock = (over = {}) => createAttention({ gap: 100, gapFast: 100, quiet: 0, panelBreath: 0, watchWindow: 1e9, rank, smallTurn: 900, ...over });
+  const order = (att, asks, opts = {}) => drive(att, 1e3, asks, { expiry: false, ...opts }).opened.map((o) => o[1]);
+
+  it('opens the lowest place first, the oldest within one, after any emergency', () => {
+    expect(order(clock({ smallTurn: undefined }), [at('d', 1), small('s'), at('b', 0.6), at('c', 0.6), at('a', 0.4), ask('e', 'emergency')])).toEqual(['e', 'a', 'b', 'c', 'd', 's']);
+  });
+
+  it('keeps today\'s order where the sim has none', () => {
+    const cfg = { needsAnswer: (a) => !!a.must, isDated: (a) => !!a.dated };
+    const asks = () => [small('s'), ask('n'), { ...ask('d'), dated: true }, { ...ask('m'), must: true }];
+    expect(order(clock({ ...cfg, rank: () => null }), asks())).toEqual(['m', 'd', 'n', 's']);
+    expect(order(clock({ ...cfg, rank: undefined }), asks())).toEqual(['m', 'd', 'n', 's']);
+  });
+
+  it('still opens one that may open early ahead of all others above 1x', () => {
+    const cfg = { needsAnswer: (a) => !!a.big, opensEarly: (a) => !!a.big };
+    const asks = () => [at('a', 0.6), at('b', 1, { big: true })];
+    expect(order(clock(cfg), asks(), { speed: 2 })).toEqual(['b', 'a']);
+    expect(order(clock(cfg), asks())).toEqual(['a', 'b']);
+  });
+
+  it('gives a small one its turn once smallTurn has passed since the last, or since the start', () => {
+    const att = clock({ gap: 300 });
+    const asks = [small('s1'), small('s2'), ...Array.from({ length: 10 }, (_, i) => at(`n${i}`, 1))];
+    const { opened } = drive(att, 2300, asks, { expiry: false });
+    expect(opened.map((o) => o[1])).toEqual(['n0', 'n1', 'n2', 's1', 'n3', 'n4', 's2', 'n5']);
+    att.reset();
+    expect(drive(att, 1, [small('s3'), at('n', 1)], { expiry: false }).opened[0][1]).toBe('n');
+  });
+
+  it('lets a question nobody has seen wait, and drops the others as before', () => {
+    const att = clock({ expiry: 180, unseen: (a) => a.id === 'new' });
+    expect(drive(att, 400, [at('new', 1), at('old', 1)], { askOpen: true }).expired.map((x) => x[1])).toEqual(['old']);
+  });
+});
+
 describe('emergencies spaced out, and what follows a card', () => {
   const clock = () => createAttention({ gap: 90, gapFast: 150, emergencyGapShare: 0.5, watchWindow: 1e9 });
   const sos = (id, extra = {}) => ({ id, priority: 'emergency', attackId: null, rush: false, ...extra });

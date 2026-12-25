@@ -235,7 +235,8 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
   const pacer = createPacer({ weekSeconds });
   const yakPacer = createYakPacer();
   // With the ask queue on, decisions open only when the attention clock presents them, as in the page.
-  const clock = createAttention({ ...(simApi.attentionSizes?.() ?? B.attention), needsAnswer,opensEarly, isDated: simApi.isDated });
+  const clock = createAttention({ ...(simApi.attentionSizes?.() ?? B.attention), needsAnswer,opensEarly, isDated: simApi.isDated,
+    unseen: (a) => simApi.unseen?.(state, a), rank: (a, smallDue) => simApi.askRank?.(state, a, smallDue) });
   const urgentChats = new WeakSet();
   // When each queued important Yak post entered the queue, and the longest wait before one showed, in
   // seconds the Yak pacer was running (menus and spotlights freeze it).

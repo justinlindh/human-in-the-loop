@@ -146,7 +146,7 @@ export const B = {
   // what it brings, sells the product's appeal. brandHealth: the product health up to which its campaign brings no
   // brand, and the one from which it brings all of it. botRight: how often a careful bot picks the best fit.
   audience: {
-    enabled: false, need: { everybody: 27, fans: 14, companies: 26 },
+    enabled: true, need: { everybody: 27, fans: 14, companies: 26 },
     hype: { everybody: 50, fans: 35, companies: 20 }, hypeWeeks: 6, brand: { everybody: 19, fans: 26, companies: 31 }, brandWeeks: 26, brandHealth: [20, 60],
     cost: 5000, incomeWeeks: 1, update: 0.2, campaign: [0.4, 0.7, 1.1, 1.4], sells: [0.8, 0.93, 1.05, 1.15], botRight: 0.75,
   },
@@ -353,6 +353,38 @@ export const B = {
   leftBehind: { enabled: true, weeks: 26, shortWeeks: 12, several: 3, lineMemory: 8 },
   // The office fridge: its price, and its change to the extra strain of Crunch Mode (crunchStrain), as a fraction.
   fridge: { price: 1200, crunchStrain: -1 / 3 },
+  // The calmer pace of the whole game: the office does the chores and the player gets the choices that matter.
+  pace: {
+    enabled: false,
+    // Which rolled questions reach the player: those whose best and worst answer are `stakes` or more apart by
+    // sensibleValue, and those with a founder's call. `attention` replaces those values of B.attention
+    // and adds smallTurn: the seconds of play after the last small question until the next one goes ahead of the
+    // others. Bots stand in botSmallTurnWeeks for it.
+    stakes: 3,
+    attention: { gap: 105, botGapWeeks: 13, smallTurn: 900, botSmallTurnWeeks: 112 },
+    // The office's chores: at most awayShare of the company is away at once when it sends home the tired and then
+    // those under lowMeaning Meaning. The warning about short maintenance stays until it has been solved for
+    // solvedWeeks. Weak products too small for a row of their own set it off once there are weakCount of them and
+    // they are weakShare of all products.
+    chores: { awayShare: 0.25, lowMeaning: 45, solvedWeeks: 8, weakCount: 3, weakShare: 0.2 },
+    // What a product and each customer need in maintenance is multiplied by these. Covered maintenance takes
+    // `keepsFresh` off how fast products age.
+    upkeep: { product: 1, customer: 1, keepsFresh: 0.5 },
+    // Renewals. The office suggests one once a product has lost offerLost freshness since its last release, among those
+    // that lost listLost, at the earliest gapWeeks after the last one came out or was turned down. gainWeeks: how far
+    // ahead the figure on the card looks.
+    // The second launch: for launchWeeks, fading, it multiplies the product's appeal by up to 1 + launchPull and the
+    // rate people join by up to 1 + launchJoin. It is full from a score of launchScore[1] and gone at launchScore[0],
+    // and gone for a product that holds launchShare of its market.
+    // The score: work at `sound` of the standard keeps it, and every renewal adds `fresh`. One that would lose askDrop
+    // or more asks first; working on takes extraWeeks, until each quality has `enough` of the work. warnFrom: the share
+    // of the work done from which a lower score shows.
+    renewal: {
+      offerLost: 4, listLost: 2, gapWeeks: 78, gainWeeks: 104,
+      launchWeeks: 52, launchPull: 1, launchJoin: 2, launchScore: [4, 8], launchShare: 1 / 3,
+      sound: 0.9, fresh: 0.3, askDrop: 0.3, extraWeeks: 8, enough: 0.085, warnFrom: 0.5,
+    },
+  },
   // Pacing on the wall clock (#1639): one switch per part. false plays the game without that part.
   pacing: {
     askQueue: true, askExpiry: true, askRates: true, letterMail: true, quietEvents: true,

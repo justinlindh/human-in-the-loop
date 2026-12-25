@@ -2,7 +2,7 @@ import { emitMomentTalk, momentTalkSystem } from './moment-talk.js';
 import { B } from './balance.js';
 import { exitMrr } from './endgame.js';
 import { chance, pick, weighted } from './rng.js';
-import { registerAction, registerSystem, decisionGateOpen } from './registry.js';
+import { registerAction, registerSystem, decisionGateOpen, detailsOf } from './registry.js';
 import { newId } from './util.js';
 import { hasMentor, menteeOf, hireProblem } from './staff.js';
 import { liveProducts } from './projects.js';
@@ -23,7 +23,8 @@ import { openEventPrompt, promptSlotFree } from './prompts.js';
 import { deliversAsMail, mailSlotFree, openEventMail, mailEventNotice } from './mail.js';
 import { preinternetChoiceReason } from './boxed.js';
 import { askQueueOn, queueDecision, queuePrompt, queueEventLetter, defaultChoiceOf, isEmergency, mustAsk } from './asks.js';
-import { sensibleValue, founderCall, playedQuietly, takesOffJob, LEAST_BAD } from './value.js';
+import { sensibleValue, founderCall, playedQuietly, takesOffJob, costsMoney, letsGo, LEAST_BAD } from './value.js';
+import { paceOn } from './pace.js';
 import { asksFirst, firstAskWaiting, noteFirstAskSeen } from './first-asks.js';
 import { cashWarning } from './needs.js';
 import { decisionSize } from './sizes.js';
@@ -39,7 +40,7 @@ export function summitCost(state, size) {
   return Math.round(B.summitCost[size] * B.summitEraMult[Math.max(0, eraIndex(state))]);
 }
 
-const money = (n) => (n >= 1e6 ? `$${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : `$${Math.round(n / 1000)}k`);
+export const money = (n) => (n >= 1e6 ? `$${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : `$${Math.round(n / 1000)}k`);
 
 export function ransomFor(state) {
   const ask = B.ransomCashShare * Math.max(0, state.cash) + B.ransomMrrMonths * totalMrr(state);
@@ -64,7 +65,8 @@ export function fillText(state, rng, text, subjectId, vars = null) {
   const person = state.staff.find((p) => p.id === subjectId) ?? state.candidates?.find((c) => c.id === subjectId);
   const product = state.products.find((p) => p.id === subjectId);
   const v = vars ?? decisionVars(state, rng, subjectId);
-  return periodText(state, text)
+  const own = Object.entries(v.fill ?? {}).reduce((t, [key, words]) => t.replaceAll(`{${key}}`, words), periodText(state, text));
+  return own
     .replaceAll('{name}', person?.name ?? 'Someone')
     .replaceAll('{founder}', v.founder ?? 'A founder')
     .replaceAll('{product}', v.product ?? product?.name ?? liveProducts(state).at(-1)?.name ?? 'production')
@@ -142,8 +144,9 @@ export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, a
   // A decision with `fits` is dropped, not queued, once it no longer applies (a queued card can come due late).
   if (ev.fits && !ev.fits(state, subjectId)) return false;
   // Under quietEvents a small event plays out with no card and no ask: its default choice, said in Yak. One the
-  // player should get once (`firstAsk`) is a question until then.
-  if (B.pacing.quietEvents && (quiet || (ev.quiet && !asksFirst(state, ev))) && !asked) return resolveQuietly(ctx, ev, subjectId, own);
+  // player should get once (`firstAsk`) is a question until then, and under B.pace so is one only the player can answer.
+  const settled = B.pacing.quietEvents && (quiet || (ev.quiet && !asksFirst(state, ev))) && !asked;
+  if (settled && !(paceOn() && mustAsk(ev)) && !onlyPlayer(state, ev, subjectId)) return resolveQuietly(ctx, ev, subjectId, own);
   // With the ask queue on, a card the game raises waits there; one the player asked for opens at once.
   if (askQueueOn() && !fromQueue && !asked) {
     queueDecision(ctx, eventId, subjectId, own, attackId);
@@ -179,27 +182,32 @@ export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, a
     }
   }
   if (state.flags.deskWait) delete state.flags.deskWait[waitKey];
+  const details = detailsOf(state, eventId, subjectId);
+  if (details === null) return false;
+  if (details?.subjectId !== undefined) subjectId = details.subjectId;
   if (spaced) state.flags.lastDecisionWeek = state.week;
   if (ev.marks) state.flags[ev.marks] = state.week;
   const vars = own ?? decisionVars(state, ctx.rng, subjectId);
+  if (details?.fill) vars.fill = details.fill;
   takeIncident(state, eventId, vars);
   const { size, agree } = decisionSize(state, { eventId, subjectId, vars });
   // A small decision doesn't stop the clock: it opens in Yak as a prompt. One the player asked to see, or that
-  // brings its own words (an interview tape), stays a card.
-  if (size === 'small' && B.pacing.smallDecisions && B.chatPromptsEnabled && !own && (fromQueue || !asked)) {
+  // brings its own words (an interview tape), stays a card, and so does one that can't be left unanswered.
+  if (size === 'small' && !onlyPlayer(state, ev, subjectId) && B.pacing.smallDecisions && B.chatPromptsEnabled && !own && (fromQueue || !asked)) {
     openEventPrompt(ctx, ev, subjectId, { size, vars });
     return true;
   }
   const fill = (t) => fillText(state, ctx.rng, t, subjectId, vars);
   state.pendingDecision = {
     eventId, subjectId, vars, size: size === 'company' ? 'company' : 'ordinary',
-    title: fill(ev.title),
-    text: fill(text ?? ev.text),
+    title: fill(details?.words?.title ?? ev.title),
+    text: fill(details?.words?.text ?? text ?? ev.text),
     choices: ev.choices.map((c, i) => {
-      const why = choiceBlocker(state, c, subjectId);
-      return { label: fill(c.label), hint: fill(firstTestHint(state, c)), available: !why, reason: why, agree: agree[i] };
+      const why = details?.blocked?.[c.effects?.renew ?? c.effects?.letOut] ?? choiceBlocker(state, c, subjectId);
+      return { label: fill(c.label), hint: fill(details?.words?.hints?.[i] ?? firstTestHint(state, c)), available: !why, reason: why, agree: agree[i] };
     }),
     stage: ev.stage ? { ...ev.stage, ...stageTile(state, ev.stage.anchor, subjectId) } : null,
+    ...details?.fields,
   };
   noteFirstAskSeen(state, eventId);
   ctx.emit({ type: 'decision' });
@@ -279,6 +287,7 @@ export function eligibleEvents(state) {
     || (lastPauseWeek(state) !== undefined && state.week - lastPauseWeek(state) < B.decisionGapWeeks);
   return Object.values(EVENTS).filter((ev) => ev.random && !(grace && ev.choices)
     && (state.flags[`cd_${ev.id}`] ?? -1) <= state.week
+    && !(paceOn() && (state.asks ?? []).some((a) => a.ref.eventId === ev.id))
     && eventFitsEra(state, ev)
     && (!ev.funding || ev.funding === (state.founding?.funding ?? 'bootstrapped'))
     && ev.when(state, h)
@@ -369,10 +378,19 @@ export const eventChance = () => B.randomEventChance;
 export const hasStakes = (state, ev) => (ev.choices ?? []).some((c) => Math.abs(sensibleValue(state, c.effects)) > B.askRates.stakesValue
   || founderCall(state, c));
 
+// Whether it matters which answer is given: the best and the worst are B.pace.stakes or more apart, or one of
+// them is a founder's call. Unlike hasStakes, two answers that are both good and about equal don't count.
+function answersDiffer(state, ev) {
+  const worth = ev.choices.map((c) => sensibleValue(state, c.effects));
+  return Math.max(...worth) - Math.min(...worth) >= B.pace.stakes || ev.choices.some((c) => founderCall(state, c));
+}
+
 // The chance a rolled event becomes a card under askRates rather than playing out quietly. Emergencies and
 // events that need an answer or are marked alwaysCard always do, and so does one the player should get once.
+// Under B.pace every question with something at stake does, and no other.
 export function cardChance(state, ev) {
   if (!B.pacing.askRates || !ev.choices || ev.alwaysCard || isEmergency(ev) || mustAsk(ev) || asksFirst(state, ev)) return 1;
+  if (paceOn()) return answersDiffer(state, ev) ? 1 : 0;
   return Math.min(1, B.askRates.cardChance * (hasStakes(state, ev) ? B.askRates.stakesCardMult : 1));
 }
 
@@ -468,21 +486,46 @@ registerSystem('moment-talk', momentTalkSystem, 100);
 export function carefulChoice(state, ev, open, subjectId = null) {
   let safe = open.filter((i) => !founderCall(state, ev.choices[i], subjectId));
   if (!safe.length && !ev.quiet && cashWarning(state)) safe = open.filter((i) => !founderCall(state, ev.choices[i], subjectId, LEAST_BAD));
-  if (!safe.length) return defaultChoiceOf(ev);
-  return safe.reduce((a, i) => (sensibleValue(state, ev.choices[i].effects) > sensibleValue(state, ev.choices[a].effects) ? i : a), safe[0]);
+  return safe.length ? mostValued(state, ev, safe) : defaultChoiceOf(ev);
 }
+const mostValued = (state, ev, among) => among.reduce((a, i) => (a !== null && sensibleValue(state, ev.choices[i].effects) <= sensibleValue(state, ev.choices[a].effects) ? a : i), null);
 
 // The choices the office may take by itself: open, and moving nobody who has a job.
 const officeChoices = (state, ev, subjectId) => ev.choices.map((c, i) => i)
   .filter((i) => !choiceBlocker(state, ev.choices[i], subjectId) && !takesOffJob(state, playedQuietly(ev.choices[i]), subjectId));
 
+// The choices the office may take by itself under B.pace: open ones that cost no money, raise nobody's pay and let nobody
+// go. A notice tells of something the player already agreed to, so its bill is paid.
+const freeChoices = (state, ev, subjectId, effectsOf = playedQuietly) => officeChoices(state, ev, subjectId)
+  .filter((i) => !ev.choices[i].grant && !costsMoney(effectsOf(ev.choices[i])) && !letsGo(effectsOf(ev.choices[i])));
+const settlesFreely = (ev) => paceOn() && ev.quiet !== 'notice';
+
+// Whether a question has to wait for the player under B.pace, because the office may take none of its choices.
+export const onlyPlayer = (state, ev, subjectId) => settlesFreely(ev) && !freeChoices(state, ev, subjectId).length
+  && ev.choices.some((c) => !choiceBlocker(state, c, subjectId));
+
+// `choice`, or under B.pace, when the office may not take it: the one a careful player values most of those it may take
+// that are not the founder's call, else its ask default, else the most valued. Null when it may take none.
+function withoutPaying(state, ev, choice, subjectId, effectsOf) {
+  if (!settlesFreely(ev)) return choice;
+  const free = freeChoices(state, ev, subjectId, effectsOf);
+  if (free.includes(choice)) return choice;
+  const own = free.filter((i) => !founderCall(state, ev.choices[i], subjectId));
+  if (!own.length && free.includes(defaultChoiceOf(ev))) return defaultChoiceOf(ev);
+  return mostValued(state, ev, own.length ? own : free);
+}
+
 // What happens to a question the player saw and left: `index`, unless that takes someone off a job; then the
 // office picks.
 export function unansweredChoice(state, ev, index, subjectId) {
-  if (!Number.isInteger(index) || !takesOffJob(state, ev.choices[index].effects, subjectId)) return index;
-  const open = officeChoices(state, ev, subjectId);
-  const choice = carefulChoice(state, ev, open, subjectId);
-  return open.includes(choice) ? choice : open[0] ?? null;
+  if (!Number.isInteger(index)) return index;
+  let choice = index;
+  if (takesOffJob(state, ev.choices[index].effects, subjectId)) {
+    const open = officeChoices(state, ev, subjectId);
+    choice = carefulChoice(state, ev, open, subjectId);
+    if (!open.includes(choice)) choice = open[0] ?? null;
+  }
+  return withoutPaying(state, ev, choice, subjectId, (c) => c.effects);
 }
 
 // The Yak line an event has for playing out by itself, sent when its question went unseen and it happened anyway.
@@ -505,7 +548,7 @@ function resolveQuietly(ctx, ev, subjectId, own = null) {
   const safeDefault = notice || !founderCall(state, ev.choices[defaultChoiceOf(ev)] ?? {}, subjectId);
   const preferred = ev.quiet === 'pick' && !repeat ? pick(ctx.rng, open)
     : (ev.quiet || repeat) && safeDefault ? defaultChoiceOf(ev) : carefulChoice(state, ev, open, subjectId);
-  const choice = open.includes(preferred) ? preferred : open[0];
+  const choice = withoutPaying(state, ev, open.includes(preferred) ? preferred : open[0], subjectId);
   const c = ev.choices[choice];
   if (ev.marks) state.flags[ev.marks] = state.week;
   const vars = own ?? decisionVars(state, ctx.rng, subjectId);
@@ -564,7 +607,7 @@ function raiseLine(state, fx, subjectId) {
   return parts.length ? `Payroll: ${parts.join(', ')}.` : null;
 }
 
-registerAction('resolveDecision', (ctx, { choice }) => {
+registerAction('resolveDecision', (ctx, { choice, productId }) => {
   const { state } = ctx;
   const d = state.pendingDecision;
   if (!d) return { ok: false, reason: 'No decision pending' };
@@ -573,10 +616,14 @@ registerAction('resolveDecision', (ctx, { choice }) => {
   const c = ev.choices[choice];
   const why = choiceBlocker(state, c, d.subjectId);
   if (why) return { ok: false, reason: why };
+  // "Another one" on a renewal needs the product the player picked from the card's list.
+  const other = c.effects?.renew === 'other';
+  if (other && !d.renewal?.others.some((x) => x.productId === productId)) return { ok: false, reason: 'Pick a product' };
+  const subjectId = other ? productId : d.subjectId;
   state.pendingDecision = null;
-  ctx.emit({ type: 'decisionResolved', eventId: d.eventId, choice, subjectId: d.subjectId ?? null });
-  if (c.outcome) ctx.emit({ type: 'toast', text: fillText(state, ctx.rng, c.outcome, d.subjectId, d.vars), tone: 'info' });
-  applyEffects(ctx, c.effects, d.subjectId, d.eventId, d.vars);
+  ctx.emit({ type: 'decisionResolved', eventId: d.eventId, choice, subjectId: subjectId ?? null });
+  if (c.outcome) ctx.emit({ type: 'toast', text: fillText(state, ctx.rng, c.outcome, subjectId, d.vars), tone: 'info' });
+  applyEffects(ctx, c.effects, subjectId, d.eventId, d.vars);
   // A granted item is paid for by the choice's cash when it has any, so it is placed without charging again.
   if (c.grant) {
     placeNow(ctx, c.grant.item, findSpot(layoutOf(state), state.office.placed, c.grant.item));
