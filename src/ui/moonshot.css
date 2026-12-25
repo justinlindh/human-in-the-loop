@@ -3,7 +3,8 @@
 .hitl .hud-pips i { width: 2.2em; height: 0.7em; border-radius: 0.35em; background: var(--well); box-shadow: var(--sunken); }
 .hitl .hud-pips i.hud-met { background: var(--frame); box-shadow: none; }
 .hitl .hud-have.hud-moon { grid-template-columns: 1fr repeat(2, minmax(5.5em, auto)); }
-.hitl .hud-have.hud-moonnow { grid-template-columns: 1fr auto; }
+.hitl .hud-have.hud-moonnow { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--space-3); align-items: baseline; }
+.hitl .hud-moonnow > .hud-fig { justify-self: end; }
 .hitl .hud-choice[aria-pressed="true"] { outline: 3px solid var(--turn-edge); }
 .hitl .mooncard { display: flex; flex-direction: column; gap: var(--space-2); }
 .hitl .moon-open { align-self: flex-start; min-height: 44px; }

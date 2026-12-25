@@ -4,7 +4,6 @@ import { B } from '../content.js';
 import { fmtMoney } from '../dom.js';
 import { strainOf } from '../v2content.js';
 import { projectLabel } from '../panels/common.js';
-import { calendarDate } from '../../sim/util.js';
 import { officeGateReason, officeStage, totalMrr } from '../../sim/products.js';
 import { OFFICE_STAGES } from '../../data/office.js';
 
@@ -134,14 +133,14 @@ export function comingUp(s, soonest) {
   const out = [];
   if (soonest) {
     const { project, weeks } = soonest;
-    const d = calendarDate(s, s.week + weeks);
-    out.push(`${projectLabel(s, project)} comes out in about ${weeks} ${weeks === 1 ? 'week' : 'weeks'} (Q${d.quarter} week ${d.week})`);
+    out.push(`${projectLabel(s, project)} comes out in about ${weeks} ${weeks === 1 ? 'week' : 'weeks'}`);
   }
   const next = s.officeStage + 1;
   const need = next < OFFICE_STAGES.length ? officeGateReason(s, next) : null;
   if (need) {
     const short = (officeStage(s, next)?.gate?.mrr ?? 0) - totalMrr(s);
-    out.push(need.includes('monthly income') && short > 0 ? `a bigger office, ${fmtMoney(short)} a month to go` : `a bigger office, ${need.charAt(0).toLowerCase()}${need.slice(1)}`);
+    const rest = need.replace(/^Available /, '').replace(/ · /g, ' ').replace(/^Needs/, 'needs');
+    out.push(need.includes('monthly income') && short > 0 ? `bigger office, ${fmtMoney(short)} a month to go` : `bigger office ${rest}`);
   }
   return out.map((text, i) => `${i ? 'Then' : 'Next'}: ${text}`);
 }
