@@ -1256,6 +1256,36 @@ export const ITEMS = [
     publish: true,
   })),
 
+  // docs/features/nods.md, Earned theme packs, and the sabbatical sign of company.md: one pinned HQ whose
+  // rival is stalled, shut down here, with a trophy case and a server rack placed and all three packs on.
+  // [name, camera zoom, the object to follow, the crop's top left corner in a half-size window]
+  ...[
+    // Halfway between the framed skull and the cot, in a wider crop that holds both.
+    ['incident-room', 4.2, `() => { const all = window.__hitlRender.props.current(), at = (prop) => { const o = all.find((x) => x.prop === prop)?.obj; return o ? o.getWorldPosition(new o.position.constructor()) : null; }; const a = at('war_skull'), b = at('war_corner'); return a && b ? a.lerp(b, 0.5) : null; }`, [0.09, 0.045], 0.82],
+    ['rival-trophies', 4.6, `() => { let o; window.__hitlRender.scene.traverse((x) => { if (x.userData.movesOver && x.userData.span) o = x; }); return o ? o.getWorldPosition(new o.position.constructor()) : null; }`, [0.25, 0.1]],
+    ['pack-medallions', 5, `() => { let o; window.__hitlRender.scene.traverse((x) => { if (x.userData.itemId === 'trophy_case') o = x; }); return o ? o.getWorldPosition(new o.position.constructor()) : null; }`, [0.25, 0.14]],
+    ['throwback', 2.6, `() => { let n = 0, x = 0, z = 0; window.__hitlRender.scene.traverse((o) => { if (o.userData.staffId !== undefined) { const v = o.parent.getWorldPosition(new o.parent.position.constructor()); x += v.x; z += v.z; n++; } }); return window.__people ??= (n ? { x: x / n, z: z / n } : null); }`, [0.25, 0.22]],
+    ['sabbatical-sign', 5.5, `() => { let o; window.__hitlRender.scene.traverse((x) => { if (x.userData.sign && x.visible) o = x; }); return o ? o.getWorldPosition(new o.position.constructor()) : null; }`, [0.25, 0.22]],
+  ].map(([name, zoom, find, [x, y], size = 0.5]) => ({
+    id: `still-${name}`, title: `Feature media: ${name}`, query: `seed=1&speed=1${name === 'sabbatical-sign' ? '' : '&packs=incident_room,rival_trophies,throwback'}`, still: true, warmup: 0.5, seconds: 15,
+    setup: `(async () => { await ${PIN_LOAD('nods')}; ${CLEAN}; ${NO_CARD}; ${NO_SAY};
+      // Staff growth cards come up over the office on their own.
+      const st = document.createElement('style'); st.textContent = '#ui .trc-card, #ui .trc-tail { display: none !important; }'; document.head.append(st);
+      const H = window.__HITL, s = H.state;
+      const { suggestPlacement } = await import('/src/sim/office.js');
+      ${name === 'sabbatical-sign'
+        ? "const p = s.staff.find((q) => !q.founder && !q.remote && q.mood !== 'away' && q.assignment?.type !== 'sabbatical'); p.assignment = { type: 'sabbatical', targetId: null };"
+        : `s.rival.status = 'dead';
+      for (const itemId of ['trophy_case', 'server_rack']) {
+        const spot = suggestPlacement(s, itemId);
+        if (!spot || !H.dispatch({ type: 'placeItem', itemId, x: spot.x, y: spot.y, rot: spot.rot }).ok) throw new Error('capture: no spot for ' + itemId);
+      }`} })()`,
+    actions: [...Array.from({ length: 15 }, (_, i) => ({ at: i + 0.2, js: CLEAR_CARDS })), ...CHOOSE_WHEN(null, 0, 1, 14, 3), ...FOLLOW(find, zoom, 2, 15)],
+    screenshots: [14],
+    out: [{ path: `packs/${name}.webp`, size: '1280x720', from: 14, crop: { x, y, w: size, h: size }, publishAs: `still-${name}` }],
+    publish: true,
+  })),
+
   // docs/features/decisions.md, The cloud bill has feelings: the hot rack while the card is up.
   {
     id: 'decision-agent_runaway_spend', title: 'Decision prop: agent_runaway_spend', query: 'seed=6&speed=1', still: true, warmup: 8,
