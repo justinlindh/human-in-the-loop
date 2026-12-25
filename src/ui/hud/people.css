@@ -39,7 +39,7 @@
 /* On an upright phone their page stops short of the top, whatever it has to offer, so they can be seen
    above it; the rest scrolls. */
 @media (max-width: 480px) {
-  .hitl.has-hud > .panel-wrap > .panel:has(.hud-pp) { max-height: min(432px, 100%); }
+  .hitl.has-hud > .panel-wrap > .panel:has(.hud-pp) { max-height: min(500px, max(432px, calc(100% - 130px)), 100%); }
   .hitl.has-hud .hud-pp { gap: 0.35em; }
   .hitl.has-hud .hud-pp-card { padding-block: 0.25em; }
   .hitl.has-hud .hud-pp-now { gap: 0.05em; }

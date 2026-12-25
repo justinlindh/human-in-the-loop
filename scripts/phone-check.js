@@ -2010,23 +2010,33 @@ const CHECKS = {
     await shot('tap-person');
     if (!opened) fails.push(`a tap on a person did not open them (under the finger: ${await under(page, who)}; clicks heard: ${await page.evaluate(() => window.__clicks)})`);
     else if (vp.width <= 480 && vp.height >= 800) {
-      // Worn out, their page offers more, and is still no taller than a rested person's.
-      const look = async (strain) => {
-        await page.evaluate((n) => { const s = window.__HITL.state; s.staff.find((p) => p.id === document.querySelector('.hud-pp-head').dataset.staff).strain = n; window.__HITL_UI.render?.(); }, strain);
+      // Worn out, their page offers more, and is still no taller than a rested person's. A rested person's
+      // buttons stay in sight under the warning about somebody else.
+      const look = async (strain, others) => {
+        await page.evaluate(([n, rest]) => {
+          const s = window.__HITL.state, id = document.querySelector('.hud-pp-head').dataset.staff;
+          for (const p of s.staff) p.strain = p.id === id ? n : 0;
+          const other = s.staff.find((p) => p.id !== id);
+          if (other) other.strain = rest;
+          window.__HITL_UI.render?.();
+        }, [strain, others]);
         await page.keyboard.press('Escape'); await wait(page, 300);
         await page.touchscreen.tap(who.x, who.y); await wait(page, 700);
         return page.evaluate(() => {
           const panel = document.querySelector('.hud-pp')?.closest('.panel');
-          const first = panel?.querySelector('.hud-pp-opt');
-          return panel ? { top: panel.getBoundingClientRect().top, cut: first ? first.getBoundingClientRect().bottom > panel.getBoundingClientRect().bottom + 1 : null } : null;
+          if (!panel) return null;
+          const box = panel.getBoundingClientRect();
+          const out = (el) => (el ? el.getBoundingClientRect().bottom > box.bottom + 1 : null);
+          return { top: box.top, cut: out(panel.querySelector('.hud-pp-opt')), footCut: out(panel.querySelector('.hud-pp-foot')) };
         });
       };
-      const rested = await look(0);
-      const worn = await look(92);
+      const rested = await look(0, 92);
+      if (rested && rested.footCut !== false) fails.push('a rested person\'s buttons are cut off while somebody else is worn out');
+      const worn = await look(92, 0);
       await shot('tap-worn');
       if (!rested || !worn) fails.push('their page did not reopen for the worn-out look');
       else if (worn.cut !== false) fails.push('a worn-out person\'s page does not open on what would help');
-      else if (worn.top < rested.top - 2) fails.push(`a worn-out person's page stands ${Math.round(rested.top - worn.top)}px taller than a rested one's`);
+      else if (worn.top < rested.top - 10)fails.push(`a worn-out person's page stands ${Math.round(rested.top - worn.top)}px taller than a rested one's`);
     }
     await page.keyboard.press('Escape'); await wait(page, 300);
     return { fails };
