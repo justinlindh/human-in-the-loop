@@ -58,7 +58,7 @@ export const askList = (asks, angle) => h('span.asks', null, ...asks.map((a) => 
 
 const MAKERS = { polish: 'Designers add the most Polish', reliability: 'Engineers add the most Reliability', novelty: 'Designers and marketers add New ideas' };
 
-const strengthFigure = (a) => `${statName(a.stat)} ${a.have}% of ${a.need}%`;
+const strengthFigure = (a) => `${statName(a.stat)} ${a.have}%, needs ${a.need}%`;
 const isFirst = (a) => a.key === 'kind' && a.want === 'first';
 // The other product on sale that stops this one being the first of its kind.
 const rivalName = (s, product) => (s ? liveProducts(s).find((p) => p.category === product.category && p.id !== product.id)?.name : null) ?? null;
@@ -67,7 +67,7 @@ const rivalName = (s, product) => (s ? liveProducts(s).find((p) => p.category ==
 export function missLine(asks, rival = null) {
   const missed = asks.filter((a) => a.met === false);
   const short = missed.find((a) => a.key === 'strength');
-  if (short) return `${strengthFigure(short)}. More ${statName(short.stat).toLowerCase()} in the next update raises it.`;
+  if (short) return `More ${statName(short.stat).toLowerCase()} in the next update raises it.`;
   if (missed.some(isFirst)) return rival ? `Not the first while you also sell ${rival}.` : 'The next update counts it as the first of its kind.';
   return missed.length ? 'This can\u2019t change.' : '';
 }
@@ -85,11 +85,11 @@ export function toldLines(s, product, prev) {
   let why;
   if (fit.met > was) {
     const a = fit.asks.find((x, i) => x.met && !prev.asks[i].met);
-    why = a?.key === 'strength' ? `${statName(a.stat)} made it: ${a.have}% of ${a.need}%`
+    why = a?.key === 'strength' ? `${statName(a.stat)} made it: ${a.have}%, needs ${a.need}%`
       : a && isFirst(a) ? 'First of its kind now' : a ? `${askLabel(a, product.angle)} now` : '';
   } else if (fit.met < was) {
     const a = fit.asks.find((x, i) => !x.met && prev.asks[i].met);
-    why = a?.key === 'strength' ? `${statName(a.stat)} fell to ${a.have}% of ${a.need}%`
+    why = a?.key === 'strength' ? `${statName(a.stat)} fell to ${a.have}%, needs ${a.need}%`
       : a && isFirst(a) && rival ? `You also sell ${rival} now` : a ? `Lost: ${askLabel(a, product.angle)}` : '';
   } else {
     const missed = fit.asks.filter((a) => a.met === false);

@@ -89,7 +89,7 @@ describe('what is being built', () => {
     builds.launched('p1', { met: 2, asks: asks(false, 22) });
     builds.update(s, 'phone');
     const card = builds.el.querySelector('.hud-build.hud-told');
-    expect(card.querySelector('.hud-btold').textContent).toBe('Everybody loves it now: 3 of 3, was 2Polish made it: 28% of 27%');
+    expect(card.querySelector('.hud-btold').textContent).toBe('Everybody loves it now: 3 of 3, was 2Polish made it: 28%, needs 27%');
     card.click();
     expect(opened).toEqual(['p1']);
     t = 6000;
