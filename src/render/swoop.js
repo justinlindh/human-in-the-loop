@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { wideView } from './wide-view.js';
-import { ROCKET_SHOT as ROCKET } from './ambition-beats.js';
+import { ROCKET_SHOT as ROCKET, TREE_SHOT as TREE } from './ambition-beats.js';
 
 // The swoop: for a few big moments the camera leaves the overhead view, flies in close and low, and
 // comes back to exactly the view the player had. This is the camera and its shots; swoops.js decides
@@ -9,7 +9,8 @@ import { ROCKET_SHOT as ROCKET } from './ambition-beats.js';
 // createSwoop({ rig, onEnd, onSettle }) ->
 //   { play(kind, keys, { beats, floor, settle }), step(dt), cancel(), home(seconds), hold(on), camera, active, kind, t, settled, held }
 //   keys: [{ t, pos: [x, y, z], look: [x, y, z], fov }], seconds from the start; `overhead: true` in
-//     place of a position is the player's own view. The first and last keys are overhead.
+//     place of a position is the player's own view. The first and last keys are overhead. `cut: true`: the
+//     camera jumps to this key, and stands at the one before until then.
 //   beats: [{ t, amp }], when the camera is knocked (a blow, a landing).
 //   floor: the lowest the camera may go: pulling back while it looks up would sink it.
 //   onEnd(kind, skipped): it ended, by itself or because the player pressed something.
@@ -55,10 +56,23 @@ export function slopes(t, v) {
   return m;
 }
 export function curve(t, v, m, s) {
+  if (t.length < 2) return v[0];
   let i = 0;
   while (i < t.length - 2 && s > t[i + 1]) i++;
   const h = t[i + 1] - t[i], u = Math.min(1, Math.max(0, (s - t[i]) / h)), u2 = u * u, u3 = u2 * u;
   return (2 * u3 - 3 * u2 + 1) * v[i] + (u3 - 2 * u2 + u) * h * m[i] + (3 * u2 - 2 * u3) * v[i + 1] + (u3 - u2) * h * m[i + 1];
+}
+
+// A shot's keys from one cut to the next: the camera flies within each, and jumps between them.
+const takes = (keys) => {
+  const first = keys.flatMap((k, i) => (!i || k.cut ? [i] : []));
+  return first.map((a, i) => keys.slice(a, first[i + 1]));
+};
+const CUT_S = 1e-4;            // seconds before a cut that still show the last of what was before it
+// [from, to] in seconds, in the stretches the camera flies without a cut.
+export function stretches(keys, from, to) {
+  const cuts = keys.filter((k) => k.cut && k.t > from && k.t <= to).map((k) => k.t);
+  return [from, ...cuts].map((a, i) => [a, i < cuts.length ? cuts[i] - CUT_S : to]);
 }
 
 // Any press while a swoop plays: it ends the swoop and reaches nothing else, so neither the button
@@ -150,10 +164,14 @@ export function createSwoop({ rig, onEnd = () => {}, onSettle = () => {} }) {
   // Where the camera is at each of these seconds of a shot, and what it looks at.
   function along(keys, at) {
     // The overhead view goes on easing under the swoop, so its keys are read afresh.
-    let near = null;
-    const rows = keys.map((k) => { const c = channels(k, near); near = c[3]; return c; });
-    const ts = keys.map((k) => k.t), all = rows[0].map((_, j) => { const v = rows.map((r) => r[j]); return [v, slopes(ts, v)]; });
+    const ways = takes(keys).map((part) => {
+      let near = null;
+      const rows = part.map((k) => { const c = channels(k, near); near = c[3]; return c; });
+      const ts = part.map((k) => k.t);
+      return { ts, all: rows[0].map((_, j) => { const v = rows.map((r) => r[j]); return [v, slopes(ts, v)]; }) };
+    });
     return at.map((s) => {
+      const { ts, all } = ways.filter((w) => w.ts[0] <= s).at(-1) ?? ways[0];
       const [x, y, z, yaw, pitch, ld, ll] = all.map(([v, m]) => curve(ts, v, m, s)), dist = exp(ld);
       return { x, y, z, dist, lens: exp(ll), pos: [x + sin(yaw) * cos(pitch) * dist, y + sin(pitch) * dist, z + cos(yaw) * cos(pitch) * dist] };
     });
@@ -234,13 +252,18 @@ export function createSwoop({ rig, onEnd = () => {}, onSettle = () => {} }) {
     aim(t);
     return true;
   }
+  // So many seconds from now, or as near to it as the camera flies without a cut.
+  function flown(s) {
+    const [from, to] = stretches(shot.keys, 0, shot.keys.at(-1).t).filter(([a]) => a <= t).at(-1);
+    return Math.min(to, Math.max(from, t + s));
+  }
   // The camera's way just before and just after now, as points `at` seconds from now.
   let ahead = { t: null, way: [] };
   function wayNow() {
     if (ahead.t === t && ahead.shot === shot) return ahead.way;
-    const last = shot.keys.at(-1).t, at = [];
+    const at = [];
     for (let s = -PASSES.span[1]; s < PASSES.span[1] + 1e-6; s += PASSES.step) at.push(s);
-    const way = along(shot.keys, at.map((s) => Math.min(last, Math.max(0, t + s)))).map((f, i) => ({ at: at[i], pos: f.pos }));
+    const way = along(shot.keys, at.map(flown)).map((f, i) => ({ at: at[i], pos: f.pos }));
     ahead = { t, shot, way };
     return way;
   }
@@ -252,7 +275,7 @@ export function createSwoop({ rig, onEnd = () => {}, onSettle = () => {} }) {
     // How fast the camera flies: 0 while it stands or drifts, 1 on its way somewhere.
     get pace() {
       if (!shot || held) return 0;
-      const last = shot.keys.at(-1).t, [a, b] = along(shot.keys, [Math.max(0, t - PACE_S), Math.min(last, t + PACE_S)]).map((f) => f.pos);
+      const [a, b] = along(shot.keys, [flown(-PACE_S), flown(PACE_S)]).map((f) => f.pos);
       return THREE.MathUtils.smoothstep(hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / (2 * PACE_S), ...PACE);
     },
     // Whether the camera is flying right by an upright at x, z, `h` metres tall: 1 as it passes, 0 a moment
@@ -608,6 +631,62 @@ export function rocketShot({ at: c, strip, yaw, flip = 1, layout: { star, prop }
       const keys = [...ins[n], ...body, tail];
       if (free(`foot ${side}`, keys, ROCKET.low, ROCKET.land) && free(`dive ${deep} ${side}`, keys, ROCKET.press, ROCKET.low)
         && free(`back ${side} ${out}`, keys, ROCKET.land, ROCKET.settle) && free(`all ${deep} ${side} ${out}`, keys, 0, ROCKET.settle)) return { keys, tidy };
+    }
+  }
+  return null;
+}
+// For the treehouse: behind the founder, who looks up at it; nearer to the windows as they fill; a cut to the
+// house alone; a little up for whoever comes out on top; and out to the last picture, as for the rocket. All of
+// it from the corner that shows two sides of the house, more of one than of the other.
+// at: the tree's middle, and yaw how the house stands; the rest and the answer as for rocketShot, but for
+// tidy: 1 where nothing tall stands in the side of a picture of the windows, 2 where the founder isn't in
+// front of them either.
+const HOUSE = { near: 1.62, cut: 1.86, up: 2.05, last: 1.81 };    // metres up: what each picture has in its middle; in the last one the game's bar is over the top, and the ending over the bottom
+const ASIDE = 0.4;
+// The two sides of a house turned by `house` that a camera at `yaw` sees best, and where from. a, b: which way
+// they face; view: the camera's own angle, more to the front of a; right: 1 when b is on the right of it, or -1.
+export function sidesOf(yaw, house, flip = 1) {
+  const a = house + Math.round((yaw - house) / (PI / 2)) * (PI / 2), off = Math.atan2(sin(yaw - a), cos(yaw - a)), right = Math.abs(off) > 0.02 ? Math.sign(off) : flip;
+  return { a, b: a + (right * PI) / 2, view: a + (right * 34 * PI) / 180, right };
+}
+export function treeShot({ at: c, yaw, flip = 1, layout: { star } = {}, ok = () => true, fly = () => true }) {
+  const { view } = sidesOf(yaw, c.yaw ?? 0, flip), at = (side, deep, y) => [c.x + sin(view) * deep + cos(view) * side, y, c.z + cos(view) * deep - sin(view) * side];
+  const windows = at(0, 0, HOUSE.near), top = at(0, 0, 2.7), foot = [at(-1.2, 0.4, 0.7), at(1.2, 0.4, 0.7)];
+  const known = new Map(), free = (id, keys, from, to) => { if (!known.has(id)) known.set(id, fly(keys, from, to)); return known.get(id); };
+  // How far the founder's head is from the middle of a picture of the windows, 1 at its side.
+  const head = star && [c.x + sin(yaw) * star.deep + cos(yaw) * star.side * flip, c.z + cos(yaw) * star.deep - sin(yaw) * star.side * flip];
+  const beside = (p, fov) => {
+    if (!head) return 1;
+    const x = c.x - p[0], z = c.z - p[2], hx = head[0] - p[0], hz = head[1] - p[2];
+    return Math.abs(Math.atan2(x * hz - z * hx, x * hx + z * hz)) / Math.atan((half(fov) * 16) / 9);
+  };
+  // Whether nothing stands beside the lens, where it would fill a side of the picture.
+  const sidesClear = (p, q, fov) => [-1, -0.6, 0.6, 1].every((s) => {
+    const x = q[0] - p[0], z = q[2] - p[2], k = s * 1.5 * half(fov);
+    return ok(p, [q[0] + z * k, p[1], q[2] - x * k]);
+  });
+  for (const tidy of [2, 1, 0]) for (const [far, fov] of [[6, 42], [5.3, 47], [4.7, 52], [4.1, 58], [3.6, 65]]) for (const over of [0, 0.6, -0.6]) {
+    const wide = at(over, far, 1.75), end = at(over + (over < 0 ? -0.7 : 0.7), far * 0.98, 1.85), all = at(over * 0.4, 0, HOUSE.last);
+    if (![wide, end].every((p) => ok(p, windows) && ok(p, top) && foot.filter((q) => ok(p, q)).length > Math.min(1, tidy))) continue;
+    const tail = { t: TREE.seconds, pos: end, look: all, fov };
+    if (!free(`drift ${far} ${over}`, [{ ...tail, t: 0, pos: wide }, { ...tail, t: 1 }], 0, 1)) continue;
+    for (const side of [0, 0.4, -0.4, 0.8, -0.8]) for (const deep of [3.95, 3.6, 3.3]) {
+      const first = at(side, deep, 0.95), near = at(side, deep - 0.5, 1.2), cut = at(side + 0.1, deep - 0.25, 1.35), up = at(side + 0.1, deep - 0.2, 1.5);
+      if (![first, near, cut, up].every((p) => ok(p, windows) && ok(p, top)) || (tidy > 1 && beside(first, 42) < ASIDE)
+        || (tidy && ![first, near, cut, up].every((p) => sidesClear(p, windows, 42)))) continue;
+      const lead = { t: TREE.in, pos: first, look: at(0, 0, 1.4), fov: 42 };
+      const body = [lead, { t: TREE.near, pos: near, look: windows, fov: 41 }];
+      const after = [
+        { t: TREE.cut, pos: cut, look: at(0, 0, HOUSE.cut), fov: 41, cut: true },
+        { t: TREE.up, pos: up, look: at(0, 0, HOUSE.up), fov: 41 },
+        { t: TREE.wide, pos: wide, look: all, fov },
+        { t: TREE.settle, pos: at(over + 0.05, far, 1.76), look: all, fov },
+        tail,
+      ];
+      const ins = [[OVERHEAD], [OVERHEAD, above(lead, TREE.in - TREE.over)]];
+      const n = ins.findIndex((into, i) => free(`in ${i} ${side} ${deep}`, [...into, ...body], 0, TREE.near));
+      if (n < 0) continue;
+      if (free(`out ${side} ${deep} ${far} ${over}`, after, TREE.cut, TREE.settle)) return { keys: [...ins[n], ...body, ...after], tidy };
     }
   }
   return null;

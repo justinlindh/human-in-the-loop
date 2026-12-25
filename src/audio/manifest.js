@@ -128,7 +128,10 @@ export const CUES = {
   'sfx.deal_box': { bus: 'sfx', files: ['sfx/deal_box'], cooldown: 30, priority: 3, gain: 0.8, delivered: true },
   // The red button of a filmed launch.
   'sfx.launch_press': { bus: 'sfx', files: ['sfx/launch_press'], cooldown: 1, priority: 8, delivered: true },
-  // The rocket's closing scene (see ROCKET_CUES).
+  // The closing scenes (see SCENE_CUES). A scene's mix is one stereo file, its cheer apart on the voice volume.
+  'sfx.scene_treehouse': { bus: 'sfx', files: ['sfx/scene_treehouse'], gain: 1.25, priority: 8, delivered: true },
+  'sfx.scene_treehouse_cheer': { bus: 'voice', files: ['sfx/cheer_whoo'], gain: 0.84, priority: 8, delivered: true },
+  // The rocket's, one cue a sound.
   'sfx.rocket_press': { bus: 'sfx', files: ['sfx/launch_press'], gain: 0.69, priority: 8, delivered: true },
   'sfx.rocket_beep': { bus: 'sfx', files: ['sfx/rocket_beep'], priority: 8, delivered: true },
   'sfx.rocket_launch': { bus: 'sfx', files: ['sfx/rocket_launch'], priority: 8, delivered: true },
@@ -176,20 +179,27 @@ export const DEAL_BOX = 'sfx.deal_box';
 // The longest a new office takes from its sim event to landing (a camera swoop on its way there holds it
 // back). A sting that waits for the others (AFTER_STINGERS) allows for it.
 export const OFFICE_LANDING_MAX_S = 3;
-// The rocket's closing scene (hitl:ambitionScene): each sound, the beat of the scene it lands on and
+// The closing scenes (hitl:ambitionScene), by ambition id: each sound, the beat of the scene it lands on and
 // the seconds it leads or trails that beat.
-export const ROCKET_CUES = [
-  ['press', 0, 'sfx.rocket_press'],
-  ['three', 0, 'sfx.rocket_beep'],
-  ['two', 0, 'sfx.rocket_beep'],
-  ['one', 0, 'sfx.rocket_beep'],
-  ['fire', 0, 'sfx.rocket_launch'],
-  ['tight', -0.05, 'sfx.rocket_cable'],
-  ['out', -0.03, 'sfx.rocket_powerdown'],
-  ['land', 0, 'sfx.rocket_thud'],
-  ['cheer', 0, 'sfx.rocket_popper'],
-  ['cheer', 0.05, 'sfx.rocket_cheer'],
-];
+export const SCENE_CUES = {
+  growth: [
+    ['press', 0, 'sfx.rocket_press'],
+    ['three', 0, 'sfx.rocket_beep'],
+    ['two', 0, 'sfx.rocket_beep'],
+    ['one', 0, 'sfx.rocket_beep'],
+    ['fire', 0, 'sfx.rocket_launch'],
+    ['tight', -0.05, 'sfx.rocket_cable'],
+    ['out', -0.03, 'sfx.rocket_powerdown'],
+    ['land', 0, 'sfx.rocket_thud'],
+    ['cheer', 0, 'sfx.rocket_popper'],
+    ['cheer', 0.05, 'sfx.rocket_cheer'],
+  ],
+  people: [
+    // The mix starts with the first face, which pops out just ahead of the `first` beat.
+    ['first', -0.1, 'sfx.scene_treehouse'],
+    ['cheer', 0.05, 'sfx.scene_treehouse_cheer'],
+  ],
+};
 // How much before its announced length a filmed launch can end and still count as having run through.
 export const LAUNCH_END_SLACK_S = 0.25;
 // The launch sting answers the button press this long after it, so the press is heard on its own.

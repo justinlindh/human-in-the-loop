@@ -42,7 +42,7 @@ export function entryFor(id) {
 export const ALERTS = ['sfx/alarm', 'sfx/outage'];
 export const shortSounds = () => [...new Set([...ALERTS, ...['sfx', 'ui']
   .flatMap((kind) => Object.keys(ASSETS[kind] ?? {}).map((name) => `${kind}/${name}`))])]
-  .filter((id) => !id.startsWith('sfx/train_'));
+  .filter((id) => !id.startsWith('sfx/train_') && !id.startsWith('sfx/scene_'));
 
 let opusOk = null;
 function url(file) {

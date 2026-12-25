@@ -5,7 +5,7 @@ import { footprintCells, frontCells } from '../sim/office.js';
 import { crowdMeasure } from './crowd-measure.js';
 import { emoteMaterial } from './emotes.js';
 import { besideHinge } from './fridge.js';
-import { ROCKET_BEATS } from './ambition-beats.js';
+import { ROCKET_BEATS, TREE_BEATS } from './ambition-beats.js';
 import { solidHits } from './solid-hits.js';
 import { ROUND_S, cupFooting } from './tired.js';
 import { CARD_GAP_S } from './training-beats.js';
@@ -3015,6 +3015,70 @@ export async function runAmbitionChecks(R, S, { dt = 1 / 30 } = {}) {
     R.rotateView(1);
     for (let i = 0; i < 150; i++) frame();
   }
+  return results;
+}
+
+// The treehouse in each of the four views, with the close camera and without, and then in a company of five. At
+// the end as many heads look out as there are people for, and the founder's on top; none of them is to be seen
+// anywhere else in the office meanwhile, nor the founder once the house creaks; whoever watches stands in no
+// furniture, nor in the tree; the close camera goes through nothing; and once the ending is answered everybody
+// is back and nothing of it is left.
+export async function runTreeChecks(R, S, { dt = 1 / 30, few = 5 } = {}) {
+  const { HEADS } = await import('./ambition-tree.js'), results = [], pos = new THREE.Vector3(), was = new THREE.Vector3(), way = new THREE.Vector3(), cast = new THREE.Raycaster(), all = S.staff;
+  const frame = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
+  const seen = (id) => { for (let o = charOf(R.scene, id); o; o = o.parent) if (!o.visible) return false; return !!charOf(R.scene, id); };
+  for (let i = 0; i < 240; i++) frame();
+  const cases = [0, 1, 2, 3].flatMap((view) => [[view, true, all.length], [view, false, all.length]]).concat([[4, true, few]]);
+  for (const [view, close, most] of cases) {
+    if (S.staff.length !== most) { S.staff = all.slice(0, most); for (let i = 0; i < 300; i++) frame(); }
+    const there = S.staff.filter((p) => seen(p.id)).map((p) => p.id);
+    await setupAmbition(R, S, { id: 'people', close });
+    const out = { frames: 0, inside: 0, piece: 0, through: null, twice: null, by: null }, { targets, drawn } = inTheWay(R), box = new THREE.Box3();
+    const worst = (key, value, who) => { if (value > out[key]) { out[key] = value; if (value >= 0.01) out.by = who; } };
+    let watchers = [], star = null, extras = 0, jumped = false;
+    for (let i = 0; i < 30 * 110 && R.ambition.debug.phase !== 'settled' && R.ambition.wanted; i++) {
+      frame();
+      const d = R.ambition.debug;
+      if (d.phase !== 'play' && d.phase !== 'settled') continue;
+      out.frames++;
+      watchers = R.ambition.cast.filter((c) => c.role === 'watcher'); star = R.ambition.cast.find((c) => c.role === 'star').id; extras = R.ambition.extras.length;
+      for (const r of R.ambition.extras) if (seen(r.id)) out.twice ??= `${r.id} at ${d.t.toFixed(2)} s`;
+      if (d.t > TREE_BEATS.creak + dt && seen(star)) out.twice ??= `the founder at ${d.t.toFixed(2)} s`;
+      if (R.swoop.active) {
+        R.swoop.camera.getWorldPosition(pos);
+        // The cut is no flight.
+        const cut = !jumped && d.t >= TREE_BEATS.creak;
+        jumped ||= cut;
+        if (out.frames > 1 && pos.y < 4 && !cut) {
+          way.subVectors(pos, was);
+          cast.set(was, way.clone().normalize());
+          cast.far = way.length() + 0.05;
+          const hit = way.length() > 1e-4 && solidHits(cast, targets).find((h) => drawn(h.object));
+          if (hit) out.through ??= `${hit.object.material?.name || hit.object.name || 'mesh'} at ${d.t.toFixed(2)} s`;
+        }
+        was.copy(pos);
+      }
+      if (out.frames % 10) continue;
+      const stand = R.office.current.ambition.group, near = (e) => e.obj !== stand && Math.hypot(e.obj.position.x - stand.position.x, e.obj.position.z - stand.position.z) < 5;
+      const furniture = [...R.office.placed.values()].filter(near).flatMap((e) => meshes(e.obj)).filter((m) => box.setFromObject(m).max.y > 0.03);
+      for (const c of watchers) {
+        const body = charOf(R.scene, c.id);
+        worst('inside', bodyInside(body, furniture, false), `${c.id} in furniture`);
+        worst('piece', bodyInside(body, meshes(stand).filter((m) => m.visible), false), `${c.id} in the tree`);
+      }
+    }
+    // Whoever is here goes into the house, and only who is left over watches.
+    const { phase, filmed } = R.ambition.debug, heads = (R.ambition.scene?.heads ?? []).map((h) => h.who), wants = Math.min(HEADS, extras + watchers.length) + 1;
+    S.ambition = { ...S.ambition, closing: null };
+    for (let i = 0; i < 90; i++) frame();
+    const missing = there.filter((id) => S.staff.some((p) => p.id === id) && !seen(id)), left = !!R.scene.getObjectByName('ambition_heads') || !!R.spotlight() || !!R.office.current.ambition?.parts;
+    const pass = phase === 'settled' && filmed === close && heads.length === wants && heads.at(-1) === 'top' && extras > 0 && !out.twice && !out.through && out.inside < 0.01 && out.piece < 0.01 && !missing.length && !left;
+    results.push({ name: `moment:ambition:people-${view > 3 ? `few-${most}` : `${close ? 'close' : 'overhead'}-${view}`}`, pass, phase, filmed, seconds: +(out.frames / 30).toFixed(2), heads: heads.length, extras, watchers: watchers.length, twice: out.twice, insidePct: +(100 * out.inside).toFixed(1), piecePct: +(100 * out.piece).toFixed(1), by: out.by, cameraThrough: out.through, missing, left });
+    if (close) continue;
+    R.rotateView(1);
+    for (let i = 0; i < 150; i++) frame();
+  }
+  S.staff = all;
   return results;
 }
 

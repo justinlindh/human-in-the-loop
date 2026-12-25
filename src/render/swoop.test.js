@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as THREE from 'three';
-import { createSwoop, askSwoop, route, curve, slopes, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, y2kShot, endShot, MOVE, SMASH, LAUNCH, AGAIN, GOODBYE, RESTS_S, ALARM, Y2K, ENDING, buttonAt } from './swoop.js';
+import { createSwoop, askSwoop, route, curve, slopes, stretches, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, y2kShot, endShot, MOVE, SMASH, LAUNCH, AGAIN, GOODBYE, RESTS_S, ALARM, Y2K, ENDING, buttonAt } from './swoop.js';
 import { createSwoops } from './swoops.js';
 import { createCameraRig } from './camera.js';
 import { createMomentCamera } from './momentcam.js';
@@ -86,6 +86,37 @@ describe('a way in and out', () => {
 
   it('is none when no way in, no way out or the middle itself is not clear', () => {
     for (const stretch of [0, 1, 3]) expect(route({ body, ins, outs, fly: (keys, from) => from !== stretch })).toBe(null);
+  });
+});
+
+describe('a cut', () => {
+  // Along the floor on one side for two seconds, then a cut to a slow drift 8 m away.
+  const near = (t, x) => ({ t, pos: [x, 1, 0], look: [x, 1, 4], fov: 40 }), far = (t, z, more) => ({ t, pos: [8, 2, z], look: [0, 1, z], fov: 30, ...more });
+  const keys = [near(0, 0), near(1.5, 1), far(2, 0, { cut: true }), far(4, 0.4)];
+  const s = createSwoop({ rig: fakeRig() });
+
+  it('stands at the last key before it, and is at the next one from its first moment', () => {
+    const at = s.along(keys, [1.5, 1.8, 1.9999, 2, 4]).map((k) => k.pos.map((v) => +v.toFixed(3)));
+    expect(at).toEqual([[1, 1, 0], [1, 1, 0], [1, 1, 0], [8, 2, 0], [8, 2, 0.4]]);
+    const [only] = s.along([near(0, 0), far(1, 0, { cut: true })], [3]);
+    expect(only.pos.map((v) => +v.toFixed(3))).toEqual([8, 2, 0]);
+  });
+
+  it('is no flight: what stands between its two sides is not on the way', () => {
+    const parts = stretches(keys, 0, 4);
+    expect(parts).toEqual([[0, expect.closeTo(2, 3)], [2, 4]]);
+    for (const [from, to] of parts) for (let t = from; t <= to; t += 0.01) {
+      const [{ pos: [x] }] = s.along(keys, [t]);
+      expect(x < 1.01 || x > 7.99).toBe(true);
+    }
+    expect(stretches(keys, 2, 4)).toEqual([[2, 4]]);
+    expect(stretches(keys, 0, 1)).toEqual([[0, 1]]);
+  });
+
+  it('counts for nothing in how fast the camera flies, nor for a pillar it jumps past', () => {
+    const c = createSwoop({ rig: fakeRig() });
+    c.play('ending', keys);
+    while (c.step(1 / 60)) if (Math.abs(c.t - 2) < 0.3) expect([c.pace, c.passing(4, 0, 2.8)]).toEqual([0, 0]);
   });
 });
 

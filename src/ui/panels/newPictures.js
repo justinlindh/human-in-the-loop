@@ -36,7 +36,18 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
     for (const [k, g] of groups) g.hidden = k !== id;
     for (const [k, c] of slots) { toggleClass(c, 'on', k === id); c.setAttribute('aria-expanded', String(k === id)); }
   };
-  const open = (id) => { show(id); box?.dispatchEvent(new Event('scroll')); };
+  const open = (id) => {
+    show(id);
+    // Pictures that open under the foot, or below the screen, are brought up: a press has to show something.
+    const first = groups.get(id)?.querySelector('.hud-tile')?.getBoundingClientRect();
+    const under = bar.getBoundingClientRect().top;
+    if (box && first && first.top + 24 > under) {
+      // Only as far as brings the first one clear, so the slots stay near, and never its top under the line that needs the player.
+      const over = Math.max(box.getBoundingClientRect().top, box.closest('.panel-wrap')?.querySelector('.hud-inmenu')?.getBoundingClientRect().bottom ?? 0);
+      box.scrollTop += Math.max(0, Math.min(first.bottom - under, first.top - over));
+    }
+    box?.dispatchEvent(new Event('scroll'));
+  };
   const slot = (id, label, art, name) => {
     const pic = h('span.hud-slotart', null, art);
     const text = h('span.hud-slotname', { text: name });

@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createDirector, voiceBank, bedSeconds } from './director.js';
 import { ASSETS } from './loader.js';
-import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, GROUP_CUES, DUCK, PLAYLIST_MIN_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, musicKey, AGENTS, TRAINING, BEADS, RED, crunch, ROCKET_CUES } from './manifest.js';
-import { ROCKET_BEATS } from '../render/ambition-beats.js';
+import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, GROUP_CUES, DUCK, PLAYLIST_MIN_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, musicKey, AGENTS, TRAINING, BEADS, RED, crunch, SCENE_CUES } from './manifest.js';
+import { ROCKET_BEATS, TREE_BEATS, TREE_POPS } from '../render/ambition-beats.js';
 import { B } from '../sim/balance.js';
 
 const contract = readFileSync(new URL('../contract/contract.md', import.meta.url), 'utf8');
@@ -1085,16 +1085,16 @@ describe('the rocket scene', () => {
   const play = (d, until) => {
     const out = [];
     for (let k = 1; k <= Math.round(until * 20); k++) out.push(...d.update(s, 10 + k / 20, { spotlight: 'ambition' }));
-    return out.filter((c) => c.tag === 'rocket');
+    return out.filter((c) => c.tag === 'scene');
   };
   const begun = () => { const d = createDirector(); d.ambitionScene(start, 10); return d; };
 
   it('plays each sound on its beat and lets the last ones ring out', () => {
     const d = begun();
     const plays = play(d, ROCKET_BEATS.settled);
-    expect(plays.map((c) => c.cue)).toEqual(ROCKET_CUES.map(([, , id]) => id));
+    expect(plays.map((c) => c.cue)).toEqual(SCENE_CUES.growth.map(([, , id]) => id));
     plays.forEach((c, i) => {
-      const [beat, lead] = ROCKET_CUES[i];
+      const [beat, lead] = SCENE_CUES.growth[i];
       expect(Math.abs(c.at - 10 - ROCKET_BEATS[beat] - lead)).toBeLessThan(0.051);
     });
     expect(d.ambitionScene({ phase: 'settled', id: 'growth' }, 10 + ROCKET_BEATS.settled)).toEqual([]);
@@ -1103,14 +1103,24 @@ describe('the rocket scene', () => {
   it('stops everything when the player presses past it', () => {
     const d = begun();
     play(d, ROCKET_BEATS.fire + 0.5);
-    expect(d.ambitionScene({ phase: 'settled', id: 'growth' }, 10 + ROCKET_BEATS.fire + 0.5)).toEqual([{ op: 'stop', tag: 'rocket' }]);
+    expect(d.ambitionScene({ phase: 'settled', id: 'growth' }, 10 + ROCKET_BEATS.fire + 0.5)).toEqual([{ op: 'stop', tag: 'scene' }]);
     expect(play(d, ROCKET_BEATS.settled)).toEqual([]);
   });
 
-  it('is silent for another ambition’s scene', () => {
+  it('is silent for a scene with no sounds of its own', () => {
     const d = createDirector();
-    expect(d.ambitionScene({ phase: 'start', id: 'craft' }, 10)).toEqual([]);
+    expect(d.ambitionScene({ phase: 'start', id: 'none' }, 10)).toEqual([]);
     expect(play(d, ROCKET_BEATS.settled)).toEqual([]);
+  });
+
+  it('plays the treehouse mix from the first face and its cheer on the beat', () => {
+    const d = createDirector();
+    d.ambitionScene({ phase: 'start', id: 'people' }, 10);
+    const plays = play(d, TREE_BEATS.settled);
+    expect(plays.map((c) => c.cue)).toEqual(['sfx.scene_treehouse', 'sfx.scene_treehouse_cheer']);
+    expect(Math.abs(plays[0].at - 10 - TREE_POPS[0])).toBeLessThan(0.051);
+    expect(Math.abs(plays[1].at - 10 - TREE_BEATS.cheer - 0.05)).toBeLessThan(0.051);
+    expect(d.ambitionScene({ phase: 'end', id: 'people' }, 30)).toEqual([{ op: 'stop', tag: 'scene' }]);
   });
 });
 

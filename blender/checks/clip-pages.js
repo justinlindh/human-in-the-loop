@@ -134,6 +134,11 @@ export const ambitionPage = async () => {
   return C.runAmbitionChecks(window.__hitlRender, window.__HITL.state);
 };
 
+export const treePage = async () => {
+  const C = await import('/src/render/checks.js');
+  return C.runTreeChecks(window.__hitlRender, window.__HITL.state);
+};
+
 // add: furniture put in the office first, [[itemId, x, y]]; brush: how much of a person the cart may touch, in
 // metres, where a cramped office leaves them no room to go round it; starts: check what may happen while a
 // scene is still looking for its cart's place too.
@@ -248,6 +253,8 @@ export const OWN_PAGES = {
   'million-hq': { mock: 'hq', rig: false, fn: millionPage, prefix: 'hq:' },
   ambition: { mock: 'floor', rig: true, fn: ambitionPage },
   'ambition-hq': { mock: 'hq', rig: false, fn: ambitionPage, prefix: 'hq:' },
+  'ambition-tree': { mock: 'floor', rig: true, fn: treePage, prefix: 'tree:' },
+  'ambition-tree-hq': { mock: 'hq', rig: false, fn: treePage, prefix: 'tree-hq:' },
   'cart-garage': { mock: 'garage', rig: false, fn: cartPage, prefix: 'garage:' },
   cart: { mock: 'floor', rig: false, fn: cartPage },
   'cart-hq': { mock: 'hq', rig: false, fn: cartPage, prefix: 'hq:' },
