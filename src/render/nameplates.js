@@ -119,12 +119,14 @@ export function createNameplates({ office, recs, parent }) {
     mesh?.geometry.dispose();
     mesh?.removeFromParent();
     mesh = null;
+    office.setPlates?.(null);
     if (!up.length) return;
     const m = new THREE.Matrix4();
     mesh = new THREE.Mesh(mergeGeometries(up.map(({ path, obj }) => { const p = plateAt(obj); return geometry(path).clone().applyMatrix4(m.makeRotationY(p.turn).setPosition(p.x, p.y, p.z)); })), plateMaterial());
     mesh.name = 'nameplates';
     mesh.castShadow = true;
     parent.add(mesh);
+    office.setPlates?.(mesh);
   }
-  return { sync, dispose() { mesh?.geometry.dispose(); mesh?.removeFromParent(); mesh = null; drawn = ''; } };
+  return { sync, dispose() { mesh?.geometry.dispose(); mesh?.removeFromParent(); mesh = null; drawn = ''; office.setPlates?.(null); } };
 }

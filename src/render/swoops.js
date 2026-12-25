@@ -195,8 +195,9 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // near: only the furniture round that point, without the walls, for a search that asks often.
   // pillars: false looks through the pillars.
   function sight(near = null, pillars = true) {
-    const { targets: all, drawn } = getOffice().sightBlockers({ shell: !near, pillars });
-    const targets = near ? all.filter((o) => Math.hypot(o.position.x - near.x, o.position.z - near.z) < ROUND) : all;
+    const { targets: all, drawn } = getOffice().sightBlockers({ shell: !near, pillars, plates: true });
+    // The signs on people's desks are one mesh, wherever the desks are.
+    const targets = near ? all.filter((o) => o.name === 'nameplates' || Math.hypot(o.position.x - near.x, o.position.z - near.z) < ROUND) : all;
     const ray = new THREE.Raycaster(), from = new THREE.Vector3(), way = new THREE.Vector3(), meets = solidTester(targets, drawn);
     return (p, q, extra = 0, rough = false) => {
       from.set(...p);

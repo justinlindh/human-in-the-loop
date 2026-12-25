@@ -1817,18 +1817,22 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
   // triangle in one mesh), and with shell the walls, floor and columns too. A mesh blocks when it
   // is drawn, or when the batch draws it for it, or when it is a board that has turned see-through
   // (it is whole again as soon as a shot begins). The raycaster ignores visibility, so the caller asks.
-  // pillars: false leaves the columns out.
-  function sightBlockers({ shell = false, pillars = true } = {}) {
+  // pillars: false leaves the columns out. plates: the signs on people's desks (nameplates.js) as well.
+  let deskPlates = null;
+  function sightBlockers({ shell = false, pillars = true, plates = false } = {}) {
     const hidden = new Set(batch ? [...batch.members, ...batch.swaps] : []);
     for (const e of placed.values()) if (e.panel && !e.panel.whole) for (const m of e.panel.meshes) hidden.add(m);
     const targets = [...placed.values()].filter((e) => e.obj.visible).map((e) => e.obj);
     if (shell && cur) for (const c of cur.root.children) if (c !== cur.furniture && (pillars || c !== cur.columnSet?.group)) targets.push(c);
+    if (plates && deskPlates) targets.push(deskPlates);
     const drawn = (m) => { if (hidden.has(m)) return true; for (let o = m; o; o = o.parent) if (!o.visible) return false; return true; };
     return { targets, drawn };
   }
 
   return {
     sightBlockers,
+    // All those signs as one mesh, or null for none.
+    setPlates(mesh) { deskPlates = mesh; },
     hungSpans, settleWalls, setStage, dropNow, setPlaced, clearPlaced, freeChair, setDeskScreen, startDeskGame, setDeskSign, setDeskRole, setEra, setThrowback, setQuality, leds, drawLeds, update, nav, tuckMeetingChairs, deskById, deskMouse,
     get era() { return era; },
     get current() { return cur; },

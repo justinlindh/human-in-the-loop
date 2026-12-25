@@ -2362,6 +2362,7 @@ export async function runFirstAlarmChecks(R, S, { dt = 1 / 30 } = {}) {
     // It plays out, the lights come back, and the view turns, which keeps swoops away for four seconds.
     S.outage = null;
     for (let i = 0; i < 30 * 27; i++) frame();
+    results.push(...flightCases(R, S, 'first_alarm', view));
     R.rotateView(1);
     for (let i = 0; i < 150; i++) frame();
   }
@@ -2515,12 +2516,13 @@ export async function runGoodbyeChecks(R, S, { dt = 1 / 30 } = {}) {
 // the scene itself: what it goes through, and any pillar near the lens, in the picture, that hasn't
 // cleared away while it flies. Which desks have a shot at all is counted too.
 const PILLAR_NEAR_M = 0.6, PILLAR_LEFT = 0.35, FLYING = 0.99;   // metres; how much of it may show; the pace it is on its way at
+const LENS_M = 0.06, LENS_AT = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];   // how near the lens counts as through it, and where it is tested
 function flyPast(R, S, kind) {
   const out = { asked: 0, flew: 0, through: [], pillars: [], passed: 0 };
   const people = S.staff.map((p) => ({ id: p.id, w: R.walkOf(p.id) })).filter(({ w }) => w && !w.hidden);
   const eyes = people.map(({ id }) => ({ id, at: new THREE.Vector3(...R.eyesOf(id)) }));
   const pos = new THREE.Vector3(), was = new THREE.Vector3(), way = new THREE.Vector3(), to = new THREE.Vector3(), cast = new THREE.Raycaster(), box = new THREE.Box3();
-  const { targets, drawn } = R.office.sightBlockers({ shell: true, pillars: false }), columns = R.office.current.columns ?? [];
+  const { targets, drawn } = R.office.sightBlockers({ shell: true, pillars: false, plates: true }), columns = R.office.current.columns ?? [];
   for (const { id, w } of people) {
     const desk = R.office.current.desks.find((d) => d.screen && Math.hypot(d.seat.x - w.at.x, d.seat.z - w.at.z) < 0.4);
     if (!desk) continue;
@@ -2536,12 +2538,16 @@ function flyPast(R, S, kind) {
       const camera = R.swoop.camera;
       camera.getWorldPosition(pos);
       R.office.fadeColumns(camera, [], 1 / 60, R.swoop.pace);
-      if (i && Math.min(pos.y, was.y) < 4 && !hit) {
+      if (i % 3 === 0) {
         way.subVectors(pos, was);
         cast.far = way.length();
-        cast.set(was, way.normalize());
-        const h = cast.far > 1e-4 && solidHits(cast, targets).find((q) => drawn(q.object));
-        if (h) hit = `${id} at ${R.swoop.debug.t} s: ${h.object.material?.name || h.object.name || 'mesh'}`;
+        way.normalize();
+        if (i && Math.min(pos.y, was.y) < 4 && !hit && cast.far > 1e-4) for (const [x, y] of LENS_AT) {
+          cast.set(to.set(x, y, 0).transformDirection(camera.matrixWorld).multiplyScalar(x || y ? LENS_M : 0).add(was), way);
+          const h = solidHits(cast, targets).find((q) => drawn(q.object));
+          if (h) { hit = `${id} at ${R.swoop.debug.t} s: ${h.object.material?.name || h.object.name || 'mesh'}`; break; }
+        }
+        was.copy(pos);
       }
       for (const c of columns) {
         const gap = Math.hypot(pos.x - c.x, Math.max(0, pos.y - c.h), pos.z - c.z);
@@ -2550,13 +2556,18 @@ function flyPast(R, S, kind) {
         to.set(c.x, Math.min(pos.y, c.h), c.z).sub(pos);
         if (c.fade > PILLAR_LEFT && to.angleTo(camera.getWorldDirection(way)) < 1) pillar ??= `${id} at ${R.swoop.debug.t} s: ${c.fade.toFixed(2)}`;
       }
-      was.copy(pos);
     }
     if (hit) out.through.push(hit);
     if (pillar) out.pillars.push(pillar);
   }
   return out;
 }
+
+// Those flights for both launches and for the first of the worst incidents, from the view as it is.
+const flightCases = (R, S, moment, view) => ['launch', 'launch_again', 'first_alarm'].map((kind) => {
+  const f = flyPast(R, S, kind);
+  return { name: `moment:${moment}:flights-${kind}-${view}`, pass: f.flew > 0 && !f.through.length && !f.pillars.length, asked: f.asked, flew: f.flew, cameraThrough: f.through, pillarsInPicture: f.pillars, framesByPillars: f.passed };
+});
 
 // The launch scenes from all four views, a first launch and a later one in each. The hand lands on
 // the button as the screen goes live, with the button well inside the picture; nobody in it stands in
@@ -2617,10 +2628,7 @@ export async function runLaunchChecks(R, S, { dt = 1 / 30 } = {}) {
       results.push({ name: `moment:launch:${first ? 'first' : 'again'}-${view}`, pass, who: id, seconds: +(out.frames / 30).toFixed(2), handToButtonM: +out.hand.toFixed(3), buttonEdge: +out.edge.toFixed(2), insidePct: +(100 * out.worst).toFixed(2), worstWho: out.who,
         cameraThrough: out.through, nearestHeadM: +out.headNear.toFixed(2), faceDeg: out.face, seen: out.seen, framed: out.framed, left });
     }
-    for (const kind of ['launch', 'launch_again', 'first_alarm']) {
-      const f = flyPast(R, S, kind);
-      results.push({ name: `moment:launch:flights-${kind}-${view}`, pass: f.flew > 0 && !f.through.length && !f.pillars.length, asked: f.asked, flew: f.flew, cameraThrough: f.through, pillarsInPicture: f.pillars, framesByPillars: f.passed });
-    }
+    results.push(...flightCases(R, S, 'launch', view));
     // Turning the view counts as steering the camera, which keeps swoops away for four seconds.
     R.rotateView(1);
     for (let i = 0; i < 150; i++) frame();

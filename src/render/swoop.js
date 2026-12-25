@@ -400,6 +400,7 @@ const PASSING = 1.35;       // metres from the lens to them as they walk off: ne
 // or null: mark is the index of the one they stop at, rests the extra seconds spent looking at the thing.
 export const RESTS_S = 1;
 const THING_NEAR = [0.95, 1.15], THING_UP = [0.5, 0.65];   // metres from it, along the floor and up
+const HALF_THING = 0.12, BEFORE_LENS = 0.6;   // metres: half as wide as one, and how far before the lens is kept clear
 export function goodbyeShot({ seat, screen, marks, head, yaw, thing = null, ok = () => true, fly = () => true }) {
   const nx = seat.x - screen.x, nz = seat.z - screen.z, nl = hypot(nx, nz) || 1;
   const tries = [];
@@ -416,7 +417,19 @@ export function goodbyeShot({ seat, screen, marks, head, yaw, thing = null, ok =
     }
   });
   tries.sort((p, q) => q.score - p.score);
-  for (const { mark, m, a, r, y, pos, open, lit } of tries) {
+  // `s` metres to the side of the line from p to q, `k` of the way along it.
+  const beside = (p, q, k, s) => {
+    const x = q[0] - p[0], z = q[2] - p[2], f = hypot(x, z) || 1;
+    return [p[0] + x * k + (z / f) * s, p[1] + (q[1] - p[1]) * k, p[2] + z * k - (x / f) * s];
+  };
+  // Nothing stands right before the lens on either side, where it would fill the picture's edge.
+  const clearLens = (p, q) => {
+    const k = BEFORE_LENS / hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
+    return [-0.36, -0.18, 0.18, 0.36].every((s) => ok(p, beside(p, q, k, s), 0));
+  };
+  // First a view that ends on all of what they left; then one that is clear; where nowhere is, one with
+  // something at its edge.
+  for (const [strict, shown] of [...(thing ? [[true, true]] : []), [true, false], [false, false]]) for (const { mark, m, a, r, y, pos, open, lit } of tries) {
     const held = [seat.x + sin(a) * (r - 0.1), y - 0.03, seat.z + cos(a) * (r - 0.1)];
     const down = [seat.x + sin(a) * (r - 0.15), y - 0.12, seat.z + cos(a) * (r - 0.15)];
     const face = [m.x, head, m.z], chest = [m.x, 0.8, m.z], chair = [seat.x, 0.7, seat.z];
@@ -427,6 +440,7 @@ export function goodbyeShot({ seat, screen, marks, head, yaw, thing = null, ok =
     if (![face, ...sides].every((q) => ok(held, q, 0.2)) || !ok(down, chair, 0.45)) continue;
     // Both in the picture: them above the middle of it and the back of their chair below.
     const look = [0, 1, 2].map((i) => face[i] * 0.6 + chair[i] * 0.4);
+    if (strict && ![[pos, look], [held, look], [down, chair]].every(([p, q]) => clearLens(p, q))) continue;
     // The chair and the dark screen; from behind the screen, the chair.
     const k = lit > 0.1 ? 0.5 : 0;
     const desk = [seat.x + (screen.x - seat.x) * k, 0.8, seat.z + (screen.z - seat.z) * k];
@@ -436,8 +450,10 @@ export function goodbyeShot({ seat, screen, marks, head, yaw, thing = null, ok =
     if (thing) {
       const from = atan2(pos[0] - thing[0], pos[2] - thing[2]), near = [];
       for (const side of [0, 0.4, -0.4, 0.8, -0.8]) for (const far of THING_NEAR) for (const up of THING_UP) near.push([thing[0] + sin(from + side) * far, thing[1] + up, thing[2] + cos(from + side) * far]);
-      const at = [...near, down].find((p) => ok(p, thing, 0.28) && (p === down || ok(held, p, 0)));
+      // All of it shows, not only its middle.
+      const at = [...near, down].find((p) => ok(p, thing, 0.28) && (p === down || ok(held, p, 0)) && (!strict || ([-HALF_THING, HALF_THING].every((s) => ok(p, beside(p, thing, 1, s), 0.28)) && clearLens(p, thing))));
       if (at) ends.unshift({ pos: at, look: thing, rests: RESTS_S });
+      if (shown) ends.length = at ? 1 : 0;
     }
     // From the walls' side, or with something in the straight way in, it goes over the top, both ways.
     for (const end of ends) for (const over of open > 0.2 ? [[], [top]] : [[top]]) {
