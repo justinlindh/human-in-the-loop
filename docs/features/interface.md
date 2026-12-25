@@ -89,7 +89,7 @@ The screens are described first, one heading per screen or part.
 
 ## Tips
 
-- A new company gets one sentence at a time over the menus, with "Got it", each once per save: when the first product starts ("Time is running. Pause whenever you like."), when it ships, at the first outage, and when the AI menu arrives. It waits for cards, films and open panels (and on a small screen for the opened needs list, a chat question and the outage card), and still appears once they are gone. Office and Company arrive later (when a third person needs a desk or there is something to report), each with its own sentence and ring; a menu that something on screen points at, or that a link has taken the player into, shows and stays.
+- A new company gets one sentence at a time over the menus, with "Got it", each once per save: when the first product starts ("Time is running. Pause whenever you like."), when it ships, at the first outage, and when the AI menu arrives. It waits for cards, films and open panels (and on a small screen for the opened needs list, a chat question and the outage card), and still appears once they are gone. It also steps aside while a scene's banner is up, so the two never share a place. Office and Company arrive later (when a third person needs a desk or there is something to report), each with its own sentence and ring; a menu that something on screen points at, or that a link has taken the player into, shows and stays.
 
 ## Across every screen
 

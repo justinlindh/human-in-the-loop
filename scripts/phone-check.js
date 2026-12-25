@@ -119,7 +119,7 @@ async function touchPlacement({ page, tap, touch, vp, shot, n0 }) {
   return fails;
 }
 
-const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'smallask', 'testline', 'skip', 'nextskip', 'compare', 'costing', 'startbar', 'shortform', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score', 'stillcards'];
+const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'smallask', 'testline', 'captip', 'skip','nextskip', 'compare', 'costing', 'startbar', 'shortform', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score', 'stillcards'];
 const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio', 'founding']);
 // Open bugs a case runs into. A result that is exactly one of these is printed as KNOWN with its
 // issue and does not fail the run; anything else in the same case still does.
@@ -2033,6 +2033,47 @@ const CHECKS = {
     });
     if (!over) fails.push('the result line is not on screen');
     else fails.push(...over.map((t) => `"${t}" lies over the result line`));
+    return { fails };
+  },
+
+  // A scene's banner and a tip never share a place: the tip waits, whichever came first, and comes back whole.
+  async captip({ page, tap, shot, vp }) {
+    const fails = [];
+    await longHud(page);
+    await wait(page, 800);
+    await clearCards(page);
+    const tipDue = () => page.evaluate(() => {
+      const s = window.__HITL.state;
+      s.tipsSeen = { clock: 0, shipped: 0, broke: 0 };
+      s.unlocks.office = Math.max(1, s.unlocks.office ?? 0);
+    });
+    const banner = (phase) => page.evaluate((p) => dispatchEvent(new CustomEvent('hitl:moment', {
+      detail: { phase: p, id: 'captip', key: 'waffle_party', caption: 'The waffle cart has rolled in. The lights are down. Nobody is working.' },
+    })), phase);
+    const tipShown = () => page.evaluate(() => {
+      const t = document.querySelector('.hud-tip');
+      return !!t?.getBoundingClientRect().height && getComputedStyle(t).visibility !== 'hidden';
+    });
+    for (const [width, height] of [[vp.width, vp.height], [1400, 900]]) {
+      await page.setViewportSize({ width, height });
+      for (const first of ['tip', 'banner']) {
+        const where = `${width}x${height}, ${first} first`;
+        await page.evaluate(() => { window.__HITL.state.tipsSeen = undefined; });
+        await wait(page, 700);
+        if (first === 'tip') { await tipDue(); await wait(page, 700); if (!await tipShown()) { fails.push(`${where}: no tip came up`); continue; } await banner('start'); }
+        else { await banner('start'); await wait(page, 300); await tipDue(); }
+        await wait(page, 700);
+        await shot(`captip-${width}-${first}`);
+        if (!await page.locator('.moment-cap.show').count()) fails.push(`${where}: no banner`);
+        if (await tipShown()) fails.push(`${where}: the tip shows under the banner`);
+        await banner('end');
+        await wait(page, 900);
+        if (!await tipShown()) { fails.push(`${where}: the tip does not come back`); continue; }
+        try { await tap(page.locator('.hud-tip .hud-btn')); } catch { fails.push(`${where}: "Got it" cannot be pressed`); }
+        await wait(page, 500);
+        if (await tipShown()) fails.push(`${where}: "Got it" did not close the tip`);
+      }
+    }
     return { fails };
   },
 
