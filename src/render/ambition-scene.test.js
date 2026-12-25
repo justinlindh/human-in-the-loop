@@ -16,9 +16,9 @@ function play() {
   const told = [];
   window.addEventListener('hitl:ambitionScene', (e) => told.push(e.detail.phase + ' ' + e.detail.id));
   const run = (seconds, note) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.swoop.step(1 / 30); R.advance(1 / 30); note?.(); } };
-  const closing = (id) => ({ id, line: 'x', staffIds: [], productId: null, canFail: false });
-  const reach = (id) => {
-    S.ambition = { id, stage: 3, steps: [], finished: [], paidSteps: [], closing: closing(id) };
+  const closing = (id, staffIds = []) => ({ id, line: 'x', staffIds, productId: null, canFail: false });
+  const reach = (id, staffIds) => {
+    S.ambition = { id, stage: 3, steps: [], finished: [], paidSteps: [], closing: closing(id, staffIds) };
     R.sync(S);
     R.handleEvents([{ type: 'ambitionDone', id, step: 2, name: 'x', paid: 0, closing: S.ambition.closing }], S);
   };
@@ -91,6 +91,44 @@ function play() {
   run(5);
   out.early = { phase: A.debug.phase, told: told.splice(0) };
 
+  // A scene that shows three people somewhere else, first of all the two it is about.
+  run(25);
+  const { ROCKET_PLACES } = await at('src/render/ambition-rocket.js'), about = S.staff.filter((p) => !p.founder && p.mood === 'ok' && !p.remote).slice(-2).map((p) => p.id).reverse();
+  ROCKET_PLACES.extras = 3;
+  reach('growth', about);
+  let off = null;
+  const seen = (list) => list.map((r) => r.char.root.visible);
+  run(40, () => { if (!off && A.debug.phase === 'play' && A.debug.t > 1) off = { list: A.extras, during: seen(A.extras), cast: A.cast.map((c) => c.id) }; });
+  answer();
+  run(1);
+  out.extras = { about, ids: off?.list.map((r) => r.id), during: off?.during, after: seen(off?.list ?? []), watching: off?.cast.filter((id) => off.list.some((r) => r.id === id)) };
+  // With more places than there are people nobody is left to watch, but for as many as the scene can't do without.
+  out.spare = {};
+  for (const least of [0, 2]) {
+    run(25);
+    Object.assign(ROCKET_PLACES, { extras: 99, least });
+    reach('growth', about);
+    let all = null;
+    run(40, () => { if (!all && A.debug.phase === 'play') all = { watch: A.cast.length - 1, extras: A.extras.length }; });
+    answer();
+    run(1);
+    out.spare[least] = all;
+  }
+  delete ROCKET_PLACES.least;
+  ROCKET_PLACES.extras = 0;
+  told.length = 0;
+
+  // The treehouse has no prop beside it.
+  await (await at('src/render/models.js')).loadModels(ambitionModels({ ambition: { id: 'people' } }));
+  run(25);
+  reach('people');
+  out.tree = { heads: 0 };
+  run(40, () => { out.tree.heads = Math.max(out.tree.heads, A.scene?.heads?.length ?? 0); });
+  out.tree.phase = A.debug.phase;
+  answer();
+  run(1);
+  out.tree.told = told.splice(0);
+
   // A question comes up while it looks for its shot: nobody sets off until it is answered.
   run(25);
   reach('growth');
@@ -156,6 +194,22 @@ describe('the marks over heads and the closing scene', () => {
   it("opens the office's piece for the scene, puts it back, and ends when the piece goes away", () => {
     expect([out.open, out.closed]).toEqual([true, true]);
     expect(out.gone).toEqual({ gone: true, phase: null, cast: 0, clock: true, told: ['start growth', 'settled growth', 'end growth'] });
+  });
+  it('plays a scene that has no prop', () => {
+    expect(out.tree).toEqual({ heads: 10, phase: 'settled', told: ['start people', 'settled people', 'end people'] });
+  });
+  it('has the people it is about first among its extras, out of sight while it plays, and back after it', () => {
+    const { about, ids, during, after, watching } = out.extras;
+    expect(about.length).toBe(2);
+    expect(ids.length).toBe(3);
+    expect(ids.slice(0, 2)).toEqual(about);
+    expect(watching).toEqual([]);
+    expect([during, after]).toEqual([[false, false, false], [true, true, true]]);
+  });
+  it('sends people to watch only when they are left over from its extras', () => {
+    expect(out.spare[0].watch).toBe(0);
+    expect(out.spare[0].extras).toBeGreaterThan(5);
+    expect(out.spare[2].watch).toBe(2);
   });
   it('has the piece ready before the scene begins, so that the first frame only shows it and the furniture stays merged', () => {
     expect(out.meet).toEqual({ merged: true, piece: false, waits: true });
