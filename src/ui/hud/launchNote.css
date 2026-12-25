@@ -1,5 +1,11 @@
 /* A launch's note: one small card in the column of the speed keys. */
-.hitl .hud .hud-launchnote { pointer-events: auto; position: relative; display: flex; align-items: stretch; width: 360px; padding: 0; background: var(--paper); border: 4px solid var(--frame); border-radius: var(--radius-chip); }
+.hitl .hud .hud-lnmoved { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); font-size: var(--text-note); line-height: 1.3; font-variant-numeric: tabular-nums; }
+.hitl .hud .hud-lnmoved[hidden] { display: none; }
+.hitl .hud .hud-lnmoved .up { color: var(--good); }
+.hitl .hud .hud-lnmoved .down { color: var(--danger-ink); }
+.hitl .hud .hud-launchnote .hud-lnall { flex: 1 0 100%; min-height: 36px; border: 0; border-top: 0.13em solid var(--line); border-radius: 0; background: none; box-shadow: none; font-size: var(--text-note); font-weight: 700; }
+.hitl .hud .hud-launchnote .hud-lnall[hidden] { display: none; }
+.hitl .hud .hud-launchnote { pointer-events: auto; position: relative; display: flex; flex-wrap: wrap; align-items: stretch; width: 360px; padding: 0; background: var(--paper); border: 4px solid var(--frame); border-radius: var(--radius-chip); }
 .hitl .hud .hud-launchnote[hidden] { display: none; }
 .hitl .hud .hud-launchnote .hud-lnbody { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-start; gap: var(--space-2); min-height: 48px; padding: var(--space-2); text-align: left; background: none; border: 0; box-shadow: none; }
 .hitl .hud .hud-lntext { min-width: 0; flex: 1; display: flex; flex-direction: column; }
