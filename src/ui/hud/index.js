@@ -220,7 +220,7 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
 
   // What is being built. Pointing at one, or focusing it, rings the people on it in the office.
   let watched = null;
-  const builds = createBuilds({ open: (projectId) => open('build', { projectId }), openProduct: (id) => ui.productPage?.open(id),watch: (id) => { if (id !== watched) { watched = id; officeSig = ''; } } });
+  const builds = createBuilds({ open: (projectId) => open('build', { projectId }), openProduct: (id) => ui.productPage?.open(id), watch: (id) => { if (id !== watched) { watched = id; officeSig = ''; } } });
   root.append(builds.el);
   let lastS = null;
 

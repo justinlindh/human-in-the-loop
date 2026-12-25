@@ -95,18 +95,24 @@ export function toldLines(s, product, prev) {
   } else {
     const missed = fit.asks.filter((a) => a.met === false);
     const a = missed.find((x) => x.key === 'strength') ?? missed[0];
-    why = a ? `Still short: ${a.key === 'strength' ? strengthFigure(a) : askLabel(a, product.angle)}`
+    why = a?.key === 'strength' ? `Still short: ${strengthFigure(a)}`
+      : a && isFirst(a) ? `Still short: ${askLabel(a, product.angle)}`
+      : a ? `${askLabel(a, product.angle)} can\u2019t change`
       : fit.name && fit.campaign === 'update' ? `${fit.name} runs again, free` : '';
   }
   return { lines: [verdict, why], changed };
 }
 
-// What became of the campaign at the last release, from the product's saved fit.
-export function campaignLine(fit) {
+// Whether the campaign this product's last release started is still running.
+export const campaignOn = (s, product) => !!s?.campaigns?.some((c) => c.audience && c.productId === product.id);
+
+// What became of the campaign at the last release, from the product's saved fit and whether it still runs.
+export function campaignLine(fit, running = true) {
   if (!fit?.name) return '';
   if (fit.campaign === 'noCash') return `${fit.name} didn\u2019t run: it costs ${fmtMoney(fit.cost)} and the cash wasn\u2019t there. It still sells by its fit, and an update runs a campaign again.`;
-  if (fit.campaign === 'update') return `${fit.name} runs again, smaller and free.`;
-  return fit.cost > 0 ? `${fit.name} is running. Paid ${fmtMoney(fit.cost)}.` : `${fit.name} is running, free.`;
+  if (fit.campaign === 'update') return running ? `${fit.name} runs again, smaller and free.` : `${fit.name} ran again after the update, smaller and free.`;
+  const did = running ? 'is running' : 'ran at launch';
+  return fit.cost > 0 ? `${fit.name} ${did}. Paid ${fmtMoney(fit.cost)}.` : `${fit.name} ${did}, free.`;
 }
 
 // The card for a released product: how its people took it, the three asks, and the campaign. Null while
@@ -120,7 +126,7 @@ export function fitCard(product, s) {
       h('b.fitverdict', { text: verdictLine(product.audience, fit.met) }),
       askList(fit.asks, product.angle))),
     next ? h('div.small.fitnext', { text: next }) : null,
-    fit.name ? h('div.small.fitcampaign', { text: campaignLine(fit) }) : null);
+    fit.name ? h('div.small.fitcampaign', { text: campaignLine(fit, campaignOn(s, product)) }) : null);
 }
 
 // A new product's agreed campaign that today's cash wouldn't cover.

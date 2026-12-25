@@ -40,6 +40,8 @@ describe('the words', () => {
     expect(campaignLine({ name: 'Paid Ads', campaign: 'noCash', cost: 5000 })).toMatch(/didn\u2019t run: it costs \$5/);
     expect(campaignLine({ name: 'Paid Ads', campaign: 'update', cost: 0 })).toMatch(/smaller and free/);
     expect(campaignLine({ name: 'Paid Ads', campaign: 'ran', cost: 0 })).toMatch(/running, free/);
+    expect(campaignLine({ name: 'Paid Ads', campaign: 'ran', cost: 5000 }, false)).toMatch(/^Paid Ads ran at launch\. Paid \$5/);
+    expect(campaignLine({ name: 'Paid Ads', campaign: 'update', cost: 0 }, false)).toMatch(/ran again after the update/);
   });
   it('says whether a missed ask can still change, and what the product has', () => {
     const asks = [{ key: 'kind', want: 'everyday', met: false }, { key: 'approach', met: true }, { key: 'strength', stat: 'polish', need: 27, have: 22, met: false }];

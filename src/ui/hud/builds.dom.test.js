@@ -120,6 +120,23 @@ describe('what is being built', () => {
     B.audience.enabled = false;
   });
 
+  it('with the rule off, leads a shipped update to the projects as before', () => {
+    const was = B.audience.enabled;
+    B.audience.enabled = false;
+    const opened = [];
+    const builds = createBuilds({ open: (id) => opened.push(id), openProduct: () => opened.push('page'), watch: () => {} });
+    document.body.append(builds.el);
+    const s = game([job({ id: 'u1', kind: 'update', name: 'Mailer', productId: 'p1', progress: 95 })]);
+    builds.update(s, 'desktop');
+    s.week += 1;
+    s.projects = [];
+    builds.launched('p1', null);
+    builds.update(s, 'desktop');
+    builds.el.querySelector('.hud-build').click();
+    expect(opened).toEqual(['u1']);
+    B.audience.enabled = was;
+  });
+
   it('opens Products from "+N" on a phone instead of stacking rows over the office', () => {
     const opened = [];
     const builds = createBuilds({ open: (id) => opened.push(id), watch: () => {} });

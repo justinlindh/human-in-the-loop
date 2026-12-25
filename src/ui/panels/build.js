@@ -58,7 +58,7 @@ export function buildPanel(ctx, arg) {
   const inventoryLink = h('button.btn.inventory-link', { onclick: () => ctx.open('reports', { tab: 'inventory' }) }, 'Inventory and box sales: open Reports');
 
   const newView = liveView(
-    (s) => [form.category, form.angle, form.model, form.size, form.audience, s.products.map((p) => `${p.id}${p.killed}`).join(), s.market.unlockedCategories.join(),s.market.unlockedAngles.join(),
+    (s) => [form.category, form.angle, form.model, form.size, form.audience, s.products.map((p) => `${p.id}${p.killed}`).join(), s.market.unlockedCategories.join(), s.market.unlockedAngles.join(),
       Object.values(s.models).map((m) => `${m.available}${m.deprecated}${m.capability}`).join(), s.officeStage, s.era?.id,
       priceOf(s, CATEGORIES[0].id).text,
       s.staff.map((p) => `${p.id}${faceOf(p)}${p.assignment.type}${p.assignment.targetId}`).join(), s.outage?.responderIds?.join()].join('|'),
