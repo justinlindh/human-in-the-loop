@@ -107,6 +107,30 @@ export function createPost(renderer, scene, camera, quality) {
   setSize(size.x, size.y);
   apply();
 
+  // AO has a shader for each kind of camera. The one the office's own camera doesn't use is compiled in the
+  // background once the office is drawn, and then drawn once into targets that the same frame draws over, so
+  // that a cut to the close camera waits for neither. The spare materials stay, which keeps the shaders.
+  // Relies on GTAOPass internals (_fsQuad, _renderPass) as above.
+  let spare = null;   // { passes: [[material, target]], ready, drawn }
+  function compileSpare() {
+    const other = gtao.camera.isPerspectiveCamera ? 0 : 1;
+    const twin = (m) => new THREE.ShaderMaterial({
+      defines: { ...m.defines, PERSPECTIVE_CAMERA: other }, uniforms: m.uniforms, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader,
+      blending: m.blending, depthTest: m.depthTest, depthWrite: m.depthWrite,
+    });
+    const s = { passes: [[twin(gtao.gtaoMaterial), gtao.gtaoRenderTarget], [twin(gtao.pdMaterial), gtao.pdRenderTarget]], ready: false, drawn: false };
+    spare = s;
+    const quad = gtao._fsQuad._mesh, was = quad.material, target = renderer.getRenderTarget();
+    const compiled = s.passes.map(([m, into]) => { quad.material = m; renderer.setRenderTarget(into); return renderer.compileAsync(quad, gtao.camera); });
+    quad.material = was;
+    renderer.setRenderTarget(target);
+    Promise.all(compiled).then(() => { s.ready = true; });
+  }
+  function drawSpare() {
+    spare.drawn = true;
+    for (const [m, into] of spare.passes) gtao._renderPass(renderer, m, into);
+  }
+
   return {
     composer, gtao, bloom, tiltH, tiltV,
     setQuality(nq) { q = nq; apply(); },
@@ -126,10 +150,11 @@ export function createPost(renderer, scene, camera, quality) {
     // focus: where the sharp band of the edge blur lies up the picture, 0 (bottom) to 1.
     render(dt, focus = 0.5) {
       tiltH.uniforms.focus.value = tiltV.uniforms.focus.value = focus;
-      if (q !== 'low') { composer.render(dt); return; }
+      if (spare?.ready && !spare.drawn && gtao.enabled) drawSpare();
+      if (q !== 'low') { composer.render(dt); if (gtao.enabled && !spare) compileSpare(); return; }
       renderer.setRenderTarget(null);
       renderer.render(scene, renderPass.camera);
     },
-    dispose() { composer.dispose(); renderPass.dispose(); gtao.dispose?.(); bloom.dispose(); smaa.dispose?.(); },
+    dispose() { for (const [m] of spare?.passes ?? []) m.dispose(); composer.dispose(); renderPass.dispose(); gtao.dispose?.(); bloom.dispose(); smaa.dispose?.(); },
   };
 }

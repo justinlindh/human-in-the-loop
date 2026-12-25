@@ -969,11 +969,11 @@ const runHost = (task) => new Promise((resolve) => {
   let got = null, err = '';
   p.stderr.on('data', (d) => { err += d; });
   p.on('message', (m) => { got = m; for (const f of m.loaded ?? []) loadedByHosts.add(f); });
-  p.on('exit', (code, signal) => {
+  p.on('close', (code, signal) => {
     hosts.delete(p);
     const error = got?.error ?? `stage host exited ${code ?? signal}: ${err.trim().split('\n').slice(-3).join(' | ')}`;
     const result = got?.ok ? { res: got.res, errors: got.errors } : { res: { actors: [], samples: [], spots: {} }, errors: [error] };
-    resolve({ replied: !!got, signal, error, result });
+    resolve({ replied: !!got, signal, error, stderr: err, result });
   });
   p.send({ query: SCENARIOS[task.scenario].query, era: SCENARIOS[task.scenario].era ?? null, args: stageArgs(task) });
 });

@@ -31,6 +31,7 @@ import { createServer } from 'vite';
 import { chromium } from 'playwright';
 import { PAGE_LOAD_TIMEOUT, glMode, holdRenderLock, launchChromium } from '../lib/gl.js';
 import { waitForBoot } from '../lib/boot.js';
+import { guardCrash } from '../studio/crash-retry.mjs';
 import { MENUS, SURFACES, openMenu } from './ui-surfaces.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -182,6 +183,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   } catch (e) { console.error(e.message); process.exit(2); }
   const GL = glMode();
   holdRenderLock(GL);
+  await guardCrash('drive');
   const q = new URLSearchParams(args.seed ? { seed: String(args.seed) } : { mock: String(args.mock ?? 'floor') });
   q.set('quality', String(args.quality ?? 'high'));
   if (typeof args.query === 'string') for (const [k, v] of new URLSearchParams(args.query)) q.set(k, v);

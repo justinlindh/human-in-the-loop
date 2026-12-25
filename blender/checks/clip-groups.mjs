@@ -38,6 +38,7 @@ export const GROUPS = {
   'cart-plants': ['plants:moment:cart:'],
   'cart-doorway': ['doorway:moment:cart:'],
   'cart-shut': ['shut:moment:cart:'],
+  'cart-shut-hq': ['hq-shut:moment:cart:'],
   growth_scene: ['moment:growth_scene:'],
   'growth_scene-hq': ['hq:moment:growth_scene:'],
   'growth_scene-dotcom': ['dotcom:moment:growth_scene:'],
