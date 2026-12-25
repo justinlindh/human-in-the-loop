@@ -1978,6 +1978,25 @@ const CHECKS = {
     const opened = await page.evaluate(() => window.__clicks > 0 && [...document.querySelectorAll('.hud-pp-head')].some((e) => e.getBoundingClientRect().width));
     await shot('tap-person');
     if (!opened) fails.push(`a tap on a person did not open them (under the finger: ${await under(page, who)}; clicks heard: ${await page.evaluate(() => window.__clicks)})`);
+    else if (vp.width <= 480 && vp.height >= 800) {
+      // Worn out, their page offers more, and is still no taller than a rested person's.
+      const look = async (strain) => {
+        await page.evaluate((n) => { const s = window.__HITL.state; s.staff.find((p) => p.id === document.querySelector('.hud-pp-head').dataset.staff).strain = n; window.__HITL_UI.render?.(); }, strain);
+        await page.keyboard.press('Escape'); await wait(page, 300);
+        await page.touchscreen.tap(who.x, who.y); await wait(page, 700);
+        return page.evaluate(() => {
+          const panel = document.querySelector('.hud-pp')?.closest('.panel');
+          const first = panel?.querySelector('.hud-pp-opt');
+          return panel ? { top: panel.getBoundingClientRect().top, cut: first ? first.getBoundingClientRect().bottom > panel.getBoundingClientRect().bottom + 1 : null } : null;
+        });
+      };
+      const rested = await look(0);
+      const worn = await look(92);
+      await shot('tap-worn');
+      if (!rested || !worn) fails.push('their page did not reopen for the worn-out look');
+      else if (worn.cut !== false) fails.push('a worn-out person\'s page does not open on what would help');
+      else if (worn.top < rested.top - 2) fails.push(`a worn-out person's page stands ${Math.round(rested.top - worn.top)}px taller than a rested one's`);
+    }
     await page.keyboard.press('Escape'); await wait(page, 300);
     return { fails };
   },
