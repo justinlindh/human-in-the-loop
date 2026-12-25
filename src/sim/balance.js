@@ -122,7 +122,8 @@ export const B = {
   qualityBase: 0.5, autoQualityBase: 0.3, autoQualityPerCap: 0.6, autoAssistQuality: 0.9,
   reviewBase: 6.1, reviewScale: 4.1, fitScoreScale: 3.3, reviewsReliabilityBonus: 0.1, updateDropWarn: 0.5,
   // A new product scoring `hit` or more, or under `flop`, gets the launch card wherever it launches (launch-note.js).
-  launchCard: { hit: 9, flop: 5 },
+  // updateNotes: an update leaves a note too. It is off until the note can say what an update changed.
+  launchCard: { hit: 9, flop: 5, updateNotes: false },
   // The line that says why a launch scored what it did, in review points: from `good` up a new product names what
   // helped it, below that whatever cost it `heldBack` or more; an update that moved by `same` or less is about as good
   // as the last version; a part that did less than `noticed` is never named.
@@ -142,10 +143,11 @@ export const B = {
   // Who a product is for. need: the share of the work, in percent, that each audience's strength asks for. hype and
   // brand: what their campaign brings in all, over hypeWeeks and brandWeeks. It costs incomeWeeks of revenue and at
   // least `cost`; an update repeats it for free at `update` of its strength. By asks met, 0 to 3: campaign multiplies
-  // what it brings, sells the product's appeal. botRight: how often a careful bot picks the best fit.
+  // what it brings, sells the product's appeal. brandHealth: the product health up to which its campaign brings no
+  // brand, and the one from which it brings all of it. botRight: how often a careful bot picks the best fit.
   audience: {
     enabled: false, need: { everybody: 27, fans: 14, companies: 26 },
-    hype: { everybody: 50, fans: 35, companies: 20 }, hypeWeeks: 6, brand: { everybody: 19, fans: 26, companies: 31 }, brandWeeks: 26,
+    hype: { everybody: 50, fans: 35, companies: 20 }, hypeWeeks: 6, brand: { everybody: 19, fans: 26, companies: 31 }, brandWeeks: 26, brandHealth: [20, 60],
     cost: 5000, incomeWeeks: 1, update: 0.2, campaign: [0.4, 0.7, 1.1, 1.4], sells: [0.8, 0.93, 1.05, 1.15], botRight: 0.75,
   },
   autoMarketingBrandPenalty: 0.6, wrapperGap: 2.5, wrapperBrandHit: 4,
@@ -212,8 +214,9 @@ export const B = {
   // knownFit up, and an untried one comes from the `categories` strongest open categories.
   fillIn: { starterFit: 1.15, knownFit: 1, categories: 3 },
   // Suggested jobs (#2248): `shown` at most. A project is short of people below `crew` for its size, and security
-  // is short below `posture`.
-  jobs: { shown: 3, crew: { small: 2, medium: 3, large: 5 }, posture: 60 },
+  // is short below `posture`. worth: one more person is worth a word from this many customers or this much hype a
+  // week, or with this many percent of a job not covered.
+  jobs: { shown: 3, crew: { small: 2, medium: 3, large: 5 }, posture: 60, worth: { customers: 1, hype: 0.1, pct: 1 } },
   // What would help someone worn out (#2262): `shown` options at most, a new job only when it saves `jobSaves` energy
   // a week, and burnout foreseen up to `forecastWeeks` ahead: further out, most people never burn out.
   rest: { shown: 3, jobSaves: 1, forecastWeeks: 8 },
