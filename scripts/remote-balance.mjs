@@ -313,7 +313,11 @@ async function wait(id, startBy = Infinity, finishBy = Infinity) {
     const line = `${view.status}, ${done}/${view.jobs.length} jobs done`;
     if (line !== last) console.log(`remote-balance: ${line}${last ? '' : ` (${view.url})`}`);
     last = line;
-    if (view.status === 'completed') return view;
+    if (view.status === 'completed') {
+      const played = view.jobs.filter((j) => j.name.startsWith('play') && j.conclusion === 'success').map((j) => (Date.parse(j.completedAt) - Date.parse(j.startedAt)) / 1000);
+      if (played.length) console.log(`remote-balance: slowest shard ${Math.round(Math.max(...played))}s`);
+      return view;
+    }
     const count = view.jobs.filter((j) => j.name.startsWith('play')).length;
     const ends = expectedEnd(view.jobs);
     playing(id, count, ends);
