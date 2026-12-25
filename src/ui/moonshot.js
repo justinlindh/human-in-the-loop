@@ -26,7 +26,7 @@ function progress(m) {
   if (!total) return null;
   return h('div.hud-halves', null,
     h('span.hud-pips', { 'aria-hidden': 'true' }, ...Array.from({ length: total }, (_, i) => h(`i${i < done ? '.hud-met' : ''}`))),
-    h('b', { text: `Half ${done} of ${total} done.` }));
+    h('b', { text: done ? `Half ${done} of ${total} done.` : `Half 1 of ${total} under way.` }));
 }
 
 // columns: the two ways to go. Each row is [name, left, right]; a cost or a cash limit is marked.
@@ -60,7 +60,6 @@ export function figures(m, kind) {
     ]);
   }
   return table(['Keep going', 'Stop'], [
-    ['Spent so far', plain(m.spent), plain(m.spent)],
     ['Next half year', cost(m.halfYear), plain(0)],
     runs(m),
   ]);
@@ -112,9 +111,8 @@ export function moonshotCard(s, d, { choose }) {
     });
     return b;
   });
-  const note = kind === 'pitch' ? null
-    : m.waiting ? 'The lab costs nothing while you decide.'
-      : m.nextWeek != null ? `Next ${m.next === 'unveiling' ? 'comes the unveiling' : 'check-in'}: ${dateText(s, m.nextWeek)}.` : null;
+  // A check-in's own text says what it has cost and when it comes; only the unveiling's leaves out that waiting is free.
+  const note = kind === 'result' && m.waiting ? 'The lab costs nothing while you decide.' : null;
   return [
     h('div.hud-title', null, h('h2', { text: d.title })),
     kind === 'pitch' ? null : progress(m),
