@@ -75,19 +75,18 @@ function offerOne(s, d, { choose }) {
   ];
 }
 
-// What the ticked products come to together. They are done one after another, so their weeks add up.
+// Who does the ticked products and for how long. They are done one after another, so their weeks add up; their
+// extra income never runs all at once, so it stays on each row.
 function together(s, ticked) {
   if (!ticked.length) return [h('p.hud-nobody', { text: 'Nothing is ticked.' })];
   const crew = people(s, [...new Set(ticked.flatMap((r) => r.crewIds ?? []))]);
   const total = ticked.every((r) => r.weeks != null) ? ticked.reduce((n, r) => n + r.weeks, 0) : null;
   const borrowed = new Map(ticked.filter((r) => r.borrowed).map((r) => [r.borrowed.staffId, r.borrowed]));
   return [
-    h('div.hud-renewal', null,
-      h('span.hud-line2', null, h('span', null, 'Extra income a month', h('small', { text: 'for about two years' })),
-        h('span.hud-fig', { text: fmtMoney(ticked.reduce((n, r) => n + r.gain, 0), { sign: true }) })),
-      crew.length ? h('span.hud-line2', null,
+    crew.length ? h('div.hud-renewal', null,
+      h('span.hud-line2', null,
         h('span', null, faces(crew), h('span', { text: `${crew.length === 1 ? `${first(crew[0])}'s` : 'Their'} work, one after another` })),
-        h('span.hud-fig', { text: total != null ? weeks(total) : '' })) : null),
+        h('span.hud-fig', { text: total != null ? weeks(total) : '' }))) : null,
     !crew.length ? h('p.hud-nobody', { text: 'Nobody is free. It starts as soon as somebody is.' })
       : total == null ? h('p.hud-nobody', { text: 'Some of it starts when somebody is free.' }) : null,
     ...[...borrowed.values()].map((b) => borrowedLine(s, b)),
@@ -118,7 +117,7 @@ function offerMany(s, d, { choose, redraw, off }) {
   if (!ticked.length) agree.classList.add('hud-off');
   const toggle = (id) => { if (!off.delete(id)) off.add(id); redraw(); };
   return [
-    h('div.hud-title', null, h('h2', { text: `Renew ${all.length} products?` })),
+    h('div.hud-title', null, h('h2', { text: 'Renew these products?' })),
     h('p', { text: 'A second launch for each. No money, only the team\'s time.' }),
     h('div.hud-choices', null, ...all.map((r, i) => productRow(s, i + 1, r, !off.has(r.productId), () => toggle(r.productId)))),
     ...together(s, ticked),

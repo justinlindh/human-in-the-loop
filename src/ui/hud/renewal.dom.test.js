@@ -62,8 +62,10 @@ describe('the renewal suggestion', () => {
   it('ticks every product due, totals them, and agrees to them all at once', () => {
     const s = game();
     const c = card(s, offer(s, { others: [{ productId: 'pr2', gain: 20000, weeks: 10, crewIds: [s.staff[0].id], borrowed: null }] }));
-    expect(c.text()).toContain('Renew 2 products?');
-    expect(c.text()).toContain('+$125K');
+    expect(c.text()).toContain('Renew these products?');
+    expect(c.text()).toContain('+$105K a month');
+    // No sum of the incomes: they never run all at once.
+    expect(c.text()).not.toContain('+$125K');
     expect(c.text()).toContain('54 weeks');
     expect(c.buttons().map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'true', null, null]);
     expect(c.q.onKey({ key: '3' })).toBe(true);
@@ -75,7 +77,7 @@ describe('the renewal suggestion', () => {
     const c = card(s, offer(s));
     expect(c.q.onKey({ key: '1' })).toBe(true);
     expect(c.choose).not.toHaveBeenCalled();
-    expect(c.text()).toContain('+$20K');
+    expect(c.buttons()[0].getAttribute('aria-pressed')).toBe('false');
     expect(c.text()).not.toContain('leaves Meetingly');
     c.buttons()[2].click();
     expect(c.choose).toHaveBeenCalledWith(1, { productIds: ['pr2'] });
