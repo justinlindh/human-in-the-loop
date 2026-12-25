@@ -931,6 +931,8 @@ async function guestsAtParty(R, S, dt) {
     if (n % 5 || !g?.cast.length) continue;
     const out = g.cast.filter((m) => m.root.visible), people = S.staff.map((q) => charOf(R.scene, q.id)).filter((o) => o?.visible);
     group ??= g.cast[0].root.parent;
+    // All of them first: each is held against the others where they stand on this same frame.
+    group.updateWorldMatrix(true, true);
     for (const m of out) {
       const pts = vertices(m.root, 6);
       sole = Math.min(sole, ...pts.map((q) => q.y));
