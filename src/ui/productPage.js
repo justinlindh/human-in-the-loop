@@ -6,6 +6,7 @@ import { B } from '../sim/balance.js';
 import { roleName } from './content.js';
 import { portrait, confirmButton } from './widgets.js';
 import { fitCard, campaignOn, brandHeld, canPromote } from './audience.js';
+import { releaseBlock } from './releaseStats.js';
 import { ownerLine, productMoney, productTrend, weekMoney } from './panels/yourProducts.js';
 import { assignmentText, projectLabel } from './panels/common.js';
 import { STRAIN_WARN, strainOf } from './v2content.js';
@@ -171,6 +172,7 @@ export function createProductPage(ctx) {
     // The strip above says what an outage is doing, so its own row would repeat it.
     const rest = o ? causes.filter((c) => c.key !== 'outage') : causes;
     const staffed = rest.filter((c) => CAUSE_JOBS[c.key] && c.fix === 'staff');
+    const fit = fitCard(p, s);
     // During an outage the helpers for another cause stay shut until asked for, so the outage is what reads.
     const choose = (c) => h('button.btn', { type: 'button', text: 'Choose who', 'aria-expanded': String(chosen.has(c.key)),
       onclick: () => { if (!chosen.delete(c.key)) chosen.add(c.key); redraw(); } });
@@ -190,10 +192,13 @@ export function createProductPage(ctx) {
           h('span', null, `${p.boxed ? 'Copies out' : 'Customers'}: ${num(p.boxed?.installed ?? p.customers)}, `,
             h(`span.hud-trend${net < 0 ? '.hud-losing' : ''}`, { text: trend(net) })),
           h('span', { text: down[0].toUpperCase() + down.slice(1) })),
-        // How its people take it sits right under what it brings in.
-        week(s, p), fitCard(p, s), ...staffed.map((c) => helpers(s, c, redraw)), list]).filter(Boolean),
-      p.scoreReason ? h('p.scorereason', { text: `v${p.version} scored ${p.score.toFixed(1)}. ${p.scoreReason.text}.` }) : null,
-      o ? fitCard(p, s) : null,
+        // How its people take it sits right under what it brings in. With that card up, the four stats wait
+        // under the causes, which are what the player has to act on.
+        week(s, p), fit ?? releaseBlock(p, s), ...staffed.map((c) => helpers(s, c, redraw)), list, fit ? releaseBlock(p, s) : null]).filter(Boolean),
+      // An update's stats carry the reason with its score.
+      p.scoreReason && !p.release?.before ? h('p.scorereason', { text: `v${p.version} scored ${p.score.toFixed(1)}. ${p.scoreReason.text}.` }) : null,
+      o ? fit : null,
+      o ? releaseBlock(p, s) : null,
       ownerLine(s, p),
       actions(ctx, s, p, leave),
       h('button.btn.hud-pmore',{ type: 'button', text: 'More about this product', onclick: () => leave('reports', { productId: p.id }) }),

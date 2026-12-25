@@ -60,3 +60,6 @@
 .hitl .fitwhat { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .hitl .fitleft { flex: none; font-size: 0.85em; color: var(--ink-soft); white-space: nowrap; }
 .hitl .fitrunning .bar { height: 0.4em; }
+/* The launch card says a missed campaign at its head, once. */
+.hitl .fitmissed { font-weight: 700; text-align: center; }
+.hitl .modal.launch:not(.batch) .fitcampaign.bad-t { display: none; }

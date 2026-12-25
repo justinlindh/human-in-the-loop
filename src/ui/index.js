@@ -6,8 +6,8 @@ import { availableItems } from './panels/office.js';
 import.meta.glob('./styles/*.css', { eager: true });
 import { h, calendarDate, fmtMoney } from './dom.js';
 import { lineChart, sample } from './charts.js';
-import { calendarWeek, earlyWeeks, WEEKS_PER_YEAR } from '../sim/util.js';
-import { B } from '../sim/balance.js';
+import { calendarWeek } from '../sim/util.js';
+import { endYear } from './storyEnd.js';
 import { clockHeld } from '../sim/clock.js';
 import { createToasts, toastCondition } from './toasts.js';
 import { createChat } from './chat.js';
@@ -21,7 +21,7 @@ import { launchHasNoCard } from './launchCard.js';
 import { splitUnlocks, pipToast, officePipText } from './unlockPips.js';
 import { bringAsk } from './askPresent.js';
 import { createSpacing } from './spacing.js';
-import { goalList, goalsCount } from './panels/goals.js';
+import { goalList, goalsCount, endRow } from './panels/goals.js';
 import { createGrowth, growthToast, growthToastCarded } from './growth.js';
 import { createAdvisors } from './advisor.js';
 import { createOfficePrompt } from './officePrompt.js';
@@ -357,7 +357,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     // Goals are a tab in Company, once that menu is there; until then, the box.
     const s = getState();
     if (!menuHidden(s, 'reports')) { menu.open('goals'); return; }
-    ctx.openModal({ title: `Goals: ${goalsCount(s)}`, iconName: 'star', body: goalList(s), cls: 'small' });
+    ctx.openModal({ title: `Goals: ${goalsCount(s)}`, iconName: 'star', body: h('div', null, goalList(s), endRow(s)), cls: 'small' });
   }
   ui.openGoals = goalsModal;
   // The cash chip opens the full money chart: all the history there is, sampled to fit.
@@ -397,6 +397,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   const popups = createPopups({ layer, ctx, toasts, resolutionFor: (d, s) => resolutions.forDecision(d, s), restoreDock: () => toasts.setDock(menu.current ? menu.dockEl : null), elsewhere: (d) => !!hud.handles(d), decisionKey: (e) => !!hud.onKey(e) });
   decisionOpen = () => popups.open;
   ui.openLaunch = (productId) => popups.openLaunch(productId);
+  ui.missedLaunches = popups.missed;
   const testHold = createCardHold(() => controls.renderer ?? controls.getRenderer?.() ?? null);
   let testResult = false; // the next toast is the user test's result, shown by the caption instead
   const gameover = createGameOver({ layer, controls, sfx, act, onHold: () => swoopFade.hide(), parts: () => true, putAway: () => toasts.clear() });
@@ -743,9 +744,7 @@ export function createUI({ root, getState, dispatch, controls }) {
           const g = GOAL[e.goalId];
           if (e.goalId === 'ten_years') {
             const open = retireOptions(state).ipo?.ok ? ' An IPO is available right now.' : '';
-            // A start before the Classic era adds its earlier chapters to the career, so its finish is later.
-            const last = (B.anniversaryWeek + earlyWeeks(state)) / WEEKS_PER_YEAR;
-            const news = `Ten years in! You can now retire: go public or sell, from Company reports.${open} Or keep building: the finish line is year ${last}.`;
+            const news = `Ten years in! You can now retire: go public or sell, from Company reports.${open} Or keep building: the story ends in ${endYear(state)}.`;
             markNew('reports', news);
             hud.news(news, state, () => menu.open('reports'), { soon: true });
           }
