@@ -391,7 +391,8 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // playDt: 0 while the game is paused. Midnight waits for the player to come back, and its camera with it.
   function step(dt, playDt = dt) {
     rules.tick(playDt);
-    if (getStaff()?.spotlights.current?.()) rules.scene(true);
+    const staged = getStaff()?.spotlights.current?.();
+    if (staged) rules.scene(staged.kind);
     // A question can come up in the week the run ends: it waits behind the score, so the ending plays on.
     // An incident can bring its question with it: that waits for the close-up too.
     // The ending of an ambition opens over its last picture.
