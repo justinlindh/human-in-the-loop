@@ -16,6 +16,7 @@ import { PURPOSE_INFO } from '../../data/purpose.js';
 import { deskCapacity } from '../../sim/office.js';
 import { brokenTime } from '../../sim/products.js';
 import { ownerLine } from './yourProducts.js';
+import { shownLosing } from '../losing.js';
 import { debtReadout, fmtRate } from '../debtFlow.js';
 import { inventoryView, hasInventory } from './inventory.js';
 import { stockLine } from './boxedOrder.js';
@@ -221,7 +222,8 @@ export function reportsPanel(ctx, arg) {
           const bt = brokenTime(st, cur);
           setText(broken, down ? 'Down right now' : bt.often);
           setClass(broken, `num small ${down || bt.days >= 2 ? 'bad-t' : bt.days ? 'warn-t' : 'muted'}`);
-          const note = !down && bt.days ? `Customers are leaving. ${brokenFix(st, cur)}` : '';
+          const leaving = !B.pace?.enabled || shownLosing(st, cur) === 'alarm' ? 'Customers are leaving. ' : '';
+          const note = !down && bt.days ? `${leaving}${brokenFix(st, cur)}` : '';
           setText(brokenNote, note);
           brokenNote.style.display = note ? '' : 'none';
         });

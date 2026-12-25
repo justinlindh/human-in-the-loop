@@ -1,7 +1,7 @@
 // The People drawer's team list on the screen: whoever has nothing to do, with jobs they
 // could take, then everyone by what they are doing, one bar each. Reads state; acts through ctx.act.
 import { h, setText, fmtMoney } from '../dom.js';
-import { capacityOf, MOOD_INFO, roleName } from '../content.js';
+import { B, capacityOf, MOOD_INFO, roleName } from '../content.js';
 import { portrait, liveView, withMood } from '../widgets.js';
 import { createTube } from '../hud/tube.js';
 import { strainOf, energyOf, STRAIN_WARN } from '../v2content.js';
@@ -28,7 +28,7 @@ export const changeText = (c) => `${c.label} ${amount(c.from, c.unit)} → ${amo
 // Support that covers less than the customers need says so, and what it costs.
 function supportWarning(s) {
   const { have, need } = supportLoad(s);
-  return need > 0 && have / need < 0.995 ? `${Math.round((100 * have) / need)}% covered, customers are leaving` : '';
+  return need > 0 && have / need < 0.995 ? `${Math.round((100 * have) / need)}% covered${B.pace?.enabled ? '' : ', customers are leaving'}` : '';
 }
 
 // Everyone in the order the list shows them:[{ key, title, note, job, worth, people }]. A job's group says what

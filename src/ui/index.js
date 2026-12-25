@@ -5,6 +5,7 @@ import { availableItems } from './panels/office.js';
 // Stylesheets load in file-name order, which is their cascade order.
 import.meta.glob('./styles/*.css', { eager: true });
 import { h, calendarDate, fmtMoney } from './dom.js';
+import { watchLosing } from './losing.js';
 import { lineChart, sample } from './charts.js';
 import { calendarWeek } from '../sim/util.js';
 import { endYear } from './storyEnd.js';
@@ -527,6 +528,7 @@ export function createUI({ root, getState, dispatch, controls }) {
 
   let lastPanelAt = -Infinity;
   let lastFrame = null;
+  let losingSeen = null;
   let lastMovePip = false;
   // The title can show a company behind it: a save, or the one being founded. Nothing here reads it, so
   // it raises no notice or sound and leaves no record. Only what the last game left up is closed.
@@ -549,6 +551,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     pTick(dt);
     if (layer.classList.contains('title-mode')) { onTitle(state); return; }
     quietedFor = null;
+    if (state.week !== losingSeen) { losingSeen = state.week; watchLosing(state); }
     const running = !holdForMoment() && (ctx.controls?.getSpeed?.() ?? 1) > 0 && !isBusy() && !state.pendingDecision && !state.gameOver;
     spacing.tick(dt, running, !!(popups.open || announcer.open || state.pendingDecision), state.week);
     const slow = running ? runwaySlow.check(state, ctx.controls?.getSpeed?.() ?? 1) : null;

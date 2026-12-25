@@ -14,6 +14,7 @@ import { brokenTime } from '../sim/products.js';
 import { runwayAfterHire } from '../sim/hire-runway.js';
 import { runwayLine } from './hireRunway.js';
 import { renewalSection } from './hud/renewal.js';
+import { losingLine, shownLosing, supportAdvice } from './losing.js';
 
 const lowerFirst = (t) => t[0].toLowerCase() + t.slice(1);
 const weeks = (n) => `${n} ${n === 1 ? 'week' : 'weeks'}`;
@@ -37,6 +38,7 @@ export function helperCost(s, helper) {
 const num = (n) => Math.round(n).toLocaleString('en-US');
 
 // Which way the count is going in the week ahead.
+const trendLook = (form) => (form === 'fast' ? '.yp-fast' : form === 'calm' ? '.yp-calm' : '.hud-losing');
 const trend = (net) => (net < 0 ? `losing ${num(-net)} a week` : net > 0 ? `gaining ${num(net)} a week` : 'holding steady');
 
 // What a cause costs the product, from the sim's estimate; never worded as something a fix would bring in. A
@@ -130,7 +132,8 @@ function actions(ctx, s, p, leave) {
 function fixButton(ctx, p, cause) {
   const button = (text, run) => h('button.btn', { type: 'button', text, onclick: run });
   switch (cause.fix) {
-    case 'update': return button('Update it', () => ctx.act({ type: 'startProject', kind: 'update', productId: p.id }));
+    // With the paced weeks on, the renewal section is the one place for this.
+    case 'update': return B.pace?.enabled ? null : button('Update it', () => ctx.act({ type: 'startProject', kind: 'update', productId: p.id }));
     case 'order': return button('Order copies', () => ctx.open('reports', { tab: 'inventory' }));
     case 'patch': return button('See the patch', () => ctx.open('reports', { tab: 'inventory' }));
     case 'migrate': return button('Plan the move', () => ctx.open('models'));
@@ -164,6 +167,15 @@ export function createProductPage(ctx) {
         : nobody(s, job)));
   }
 
+  function supportBlock(s) {
+    const advice = supportAdvice(s);
+    if (!advice) return null;
+    return h('section.hud-helpers.hud-support', null,
+      h('p', { text: `Support covers ${advice.covered}% of tickets.` }),
+      advice.hire ? h('p', { text: 'Hiring someone for support helps your income.' }) : null,
+      advice.hire ? h('button.btn', { type: 'button', text: 'See who you can hire', onclick: () => leave('staff', { tab: 'hire', job: 'support' }) }) : null);
+  }
+
   // `chosen` holds the causes whose helpers the player has asked for while the product is out.
   function body(s, p, causes, chosen, redraw) {
     const down = brokenTime(s, p).words;
@@ -171,7 +183,10 @@ export function createProductPage(ctx) {
     const o = s.outage?.productId === p.id ? s.outage : null;
     // The strip above says what an outage is doing, so its own row would repeat it.
     const rest = o ? causes.filter((c) => c.key !== 'outage') : causes;
-    const staffed = rest.filter((c) => CAUSE_JOBS[c.key] && c.fix === 'staff');
+    // With the paced weeks on, short support is answered by hiring or not at all: moving people to it didn't help.
+    const support = B.pace?.enabled ? rest.find((c) => CAUSE_JOBS[c.key] === 'support') : null;
+    const staffed = rest.filter((c) => CAUSE_JOBS[c.key] && c.fix === 'staff' && c !== support);
+    const form = B.pace?.enabled ? shownLosing(s, p) : null;
     // During an outage the helpers for another cause stay shut until asked for, so the outage is what reads.
     const choose = (c) => h('button.btn', { type: 'button', text: 'Choose who', 'aria-expanded': String(chosen.has(c.key)),
       onclick: () => { if (!chosen.delete(c.key)) chosen.add(c.key); redraw(); } });
@@ -180,8 +195,9 @@ export function createProductPage(ctx) {
       ...(rest.length ? rest.flatMap((c) => [h(`div.hud-cause${c.urgent ? '.hud-urgent' : ''}`, { dataset: { cause: c.key } },
         h('div.hud-who', null, h('b', { text: c.label }), h('span', { text: c.detail }),
           causeCost(p, c) ? h('span.hud-cost', { text: causeCost(p, c) }) : null,
-          !o && c.fix === 'staff' && c.helpers.length ? h('span.hud-above', { text: 'The people above can help' }) : null),
+          !o && c !== support && c.fix === 'staff' && c.helpers.length ? h('span.hud-above', { text: 'The people above can help' }) : null),
         o && staffed.includes(c) ? choose(c) : fixButton({ act: ctx.act, open: leave }, p, c)),
+      o && c === support ? supportBlock(s) : null,
       o && staffed.includes(c) && chosen.has(c.key) ? helpers(s, c, redraw) : null])
         : [h('p', { text: 'Nothing is costing it customers right now.' })]),
       rest.filter((c) => c.cost).length > 1 ? h('p.hud-overlap', { text: 'These overlap, so don\'t add them up.' }) : null) : null;
@@ -189,9 +205,10 @@ export function createProductPage(ctx) {
       ...(o ? [...outage(ctx, s, p, o), week(s, p), list] : [
         h('div.hud-pstate', null,
           h('span', null, `${p.boxed ? 'Copies out' : 'Customers'}: ${num(p.boxed?.installed ?? p.customers)}, `,
-            h(`span.hud-trend${net < 0 ? '.hud-losing' : ''}`, { text: trend(net) })),
+            h(`span.hud-trend${net < 0 ? trendLook(form) : ''}`, { text: trend(net) })),
           h('span', { text: down[0].toUpperCase() + down.slice(1) })),
-        week(s, p), releaseBlock(p, s), ...staffed.map((c) => helpers(s, c, redraw)), list]).filter(Boolean),
+        form === 'fast' ? h('p.yp-fast', { text: `↓ ${losingLine(s, p, form)}` }) : null,
+        week(s, p), releaseBlock(p, s), ...staffed.map((c) => helpers(s, c, redraw)), support && !o ? supportBlock(s) : null, list]).filter(Boolean),
       // An update's stats carry the reason with its score.
       p.scoreReason && !p.release?.before ? h('p.scorereason', { text: `v${p.version} scored ${p.score.toFixed(1)}. ${p.scoreReason.text}.` }) : null,
       o ? releaseBlock(p, s) : null,
@@ -212,6 +229,7 @@ export function createProductPage(ctx) {
       Object.values(productMoney(s, p)).map(weekMoney), productTrend(s, p).word,
       s.projects.some((j) => j.kind === 'update' && j.productId === p.id), s.unlocks?.marketing,
       renewalSection(s, p)?.textContent,
+      B.pace?.enabled ? [shownLosing(s, p), supportAdvice(s)] : null,
       // What each responder's row says moves with their job, which the outage itself does not record.
       (s.outage?.responderIds ?? []).map((id) => { const q = s.staff.find((x) => x.id === id); return q ? `${q.mood}${held(s, q)}` : ''; })]);
     if (!force && sig === page.sig) return;

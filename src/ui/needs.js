@@ -7,6 +7,7 @@ import { strainOf, STRAIN_WARN } from './v2content.js';
 import { clearedByRetailer } from './panels/boxedOrder.js';
 import { upkeepShort, upkeepBeyond } from './staffing.js';
 import { weekChecks } from './lateNeeds.js';
+import { losing } from './losing.js';
 import { deskCost, deskFits, desksNeeded, hireFee } from './panels/hire.js';
 import { runwayAfterHire } from '../sim/hire-runway.js';
 import { needsSignals } from '../sim/needs.js';
@@ -71,8 +72,11 @@ const smallLine = (n) => `${n} small ${n === 1 ? 'product is' : 'products are'} 
 function leaving(s, needs) {
   const short = upkeepShort(s);
   const more = short ? moreHands(s, short) : null;
-  return `Customers are leaving. ${more ? `Maintenance needs ${more}.` : `${needs} more people on maintenance.`}`;
+  return more ? `Maintenance needs ${more}.` : `${needs} more people on maintenance.`;
 }
+
+// Said of a failing product: that customers are leaving, only while that is true of the worst one.
+const says = (s, worst, rest) => (!B.pace?.enabled || losing(s, worst.p) === 'alarm' ? `Customers are leaving. ${rest}` : rest);
 
 function failingRow(s, weak) {
   const name = (w) => w.p.name;
@@ -84,13 +88,13 @@ function failingRow(s, weak) {
     const { words } = brokenTime(s, p);
     const row = { ...base, key: `weak:${p.id}`, text: p.boxed ? `${p.name} ${words}` : `${p.name} is ${words}` };
     if (cause === 'box') return { ...row, note: 'Buyers are staying away. A patch fixes the copies already sold.', verb: 'See the patch', go: ['reports', { tab: 'inventory' }] };
-    if (cause === 'move') return { ...row, note: 'Customers are leaving. It has to move to a new AI model.', verb: 'Plan the move', go: ['models'] };
-    return { ...row, note: leaving(s, 'It needs'), verb: 'Pick someone', go: ['pick', 'maintenance'] };
+    if (cause === 'move') return { ...row, note: says(s, worst, 'It has to move to a new AI model.'), verb: 'Plan the move', go: ['models'] };
+    return { ...row, note: says(s, worst, leaving(s, 'It needs')), verb: 'Pick someone', go: ['pick', 'maintenance'] };
   }
   const row = { ...base, key: `weak:${weak.length}`, text: `${weak.length} products keep ${weak.every((w) => w.cause === 'box') ? 'crashing' : 'breaking'}` };
   if (weak.every((w) => w.cause === 'box')) return { ...row, note: 'Buyers are staying away. Patches fix the copies already sold.', verb: 'See the patches', go: ['reports', { tab: 'inventory' }] };
-  if (weak.every((w) => w.cause === 'maint')) return { ...row, note: leaving(s, 'They need'), verb: 'Pick someone', go: ['pick', 'maintenance'] };
-  return { ...row, note: `Customers are leaving. ${name(worst)} is the worst.`, verb: `See ${name(worst)}`, go: ['reports', { productId: worst.p.id }] };
+  if (weak.every((w) => w.cause === 'maint')) return { ...row, note: says(s, worst, leaving(s, 'They need')), verb: 'Pick someone', go: ['pick', 'maintenance'] };
+  return { ...row, note: says(s, worst, `${name(worst)} is the worst.`), verb: `See ${name(worst)}`, go: ['reports', { productId: worst.p.id }] };
 }
 
 // The rows, most urgent first. `extra` are rows other parts of the interface add (ready made), and `left(key)`

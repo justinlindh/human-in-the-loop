@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest';
+import { B } from '../sim/balance.js';
+import { customerChange } from '../sim/causes.js';
+import { game as newGame, addProduct } from '../../tests/sim/helpers.js';
+import { LOSING, listOrder, losing, losingLine, monthLoss, shownLosing, supportAdvice, watchLosing } from './losing.js';
+
+// A company with one online product to shape.
+function game() {
+  const s = newGame(1);
+  const p = addProduct(s, { health: 100 });
+  return { s, p };
+}
+// Far more customers than it can keep, or few enough that it gains.
+const shed = (p) => { p.customers = 1e7; p.mrr = 1e6; };
+const grow = (p) => { p.customers = 0; };
+
+describe('a product losing customers', () => {
+  it('is an alarm when it is failing, and a fast loss by its share a month', () => {
+    const { s, p } = game();
+    shed(p);
+    expect(customerChange(s, p.id).net).toBeLessThan(0);
+    const share = (4 * -customerChange(s, p.id).net) / p.customers;
+    expect(losing(s, p)).toBe(share >= LOSING.fast ? 'fast' : 'calm');
+    p.health = B.needsYou.health - 1;
+    expect(losing(s, p)).toBe('alarm');
+    expect(losingLine(s, p, 'alarm')).toBe('Customers are leaving');
+  });
+
+  it('is nothing for a product that gains', () => {
+    const { s, p } = game();
+    grow(p);
+    expect(losing(s, p)).toBe(null);
+  });
+
+  it('keeps an alarm for eight weeks after it stops being true, and no longer', () => {
+    const { s, p } = game();
+    shed(p);
+    p.health = 1;
+    expect(shownLosing(s, p)).toBe('alarm');
+    grow(p);
+    s.week += LOSING.holdWeeks - 1;
+    expect(shownLosing(s, p)).toBe('alarm');
+    expect(losingLine(s, p, 'alarm')).toBe('Customers are leaving');
+    s.week += 1;
+    expect(shownLosing(s, p)).toBe(null);
+  });
+
+  it('says a loss in round figures a month', () => {
+    const { s, p } = game();
+    shed(p);
+    const n = monthLoss(s, p);
+    expect(n.customers).toBe(Number((4 * -customerChange(s, p.id).net).toPrecision(2)));
+    expect(losingLine(s, p, 'calm')).toMatch(/^About [\d,]+ fewer customers a month\./);
+    expect(losingLine(s, p, 'fast')).toMatch(/^Losing customers fast: about [\d,]+ a month \(\d+%\), \$[\d.,]+[KMB]? a month less\./);
+  });
+
+  it('offers hiring for support only after four short weeks', () => {
+    const { s } = game();
+    const pace = B.pace;
+    B.pace = { ...pace, enabled: true };
+    try {
+      s.ops.supportShortfall = 0.4;
+      watchLosing(s);
+      expect(supportAdvice(s)).toEqual({ covered: 60, hire: false });
+      s.week += LOSING.supportWeeks - 1;
+      watchLosing(s);
+      s.cash = 1e12;
+      s.candidates = [];
+      expect(supportAdvice(s).hire).toBe(false);
+    } finally {
+      B.pace = pace;
+    }
+  });
+
+  it('puts alarms first as the list opens', () => {
+    const { s, p } = game();
+    const other = { ...p, id: 'other', customers: 0 };
+    s.products = [other, p];
+    shed(p);
+    p.health = 1;
+    expect(listOrder(s, s.products).map((x) => x.id)).toEqual([p.id, 'other']);
+  });
+});
