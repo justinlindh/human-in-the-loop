@@ -1,0 +1,152 @@
+// What the closing scenes of an ambition move: the pieces' models with the parts that come alive, and an agent
+// that holds out a button.
+//
+// createRocket() -> { root, ship, show(stage), cable(t), lights(k), flame(k), rest(), dispose }   for 'growth'
+//   root     stands on y = 0 and faces +z
+//   ship     what lifts off; the pad, its tower and the power strip stay
+//   show     the piece as it is at that stage
+//   cable    draws the cable from the strip to the ship wherever that is, `out` seconds after its plug came
+//            out (0 or less: still in)
+//   lights   1: on, 0: dark
+//   flame    0..1, how much fire comes out
+//   rest     back as it stood, plugged in
+// createButtonAgent({ body, trim }) -> { root, button, say(text), press(k), reach(k), dispose }
+//   a station that holds out a button: body and trim are an agent's own shapes (agents.js), button
+//   where a hand has to land (a point in root's space), press 0..1 how far the button is down, reach
+//   0..1 how far its arm is out.
+
+import * as THREE from 'three';
+import { PALETTE as P } from './palette.js';
+import { mat, glow } from './materials.js';
+import { getModel } from './models.js';
+import { mesh, roundedBox, roundedCylinder } from './prims.js';
+
+export const ROCKET_MODEL = 'ambition_rocket';
+const { min, max, sqrt, PI } = Math;
+
+// A flat display with big type on it, that is only drawn again when the words change.
+function display(w, h, { px = 256, size = 0.62, ink = P.screen_amber } = {}) {
+  const canvas = document.createElement('canvas');
+  canvas.width = px; canvas.height = Math.round((px * h) / w);
+  const map = new THREE.CanvasTexture(canvas), c = canvas.getContext('2d');
+  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map }));
+  let shown = null;
+  const write = (text) => {
+    if (text === shown) return;
+    shown = text;
+    const { width: W, height: H } = canvas;
+    c.fillStyle = P.screen_bg; c.fillRect(0, 0, W, H);
+    c.fillStyle = ink; c.textAlign = 'center'; c.textBaseline = 'middle';
+    let s = H * size;
+    do c.font = `700 ${s}px Fredoka, sans-serif`; while (c.measureText(text).width > W * 0.88 && (s -= 4) > 12);
+    c.fillText(text, W / 2, H * 0.53);
+    map.needsUpdate = true;
+  };
+  return { plane, write, dispose() { plane.geometry.dispose(); plane.material.dispose(); map.dispose(); } };
+}
+
+// Its cable is this long, so it is tight once the rocket is 30 cm up.
+const CABLE = { long: 1.02, r: 0.014, bits: 16, thick: 6 };
+const FLING = { s: 0.55, up: 0.42, to: [0.5, 0.02, 0.62] };   // where the plug lands, and how it gets there
+
+export function createRocket() {
+  const root = getModel(ROCKET_MODEL), part = (name) => root.getObjectByName(name);
+  const ship = part('rocket') ?? new THREE.Group(), strip = part('cable_strip')?.position ?? new THREE.Vector3(), socket = part('cable_rocket')?.position ?? new THREE.Vector3();
+  const fixed = part('stage1_cable'), nozzle = part('nozzle')?.position.y ?? 0.11, own = [];
+
+  // Lights of its own, so the office's don't go out with them.
+  const lamps = [];
+  for (const name of ['stage1_leds', 'stage2_leds', 'stage3_window']) part(name)?.traverse((o) => {
+    if (!o.isMesh) return;
+    const shared = o.material, m = shared.clone();
+    o.material = m; own.push(m); lamps.push({ m, shared });
+  });
+  const lights = (k) => { for (const { m, shared } of lamps) m.emissiveIntensity = shared.emissiveIntensity * k; };
+
+  const cones = [[0.15, 'flame_glow', 2.2], [0.085, 'paper', 2.4]].map(([r, name, power], i) => {
+    const g = new THREE.ConeGeometry(r, 1, 18, 1, true).rotateX(PI).translate(0, -0.5, 0), m = mesh(g, glow(name, power), 0, nozzle + 0.02, 0, { cast: false, receive: false });
+    own.push(g);
+    m.visible = false;
+    m.userData.long = i ? 0.7 : 1;
+    ship.add(m);
+    return m;
+  });
+  // Down to the pad and no further.
+  const flame = (k) => { for (const c of cones) { c.visible = k > 0.01; c.scale.set(0.75 + 0.25 * k, max(0.01, k * c.userData.long * (0.05 + ship.position.y)), 0.75 + 0.25 * k); } };
+
+  const wire = new THREE.Mesh(new THREE.BufferGeometry(), mat('ink')), plug = new THREE.Group(), line = Array.from({ length: CABLE.bits + 1 }, () => new THREE.Vector3());
+  const curve = new THREE.CatmullRomCurve3(line), a = new THREE.Vector3(), b = new THREE.Vector3();
+  wire.castShadow = true;
+  plug.add(mesh(roundedBox(0.05, 0.05, 0.06, 0.014), mat('plastic_white')), mesh(roundedBox(0.03, 0.008, 0.03, 0.002), mat('metal_soft'), 0, 0, 0.04));
+  wire.visible = plug.visible = false;
+  root.add(wire, plug);
+  function cable(out) {
+    if (fixed) fixed.visible = false;
+    wire.visible = plug.visible = true;
+    const k = min(1, max(0, out / FLING.s));
+    a.copy(strip).lerp(b.set(...FLING.to), k);
+    a.y = max(0.02, a.y + FLING.up * 4 * k * (1 - k));
+    ship.updateMatrix();
+    b.copy(socket).applyMatrix4(ship.matrix);
+    // It hangs through by whatever it is longer than the way, and what lies on the floor lies there in a bow.
+    const way = a.distanceTo(b), slack = max(0, CABLE.long - way), sag = sqrt(0.375 * way * slack);
+    line.forEach((p, i) => {
+      const u = i / CABLE.bits, hang = 4 * u * (1 - u) * sag;
+      p.copy(a).lerp(b, u);
+      const under = max(0, 0.016 - (p.y - hang));
+      p.y = max(0.016, p.y - hang);
+      p.x += under * 0.7; p.z += under * 0.7;
+    });
+    curve.updateArcLengths();
+    wire.geometry.dispose();
+    wire.geometry = new THREE.TubeGeometry(curve, CABLE.bits * 2, CABLE.r, CABLE.thick);
+    plug.position.copy(a);
+    plug.rotation.set(k ? k * 7 : -PI / 2, k * 2.2, 0);
+  }
+  function rest() {
+    ship.position.set(0, 0, 0); ship.rotation.set(0, 0, 0); ship.scale.setScalar(1);
+    wire.visible = plug.visible = false;
+    if (fixed) fixed.visible = true;
+    lights(1); flame(0);
+  }
+  function show(stage) {
+    root.traverse((o) => {
+      const from = /^stage(\d)/.exec(o.name);
+      if (from) o.visible = +from[1] <= stage && !(stage >= +(/_until(\d)$/.exec(o.name)?.[1] ?? 9));
+    });
+  }
+  rest();
+  return { root, ship, show, cable, lights, flame, rest, dispose() { wire.geometry.dispose(); for (const o of own) o.dispose(); } };
+}
+
+export const REACH = 0.5;            // metres from the agent's middle to the button it holds out
+// The tray, as low as a standing hand comes down; and where an agent's face is (agents.js).
+const TRAY = { y: 0.355 }, FACE = { y: 0.84 + 0.0155, z: -0.03 + 0.0985, w: 0.45, h: 0.29, tilt: -0.16 };
+const CAP = { r: 0.062, h: 0.05, dip: 0.024 };
+
+export function createButtonAgent({ body, trim }) {
+  const root = new THREE.Group(), white = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
+  const tint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, color: new THREE.Color(P.case_teal) });
+  root.name = 'ambition_agent';
+  root.add(mesh(body, white), mesh(trim, tint));
+  const face = display(FACE.w, FACE.h, { size: 0.6, ink: P.screen_cyan });
+  face.plane.rotation.x = FACE.tilt;
+  face.plane.position.set(0, FACE.y, FACE.z);
+  const tray = new THREE.Group(), rod = mesh(roundedBox(0.05, 0.035, 1, 0.012), mat('metal_soft'), 0, TRAY.y - 0.03, 0);
+  const cap = mesh(roundedCylinder(CAP.r - 0.004, CAP.r, CAP.h, 0.016, 24), mat('alarm_red'));
+  tray.add(mesh(roundedBox(0.25, 0.03, 0.25, 0.012), mat('plastic_white'), 0, TRAY.y - 0.015, 0), mesh(roundedCylinder(0.088, 0.1, 0.04, 0.012, 24), mat('plastic_charcoal'), 0, TRAY.y, 0), cap);
+  root.add(face.plane, rod, tray);
+  const press = (k) => cap.position.set(0, TRAY.y + 0.028 - CAP.dip * k, 0);
+  // Out of its post, as far as it goes.
+  const reach = (k) => { tray.position.z = 0.16 + (REACH - 0.16) * k; rod.scale.z = tray.position.z; rod.position.z = tray.position.z / 2; };
+  press(0); reach(0);
+  return {
+    root, say: face.write, press, reach,
+    button: new THREE.Vector3(0, TRAY.y + 0.028 + CAP.h, REACH),
+    dispose() { face.dispose(); white.dispose(); tint.dispose(); body.dispose(); trim.dispose(); },
+  };
+}
+
+// How a stage pops up: a little too big, then right.
+export const pop = (k) => 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2;

@@ -459,6 +459,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     get growthScenes() { return staff?.growthScenes ?? null; },
     // Checks: the giant check for the first $1M month (million.js), its debug.
     get million() { return staff?.million ?? null; },
+    // Checks: the closing scene of what the company is for (ambition-scene.js), its debug.
+    get ambition() { return staff?.ambition ?? null; },
     get flying() { return fly.active ? { t: +fly.t.toFixed(2), warnings: fly.warnings.slice() } : null; },
     setRig(on) { setRigEnabled(on); },
     // Speed 0 or a menu pause freezes the diorama (camera and build mode keep working).
@@ -586,7 +588,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     get goodbyes() { return staff?.goodbyes ?? null; },
     // Checks: the first worst incident being filmed (first-alarm.js), and why the last one was not.
     get firstAlarm() { return staff?.firstAlarm ?? null; },
-    endSpotlight() { const cut = staff?.endSpotlight() ?? false; if (cut && swoops.kind !== 'ending') swoops.cancel(); return cut; },
+    endSpotlight() { const cut = staff?.endSpotlight() ?? false; if (cut && swoops.kind !== 'ending' && swoops.kind !== 'ambition') swoops.cancel(); return cut; },
     // Where the camera looks now, and its zoom.
     // officeScale: how much wider a zoom-1 view is than the Office Floor's, so a close shot asks for
     // zoom * officeScale (capped at zoomMax), as the moment camera does.
@@ -630,7 +632,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       debugRoot.userData.update?.(dt);
       // A run can end with the game paused: whoever the camera goes to still turns to it.
       // And a question that waits for a close-up doesn't hold the office still yet.
-      const paused = (speedZero || (menuPaused && !alarmHold())) && swoops.kind !== 'ending';
+      // An ambition's ending opens over its closing scene, which goes on behind it.
+      const paused = (speedZero || (menuPaused && !alarmHold())) && swoops.kind !== 'ending' && !staff?.ambition.showing;
       const simDt = paused ? 0 : dt;
       held.tick(dt, paused);
       moveWave.update(dt);

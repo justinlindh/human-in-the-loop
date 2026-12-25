@@ -1,0 +1,70 @@
+import { describe, it, expect, beforeAll } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { resolve } from 'node:path';
+
+// The closing scene of what the company is for on the studio engine: the whole renderer, in a process of its own.
+const ROOT = resolve(__dirname, '../..');
+function play() {
+  return `
+  const at = (p) => import(${JSON.stringify(`file://${ROOT}/`)} + p);
+  const { createRuntime } = await at('scripts/studio/runtime.mjs');
+  const { R, S: made, state, clock } = await createRuntime({ mock: 'hq', quality: 'medium', width: 1280, height: 720 });
+  const { emoteMaterial } = await at('src/render/emotes.js');
+  const S = made ?? state, A = R.ambition, out = {}, mark = emoteMaterial('sparkle');
+  const run = (seconds, note) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.swoop.step(1 / 30); R.advance(1 / 30); note?.(); } };
+  const closing = (id) => ({ id, line: 'x', staffIds: [], productId: null, canFail: false });
+  const reach = (id) => {
+    S.ambition = { id, stage: 3, steps: [], finished: [], paidSteps: [], closing: closing(id) };
+    R.sync(S);
+    R.handleEvents([{ type: 'ambitionDone', id, step: 2, name: 'x', paid: 0, closing: S.ambition.closing }], S);
+  };
+  const answer = () => { S.ambition = { ...S.ambition, closing: null }; R.sync(S); };
+  run(30);
+  out.before = mark.visible;
+
+  // Loaded with its ending open: there is no scene.
+  S.ambition = { id: 'growth', stage: 0, steps: [], finished: [], paidSteps: [], closing: closing('growth') };
+  run(0.1);
+  out.loaded = { mark: mark.visible, phase: A.debug.phase };
+  answer();
+  out.loadedAnswered = mark.visible;
+
+  // An ambition without a scene of its own: the ending opens at once.
+  reach('nothing');
+  run(0.1);
+  out.none = { mark: mark.visible, phase: A.debug.phase };
+  answer();
+
+  const phases = {}, note = () => { const p = A.debug.phase; if (p) (phases[p] ??= new Set()).add(mark.visible); };
+  reach('growth');
+  await new Promise((r) => setTimeout(r, 1500));   // its model loads
+  for (let i = 0; i < 60 && A.debug.phase !== 'settled'; i++) { run(1, note); await new Promise((r) => setTimeout(r, 5)); }
+  run(3, note);
+  out.phases = Object.fromEntries(Object.entries(phases).map(([p, seen]) => [p, [...seen]]));
+  answer();
+  run(3);
+  out.after = { mark: mark.visible, phase: A.debug.phase };
+  console.log('OUT ' + JSON.stringify(out));
+  process.exit(0);
+  `;
+}
+
+describe('the marks over heads and the closing scene', () => {
+  let out;
+  beforeAll(() => {
+    const p = spawnSync(process.execPath, ['--input-type=module', '-e', play()], { cwd: ROOT, encoding: 'utf8', timeout: 170000, maxBuffer: 1 << 26 });
+    const line = p.stdout.split('\n').find((l) => l.startsWith('OUT '));
+    if (!line) throw new Error(`no result: ${p.stderr.slice(-2000)}`);
+    out = JSON.parse(line.slice(4));
+  }, 180000);
+  it('are there until the scene begins, gone until the ending is answered, and back after it', () => {
+    expect(out.before).toBe(true);
+    expect(out.phases).toEqual({ meet: [true], play: [false], settled: [false] });
+    expect(out.after).toEqual({ mark: true, phase: null });
+  });
+  it('are gone behind an ending that has no scene', () => {
+    expect(out.loaded).toEqual({ mark: false, phase: null });
+    expect(out.loadedAnswered).toBe(true);
+    expect(out.none).toEqual({ mark: false, phase: null });
+  });
+});

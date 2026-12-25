@@ -40,13 +40,17 @@ export function emoteMaterial(kind) {
 }
 
 // Every mark in the office at once, 0 hidden to 1 shown: over a head they fill the picture when a
-// camera comes in close (swoops.js).
-let shown = 1;
-export function showMarks(k) {
+// camera comes in close (swoops.js). quietMarks keeps them all away whatever the camera does, behind an
+// ending (ambition-scene.js). Whoever has a mark keeps it, and it shows again afterwards.
+let near = 1, quiet = false, shown = 1;
+function drawMarks() {
+  const k = quiet ? 0 : near;
   if (k === shown) return;
   shown = k;
   for (const m of materials.values()) { m.opacity = k; m.visible = k > 0; }
 }
+export function showMarks(k) { near = k; drawMarks(); }
+export function quietMarks(on) { quiet = on; drawMarks(); }
 
 const still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 const POP_S = 0.28;
