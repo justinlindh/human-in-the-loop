@@ -2,6 +2,7 @@ import { B } from './balance.js';
 import { weeklyRevenue, weeklyCosts } from './economy.js';
 import { liveProducts } from './projects.js';
 import { totalMrr } from './products.js';
+import { upkeepShort } from './chores.js';
 import { boxAnnualSales, boxProductAnnualSales, outOfStock } from './boxed.js';
 
 // What a scheduled cash change is called: its own note, or a plain payment or income.
@@ -49,6 +50,7 @@ export const cashWarning = (state) => state.cash < 0 || lowRunway(runway(state).
 //   product's share is its MRR over total MRR; a boxed product's (its mrr is 0) is its trailing-year net sales
 //   over every live boxed product's. With no revenue of its kind at all, every sick product counts;
 // noMaintenance: live products need upkeep that automation doesn't cover, and nobody present is on maintenance;
+// upkeepShort: with B.pace on, maintenance is short and nobody is free to help, or was until a few weeks ago;
 // outOfStock: ids of live boxed products sold out with buyers still asking and no batch on the way;
 // committed: cash still scheduled to land, [{ week, cash, label }], soonest first.
 export function needsSignals(state) {
@@ -69,5 +71,5 @@ export function needsSignals(state) {
     .sort((a, b) => a.health - b.health);
   const someoneOn = state.staff.some((p) => p.mood !== 'away' && p.assignment?.type === 'maintenance');
   const noMaintenance = live.length > 0 && state.ops.maintenanceShortfall > 0 && !someoneOn;
-  return { runwayWeeks, lowRunway: lowRunway(runwayWeeks), redWeeksLeft, weakProducts, noMaintenance, outOfStock: outOfStock(state), committed: committed(state) };
+  return { runwayWeeks, lowRunway: lowRunway(runwayWeeks), redWeeksLeft, weakProducts, noMaintenance, upkeepShort: upkeepShort(state), outOfStock: outOfStock(state), committed: committed(state) };
 }

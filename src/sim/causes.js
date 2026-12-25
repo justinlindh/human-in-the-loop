@@ -10,6 +10,7 @@ import { planWork, projectRates, weeksToShip } from './work.js';
 import { offered } from './advisors.js';
 import { responding } from './responders.js';
 import { audienceFit } from './audience.js';
+import { paceOn } from './pace.js';
 import { CATEGORIES } from '../data/categories.js';
 import { MODELS } from '../data/models.js';
 import { AUDIENCE_DATA } from '../data/audiences.js';
@@ -135,16 +136,19 @@ function measured(state, product, revenue = steadyRevenue, minShare = B.causes.m
     add('support', 'Unanswered support', `Support covers ${Math.round(100 * (1 - supportShortfall))}% of tickets`, 'staff', revenue(answered, p, force, rivals) - base);
   }
   const update = underWay(state, p, 'update') ? null : 'update';
+  // Under B.pace an update is a renewal: it gives back all the freshness, and the market's causes don't offer it.
+  const pace = paceOn();
+  const market = pace ? null : update;
   const released = Math.max(p.novelty, p.releaseFreshness ?? 0);
-  if (released - p.novelty >= B.causes.staleLoss) {
-    add('age', 'It feels old', 'An update makes it feel newer', update, better({ novelty: Math.min(released, p.novelty + B.updateFreshness) }));
+  if (released - p.novelty >= (pace ? B.pace.renewal.offerLost : B.causes.staleLoss)) {
+    add('age', 'It feels old', 'An update makes it feel newer', update, better({ novelty: pace ? released : Math.min(released, p.novelty + B.updateFreshness) }));
   }
   const { clones } = state.market.categories[p.category];
-  add('copies', 'Copycats', `${clones} ${clones === 1 ? 'copycat' : 'copycats'} in its market`, update, against({ clones: 0 }));
+  add('copies', 'Copycats', `${clones} ${clones === 1 ? 'copycat' : 'copycats'} in its market`, market, against({ clones: 0 }));
   const trusted = p.model && trustedModel(state, p);
   if (rivals.rival > 0) {
     const lost = twoDigits(takenByRival(state, p, rivals));
-    add('rival', `${state.rival.name} is taking customers`, `About ${count(lost)} ${lost === 1 ? 'person' : 'people'} chose it instead`, update, against({ incumbent: rivals.incumbent - rivals.rival }));
+    add('rival', `${state.rival.name} is taking customers`, `About ${count(lost)} ${lost === 1 ? 'person' : 'people'} chose it instead`, market, against({ incumbent: rivals.incumbent - rivals.rival }));
   }
   // Fewer than two asks met is a weak fit. An update can add the strength they ask for, or count a product as the
   // first of its kind once the other one is gone. With neither to gain there is no fix, and the cost is measured
@@ -161,7 +165,7 @@ function measured(state, product, revenue = steadyRevenue, minShare = B.causes.m
   const best = productAppeal(state, { ...p, ...fair, uptime: uptimeAt(state, Math.max(p.health, p.baseHealth)), novelty: released, model: trusted });
   // Customers who came with a takeover or an event can outnumber the market.
   const holds = Math.min(100, 100 * installedCustomers(p) / marketSize(state, p.category));
-  add('rivals', 'Bigger rivals', `Holds ${holds < 10 ? holds.toFixed(1) : Math.round(holds)}% of its market`, update, against({ incumbent: Math.min(rivals.incumbent - rivals.rival, best) + rivals.rival }));
+  add('rivals', 'Bigger rivals', `Holds ${holds < 10 ? holds.toFixed(1) : Math.round(holds)}% of its market`, market, against({ incumbent: Math.min(rivals.incumbent - rivals.rival, best) + rivals.rival }));
   if (p.model) {
     const model = MODELS[p.model];
     const category = CATEGORIES[p.category];
@@ -175,7 +179,7 @@ function measured(state, product, revenue = steadyRevenue, minShare = B.causes.m
     else add('trust', 'A model few people trust', `${model.name}: brand trust ${Math.round(100 * model.trust)}%, and ${why}`, fix, worth);
   }
   const believable = 10 * (p.score + B.wrapperGap);
-  if (p.hype > believable) add('hype', 'Oversold', `Hype ${Math.round(p.hype)}, score ${p.score.toFixed(1)}`, update, better({ hype: believable }));
+  if (p.hype > believable) add('hype', 'Oversold', `Hype ${Math.round(p.hype)}, score ${p.score.toFixed(1)}`, market, better({ hype: believable }));
   return out;
 }
 

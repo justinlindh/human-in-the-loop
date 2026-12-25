@@ -11,6 +11,7 @@ import './projects.js';
 import './launch-note.js';
 import './products.js';
 import './renewal.js';
+import './chores.js';
 import './size-rule.js';
 import './marketing.js';
 import './automation.js';

@@ -1,0 +1,175 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { B } from '../../src/sim/balance.js';
+import { needsSignals } from '../../src/sim/index.js';
+import { choresSystem } from '../../src/sim/chores.js';
+import { today } from '../../src/sim/causes.js';
+import { maintenanceNeed, supportLoad } from '../../src/sim/products.js';
+import { makeCtx } from '../../src/sim/registry.js';
+import { game, addDesks, addProduct, addStaff } from './helpers.js';
+
+beforeEach(() => { B.pace.enabled = true; });
+afterEach(() => { B.pace.enabled = false; });
+
+const IDLE = { type: 'idle', targetId: null };
+// A company with nothing left for the office to do: everybody has a job and automation covers the products.
+function company({ people = 8 } = {}) {
+  const s = game(1);
+  Object.assign(s, { week: 60, cash: 5e6, projects: [] });
+  addDesks(s, people);
+  while (s.staff.length < people) addStaff(s, 'engineer', 'mid', { hiredWeek: 0 });
+  for (const p of s.staff) Object.assign(p, { mood: 'ok', strain: 0, meaning: 60, assignment: { type: 'sales', targetId: null } });
+  addProduct(s, { name: 'Ledgerly', customers: 900, mrr: 18000 });
+  cover(s);
+  return s;
+}
+function cover(s, { support = 1.01, upkeep = 1.01 } = {}) {
+  s.automation.support.level = support * supportLoad(s).need / B.autoSupportHours;
+  s.automation.ops.level = upkeep * maintenanceNeed(s) / (B.autoOpsMaintenance * s.models[s.automation.ops.model].capability / 100);
+}
+const chores = (s) => { const ctx = makeCtx(s); choresSystem(ctx); return ctx.events; };
+const away = (s) => s.staff.filter((p) => p.mood === 'away');
+const project = (s, over = {}) => { const j = { id: 'j1', kind: 'new', name: 'Inboxer', size: 'small', productId: null, progress: 0, pointsNeeded: 100, startedWeek: s.week, ...over }; s.projects.push(j); return j; };
+
+describe('issue #3192: the office sends worn out people home', () => {
+  it('the most tired first, for two weeks, and at most its share of the company at once', () => {
+    const s = company({ people: 8 });
+    s.staff.slice(1, 5).forEach((p, i) => { p.strain = B.strainWarn + i; });
+    chores(s);
+    const most = Math.floor(8 * B.pace.chores.awayShare);
+    expect(away(s).map((p) => p.strain).sort()).toEqual([B.strainWarn + 2, B.strainWarn + 3]);
+    expect(away(s)).toHaveLength(most);
+    expect(away(s).every((p) => p.sabbaticalWeeksLeft === B.timeOffWeeks)).toBe(true);
+    chores(s);
+    expect(away(s)).toHaveLength(most);
+  });
+
+  it('one at a time in a small company, and nobody who is still fine', () => {
+    const s = company({ people: 3 });
+    s.staff[1].strain = B.strainWarn - 1;
+    chores(s);
+    expect(away(s)).toEqual([]);
+    for (const p of s.staff) p.strain = B.strainWarn;
+    chores(s);
+    expect(away(s)).toHaveLength(1);
+  });
+
+  it('never anyone who is on an outage', () => {
+    const s = company();
+    s.staff[1].strain = 80;
+    s.outage = { productId: s.products[0].id, weeks: 1, responderIds: [s.staff[1].id] };
+    chores(s);
+    expect(away(s)).toEqual([]);
+  });
+});
+
+describe('issue #3192: people with nothing to do help where somebody is short', () => {
+  it('maintenance first, and only as many as it takes', () => {
+    const s = company();
+    for (const p of s.staff.slice(1)) p.assignment = { ...IDLE };
+    cover(s, { upkeep: 0.9 });
+    expect(today(s).ops.maintenanceShortfall).toBeGreaterThan(0);
+    chores(s);
+    expect(today(s).ops.maintenanceShortfall).toBe(0);
+    expect(s.staff.filter((p) => p.assignment.type === 'maintenance')).toHaveLength(1);
+    expect(s.staff.filter((p) => p.assignment.type === 'idle')).toHaveLength(6);
+  });
+
+  it('then support, by people whose job it can be', () => {
+    const s = company();
+    const p = addStaff(s, 'support', 'mid', { hiredWeek: 0 });
+    Object.assign(p, { mood: 'ok', assignment: { ...IDLE } });
+    cover(s, { support: 0.95 });
+    chores(s);
+    expect(p.assignment.type).toBe('support');
+  });
+
+  it('then a project nobody works on, up to a usual crew', () => {
+    const s = company();
+    for (const p of s.staff.slice(1)) p.assignment = { ...IDLE };
+    const j = project(s);
+    chores(s);
+    const crew = s.staff.filter((p) => p.assignment.type === 'project' && p.assignment.targetId === j.id);
+    expect(crew).toHaveLength(B.jobs.crew.small);
+    chores(s);
+    expect(s.staff.filter((p) => p.assignment.type === 'project')).toHaveLength(B.jobs.crew.small);
+  });
+
+  it('leaves everybody who has a job, is away or is burnt out where they are', () => {
+    const s = company();
+    s.staff[1].assignment = { ...IDLE };
+    s.staff[1].mood = 'burnout';
+    project(s);
+    const before = s.staff.map((p) => p.assignment.type);
+    chores(s);
+    expect(s.staff.map((p) => p.assignment.type)).toEqual(before);
+  });
+
+  it('nobody moves when nothing is short', () => {
+    const s = company();
+    s.staff[1].assignment = { ...IDLE };
+    expect(chores(s)).toEqual([]);
+    expect(s.staff[1].assignment.type).toBe('idle');
+  });
+});
+
+describe('issue #3192: one line a week says what the office did', () => {
+  it('names everybody in a single message', () => {
+    const s = company();
+    s.staff[1].strain = 80;
+    s.staff[2].assignment = { ...IDLE };
+    s.staff[3].assignment = { ...IDLE };
+    project(s);
+    const said = chores(s).filter((e) => e.type === 'chat');
+    expect(said).toHaveLength(1);
+    for (const p of s.staff.slice(1, 4)) expect(said[0].text).toContain(p.name.split(' ')[0]);
+    expect(said[0].text).toContain('Inboxer');
+  });
+});
+
+describe('issue #3192: the maintenance warning', () => {
+  it('comes when maintenance is short and nobody is free, and stays until it has been solved for a while', () => {
+    const s = company();
+    cover(s, { upkeep: 0.5 });
+    chores(s);
+    expect(needsSignals(s).upkeepShort).toBe(true);
+    cover(s);
+    for (let i = 1; i < B.pace.chores.solvedWeeks; i++) {
+      s.week++;
+      chores(s);
+      expect(needsSignals(s).upkeepShort, `week ${i}`).toBe(true);
+    }
+    s.week++;
+    chores(s);
+    expect(needsSignals(s).upkeepShort).toBe(false);
+  });
+
+  it('never comes while free people solve it, or once nothing is on sale', () => {
+    const s = company();
+    s.staff.at(-1).assignment = { ...IDLE };
+    cover(s, { upkeep: 0.9 });
+    chores(s);
+    expect(needsSignals(s).upkeepShort).toBe(false);
+    // A designer with nothing to do can't help here.
+    s.staff.at(-1).assignment = { type: 'sales', targetId: null };
+    s.staff[1].assignment = { ...IDLE };
+    chores(s);
+    expect(needsSignals(s).upkeepShort).toBe(true);
+    s.products = [];
+    expect(needsSignals(s).upkeepShort).toBe(false);
+  });
+});
+
+describe('issue #3192: switched off', () => {
+  it('the office does none of it', () => {
+    B.pace.enabled = false;
+    const s = company();
+    s.staff[1].strain = 80;
+    s.staff[2].assignment = { ...IDLE };
+    project(s);
+    cover(s, { upkeep: 0.5 });
+    const before = JSON.stringify(s);
+    expect(chores(s)).toEqual([]);
+    expect(JSON.stringify(s)).toBe(before);
+    expect(needsSignals(s).upkeepShort).toBe(false);
+  });
+});

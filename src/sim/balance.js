@@ -360,6 +360,9 @@ export const B = {
     // sensibleValue, and those with a founder's call. `attention` replaces those values of B.attention.
     stakes: 3,
     attention: { gap: 65, botGapWeeks: 8 },
+    // The office's chores: at most awayShare of the company is away at once when it sends the tired home, and the
+    // warning about short maintenance stays until it has been solved for solvedWeeks.
+    chores: { awayShare: 0.25, solvedWeeks: 8 },
     // What a product and each customer need in maintenance is multiplied by these. Covered maintenance takes
     // `keepsFresh` off how fast products age.
     upkeep: { product: 1.6, customer: 2.4, keepsFresh: 0.5 },
