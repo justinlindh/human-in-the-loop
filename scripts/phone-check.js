@@ -1427,7 +1427,7 @@ const CHECKS = {
       const H = window.__HITL;
       if (H.state.pendingDecision) H.dispatch({ type: 'resolveDecision', choice: 0 });
     });
-    const sizes = touchy ? [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 320, height: 568 }, { width: 667, height: 375 }, { width: 768, height: 1024 }]
+    const sizes = touchy ? [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 320, height: 568 }, { width: 667, height: 375 }, { width: 768, height: 1024 }, { width: 1024, height: 768 }]
       : [{ width: 1920, height: 1080 }, { width: 1280, height: 800 }, { width: 1024, height: 640 }];
     for (const size of sizes) {
       await page.setViewportSize(size);
@@ -1466,13 +1466,16 @@ const CHECKS = {
             dispatchEvent(new CustomEvent('hitl:spotlight'));
           }, kind);
           await wait(page, 700);
-          const bad = await page.evaluate(() => {
+          const bad = await page.evaluate((bare) => {
+            const atFoot = bare && innerWidth >= 900 && innerHeight > 500 && document.querySelector('.hud')?.dataset.size === 'small';
             const b = document.querySelector('.moment-cap.spot.show .mcap-skip');
             if (!b) return 'no Skip';
             const r = b.getBoundingClientRect();
             if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) return 'Skip is off the screen';
             const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
             if (!hit || !b.contains(hit)) return `Skip is under .${String(hit?.className).split(' ')[0]}`;
+            // In a small desktop window a Skip with no line stays at the foot, under the shot and its cards.
+            if (atFoot && r.top < innerHeight - 80) return `Skip stands ${Math.round(innerHeight - r.top)}px up the scene`;
             const cap = b.closest('.moment-cap').getBoundingClientRect();
             for (const sel of ['.inccard', '.hud-needs', '.hud-redline']) {
               const w = document.querySelector(sel);
@@ -1492,7 +1495,7 @@ const CHECKS = {
               if (top && el.contains(top)) return `the caption covers .${String(el.className).split(' ').join('.')} "${el.textContent.trim().slice(0, 30)}"`;
             }
             return '';
-          });
+          }, !drawer && kind === 'visitor');
           if (bad) { fails.push(`${where}: ${bad}`); await shot(`nextskip-${size.width}-${kind}-${drawer ? 'drawer' : 'bare'}`); continue; }
           if (kind === 'outage') await shot(`nextskip-${size.width}-${drawer ? 'drawer' : 'bare'}`);
           try { await tap(page.locator('.moment-cap .mcap-skip')); } catch { fails.push(`${where}: Skip cannot be pressed`); continue; }
