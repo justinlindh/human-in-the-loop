@@ -342,7 +342,12 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
         const at = swoop.along(keys, FLIGHT).map((f) => f.pos);
         return !(columns ?? []).some((c) => at.some((p, i) => i && Math.min(p[1], at[i - 1][1]) < (c.h ?? 3) && offLine(c, { x: p[0], z: p[2] }, { x: at[i - 1][0], z: at[i - 1][2] }) < PILLAR)) && whole(keys);
       };
-      const film = (full) => goodbyeShot({ seat, screen, marks, head, thing, yaw: rig.yaw, fly, ok: (p, q, slack) => inside(p) && !full(balls, p, q) && !pillar(p, q) && clear(p, q, -slack) });
+      const seen = (p, q, slack) => !pillar(p, q) && clear(p, q, -slack);
+      const film = (full) => goodbyeShot({
+        seat, screen, marks, head, thing, yaw: rig.yaw, fly,
+        ok: (p, q, slack) => inside(p) && !full(balls, p, q) && seen(p, q, slack),
+        gap: (p, q, slack) => inside(p) && !crowded(balls, p, q, IN_FRONT) && seen(p, q, slack),
+      });
       // With nobody else near the middle of the picture; in a full row of desks, with nobody in the way.
       const s = film(crowded) ?? film((all, p, q) => crowded(all.filter((b) => Math.hypot(b.x - p[0], b.y - p[1], b.z - p[2]) < BESIDE), p, q) || crowded(all, p, q, IN_FRONT));
       return s && swoop.play(kind, s.keys) ? { mark: s.mark, lens: s.lens, rests: s.rests } : null;

@@ -395,13 +395,14 @@ const PASSING = 1.35;       // metres from the lens to them as they walk off: ne
 // seat is their chair, screen the middle of their screen, marks where they may stop ({ x, z, pass }, with
 // where they are on the way there while the camera comes in), head a
 // standing person's eyes, yaw the overhead view's; ok(pos, target, slack) says whether the camera fits
-// there and sees the target, or to within `slack` metres of it, and fly(keys) whether it can get there
-// and back; thing is the middle of what they leave on the desk, if anything. -> { mark, lens, keys, rests }
+// there and sees the target, or to within `slack` metres of it, with nobody near the middle of the
+// picture; gap() the same with nobody right in the way; and fly(keys) whether it can get there and
+// back; thing is the middle of what they leave on the desk, if anything. -> { mark, lens, keys, rests }
 // or null: mark is the index of the one they stop at, rests the extra seconds spent looking at the thing.
 export const RESTS_S = 1;
 const THING_NEAR = [0.95, 1.15], THING_UP = [0.5, 0.65];   // metres from it, along the floor and up
 const HALF_THING = 0.12, BEFORE_LENS = 0.6;   // metres: half as wide as one, and how far before the lens is kept clear
-export function goodbyeShot({ seat, screen, marks, head, yaw, thing = null, ok = () => true, fly = () => true }) {
+export function goodbyeShot({ seat, screen, marks, head, yaw, thing = null, ok = () => true, gap = ok, fly = () => true }) {
   const nx = seat.x - screen.x, nz = seat.z - screen.z, nl = hypot(nx, nz) || 1;
   const tries = [];
   marks.forEach((m, mark) => {
@@ -425,7 +426,7 @@ export function goodbyeShot({ seat, screen, marks, head, yaw, thing = null, ok =
   // Nothing stands right before the lens on either side, where it would fill the picture's edge.
   const clearLens = (p, q) => {
     const k = BEFORE_LENS / hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
-    return [-0.36, -0.18, 0.18, 0.36].every((s) => ok(p, beside(p, q, k, s), 0));
+    return [-0.36, -0.18, 0.18, 0.36].every((s) => gap(p, beside(p, q, k, s), 0));
   };
   // First a view that ends on all of what they left; then one that is clear; where nowhere is, one with
   // something at its edge.
@@ -449,9 +450,9 @@ export function goodbyeShot({ seat, screen, marks, head, yaw, thing = null, ok =
     const ends = [{ pos: down, look: desk, rests: 0 }];
     if (thing) {
       const from = atan2(pos[0] - thing[0], pos[2] - thing[2]), near = [];
-      for (const side of [0, 0.4, -0.4, 0.8, -0.8]) for (const far of THING_NEAR) for (const up of THING_UP) near.push([thing[0] + sin(from + side) * far, thing[1] + up, thing[2] + cos(from + side) * far]);
+      for (const side of [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.7, -1.7]) for (const far of THING_NEAR) for (const up of THING_UP) near.push([thing[0] + sin(from + side) * far, thing[1] + up, thing[2] + cos(from + side) * far]);
       // All of it shows, not only its middle.
-      const at = [...near, down].find((p) => ok(p, thing, 0.28) && (p === down || ok(held, p, 0)) && (!strict || ([-HALF_THING, HALF_THING].every((s) => ok(p, beside(p, thing, 1, s), 0.28)) && clearLens(p, thing))));
+      const at = [...near, down].find((p) => ok(p, thing, 0.28) && (p === down || gap(held, p, 0)) && (!strict || ([-HALF_THING, HALF_THING].every((s) => gap(p, beside(p, thing, 1, s), 0.28)) && clearLens(p, thing))));
       if (at) ends.unshift({ pos: at, look: thing, rests: RESTS_S });
       if (shown) ends.length = at ? 1 : 0;
     }

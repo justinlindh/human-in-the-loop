@@ -287,6 +287,33 @@ describe('the goodbye', () => {
     });
   });
 
+  it('moves over when a sign stands right beside the lens, and still ends on what they left', () => {
+    const v = (p) => new THREE.Vector3(...p), line = new THREE.Line3();
+    each((d) => {
+      const thing = [d.screen.x, 0.7, d.screen.z], end = (s) => s.keys.find((k) => k.t === GOODBYE.leave + RESTS_S)?.pos;
+      const from = v(end(goodbyeShot({ ...d, thing }))), way = v(thing).sub(from).normalize();
+      // Clear of the line to its middle, but filling a side of the picture.
+      const sign = from.clone().addScaledVector(way, 0.4).addScaledVector(new THREE.Vector3(way.z, 0, -way.x).normalize(), 0.17);
+      const free = (p, q) => line.set(v(p), v(q)).closestPointToPoint(sign, true, new THREE.Vector3()).distanceTo(sign) > 0.1;
+      expect(free(from.toArray(), thing)).toBe(true);
+      const shot = goodbyeShot({ ...d, thing, ok: free });
+      expect(shot.rests).toBe(RESTS_S);
+      const at = v(end(shot)), to = v(thing).sub(at), side = sign.clone().sub(at), ahead = side.dot(to.normalize());
+      if (ahead > 0 && ahead < 0.6) expect(Math.sqrt(side.lengthSq() - ahead * ahead)).toBeGreaterThan(0.2);
+    });
+  });
+
+  it('goes round to the other side of what they left when it only shows from there', () => {
+    each((d) => {
+      const thing = [d.screen.x, 0.7, d.screen.z], end = (s) => s.keys.find((k) => k.t === GOODBYE.leave + RESTS_S)?.pos;
+      const round = (p) => Math.atan2(p[0] - thing[0], p[2] - thing[2]), first = round(end(goodbyeShot({ ...d, thing })));
+      const apart = (p) => Math.abs(Math.atan2(Math.sin(round(p) - first), Math.cos(round(p) - first)));
+      const shot = goodbyeShot({ ...d, thing, ok: (p, q) => q !== thing || apart(p) > 1 });
+      expect(shot.rests).toBe(RESTS_S);
+      expect(apart(end(shot))).toBeGreaterThan(1);
+    });
+  });
+
   it('comes in over the top when the straight way is blocked, and stays out when that is too', () => {
     each((d) => {
       const over = (keys) => keys.some((k) => k.pos?.[1] > 3);
