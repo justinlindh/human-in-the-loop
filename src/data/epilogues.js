@@ -1,5 +1,5 @@
 // End-of-run lines. `when(state, summary)` where summary =
-// { won, reason /* for a retirement, how: 'ipo'|'acquired' */, leaders, years, avgMeaning, juniorsHired, caught, breaches, debt, resignations, seniors, peakMrr,
+// { won, reason /* for a retirement, how: 'ipo'|'acquired'|'ambition' */, ambitionId, leaders, years, avgMeaning, juniorsHired, caught, breaches, debt, resignations, seniors, peakMrr,
 //   officeStage, office, eraCount, launches, people, alumni, veteran, veteranYears }.
 // Placeholders: {company}, {acquirer}, {office}, {eras}, {launches}, {people}, {alumni}, {veteran}, {veteranYears}.
 // group: 'outcome' lines say how the run ended and come first; then one 'recap' line and one 'people' line
@@ -23,6 +23,14 @@ export const EPILOGUES = [
     text: 'Acquired by {acquirer}. Your team kept its name on the door and its Friday demos. For a while, anyway.' },
   { id: 'ipo_bell', group: 'outcome', when: (s, x) => x.reason === 'ipo',
     text: '{company} rang the opening bell. Someone from the garage days cried on the livestream.' },
+  { id: 'ambition_craft', group: 'outcome', when: (s, x) => x.reason === 'ambition' && x.ambitionId === 'craft',
+    text: '{company} set out to make software people love, and people loved it. One of them has the logo as a tattoo. It is slightly crooked.' },
+  { id: 'ambition_people', group: 'outcome', when: (s, x) => x.reason === 'ambition' && x.ambitionId === 'people',
+    text: 'You left {company} to the people who joined it as juniors. They gave you a card. It had code review comments on it.' },
+  { id: 'ambition_trust', group: 'outcome', when: (s, x) => x.reason === 'ambition' && x.ambitionId === 'trust',
+    text: 'You left {company} on an ordinary day when nothing broke. Customers found out weeks later, and only because you told them.' },
+  { id: 'ambition_growth', group: 'outcome', when: (s, x) => x.reason === 'ambition' && x.ambitionId === 'growth',
+    text: '{company} grew as fast as the tools allowed. At your goodbye party the agents held the speeches. They were short, and all the same.' },
   { id: 'ipo_ticker', when: (s, x) => x.reason === 'ipo' && x.debt > 50,
     text: 'The stock did great for two quarters. Then an analyst asked what the billing service actually does.' },
   { id: 'leader', when: (s, x) => x.leaders >= 3,

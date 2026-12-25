@@ -194,7 +194,7 @@ export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, a
   state.pendingDecision = {
     eventId, subjectId, vars, size: size === 'company' ? 'company' : 'ordinary',
     title: fill(ev.title),
-    text: fill(text ?? ev.text),
+    text: fill(text ?? (ev.textBeforeAgents && !eraAtLeast(state, 'agents') ? ev.textBeforeAgents : ev.text)),
     choices: ev.choices.map((c, i) => {
       const why = choiceBlocker(state, c, subjectId);
       return { label: fill(c.label), hint: fill(firstTestHint(state, c)), available: !why, reason: why, agree: agree[i] };

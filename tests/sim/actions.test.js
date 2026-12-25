@@ -11,9 +11,9 @@ function assertAllFinite(v, path) {
 
 // Systems registered so far with the plan's order table.
 const PLAN_ORDER = [
-  ['size-rule', 2], ['asks', 9], ['calendar-start', 10], ['ladder', 11], ['idle', 11], ['standup', 12], ['purpose', 13], ['beats', 14], ['moonshot', 15], ['props', 16], ['work', 20], ['projects', 30], ['squads', 32], ['products', 40], ['marketing', 45], ['vacation', 48], ['strain', 49], ['sick-leave', 49.5], ['meaning', 50], ['incentives', 51], ['move-on', 52], ['attrition', 53],
+  ['size-rule', 2], ['asks', 9], ['calendar-start', 10], ['ladder', 11], ['idle', 11], ['standup', 12], ['purpose', 13], ['beats', 14], ['moonshot', 15], ['props', 16], ['work', 20], ['ambition-dial', 29], ['projects', 30], ['squads', 32], ['products', 40], ['marketing', 45], ['vacation', 48], ['strain', 49], ['sick-leave', 49.5], ['meaning', 50], ['incentives', 51], ['move-on', 52], ['attrition', 53],
   ['knowledge', 55], ['market', 60], ['for-sale', 62], ['incidents', 65], ['noc', 66], ['robot', 67], ['windows', 69], ['events', 70], ['annual', 75], ['economy', 80], ['ai-interviews', 83],
-  ['booked-leave', 84], ['staff-upkeep', 85], ['unlocks', 86], ['goals', 87], ['chat', 88], ['left-behind', 88.5], ['prompts', 89], ['endgame', 90], ['posts', 91], ['mail', 92], ['radio', 93], ['feats', 94], ['history', 95], ['advisors', 96], ['causes', 97], ['menus', 98], ['restage', 99], ['moment-talk', 100],
+  ['booked-leave', 84], ['staff-upkeep', 85], ['unlocks', 86], ['goals', 87], ['ambition', 87.5], ['chat', 88], ['left-behind', 88.5], ['prompts', 89], ['endgame', 90], ['posts', 91], ['mail', 92], ['radio', 93], ['feats', 94], ['history', 95], ['advisors', 96], ['causes', 97], ['menus', 98], ['restage', 99], ['moment-talk', 100],
 ];
 
 function midGame(seed) {
@@ -89,6 +89,6 @@ describe('system order', () => {
     const got = getSystems().map((x) => [x.name, x.order]);
     for (const [name, order] of got) expect(plan[name], name).toBe(order);
     expect(got.map(([, o]) => o)).toEqual([...got.map(([, o]) => o)].sort((a, b) => a - b));
-    expect(got.map(([n]) => n)).toEqual(['size-rule', 'asks','calendar-start', 'ladder', 'idle', 'standup', 'purpose', 'beats', 'moonshot', 'props', 'work', 'projects', 'squads', 'products', 'marketing', 'vacation', 'strain', 'sick-leave', 'meaning', 'incentives', 'move-on', 'attrition', 'knowledge', 'market', 'for-sale', 'incidents', 'noc', 'robot', 'windows', 'events', 'annual', 'economy', 'ai-interviews', 'booked-leave', 'staff-upkeep', 'unlocks', 'goals', 'chat', 'left-behind', 'prompts', 'endgame', 'posts', 'mail', 'radio', 'feats', 'history', 'advisors', 'causes', 'menus', 'restage', 'moment-talk']);
+    expect(got.map(([n]) => n)).toEqual(['size-rule', 'asks','calendar-start', 'ladder', 'idle', 'standup', 'purpose', 'beats', 'moonshot', 'props', 'work', 'ambition-dial', 'projects', 'squads', 'products', 'marketing', 'vacation', 'strain', 'sick-leave', 'meaning', 'incentives', 'move-on', 'attrition', 'knowledge', 'market', 'for-sale', 'incidents', 'noc', 'robot', 'windows', 'events', 'annual', 'economy', 'ai-interviews', 'booked-leave', 'staff-upkeep', 'unlocks', 'goals', 'ambition', 'chat', 'left-behind', 'prompts', 'endgame', 'posts', 'mail', 'radio', 'feats', 'history', 'advisors', 'causes', 'menus', 'restage', 'moment-talk']);
   });
 });

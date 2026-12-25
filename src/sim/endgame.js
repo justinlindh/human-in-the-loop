@@ -10,6 +10,7 @@ import { eraOnlyAllowsText, eraIndex } from './eras.js';
 import { OFFICE_STAGES } from '../data/office.js';
 import { periodCopy } from '../data/period-content.js';
 import { boxAnnualSales } from './boxed.js';
+import { ambitionScore } from './ambition.js';
 
 // The share of the final score the founders kept after giving equity away: outside money and the incubator's cut.
 export const equityKept = (state) => (state.flags.diluted ? B.dilutionScoreMult : 1) * (1 - (state.flags.incubatorCut ?? 0));
@@ -32,13 +33,13 @@ export function scoreRun(state) {
   // The incubator house's cut, if the founders took the free rent.
   const incubator = 1 - (state.flags.incubatorCut ?? 0);
   const era = state.founding?.eraScoreMult ?? 1;
-  const score = Math.round(Math.max(0, raw) * (won ? 1 : 0.5) * (state.flags.diluted ? B.dilutionScoreMult : 1) * fundingKept(state) * incubator * era);
+  const score = Math.round(Math.max(0, raw) * (won ? 1 : 0.5) * (state.flags.diluted ? B.dilutionScoreMult : 1) * fundingKept(state) * incubator * era * (won ? ambitionScore(state) : 1));
   return { score, valuation, breakdown };
 }
 
-function summary(state, { won, reason, retiredVia }) {
+function summary(state, { won, reason, retiredVia, ambitionId = null }) {
   return {
-    won, reason: retiredVia ?? reason, leaders: categoryLeaders(state).length, years: Math.floor(state.week / 52),
+    won, reason: retiredVia ?? reason, ambitionId, leaders: categoryLeaders(state).length, years: Math.floor(state.week / 52),
     avgMeaning: avg(state.staff, (p) => p.meaning),
     juniorsHired: state.stats.juniorsHired, caught: state.stats.caught, breaches: state.stats.breaches,
     debt: state.comprehensionDebt, resignations: state.stats.resignations,
@@ -99,13 +100,14 @@ export function buildEpilogue(state, outcome) {
   return lines;
 }
 
-export function endGame(ctx, { won, reason, retiredVia = null }) {
+export function endGame(ctx, { won, reason, retiredVia = null, ambitionId = null }) {
   const { state } = ctx;
   if (state.gameOver) return;
   state.gameOver = { won, reason, score: 0, epilogue: [] };
   if (retiredVia) state.gameOver.retiredVia = retiredVia;
+  if (ambitionId) state.gameOver.ambitionId = ambitionId;
   state.gameOver.score = scoreRun(state).score;
-  state.gameOver.epilogue = buildEpilogue(state, { won, reason, retiredVia });
+  state.gameOver.epilogue = buildEpilogue(state, { won, reason, retiredVia, ambitionId });
   ctx.emit({ type: 'gameOver' });
 }
 
@@ -177,23 +179,37 @@ export const acquisitionOpen = (state) => (state.flags.acquisitionOfferUntil ?? 
 // How the player can retire right now: 'ipo', 'acquired', or null.
 export const retireVia = (state) => (!ipoBlocker(state) ? 'ipo' : acquisitionOpen(state) ? 'acquired' : null);
 
-// Both ways to retire, each with whether it is open now and why not; the UI's Retire flow reads this.
+// Retiring on an ambition the company has reached: the last one, or why it can't be yet.
+function ambitionExit(state) {
+  const id = state.ambition?.finished.at(-1)?.id ?? null;
+  const reason = !id ? 'Reach what you are for first' : state.week < B.retireFromWeek ? 'Opens in year 10' : null;
+  return { ok: !reason, reason, id };
+}
+
+// Every way to retire, each with whether it is open now and why not; the UI's Retire flow reads this.
 export function retireOptions(state) {
   const ipo = ipoBlocker(state);
   const open = acquisitionOpen(state);
   return {
+    ambition: ambitionExit(state),
     ipo: { ok: !ipo, reason: ipo },
     acquired: { ok: open, reason: open ? null : 'No acquisition offer on the table', by: open ? state.flags.acquisitionOfferFrom ?? null : null },
   };
 }
 
-export function retire(ctx, via) {
+export function retire(ctx, via, ambitionId = null) {
   const { state } = ctx;
   if (via === 'acquired') state.flags.acquirer ??= state.flags.acquisitionOfferFrom ?? 'a much bigger company';
-  endGame(ctx, { won: true, reason: 'retired', retiredVia: via });
+  endGame(ctx, { won: true, reason: 'retired', retiredVia: via, ambitionId });
 }
 
-registerAction('retire', (ctx) => {
+registerAction('retire', (ctx, { via: wanted }) => {
+  if (wanted === 'ambition') {
+    const { ok, reason, id } = ambitionExit(ctx.state);
+    if (!ok) return { ok, reason };
+    retire(ctx, 'ambition', id);
+    return { ok: true };
+  }
   const via = retireVia(ctx.state);
   if (!via) return { ok: false, reason: 'Needs an IPO or an open acquisition offer' };
   retire(ctx, via);

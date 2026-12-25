@@ -365,7 +365,7 @@ export function landIncident(ctx, { kind, severity, caught, model, fn = null }) 
   state.stats.incidents++;
   if (caught) state.stats.caught++;
   state.incidentLog.push({ week: state.week, kind, productId, caught, severity });
-  if (state.incidentLog.length > 30) state.incidentLog.splice(0, state.incidentLog.length - 30);
+  if (state.incidentLog.length > B.incidentLogMax) state.incidentLog.splice(0, state.incidentLog.length - B.incidentLogMax);
 
   ctx.emit({ type: 'incident', kind, productId, caught, severity, misread });
   const where = product ? ` on ${product.name}` : '';

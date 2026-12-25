@@ -137,7 +137,7 @@ export function addProduct(state, over = {}) {
     reviews: [], customers: 0, mrr: 0, hype: 0, novelty: 5, health: 90, baseHealth: 90, uptime: 1,
     launchedWeek: state.week, copyAtWeek: state.week + 40, copied: false, wrapperHit: false, ownerId: null,
     migrationDueWeek: null, killed: false, causeOrder: [], userTest: null,
-    scoreReason: null, scoreParts: null, launchNote: false, audience: null, audienceFit: null, ...over,
+    scoreReason: null, scoreParts: null, launchNote: false, audience: null, audienceFit: null, byAgents: false, ...over,
   };
   p.reviewBase ??= p.score;
   p.releaseFreshness ??= p.novelty;

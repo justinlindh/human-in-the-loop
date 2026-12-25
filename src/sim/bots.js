@@ -17,7 +17,7 @@ import { oversightRequired } from './automation.js';
 import { trendMods } from './projects.js';
 import { capacity, defaultAssignment, hasMentor, hireProblem } from './staff.js';
 import { deskCapacity, suggestPlacement, deskCap, findSpot, layoutOf, upgradeProblem, purchaseProblem } from './office.js';
-import { scoreRun } from './endgame.js';
+import { retireOptions, scoreRun } from './endgame.js';
 import { comboFit } from '../data/combos.js';
 import { CATEGORIES } from '../data/categories.js';
 import { MODELS } from '../data/models.js';
@@ -30,7 +30,7 @@ import { SQUAD_NAMES } from '../data/squads.js';
 import { batchQuote, patchQuote } from './boxed.js';
 import { askQueueOn, headAsk, expirable } from './asks.js';
 import { next, sideRng } from './rng.js';
-import { needsSignals } from './needs.js';
+import { needsSignals, runway } from './needs.js';
 import { CAUSE_JOBS, productCauses } from './causes.js';
 import { canTake, runwayAfterHire } from './hire-runway.js';
 import { jobSuggestions } from './jobs.js';
@@ -39,6 +39,7 @@ import { advice } from './advisors.js';
 import { companyChoices, costlyChoices } from './sizes.js';
 import { careerPaths } from './progression.js';
 import { AUDIENCES, bestAudience } from './audience.js';
+import { AMBITIONS } from './ambition.js';
 
 // Where the events of the bots' own dispatches go while botTurn or botDecide runs (null: dropped).
 let sink = null;
@@ -91,8 +92,7 @@ function pickAudience(s, category, angle, right = 0) {
   return next(dice) < right ? bestAudience(s, { category, angle }) : AUDIENCES[Math.floor(next(dice) * AUDIENCES.length)];
 }
 
-function startNew(s, size, model, right = 0) {
-  const combo = bestCombo(s);
+function startNew(s, size, model, right = 0, combo = bestCombo(s)) {
   return { type: 'startProject', kind: 'new', name: botProductName(s, combo.c), category: combo.c, angle: combo.a, model, size, audience: pickAudience(s, combo.c, combo.a, right) };
 }
 
@@ -402,11 +402,47 @@ function staffSquads(s) {
   }
 }
 
-// Plays like the plan's "balanced" player: moderate automation, mentoring, oversight, and care.
-function balanced(s) {
+// The ambition a bot told to go for one works towards this week: null before it counts, once it is reached, and from
+// the week the cash lasts under B.ambition.botPause weeks until it lasts botResume weeks again.
+function aimsFor(s, ambition) {
+  if (!ambition || s.ambition?.id !== ambition || s.ambition.since === null || s.ambition.stage === 3) return null;
+  const left = s.cash < 0 ? 0 : runway(s).weeks ?? Infinity;
+  if (left < B.ambition.botPause) s.flags.botPaused = true;
+  else if (left >= B.ambition.botResume) delete s.flags.botPaused;
+  return s.flags.botPaused ? null : ambition;
+}
+
+// For craft: among the ideas that fit nearly as well as the best, the one with the most to earn in a market with
+// few products of ours.
+function craftCombo(s) {
+  const all = s.market.unlockedCategories.flatMap((c) => s.market.unlockedAngles.map((a) => ({
+    c, a, fit: comboFit(c, a) * trendMods(s, c, a), ours: liveProducts(s).filter((p) => p.category === c).length,
+  })));
+  const top = Math.max(...all.map((x) => x.fit));
+  const worth = (x) => x.fit * Math.log10(CATEGORIES[x.c].tam * CATEGORIES[x.c].price) / (1 + x.ours);
+  return all.filter((x) => x.fit >= top * B.ambition.botFit).sort((x, y) => worth(y) - worth(x))[0];
+}
+
+// For trust: engineers from the projects keep the products running and the attackers out.
+function trustCare(s) {
+  for (const [type, want] of [['maintenance', Math.ceil(liveProducts(s).length / 5)], ['security', 3]]) {
+    let have = present(s).filter((p) => p.assignment.type === type).length;
+    for (const p of present(s)) {
+      if (have >= want) break;
+      if (p.founder || p.role !== 'engineer' || p.assignment.type !== 'project') continue;
+      if (dispatch(s, { type: 'assign', staffId: p.id, assignment: { type, targetId: null } }).ok) have++;
+    }
+  }
+}
+
+// Plays like the plan's "balanced" player: moderate automation, mentoring, oversight, and care. With an ambition it
+// goes for that one's steps too.
+function balanced(s, { ambition = null } = {}) {
   const rich = s.cash > 300000;
   const model = rich ? bestModel(s, ['claudius', 'chatgbt']) : 'chatgbt';
-  const target = { engineering: 0.5, support: 0.5, sales: 0.25, marketing: 0.25, qa: 0.25, ops: 0.25 };
+  const aim = aimsFor(s, ambition);
+  const target = aim === 'growth' || aim === 'people' ? Object.fromEntries(FUNCTIONS.map((fn) => [fn, aim === 'growth' ? 1 : 0]))
+    : { engineering: 0.5, support: 0.5, sales: 0.25, marketing: 0.25, qa: 0.25, ops: 0.25 };
   const hasProduct = liveProducts(s).length > 0;
   const affordAuto = hasProduct && (net(s) > 3000 || s.cash > 250000);
   for (const fn of FUNCTIONS) {
@@ -441,9 +477,10 @@ function balanced(s) {
 
   // A bigger team runs more than one new product at a time.
   const parallel = Math.max(1, Math.floor(builders(s).length / B.botBuildersPerProject));
+  if (aim === 'trust') trustCare(s);
   if (s.projects.filter((j) => j.kind === 'new').length < parallel && s.cash > 15000) {
     const size = s.officeStage >= 1 && s.cash > 200000 ? 'large' : s.cash > 60000 && builders(s).length >= 3 ? 'medium' : 'small';
-    dispatch(s, startNew(s, size, model, B.audience.botRight));
+    dispatch(s, startNew(s, size, model, B.audience.botRight, aim === 'craft' ? craftCombo(s) : undefined));
   }
   maintainProducts(s);
   if (useSquads) staffSquads(s);
@@ -487,7 +524,7 @@ function squads(s) {
 }
 
 // A careful new player: one early hire, small products on good combos, light automation, sensible choices.
-function sensible(s) {
+function sensible(s, options) {
   s.flags.botStandup = 'async_standups';
   if (!s.policies.async_standups) dispatch(s, { type: 'setPolicy', id: 'async_standups', on: true });
   if (s.week <= 2 && s.stats.hires < (s.flags.botEarlyHires ?? 1)) act(s, hireBest(s, (c) => c.role === 'engineer' && c.seniority !== 'senior', (a, b) => skillSum(b) - skillSum(a)));
@@ -502,7 +539,7 @@ function sensible(s) {
     if (s.outage?.unrecoverable && s.cash > B.consultantCost * 1.5) dispatch(s, { type: 'callConsultants' });
     return [];
   }
-  return balanced(s);
+  return balanced(s, options);
 }
 
 // The follower's own dice: one roll from 0 to 1 per question a week, never from the game's random stream.
@@ -654,13 +691,13 @@ export function botAsks(s, { onEvents = null } = {}) {
   } finally { sink = prev; }
 }
 
-export function botDecide(name, s, { onEvents = null } = {}) {
+export function botDecide(name, s, { onEvents = null, ambition = null } = {}) {
   const prev = sink;
   sink = onEvents;
   let bridges = 0;
   try {
     for (let guard = 0; s.pendingDecision && guard < 5; guard++) {
-      const pickIdx = pickDecision(s, CHOOSERS[name]);
+      const pickIdx = ambition && s.pendingDecision.eventId === 'mission_statement' ? AMBITIONS.indexOf(ambition) : pickDecision(s, CHOOSERS[name]);
       if (s.pendingDecision.eventId === 'bridge_loan' && pickIdx === 0) bridges++;
       const res = dispatch(s, { type: 'resolveDecision', choice: pickIdx });
       if (!res.ok) for (let c = 0; c < 4 && s.pendingDecision; c++) dispatch(s, { type: 'resolveDecision', choice: c });
@@ -748,6 +785,8 @@ export function botTurn(name, s, { onEvents = null, ...options } = {}) {
 // onWeek(state, tickEvents) after each tick; onEvents(events, action) for every dispatch; setup(state) once at the start;
 // stopWhen(state) after each week ends the run early once it returns true;
 // founding: { founders, funding } passed to createGame; options: passed to the bot, such as follower's heedHireWarning.
+// options.ambition makes balanced and sensible pick that ambition and go for it; options.retireHere makes any bot
+// retire on a reached one as soon as it may.
 export function runBot(name, seed, maxWeeks = null, { onWeek, onEvents = null, setup, founding = {}, stopWhen = null, options = {} } = {}) {
   const s = createGame({ seed, companyName: `Bot ${name}`, ...founding });
   maxWeeks ??= B.runWeeks + earlyWeeks(s);
@@ -770,7 +809,8 @@ export function runBot(name, seed, maxWeeks = null, { onWeek, onEvents = null, s
   }
   while (!s.gameOver && s.week < maxWeeks) {
     botAsks(s, { onEvents });
-    crises += botDecide(name, s, { onEvents });
+    crises += botDecide(name, s, { onEvents, ambition: options.ambition });
+    if (options.retireHere && retireOptions(s).ambition.ok) dispatch(s, { type: 'retire', via: 'ambition' });
     if (s.gameOver) break;
     botTurn(name, s, { ...options, onEvents });
     // The first product brings the funding card, which holds the week until it is answered.

@@ -472,7 +472,19 @@ export const B = {
   attritionUnhappy: 2, attritionUnderpaidBelow: 0.95, attritionUnderpaid: 1.8, attritionRival: 1.4, attritionPerkRelief: 1.5,
   attritionPerkFloor: 0.35, attritionGoodPolicy: 0.8, referralMeaning: 70, candidateListMax: 8, hearingFromWeek: 416,
   purposeStart: { craft: 55, people: 55, trust: 55, growth: 40 }, missionAfterWeeks: 8, purposeTestsKept: 12,
-  purposeMeaning: 0.3, purposeRetention: 0.4, purposeAppeal: 0.3, purposeHiring: 6,
+  purposeMeaning: 0.3, purposeRetention: 0.4, purposeAppeal: 0.3, purposeHiring: 6, incidentLogMax: 30,
+  // What the company is for (#3130): three steps for each answer to the mission card. craft: a release counts while the
+  // engineering dial stayed at craftDial or below; people: grown seniors who joined as juniors, at least grownMore more
+  // than at the start; trust: customers, at least customersMore times those at the start; growth: every dial at
+  // growthDial, with perPerson dollars of monthly income each. A step pays payWeeks of income once, a reached ambition
+  // multiplies the final score, and a change of mind waits changeWeeks. Starts with a lower bar for going public have
+  // perPerson and customers lowered by the same share.
+  ambition: {
+    enabled: false, weeks: 52, payWeeks: 8, scoreMult: 1.1, changeWeeks: 52, riskyStarts: ['agents', 'consolidation', 'plateau'],
+    craftDial: 0.5, craftScore: 9, craftGood: 8, craftProducts: [3, 6], grown: 10, grownMore: 5, meaning: 75,
+    growthDial: 0.8, perPerson: 60000, customers: 25000, customersMore: 1.25, trustWeeks: 208, badSeverity: 3,
+    botPause: 52, botResume: 104, botFit: 0.9,   // for the bots that go for one
+  },
   plateauPolishAppeal: 1.5, plateauBrandAppeal: 0.5,
   eraJitterWeeks: 13, chatgbtAutomationCap: 0.5, chatgbtAutomationFns: ['support', 'marketing'], noModelTrust: 0.85,
   eraCompetition: { classic: 1, chatgbt: 1.12, agents: 1.25, consolidation: 1.4, plateau: 1.45 }, consolidationVendorEveryWeeks: 13, consolidationDeprecateChance: 0.8,

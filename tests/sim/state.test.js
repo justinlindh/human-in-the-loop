@@ -8,7 +8,7 @@ const STATE_KEYS = [
   'comprehensionDebt', 'debtFlow', 'officeStage', 'staff', 'candidates', 'candidatesWeek', 'projects', 'products',
   'automation', 'policies', 'campaigns', 'security', 'ops', 'market', 'models', 'office', 'fame', 'founding', 'research', 'modifiers', 'scheduled', 'chatLog', 'chatPrompts', 'mail', 'asks', 'firstAsksSeen', 'officeLog', 'needsLeft', 'leftBehind', 'tipsSeen', 'discoveredCombos', 'comboIdeas', 'training', 'outage',
   'incidentLog', 'lowCashWeeks', 'pendingDecision', 'droughtPending', 'flags', 'stats', 'history', 'gameOver',
-  'era', 'eraSchedule', 'unlocks', 'goals', 'lockdown', 'workPolicy', 'squads', 'pets', 'rival', 'purpose', 'robot', 'radio',
+  'era', 'eraSchedule', 'unlocks', 'goals', 'lockdown', 'workPolicy', 'squads', 'pets', 'rival', 'purpose', 'ambition', 'robot', 'radio',
 ];
 
 const game = (seed = 1) => createGame({ seed, companyName: 'Loopworks' });

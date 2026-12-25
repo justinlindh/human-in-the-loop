@@ -11,6 +11,7 @@ import { totalMrr } from './products.js';
 import { moonshotWeekly } from './economy.js';
 import { testPurpose } from './purpose.js';
 import { emitChat } from './chat.js';
+import { engineeringTooHigh, releasedBetweenWeeks } from './ambition.js';
 import { CATEGORIES } from '../data/categories.js';
 import { MOONSHOT_NAMES } from '../data/forsale.js';
 
@@ -65,9 +66,10 @@ export function launchMoonshot(ctx, m) {
     customers, mrr: customers * CATEGORIES[category].price, hype: B.moonshotProduct.hype, novelty: B.moonshotProduct.novelty, releaseFreshness: B.moonshotProduct.novelty,
     health: B.moonshotProduct.health, baseHealth: B.moonshotProduct.health, uptime: 1,
     launchedWeek: state.week, copyAtWeek: state.week + B.copyDelayWeeks[1], copied: false, wrapperHit: false, ownerId: null, migrationDueWeek: null, killed: false, causeOrder: [], userTest: null,
-    scoreReason: { ...SKILLED }, scoreParts: null, audience: null, audienceFit: null,
+    scoreReason: { ...SKILLED }, scoreParts: null, audience: null, audienceFit: null, byAgents: engineeringTooHigh(state),
   });
   noteRelease(state, state.products.at(-1));
+  releasedBetweenWeeks(state, state.products.at(-1));
   state.stats.launches++;
   addFame(state, B.moonshotWinFame);
   state.brand = clamp(state.brand + B.moonshotWinBrand, 0, 100);

@@ -32,3 +32,4 @@ export { jobSuggestions } from './jobs.js';
 export { restOptions, weeksToBurnout } from './rest.js';
 export { fillInProduct } from './fill-in.js';
 export { AUDIENCES, audienceFit, audienceCampaign } from './audience.js';
+export { AMBITIONS, ambitionStatus, ambitionScore } from './ambition.js';

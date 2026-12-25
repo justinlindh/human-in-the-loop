@@ -970,6 +970,7 @@ const list = [
     when: () => true,
     title: 'What are we for?',
     text: 'The agents can do most of the work now. The team keeps asking the same question in different words: what is {company} actually for? Pick one answer and mean it.',
+    textBeforeAgents: 'A million dollars in one month. The team clapped, and then somebody asked the question nobody had time for until now: what is {company} actually for? Pick one answer and mean it.',
     choices: [
       { label: 'Make software people love', hint: 'Purpose from craft and care; automating the craft away will cost it later', effects: { mission: 'craft', teamMeaning: 3 }, leaves: { prop: 'mug_typo', until: { weeks: 52 }, anchor: 'wall' }, outcome: 'Someone prints it on a mug. The mug has a typo. You keep it.' },
       { label: 'A place where people grow', hint: 'Purpose from mentoring and juniors; replacing people will cost it later', effects: { mission: 'people', teamMeaning: 4 }, outcome: 'The juniors read it twice. One of them cries a little, quietly, in a good way.' },

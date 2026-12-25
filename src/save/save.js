@@ -20,6 +20,7 @@ import { tick } from '../sim/tick.js';
 import { MENUS } from '../sim/menus.js';
 import { addMillionGoal } from '../sim/goals.js';
 import { testTitle } from '../sim/purpose.js';
+import { adoptAmbition, engineeringTooHigh } from '../sim/ambition.js';
 
 export const SAVE_KEY = 'hitl.save.v1';
 
@@ -30,7 +31,7 @@ const REQUIRED_KEYS = [
   'flags', 'stats', 'history', 'gameOver', 'era', 'eraSchedule', 'unlocks', 'goals', 'office', 'founding',
 ];
 
-const STATE_DEFAULTS = () => ({ training: noTraining(), comboIdeas: {}, droughtPending: false, research: { done: [] }, modifiers: [], scheduled: [], chatLog: [], chatPrompts: [], mail: [], asks: [], firstAsksSeen: [], officeLog: [], leftBehind: [], needsLeft: {}, radio: { on: false, station: null }, advisors: { dismissed: {}, pushed: {}, lastPushWeek: null, noticed: {} }, lockdown: null, workPolicy: null, squads: [], pets: [], rival: null, purpose: null,
+const STATE_DEFAULTS = () => ({ training: noTraining(), comboIdeas: {}, droughtPending: false, research: { done: [] }, modifiers: [], scheduled: [], chatLog: [], chatPrompts: [], mail: [], asks: [], firstAsksSeen: [], officeLog: [], leftBehind: [], needsLeft: {}, radio: { on: false, station: null }, advisors: { dismissed: {}, pushed: {}, lastPushWeek: null, noticed: {} }, lockdown: null, workPolicy: null, squads: [], pets: [], rival: null, purpose: null, ambition: null,
   debtFlow: { work: 0, automation: 0, products: 0, lowKnowledge: 0, seniors: 0, maintenance: 0, reviews: 0, oneOff: 0, net: 0 } });
 const STAFF_DEFAULTS = () => ({ path: null, pathPending: false, legend: false, record: { mentorWeeks: 0, catches: 0, hardProblemWeeks: 0 }, remote: false, call: null, strain: 0, growth: [], trainedWeek: null, training: null, menteeId: null });
 
@@ -182,6 +183,9 @@ function normalize(state) {
   for (const j of state.projects) j.audienceCost ??= null;
   for (const p of state.products) p.audienceFit ??= null;
   for (const c of state.campaigns) { c.audience ??= null; c.name ??= null; c.strength ??= null; }
+  // Nothing says how the dial stood before now, so what is being built counts by where it stands.
+  for (const j of state.projects) j.byAgents ??= engineeringTooHigh(state);
+  for (const p of state.products) p.byAgents ??= false;
   // Without a record of the categories launched in, they are those of every product but the ones from before a takeover
   // and the ones bought with a company, which have no reviews and no reason for their score.
   const launched = (p) => (p.reviews?.length || p.scoreReason) && p.launchedWeek > (state.founding?.takeoverWeek ?? -1);
@@ -202,6 +206,7 @@ function normalize(state) {
   }
   for (const i of INCUMBENTS) state.market.categories[i.category] ??= { incumbentStrength: i.strength, clones: 0 };
   addMillionGoal(state);
+  adoptAmbition(state);
   for (const g of GOALS) if ((!g.startEras || g.startEras.includes(state.founding?.startEra)) && (!g.requiredChapter || state.founding?.earlyChapters?.some((c) => c.id === g.requiredChapter))) state.goals[g.id] ??= { done: false, week: null };
   state.market.forSale ??= [];
   for (const sq of state.squads) { sq.crewIds ??= []; sq.postedWeek ??= sq.formedWeek; }

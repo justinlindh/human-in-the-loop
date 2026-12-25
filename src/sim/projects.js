@@ -136,7 +136,7 @@ function baseProject(state, fields) {
     id: newId(state, 'j'), kind: fields.kind, name: fields.name, category: fields.category ?? null, angle: fields.angle ?? null,
     model: fields.model ?? null, size: fields.size ?? 'small', researchId: fields.researchId ?? null, pointsNeeded: fields.pointsNeeded, progress: 0,
     stats: zeroPoints(), productId: fields.productId ?? null, startedWeek: state.week, bankedHype: 0, agentEffort: 0, userTest: null,
-    audience: fields.audience ?? null, audienceCost: fields.audience ? audienceCampaign(state, fields.audience).cost : null,
+    audience: fields.audience ?? null, audienceCost: fields.audience ? audienceCampaign(state, fields.audience).cost : null, byAgents: false,
   };
 }
 
@@ -238,7 +238,7 @@ function launchNew(ctx, j, team) {
     health: baseHealth, baseHealth, uptime: 1, launchedWeek: state.week,
     copyAtWeek: state.week + int(state.rng, B.copyDelayWeeks[0], B.copyDelayWeeks[1]),
     copied: false, wrapperHit: false, ownerId: null, migrationDueWeek: null, killed: false, causeOrder: [],
-    userTest: j.userTest ? { ...j.userTest } : null, audience: j.audience ?? null, audienceFit: null,
+    userTest: j.userTest ? { ...j.userTest } : null, audience: j.audience ?? null, audienceFit: null, byAgents: !!j.byAgents,
   };
   product.scoreParts = scoreParts(state, j, team, review);
   product.scoreReason = newReason(product.score, product.scoreParts);
@@ -296,6 +296,7 @@ function complete(ctx, j) {
     const reviews = pressReviews(state, target, { update: true, centered: true, rng: shown, remember: true });
     Object.assign(pr, { score: meanScore(reviews), reviews, version: pr.version + 1, novelty: Math.min(10, pr.novelty + B.updateFreshness), wrapperHit: false });
     pr.releaseFreshness = pr.novelty;
+    pr.byAgents = !!j.byAgents;
     pr.ownerId = ownerFrom(team) ?? pr.ownerId;
     noteRelease(state, pr);
     const made = scoreParts(state, j, team, review);

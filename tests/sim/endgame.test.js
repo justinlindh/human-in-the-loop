@@ -268,10 +268,10 @@ describe('history', () => {
 });
 
 describe('retire options', () => {
-  it('reports both routes with reasons', async () => {
+  it('reports every route with its reason', async () => {
     const { retireOptions } = await import('../../src/sim/endgame.js');
     const s = game();
-    expect(retireOptions(s)).toEqual({ ipo: { ok: false, reason: expect.any(String) }, acquired: { ok: false, reason: 'No acquisition offer on the table', by: null } });
+    expect(retireOptions(s)).toEqual({ ipo: { ok: false, reason: expect.any(String) }, acquired: { ok: false, reason: 'No acquisition offer on the table', by: null }, ambition: { ok: false, reason: 'Reach what you are for first', id: null } });
     s.flags.acquisitionOfferUntil = s.week + 3;
     s.flags.acquisitionOfferFrom = 'Jirra';
     expect(retireOptions(s).acquired).toEqual({ ok: true, reason: null, by: 'Jirra' });

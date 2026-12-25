@@ -5,12 +5,14 @@ import { fillText, raiseDecision } from './events.js';
 import { cardWaiting } from './asks.js';
 import { eraAtLeast } from './eras.js';
 import { sideRng } from './rng.js';
+import { pickAmbition } from './ambition.js';
 
 // How far Purpose sits from neutral, -1..1 (0 when there is no mission yet).
 export const purposeLift = (state) => (state.purpose ? clamp((state.purpose.value - 50) / 50, -1, 1) : 0);
 
 export function setMission(state, mission) {
   state.purpose = { value: B.purposeStart[mission] ?? 50, mission, tests: [] };
+  pickAmbition(state, mission);
 }
 
 // An event's title as the player saw it, to keep with the test. subjectId and vars are the decision's own; without
@@ -28,12 +30,16 @@ export function testPurpose(state, deltas, text) {
   if (p.tests.length > B.purposeTestsKept) p.tests.splice(0, p.tests.length - B.purposeTestsKept);
 }
 
-// The mission decision arrives a couple of months into the Agents era, and again if it was asked, never
-// answered and no card is left (a save can lose one).
+// Whether it is time to ask what the company is for: a couple of months into the Agents era, or with ambitions on
+// after the first $1M month if that is earlier.
+const missionDue = (state) => (B.ambition.enabled && !!state.goals.mrr_1m?.done)
+  || (eraAtLeast(state, 'agents') && (state.era.id !== 'agents' || state.week >= state.era.since + B.missionAfterWeeks));
+
+// Raises the mission decision when it is due, and again if it was asked, never answered and no card is left (a save
+// can lose one).
 export function purposeSystem(ctx) {
   const { state } = ctx;
-  if (state.purpose || !eraAtLeast(state, 'agents') || cardWaiting(state, 'mission_statement')) return;
-  if (state.week < state.era.since + B.missionAfterWeeks && state.era.id === 'agents') return;
+  if (state.purpose || !missionDue(state) || cardWaiting(state, 'mission_statement')) return;
   state.flags.missionAsked ??= state.week;
   raiseDecision(ctx, 'mission_statement', null, { queue: true });
 }
