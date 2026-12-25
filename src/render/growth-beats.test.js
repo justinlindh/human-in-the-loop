@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { LEGEND, PUSH, SMALL, pathBeats, pathFrames, pathScene } from './growth-beats.js';
+import { LEGEND, PUSH, SMALL, pathBeats, pathFrames, pathScene, widerFrames } from './growth-beats.js';
 import { FULL_GAP_S } from './training-beats.js';
 
 describe('the close-up of a career path', () => {
@@ -20,6 +20,17 @@ describe('the close-up of a career path', () => {
   it('says how much of it a frame cuts off, and does not back away for it on an upright phone', () => {
     expect(pathFrames(at(-3)).every((f) => f.cut > 0)).toBe(true);
     expect(pathFrames(at(-0.8, { aspect: 0.46, side: 0 }))).toMatchObject([{ side: 0, near: 2.45 }]);
+  });
+  it('has wider ones for when those fail, with all of a person still in the picture', () => {
+    const { high, aspect, side, near } = at(0), wide = widerFrames({ upright: false, near });
+    for (const f of wide) {
+      expect(f.side).toBeGreaterThan(side);
+      expect(f.near).toBeGreaterThan(near);
+      expect((f.side + 0.35) / ((f.near - PUSH) * high * aspect)).toBeLessThan(0.95);
+    }
+    const phone = widerFrames({ upright: true, near });
+    expect(phone[0].side).toBe(0);
+    for (const f of phone) expect(phone.some((g) => g.near === f.near && g.side + f.side === 0)).toBe(true);
   });
 });
 
