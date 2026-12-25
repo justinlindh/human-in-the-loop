@@ -21,6 +21,7 @@ import { outageProductGone } from './incidents.js';
 import { ageInstalls, installedCustomers, sellBoxes } from './boxed.js';
 import { addDeal, flushDeals } from './deals.js';
 import { clearSoldDesks } from './left-behind.js';
+import { fitAppeal } from './audience.js';
 
 // Addressable customers in a category right now: the AI market grows toward full size over the early years.
 export function marketSize(state, category) {
@@ -38,6 +39,7 @@ export function productAppeal(state, product) {
     * B.appealScale * (B.sizeAppeal[product.size] ?? 1)
     * (1 + B.marketingAppeal * Math.min(B.teamCounted, sum(onAssignment(state, 'marketing'), (p) => outputMult(state, p) * goodSkill(p, 'novelty'))));
   if (cat.compliance && model && !model.complianceOk) appeal *= B.enterpriseComplianceMult;
+  appeal *= fitAppeal(product);
   // In the Plateau everyone has the same AI, so polish and a trusted brand are what set a product apart.
   if (eraAtLeast(state, 'plateau')) {
     const total = product.stats.features + product.stats.polish + product.stats.reliability + product.stats.novelty;

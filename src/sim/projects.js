@@ -28,6 +28,7 @@ import { isPeriod, periodCopy } from '../data/period-content.js';
 import { newInventory, applyMaster, launchEvent } from './boxed.js';
 import { announceLaunch } from './launch-note.js';
 import { scoreParts, newReason, updateReason } from './score-reason.js';
+import { isAudience, releaseToAudience } from './audience.js';
 
 const STAT_LABEL = { features: 'Features', polish: 'Polish', reliability: 'Reliability', novelty: 'New ideas' };
 
@@ -42,6 +43,9 @@ export const liveProducts = (state) => state.products.filter(isLive);
 // patches and products bought from another company leave no mark here.
 export const noteRelease = (state, p, week = state.week) => { (state.flags.releasedWeek ??= {})[p.id] = week; };
 export const findProduct = (state, id) => state.products.find((p) => p.id === id);
+
+// A product's work with an update's added to it.
+export const updatedStats = (product, update) => Object.fromEntries(STATS.map((st) => [st, product.stats[st] * B.updateKeeps + update.stats[st]]));
 
 // Scores a finished project. Quality is stat points per point of effort (the team's skill mix),
 // judged against a bar that rises each year the project started, up to a cap; combo fit and trends add or subtract a flat amount.
@@ -132,6 +136,7 @@ function baseProject(state, fields) {
     id: newId(state, 'j'), kind: fields.kind, name: fields.name, category: fields.category ?? null, angle: fields.angle ?? null,
     model: fields.model ?? null, size: fields.size ?? 'small', researchId: fields.researchId ?? null, pointsNeeded: fields.pointsNeeded, progress: 0,
     stats: zeroPoints(), productId: fields.productId ?? null, startedWeek: state.week, bankedHype: 0, agentEffort: 0, userTest: null,
+    audience: fields.audience ?? null,
   };
 }
 
@@ -145,6 +150,7 @@ function validateNew(state, a) {
     const m = state.models[a.model];
     if (!m || !m.available || m.deprecated) return 'Model is not available';
   }
+  if (a.audience !== null && a.audience !== undefined && !isAudience(a.audience)) return 'No such audience';
   if (state.officeStage < size.minStage) return 'Needs a bigger office';
   if (state.cash < size.cost) return 'Not enough cash';
   return null;
@@ -166,7 +172,7 @@ registerAction('startProject', (ctx, a) => {
     state.cash -= B.sizes[a.size].cost;
     project = baseProject(state, {
       kind: 'new', name, category: a.category, angle: a.angle, model: ANGLES[a.angle].ai ? a.model : null, size: a.size,
-      pointsNeeded: B.sizes[a.size].points * (1 + B.pointsGrowthPerYear * yearIndex),
+      pointsNeeded: B.sizes[a.size].points * (1 + B.pointsGrowthPerYear * yearIndex), audience: B.audience.enabled ? a.audience : null,
     });
   } else if (a.kind === 'update' || a.kind === 'migration') {
     const pr = findProduct(state, a.productId);
@@ -232,7 +238,7 @@ function launchNew(ctx, j, team) {
     health: baseHealth, baseHealth, uptime: 1, launchedWeek: state.week,
     copyAtWeek: state.week + int(state.rng, B.copyDelayWeeks[0], B.copyDelayWeeks[1]),
     copied: false, wrapperHit: false, ownerId: null, migrationDueWeek: null, killed: false, causeOrder: [],
-    userTest: j.userTest ? { ...j.userTest } : null,
+    userTest: j.userTest ? { ...j.userTest } : null, audience: j.audience ?? null, audienceFit: null,
   };
   product.scoreParts = scoreParts(state, j, team, review);
   product.scoreReason = newReason(product.score, product.scoreParts);
@@ -250,6 +256,7 @@ function launchNew(ctx, j, team) {
   delete state.comboIdeas[combo];
   for (const c of state.campaigns) if (c.projectId === j.id) { c.projectId = null; c.productId = product.id; }
   state.stats.launches++;
+  releaseToAudience(state, product, { first: true });
   announceLaunch(ctx, product);
   ctx.state.flags.lastPauseWeek = ctx.state.week;
   ctx.emit({ type: 'celebrate', staffId: null, cause: `${product.name} launched` });
@@ -273,7 +280,7 @@ function complete(ctx, j) {
     credit();
     for (const p of team) p.meaning = Math.min(100, p.meaning + B.meaningLaunchBonus);
   } else if (j.kind === 'update' && pr && !pr.killed) {
-    for (const st of STATS) pr.stats[st] = pr.stats[st] * 0.6 + j.stats[st];
+    pr.stats = updatedStats(pr, j);
     // The new version's score moves from the old one by the change in review base, so an update built as well as
     // the last version keeps its score and only the work moves it; the score tracks the latest work plus the
     // launch's press luck. The outlets then review that target, so the scores shown average to the score the
@@ -293,6 +300,7 @@ function complete(ctx, j) {
     noteRelease(state, pr);
     const made = scoreParts(state, j, team, review);
     Object.assign(pr, { scoreReason: updateReason(pr.score, prevScore, made, pr.scoreParts ?? null, pr.version), scoreParts: made });
+    releaseToAudience(state, pr, { first: false });
     ctx.emit(launchEvent(pr, { prevScore }));
     const down = pr.score < prevScore;
     ctx.emit({ type: 'toast', text: `${pr.name} v${pr.version} shipped. Reviews average ${pr.score}${down ? `, down from ${prevScore}` : ''}. ${pr.scoreReason.text}.`, tone: !down ? 'good' : round(prevScore - pr.score, 1) >= B.updateDropWarn ? 'warn' : 'info' });
