@@ -25,7 +25,7 @@ describe('the people list', () => {
     // Nothing on sale: no job has a count yet.
     expect(group('maintenance').worth).toBeNull();
     expect(group('support')).toBeUndefined();
-    s.products = [{ id: 'p1', name: 'Ledger', customers: 1000000, status: 'live', category: 'productivity', hype: 0, score: 5 }];
+    s.products = [{ id: 'p1', name: 'Ledger', customers: 1000000, status: 'live', category: 'notes', hype: 0, score: 5 }];
     expect(group('maintenance').worth).toMatchObject({ have: 1, enough: false });
     // Customers and nobody on support: the group is there with nobody in it.
     expect(group('support')).toMatchObject({ people: [], worth: { have: 0, enough: false } });

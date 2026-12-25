@@ -5,7 +5,7 @@
 .hitl .jw-tick { font-weight: 700; color: var(--good-ink, #2c7a3f); }
 .hitl .jw-pips { display: inline-flex; gap: 0.15em; flex: none; }
 /* A head on shoulders. */
-.hitl .jw-pip { display: block; width: 0.75em; height: 1em; background: var(--line);
+.hitl .jw-pip { display: block; width: 0.95em; height: 1.25em; background: var(--line);
   mask: radial-gradient(circle at 50% 24%, #000 24%, transparent 26%), radial-gradient(ellipse 50% 46% at 50% 100%, #000 96%, transparent 100%); }
 .hitl .jw-pip.on { background: var(--frame); }
 .hitl .jw-pip.open:not(.on) { background: var(--line); opacity: 0.8; }

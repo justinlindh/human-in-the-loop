@@ -73,10 +73,11 @@ function marks(w) {
   return h('span.jw-pips', null, ...Array.from({ length: need }, (_, i) => h(`i.jw-pip${i < w.have ? '.on' : ''}${w.need ? '' : '.open'}`)));
 }
 
-// The line: marks, the count, and what one more would bring. null when there is nothing to say.
-export function worthLine(w) {
+// The line: marks, the count, and what one more would bring. null when there is nothing to say. Beside a figure
+// for one particular person, `brief` leaves out the figure for whoever would be best.
+export function worthLine(w, { brief = false } = {}) {
   if (!w) return null;
   const { count, tail } = words(w);
   return h(`span.jw${w.enough ? '.full' : ''}`, { dataset: { job: w.type } }, marks(w), h('span.jw-count', { text: count }),
-    tail ? h('span.jw-tail', { text: tail }) : null);
+    tail && (w.enough || !brief) ? h('span.jw-tail', { text: tail }) : null);
 }

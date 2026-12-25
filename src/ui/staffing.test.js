@@ -8,7 +8,7 @@ const company = (role, customers, job = 'maintenance') => {
   const s = createGame({ seed: 3 });
   for (const p of s.staff) p.assignment = { type: 'idle', targetId: null };
   s.staff.find((p) => p.role === role).assignment = { type: job, targetId: null };
-  s.products = [{ id: 'p1', name: 'Ledger', customers, status: 'live', category: 'productivity', hype: 0, score: 5 }];
+  s.products = [{ id: 'p1', name: 'Ledger', customers, status: 'live', category: 'notes', hype: 0, score: 5 }];
   s.ops.maintenanceShortfall = 1;
   return s;
 };

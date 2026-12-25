@@ -97,7 +97,7 @@ export function peopleList(ctx, { openCard, compare }) {
         ...jobs.map((job) => h('button.btn.hud-p-job', { type: 'button', onclick: () => give(job) },
           h('b', { text: job.label }),
           countingSkill(p, job.assignment.type) ? h('span.hud-countsline', { text: countingSkill(p, job.assignment.type) }) : null,
-          worthLine(worthOf(s, job.assignment.type)),
+          worthLine(worthOf(s, job.assignment.type), { brief: true }),
           ...job.change.map((c) => h('span', { text: changeText(c) })),
           ...job.worse.map((c) => h('span.hud-p-worse', { text: changeText(c) })))),
         h('button.btn.hud-p-job.hud-p-else', { type: 'button', onclick: () => openCard(p.id, { work: true }) }, h('b', { text: 'Something else' }), h('span', { text: 'Every job they can do' }))));

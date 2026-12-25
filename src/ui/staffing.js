@@ -1,20 +1,20 @@
 // Whether maintenance is short of people, for the needs list. Read from state; nothing here changes it.
 import { capacityOf } from './content.js';
+import { worthOf } from './jobWorth.js';
 import { maintenanceNeed, shortOf } from '../sim/products.js';
 import { planWork } from '../sim/work.js';
 
 const onUpkeep = (s) => s.staff.filter((p) => p.assignment?.type === 'maintenance' && p.mood !== 'away').length;
 
-// How many more people maintenance needs as the team stands: what is missing, in units of what one person on
-// it covers now. Infinity where the people on it cover nothing, so no head count would tell. With nobody on it,
-// its own row says so.
+// How many more people maintenance needs as the team stands, by the same count the People menu shows. Infinity
+// where no head count would tell. With nobody on it, its own row says so.
 function shortNow(s) {
-  const on = onUpkeep(s);
-  if (!on) return 0;
-  const need = maintenanceNeed(s);
   const cover = planWork(s).maintenance;
-  if (!(shortOf(cover, need) > 0.05)) return 0;
-  return cover > 0 ? Math.max(1, Math.ceil((on * (need - cover)) / cover)) : Infinity;
+  if (!onUpkeep(s) || !(shortOf(cover, maintenanceNeed(s)) > 0.05)) return 0;
+  if (!(cover > 0)) return Infinity;
+  const w = worthOf(s, 'maintenance');
+  if (!w || w.enough) return 0;
+  return w.need ? w.need - w.have : Infinity;
 }
 
 // What the needs list warns about: short as the team stands, and the week just run fell short too.
