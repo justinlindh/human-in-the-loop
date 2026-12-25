@@ -99,7 +99,9 @@ export function productList(ctx, s, bind, onNew) {
       setText(money, `${weekMoney(m.net)}/wk`);
       setClass(money, `num yp-money${m.net < 0 ? ' bad-t' : ''}`);
       const dir = productTrend(st, cur);
-      setText(trend, dir.word);
+      const form = B.pace?.enabled ? shownLosing(st, cur) : null;
+      // A line about its losses already says which way it is going.
+      setText(trend, form && losingLine(st, cur, form) ? '' : dir.word);
       setClass(trend, `small ${dir.cls}`);
       setText(count, copiesOrCustomers(cur));
       const bad = troubles(st, cur);

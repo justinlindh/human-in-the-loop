@@ -14,7 +14,7 @@ import { hireBlocker } from './panels/hire.js';
 export const LOSING = {
   fast: 0.05,        // of its customers in a month: a fast loss
   big: 0.01,         // of the company's monthly revenue: the least a fast loss costs
-  holdWeeks: 8,      // an alarm stays until it hasn't been true this long
+  holdWeeks: 8,      // the longest an alarm stays on a product still in trouble that isn't losing
   averageWeeks: 8,   // of customer changes that say whether a loss is fast, and give its figures
   supportShort: 0.2, // support shortfall that, for supportWeeks in a row, may offer hiring
   supportWeeks: 4,
@@ -41,12 +41,13 @@ export function averageNet(s, p) {
   return kept.list.reduce((a, b) => a + b, 0) / kept.list.length;
 }
 
+const troubled = (s, p) => s.outage?.productId === p.id || p.health < B.needsYou.health || overdue(s, p);
+
 // 'alarm', 'fast', 'calm' or null. An alarm goes by what is true this week, the other two by the average. Online
 // products only.
 export function losing(s, p, avg = averageNet(s, p)) {
   if (p.boxed || p.killed) return null;
-  const troubled = s.outage?.productId === p.id || p.health < B.needsYou.health || overdue(s, p);
-  if (troubled && customerChange(s, p.id).net < 0) return 'alarm';
+  if (troubled(s, p) && customerChange(s, p.id).net < 0) return 'alarm';
   if (avg >= 0) return null;
   return steep(p, avg) && monthMoney(p, avg) >= LOSING.big * totalMrr(s) ? 'fast' : 'calm';
 }
@@ -55,13 +56,13 @@ export function losing(s, p, avg = averageNet(s, p)) {
 const steep = (p, avg) => -4 * avg >= LOSING.fast * Math.max(1, p.customers);
 const monthMoney = (p, avg) => -4 * avg * p.mrr / Math.max(1, p.customers);
 
-// The form on screen: `losing`, with an alarm held after it stops being true.
+// The form on screen: `losing`, with an alarm held through weeks without a loss while the trouble lasts.
 export function shownLosing(s, p) {
   if (p.boxed || p.killed) return null;
   const m = memory(s);
   const now = losing(s, p);
   if (now === 'alarm') m.alarm.set(p.id, s.week);
-  return s.week - (m.alarm.get(p.id) ?? -Infinity) < LOSING.holdWeeks ? 'alarm' : now;
+  return troubled(s, p) && s.week - (m.alarm.get(p.id) ?? -Infinity) < LOSING.holdWeeks ? 'alarm' : now;
 }
 
 // Called as the weeks pass, so a week is counted whether or not anything on screen asked about it.

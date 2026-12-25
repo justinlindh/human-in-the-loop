@@ -37,7 +37,18 @@ describe('a product losing customers', () => {
     expect(losing(s, p)).toBe(null);
   });
 
-  it('keeps an alarm for eight weeks after it stops being true, and no longer', () => {
+  it('drops an alarm the week the product is repaired', () => {
+    const { s, p } = game();
+    shed(p);
+    p.health = 1;
+    expect(shownLosing(s, p)).toBe('alarm');
+    p.health = 100;
+    expect(shownLosing(s, p)).not.toBe('alarm');
+    grow(p);
+    expect(shownLosing(s, p)).toBe(null);
+  });
+
+  it('keeps an alarm on a product still in trouble for eight weeks without a loss, and no longer', () => {
     const { s, p } = game();
     shed(p);
     p.health = 1;

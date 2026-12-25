@@ -14,7 +14,7 @@ import { brokenTime } from '../sim/products.js';
 import { runwayAfterHire } from '../sim/hire-runway.js';
 import { runwayLine } from './hireRunway.js';
 import { renewalSection } from './hud/renewal.js';
-import { averageNet, losingLine, shownLosing, supportAdvice } from './losing.js';
+import { averageNet, losingLine, monthLoss, shownLosing, supportAdvice } from './losing.js';
 
 const lowerFirst = (t) => t[0].toLowerCase() + t.slice(1);
 const weeks = (n) => `${n} ${n === 1 ? 'week' : 'weeks'}`;
@@ -186,6 +186,8 @@ export function createProductPage(ctx) {
     const staffed = rest.filter((c) => CAUSE_JOBS[c.key] && c.fix === 'staff' && c !== support);
     const paced = !!B.pace?.enabled;
     const form = paced ? shownLosing(s, p) : null;
+    // An average loss too small to round to one a week is still not holding steady.
+    const slight = paced && !p.boxed && net === 0 && averageNet(s, p) < 0 ? monthLoss(s, p) : null;
     // With the paced weeks on, what answers a cause stands in its own row. An outage keeps help for the rest shut.
     const inRow = paced && !o;
     const remedy = (c) => {
@@ -215,7 +217,8 @@ export function createProductPage(ctx) {
         h('div.hud-pstate', null,
           // A fast loss is told once, in the line under this one, with what it costs.
           h('span', null, `${p.boxed ? 'Copies out' : 'Customers'}: ${num(p.boxed?.installed ?? p.customers)}${form === 'fast' ? '' : ', '}`,
-            form === 'fast' ? null : h(`span.hud-trend${net < 0 ? trendLook(form) : ''}`, { text: trend(net) })),
+            form === 'fast' ? null : h(`span.hud-trend${net < 0 || slight ? trendLook(form) : ''}`,
+              { text: slight ? `losing about ${num(slight.customers)} a month` : trend(net) })),
           h('span', { text: down[0].toUpperCase() + down.slice(1) })),
         form === 'fast' ? h('p.yp-fast', { text: `↓ ${losingLine(s, p, form)}` }) : null,
         week(s, p), releaseBlock(p, s), ...(paced ? [] : staffed.map((c) => helpers(s, c, redraw))), list]).filter(Boolean),
