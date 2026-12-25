@@ -94,16 +94,16 @@ export function createQuestion({ root, choose, onPreview, resolutionFor = () => 
     requestAnimationFrame(more);
   }
 
-  let picking = false;
+  let at = 0; // which of a renewal's products the card shows
   function renewal(s, d) {
     own(renewalCard(s, d, {
-      choose, picking,
-      redraw: (on) => { picking = on; renewal(latest, d); },
+      choose, at,
+      redraw: (next) => { at = next; renewal(latest, d); },
     }));
   }
 
   function build(s, d) {
-    picking = false;
+    at = 0;
     if (isRenewalQuestion(d)) { renewal(s, d); return; }
     if (isMoonshot(d)) { own(moonshotCard(s, d, { choose })); return; }
     const parts = sim.choiceEffects?.(s, d) ?? [];
