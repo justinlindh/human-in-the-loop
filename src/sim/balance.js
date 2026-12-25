@@ -213,8 +213,9 @@ export const B = {
   // knownFit up, and an untried one comes from the `categories` strongest open categories.
   fillIn: { starterFit: 1.15, knownFit: 1, categories: 3 },
   // Suggested jobs (#2248): `shown` at most. A project is short of people below `crew` for its size, and security
-  // is short below `posture`.
-  jobs: { shown: 3, crew: { small: 2, medium: 3, large: 5 }, posture: 60 },
+  // is short below `posture`. worth: one more person is worth a word from this many customers or this much hype a
+  // week, or with this many percent of a job not covered.
+  jobs: { shown: 3, crew: { small: 2, medium: 3, large: 5 }, posture: 60, worth: { customers: 1, hype: 0.1, pct: 1 } },
   // What would help someone worn out (#2262): `shown` options at most, a new job only when it saves `jobSaves` energy
   // a week, and burnout foreseen up to `forecastWeeks` ahead: further out, most people never burn out.
   rest: { shown: 3, jobSaves: 1, forecastWeeks: 8 },
