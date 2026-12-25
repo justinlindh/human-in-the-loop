@@ -981,7 +981,8 @@ export async function runUseChecks(R, S, itemIds, { dt = 1 / 30 } = {}) {
 // and of the others, with its soles on the floor. In its place it hides neither the winner nor the
 // waffles from any of the four views. They leave after the crowd, and are then gone.
 // Two guests may brush for a moment as they pass each other at the door: it is a few pixels at the game's zoom.
-const GUEST_BRUSH_MAX = 0.08;
+// Longer than that and they are walking through each other.
+const GUEST_BRUSH_MAX = 0.08, BRUSH_MAX_S = 1;
 const GUEST_IN_MAX = 0.01, GUEST_GAP = 0.45, SOLE_MIN = -0.03, GUESTS_GONE_S = 40;
 async function guestsAtParty(R, S, dt) {
   // Loaded here: a test may import this file before the studio engine is set up to load models.
@@ -991,7 +992,7 @@ async function guestsAtParty(R, S, dt) {
   R.handleEvents([{ type: 'incentive', staffId: S.staff[0].id, reward: 'waffle_party' }], S);
   R.incentives.bringGuests(null);
   const furniture = [...R.office.placed.values()].flatMap((e) => meshes(e.obj));
-  const worst = { furniture: 0, each: 0 }, stood = new Set(), hid = new Set(), ray = new THREE.Raycaster();
+  const worst = { furniture: 0, each: 0 }, brushed = new Set(), stood = new Set(), hid = new Set(), ray = new THREE.Raycaster();
   let sole = Infinity, gap = Infinity, nearest = null, t = 0, group = null;
   for (let n = 0; t < GUESTS_GONE_S && (R.incentives.guests || R.incentives.party); n++, t += dt) {
     R.sync(S); R.advance(dt);
@@ -1005,7 +1006,9 @@ async function guestsAtParty(R, S, dt) {
       const pts = vertices(m.root, 6);
       sole = Math.min(sole, ...pts.map((q) => q.y));
       worst.furniture = Math.max(worst.furniture, insideCount(pts, furniture) / pts.length);
-      worst.each = Math.max(worst.each, insideCount(pts, out.filter((q) => q !== m).flatMap((q) => meshes(q.root))) / pts.length);
+      const each = insideCount(pts, out.filter((q) => q !== m).flatMap((q) => meshes(q.root))) / pts.length;
+      worst.each = Math.max(worst.each, each);
+      if (each >= GUEST_IN_MAX) brushed.add(n);
       for (const q of people) {
         const d = Math.hypot(q.position.x - m.x, q.position.z - m.z);
         if (d < gap) { gap = d; nearest = `${m.who} (${m.state}) at ${t.toFixed(1)} s`; }
@@ -1021,8 +1024,8 @@ async function guestsAtParty(R, S, dt) {
     }
   }
   const left = !!group?.parent;
-  return { pass: stood.size === CAST.length && !hid.size && !left && t < GUESTS_GONE_S && sole > SOLE_MIN && gap > GUEST_GAP && worst.furniture < GUEST_IN_MAX && worst.each < GUEST_BRUSH_MAX,
-    stood: [...stood], hid: [...hid], left, goneS: +t.toFixed(1), sole: +sole.toFixed(3), peopleGap: +gap.toFixed(2), nearest, furniturePct: +(100 * worst.furniture).toFixed(2), eachOtherPct: +(100 * worst.each).toFixed(2) };
+  return { pass: stood.size === CAST.length && !hid.size && !left && t < GUESTS_GONE_S && sole > SOLE_MIN && gap > GUEST_GAP && worst.furniture < GUEST_IN_MAX && worst.each < GUEST_BRUSH_MAX && brushed.size * 5 * dt <= BRUSH_MAX_S,
+    stood: [...stood], hid: [...hid], left, goneS: +t.toFixed(1), sole: +sole.toFixed(3), peopleGap: +gap.toFixed(2), nearest, furniturePct: +(100 * worst.furniture).toFixed(2), eachOtherPct: +(100 * worst.each).toFixed(2), brushS: +(brushed.size * 5 * dt).toFixed(2) };
 }
 
 // Waffle party (issue #150): the watchers crowd in on the camera side of the table, outside furniture.
@@ -3625,7 +3628,7 @@ export async function runRobotChecks(R, S) {
     setupRobotParty(R, S, reward);
     const robot = R.robot.root;
     const people = S.staff.map((p) => charOf(R.scene, p.id)).filter(Boolean);
-    let robotIn = 0, peopleIn = 0, posted = false, home = false, worstFrame = null, robotHits = null;
+    let robotIn = 0, peopleIn = 0, brushS = 0, posted = false, home = false, worstFrame = null, robotHits = null;
     const joined = !!R.robot.peek().party;
     // A minute covers the party, the hold after it and the way home from any post.
     for (let f = 0; f < 30 * 60 && !home; f++) {
@@ -3643,10 +3646,14 @@ export async function runRobotChecks(R, S) {
           return `${e.id} ${hits.map((h) => `${h.part} x ${h.target}`).join(', ')}`;
         }) };
       }
-      if (f % 3 === 0) for (const root of people) peopleIn = Math.max(peopleIn, bodyInside(root, meshes(robot), false));
+      if (f % 3 === 0) {
+        const deepest = Math.max(...people.map((root) => bodyInside(root, meshes(robot), false)));
+        peopleIn = Math.max(peopleIn, deepest);
+        if (deepest >= 0.01) brushS += 3 / 30;
+      }
     }
-    results.push({ name: `moment:robot:${reward}`, pass: joined && posted && home && robotIn < 0.01 && peopleIn < (reward === 'music_night' ? ROBOT_BRUSH_MAX : 0.01),
-      joined, posted, home, robotInsidePct: +(robotIn * 100).toFixed(2), worstFrame, peopleInRobotPct: +(peopleIn * 100).toFixed(2),
+    results.push({ name: `moment:robot:${reward}`, pass: joined && posted && home && robotIn < 0.01 && peopleIn < (reward === 'music_night' ? ROBOT_BRUSH_MAX : 0.01) && brushS <= BRUSH_MAX_S,
+      joined, posted, home, robotInsidePct: +(robotIn * 100).toFixed(2), worstFrame, peopleInRobotPct: +(peopleIn * 100).toFixed(2), brushS: +brushS.toFixed(1),
       ...(home ? {} : { end: (({ plan, pos, path, party }) => ({ plan, pos, path, party }))(R.robot.peek()), partyLeft: !!(R.incentives?.party || R.incentives?.dance) }), ...(robotHits ? { robotHits } : {}) });
   }
   S.office.placed = savedPlaced; S.robot = savedRobot; R.sync(S); R.setQuality('low');
