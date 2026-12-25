@@ -17,6 +17,7 @@ import { createGame } from '../sim/state.js';
 import { weeklyCosts, weeklyRevenue } from '../sim/economy.js';
 import { defaultPacks } from './packs.js';
 import { createFounding, TAGLINES } from './founding.js';
+import { draftSeed } from './storyEnd.js';
 
 // The release version, injected at build time; 'dev' in a local build.
 /* global __HITL_VERSION__ */
@@ -316,10 +317,8 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
   const randomSeed = () => Math.floor(Math.random() * 1e9);
 
   function gameOptions() {
-    const raw = draft.seed.trim();
-    const seed = /^\d+$/.test(raw) ? Number(raw) : draft.autoSeed;
     return {
-      companyName: draft.companyName.trim(), seed, logoColor: draft.logoColor, tagline: draft.tagline.trim(),
+      companyName: draft.companyName.trim(), seed: draftSeed(draft),logoColor: draft.logoColor, tagline: draft.tagline.trim(),
       founders: [...draft.founders], packs: [...draft.packs],
       funding: draft.startMode === 'takeover' ? draft.funding : 'ask',
       startEra: draft.startEra,
