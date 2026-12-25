@@ -17,6 +17,7 @@ export const GROUPS = {
   pairs: ['pairs:floor'],
   use: ['use:espresso', 'use:water_cooler', 'use:plant_wall', 'use:bookshelf'],
   party: ['waffle:crowd'],
+  dim: ['dim:room'],
   sky: ['sky:trailing'],
   garage: ['pairs:garage'],
   celebrations: ['moment:growth', 'moment:company_party', 'moment:deal', 'moment:click', 'moment:ai_interview', 'moment:game', 'moment:farewell', 'moment:fired'],
