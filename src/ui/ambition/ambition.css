@@ -115,6 +115,10 @@
 .hitl .hud .hud-stepnote .hud-stepart { flex: none; width: 40px; height: 40px; object-fit: contain; }
 .hitl .hud .hud-stepnote .hud-stepshow { flex: none; align-self: center; min-height: 44px; padding-inline: var(--space-2); white-space: nowrap; }
 .hitl .hud .hud-stepnote .hud-stepshow[hidden] { display: none; }
+/* On a sideways phone a note stands where the chip does, so the chip waits for it. */
+@media (min-width: 481px) and (max-height: 500px) and (pointer: coarse) {
+  .hitl .hud.hud-noted[data-size="phone"] .amb-chip { visibility: hidden; }
+}
 
 .hitl .amb-chip { display: inline-flex; align-items: center; gap: 0.5em; min-height: 36px; padding: 0.2em 0.6em; border: 2px solid var(--turn); border-radius: 0.6em; background: var(--paper); font: inherit; font-size: 0.85em; font-weight: 800; color: inherit; pointer-events: auto; cursor: pointer; }
 .hitl .amb-chip img { width: 2em; height: 2em; object-fit: contain; }

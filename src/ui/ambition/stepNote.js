@@ -19,10 +19,9 @@ export function createStepNote({ open, getRenderer }) {
   let note = null;
   const img = h('img.hud-stepart', { alt: '' });
   const name = h('b.hud-lnname');
-  const paid = h('span.hud-lnscore');
   const next = h('span.hud-lnwhy');
   const body = h('button.hud-btn.hud-lnbody', { type: 'button', onclick: () => open() },
-    img, h('span.hud-lntext', null, h('span.hud-lnhead', null, h('span.hud-lnwhat', null, name, h('b.hud-lnword', { text: ' done' })), paid), next));
+    img, h('span.hud-lntext', null, h('span.hud-lnhead', null, h('span.hud-lnwhat', null, name, h('b.hud-lnword', { text: ' done' }))), next));
   const show = h('button.hud-btn.hud-stepshow', { type: 'button', text: 'Show me', hidden: true, onclick: () => getRenderer()?.showAmbitionPiece?.() });
   const close = h('button.hud-btn.hud-lnclose', { type: 'button', 'aria-label': 'Dismiss', text: '✕', onclick: () => clear() });
   const el = h('div.hud-frame.hud-launchnote.hud-stepnote', { 'data-occludes': '', hidden: true }, body, show, close);
@@ -48,8 +47,8 @@ export function createStepNote({ open, getRenderer }) {
     const src = stageArt(note.id, note.stage);
     if (img.getAttribute('src') !== src) img.setAttribute('src', src);
     setText(name, note.name);
-    setText(paid, note.paid ? `+${fmtMoney(note.paid)}` : '');
-    setText(next, step ? `Next: ${step.name}. ${step.rule}` : '');
+    // The step's short name, not its rule: the note is two lines, and Reports has the rest.
+    setText(next, [note.paid ? `Paid ${fmtMoney(note.paid)}.` : '', step ? `Next: ${step.name}` : ''].filter(Boolean).join(' '));
   }
 
   // Measuring the piece costs more than the words, so the screen asks for it less often.

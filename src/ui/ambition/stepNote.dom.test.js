@@ -29,7 +29,7 @@ describe('the note a reached step leaves', () => {
     m.note.update(s);
     expect(m.text()).toContain('One done');
     expect(m.text()).toContain('$20');
-    expect(m.text()).toContain('Next: Two. Ship a great app.');
+    expect(m.text()).toContain('Next: Two');
     m.note.update(state({ week: 80 }));
     expect(m.note.el.hidden).toBe(false);
     m.note.el.querySelector('.hud-lnclose').click();
