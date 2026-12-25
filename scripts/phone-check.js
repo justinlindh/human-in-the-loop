@@ -559,6 +559,9 @@ const CHECKS = {
           const list = s.products.filter((p) => !p.killed).slice(0, 3);
           for (const p of list) {
             p.version = 1;
+            // Launched this week: an older launch leaves a note instead of a card.
+            p.launchedWeek = s.week;
+            delete p.release;
             p.reviews = [1, 2, 3, 4].map(() => ({ outlet: 'techpress', score: 7, quote: 'A quote long enough to take two lines on a narrow screen, maybe three.' }));
           }
           H.emit(list.map((p) => ({ type: 'launch', productId: p.id })));
