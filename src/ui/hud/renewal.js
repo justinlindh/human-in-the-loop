@@ -53,30 +53,80 @@ function choiceButton(n, c, { label = c.label, sub, extra = null, cost = null, r
 
 const fig = (text, bad) => h(`b.hud-fig${bad ? '.hud-bad' : ''}`, { text });
 
-// The office suggests one product. "Another one" turns the card to the next, best first and round again, so
-// whichever is agreed to has its figures and its Agree on the card.
-function offer(s, d, { choose, redraw, at }) {
-  const all = [d.renewal, ...(d.renewal.others ?? [])];
-  const i = at % all.length;
-  const r = all[i];
-  const name = (id) => byId(s.products, id)?.name ?? 'it';
+const later = 'Products keep aging. You\'re asked again later.';
+
+// One product due: it is agreed to as it stands.
+function offerOne(s, d, { choose }) {
+  const r = d.renewal;
+  const name = byId(s.products, r.productId)?.name ?? 'it';
   const crew = people(s, r.crewIds);
-  const [yes, another, no] = d.choices;
+  const [yes, , no] = d.choices;
   return [
-    h('div.hud-title', null, h('h2', { text: `Renew ${name(r.productId)}?` })),
+    h('div.hud-title', null, h('h2', { text: `Renew ${name}?` })),
     ...figures(s, r),
     h('p', { text: 'A second launch. No money, only the team\'s time.' }),
     h('div.hud-choices', null,
       choiceButton(1, yes, {
         sub: !crew.length ? 'It starts when somebody is free.'
-          : `${crew.length === 1 ? first(crew[0]) : 'They'} start${crew.length === 1 ? 's' : ''} on ${name(r.productId)}.`,
-        // The suggestion is agreed to as it stands; another product is named.
-        run: () => (i === 0 ? choose(0) : choose(1, { productId: r.productId })),
+          : `${crew.length === 1 ? first(crew[0]) : 'They'} start${crew.length === 1 ? 's' : ''} on ${name}.`,
+        run: () => choose(0),
       }),
-      choiceButton(2, another, { sub: another.available === false ? '' : 'Shows the next best product.', run: () => (all.length > 1 ? redraw(i + 1) : choose(1)) }),
-      choiceButton(3, no, { sub: 'Products keep aging. You\'re asked again later.', run: () => choose(2) })),
+      choiceButton(2, no, { sub: later, run: () => choose(2) })),
   ];
 }
+
+// What the ticked products come to together. They are done one after another, so their weeks add up.
+function together(s, ticked) {
+  if (!ticked.length) return [h('p.hud-nobody', { text: 'Nothing is ticked.' })];
+  const crew = people(s, [...new Set(ticked.flatMap((r) => r.crewIds ?? []))]);
+  const total = ticked.every((r) => r.weeks != null) ? ticked.reduce((n, r) => n + r.weeks, 0) : null;
+  const borrowed = new Map(ticked.filter((r) => r.borrowed).map((r) => [r.borrowed.staffId, r.borrowed]));
+  return [
+    h('div.hud-renewal', null,
+      h('span.hud-line2', null, h('span', null, 'Extra income a month', h('small', { text: 'for about two years' })),
+        h('span.hud-fig', { text: fmtMoney(ticked.reduce((n, r) => n + r.gain, 0), { sign: true }) })),
+      crew.length ? h('span.hud-line2', null,
+        h('span', null, faces(crew), h('span', { text: `${crew.length === 1 ? `${first(crew[0])}'s` : 'Their'} work, one after another` })),
+        h('span.hud-fig', { text: total != null ? weeks(total) : '' })) : null),
+    !crew.length ? h('p.hud-nobody', { text: 'Nobody is free. It starts as soon as somebody is.' })
+      : total == null ? h('p.hud-nobody', { text: 'Some of it starts when somebody is free.' }) : null,
+    ...[...borrowed.values()].map((b) => borrowedLine(s, b)),
+  ].filter(Boolean);
+}
+
+function productRow(s, n, r, on, run) {
+  return h('button.hud-choice.hud-renewrow', { type: 'button', 'aria-pressed': String(on), onclick: run },
+    h('span.hud-key', { text: String(n) }),
+    h('span.hud-tick', { 'aria-hidden': 'true', text: on ? '✓' : '' }),
+    h('span.hud-what', null, h('b', { text: byId(s.products, r.productId)?.name ?? 'Product' })),
+    h('span.hud-rowfig', null, h('b.hud-fig', { text: `${fmtMoney(r.gain, { sign: true })} a month` }),
+      r.weeks != null ? h('span.hud-sub', { text: weeks(r.weeks) }) : null));
+}
+
+// Several products due: a ticked row each, and one answer for all that stay ticked. The rows and buttons are
+// numbered in the order they stand, so the number keys reach each one.
+function offerMany(s, d, { choose, redraw, off }) {
+  const all = [d.renewal, ...d.renewal.others];
+  const ticked = all.filter((r) => !off.has(r.productId));
+  const [yes, , no] = d.choices;
+  const agree = choiceButton(all.length + 1, yes, {
+    label: 'Renew these',
+    sub: ticked.length ? 'The office does them in this order.' : 'Tick at least one.',
+    run: () => (ticked.length === all.length ? choose(0) : choose(1, { productIds: ticked.map((r) => r.productId) })),
+  });
+  agree.disabled = !ticked.length;
+  if (!ticked.length) agree.classList.add('hud-off');
+  const toggle = (id) => { if (!off.delete(id)) off.add(id); redraw(); };
+  return [
+    h('div.hud-title', null, h('h2', { text: `Renew ${all.length} products?` })),
+    h('p', { text: 'A second launch for each. No money, only the team\'s time.' }),
+    h('div.hud-choices', null, ...all.map((r, i) => productRow(s, i + 1, r, !off.has(r.productId), () => toggle(r.productId)))),
+    ...together(s, ticked),
+    h('div.hud-choices', null, agree, choiceButton(all.length + 2, no, { sub: later, run: () => choose(2) })),
+  ];
+}
+
+const offer = (s, d, opts) => (d.renewal.others?.length ? offerMany(s, d, opts) : offerOne(s, d, opts));
 
 // The new version is finished and would score lower than the one on sale.
 function lower(s, d, { choose }) {

@@ -34,7 +34,7 @@ function card(s, d) {
 describe('the renewal suggestion', () => {
   it('says what it earns, how long it takes and who leaves what, before Agree', () => {
     const s = game();
-    const c = card(s, offer(s));
+    const c = card(s, offer(s, { others: [] }));
     const all = c.text();
     expect(all).toContain('Renew Inboxer?');
     expect(all).toContain('+$105K');
@@ -47,19 +47,52 @@ describe('the renewal suggestion', () => {
 
   it('says it waits when nobody is free', () => {
     const s = game();
-    expect(card(s, offer(s, { crewIds: [], weeks: null, borrowed: null })).text()).toContain('Nobody is free. It starts as soon as somebody is.');
+    expect(card(s, offer(s, { crewIds: [], weeks: null, borrowed: null, others: [] })).text()).toContain('Nobody is free. It starts as soon as somebody is.');
   });
 
-  it('turns to the next product for "Another one", by key or press, and agrees to the one shown', () => {
+  it('offers one product alone with two answers and no tick', () => {
+    const s = game();
+    const c = card(s, offer(s, { others: [] }));
+    expect(c.buttons()).toHaveLength(2);
+    expect(document.querySelector('.hud-tick')).toBeNull();
+    c.buttons()[1].click();
+    expect(c.choose).toHaveBeenCalledWith(2);
+  });
+
+  it('ticks every product due, totals them, and agrees to them all at once', () => {
+    const s = game();
+    const c = card(s, offer(s, { others: [{ productId: 'pr2', gain: 20000, weeks: 10, crewIds: [s.staff[0].id], borrowed: null }] }));
+    expect(c.text()).toContain('Renew 2 products?');
+    expect(c.text()).toContain('+$125K');
+    expect(c.text()).toContain('54 weeks');
+    expect(c.buttons().map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'true', null, null]);
+    expect(c.q.onKey({ key: '3' })).toBe(true);
+    expect(c.choose).toHaveBeenCalledWith(0);
+  });
+
+  it('unticks a row by key or press, and names what stays ticked', () => {
     const s = game();
     const c = card(s, offer(s));
-    expect(c.q.onKey({ key: '2' })).toBe(true);
+    expect(c.q.onKey({ key: '1' })).toBe(true);
     expect(c.choose).not.toHaveBeenCalled();
-    expect(c.text()).toContain('Renew Deskbot?');
+    expect(c.text()).toContain('+$20K');
+    expect(c.text()).not.toContain('leaves Meetingly');
+    c.buttons()[2].click();
+    expect(c.choose).toHaveBeenCalledWith(1, { productIds: ['pr2'] });
+  });
+
+  it('cannot agree to nothing, and gives no total of weeks it does not know', () => {
+    const s = game();
+    const c = card(s, offer(s));
+    expect(c.text()).toContain('Some of it starts when somebody is free.');
     c.buttons()[0].click();
-    expect(c.choose).toHaveBeenCalledWith(1, { productId: 'pr2' });
     c.buttons()[1].click();
-    expect(c.text()).toContain('Renew Inboxer?');
+    expect(c.text()).toContain('Nothing is ticked.');
+    expect(c.buttons()[2].disabled).toBe(true);
+    c.buttons()[2].click();
+    expect(c.choose).not.toHaveBeenCalled();
+    c.buttons()[3].click();
+    expect(c.choose).toHaveBeenCalledWith(2);
   });
 });
 

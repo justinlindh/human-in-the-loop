@@ -9,6 +9,15 @@
 .hitl .hud-nobody, .hitl .hud-why, .hitl .hud-heading { margin: 0; }
 .hitl .hud-heading b { color: var(--danger-ink); }
 .hitl .hud .hud-bwork.hud-bad { color: var(--danger-ink); }
+.hitl .hud .hud-renewrow { gap: var(--space-2); }
+.hitl .hud .hud-renewrow[aria-pressed="false"] :is(.hud-what, .hud-rowfig) { opacity: 0.6; }
+.hitl .hud .hud-tick { flex: none; width: 1.5em; height: 1.5em; display: grid; place-items: center; border: 2px solid var(--frame); border-radius: var(--radius-chip); background: var(--paper); font-weight: 700; }
+.hitl .hud .hud-rowfig { flex: none; display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
+.hitl .hud-renewal .hud-fig { white-space: nowrap; }
+/* A short screen keeps more of the products in view, each row still a finger tall. */
+@media (max-height: 500px) {
+  .hitl .hud .hud-renewrow { min-height: 44px; padding-block: 0; }
+}
 /* A phone's build line has no work line, except to warn that a renewal would score lower. */
 .hitl .hud[data-size="phone"] .hud-bwork.hud-bad:not([hidden]) { display: block; order: 1; flex-basis: 100%; }
 .hitl .hud[data-size="phone"] .hud-build.hud-warned { flex-wrap: wrap; row-gap: 0; }

@@ -82,22 +82,22 @@ export function createQuestion({ root, choose, onPreview, resolutionFor = () => 
     onPreview(i < 0 ? null : views[i]);
   }
 
-  let at = 0; // which of a renewal's products the card shows
+  const off = new Set(); // products unticked on a renewal card
   function renewal(s, d) {
     big = false;
     buttons = [];
     previewing = -1;
     el.classList.remove('hud-band', 'hud-looking');
     scroller = el;
-    el.replaceChildren(...renewalCard(s, d, {
-      choose, at,
-      redraw: (next) => { at = next; renewal(latest, d); },
-    }), below);
+    // Redrawing replaces the buttons, so the one held in focus is found again by its place.
+    const held = [...el.querySelectorAll('.hud-choice')].indexOf(document.activeElement);
+    el.replaceChildren(...renewalCard(s, d, { choose, off, redraw: () => renewal(latest, d) }), below);
+    if (held >= 0) el.querySelectorAll('.hud-choice')[held]?.focus({ preventScroll: true });
     requestAnimationFrame(more);
   }
 
   function build(s, d) {
-    at = 0;
+    off.clear();
     if (isRenewalQuestion(d)) { renewal(s, d); return; }
     const parts = sim.choiceEffects?.(s, d) ?? [];
     const here = new Set(s.staff.map((p) => p.id));
@@ -226,7 +226,7 @@ export function createQuestion({ root, choose, onPreview, resolutionFor = () => 
     onKey(e) {
       if (!shown) return false;
       const n = Number(e.key);
-      // A renewal card's numbers press its own buttons, so "Another one" turns the card instead of answering.
+      // A renewal card's numbers press its own buttons, so a number on a product's row only ticks or unticks it.
       if (isRenewalQuestion(shown)) {
         const b = el.querySelectorAll('.hud-choice')[n - 1];
         if (b) b.click();
