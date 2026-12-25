@@ -3,6 +3,7 @@
 // render the pictures) and its test (to tell when a picture is older than its model).
 import { createHash } from 'node:crypto';
 import * as THREE from 'three';
+import { PALETTE } from '../../src/render/palette.js';
 
 // The level pictured is the simplest one that looks like the item's name: a nap pod is a beanbag at level
 // 1. `era` picks the look where eras differ (the classic monitoring wall is an old TV on a stand).
@@ -14,6 +15,11 @@ export const PICTURES = {
   noc: { level: 2, era: 'agents' }, monitoring_wall: { level: 3, era: 'agents' }, nap_pod: { level: 3, era: 'agents' },
 };
 
+// What the company is for (src/render/ambition.js): ambition.<id>.<stage>, one for each stage. The heart turns to
+// the camera, as it does in the game: PIECE_YAW is that of VIEW in render_items.py, in degrees.
+export const PIECES = ['craft', 'people', 'trust', 'growth'].flatMap((id) => [1, 2, 3].map((stage) => `ambition.${id}.${stage}`));
+const PIECE_YAW = 40;
+
 // The robot itself parks on its dock, without the parts it only shows when something is wrong.
 const ROBOT = { at: [0, 0.03, 0.1], drop: ['robot_cable', 'robot_can', 'robot_note', 'robot_googly', 'traffic_cone'] };
 const SEED = 3, STAGE = 1;
@@ -24,8 +30,24 @@ async function load() {
   const { createRuntime } = await import('../../scripts/studio/runtime.mjs');
   await createRuntime({ mock: 'floor', quality: 'high', initialSync: true });
   const { buildPlacedModel } = await import('../../src/render/office.js');
-  const { getModel } = await import('../../src/render/models.js');
-  return (game = { buildPlacedModel, getModel });
+  const { getModel, loadModels } = await import('../../src/render/models.js');
+  const { PIECE, ambitionModels, movePiece } = await import('../../src/render/ambition.js');
+  // One stage of what the company is for, turned to the camera.
+  const piece = async (id, stage) => {
+    await loadModels(ambitionModels({ ambition: { id, stage } }));
+    const g = buildPlacedModel({ id: 'picture', itemId: PIECE, level: 1, x: 0, y: 0, rot: 0, look: { id, stage } }, STAGE);
+    movePiece(g, 0, PIECE_YAW * Math.PI / 180);
+    // The game writes on the lighthouse's sign; pictured, it has lines for a number and the words under it.
+    const face = g.getObjectByName('stage1_sign_front_screen');
+    if (face) for (const [w, h, y] of [[0.2, 0.12, 0.06], [0.44, 0.03, -0.055], [0.36, 0.03, -0.11]]) {
+      const line = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.006), new THREE.MeshStandardMaterial({ color: PALETTE.ink, name: 'pal_ink' }));
+      face.updateWorldMatrix(true, false);
+      g.add(line);
+      line.position.copy(new THREE.Box3().setFromObject(face).getCenter(new THREE.Vector3())).add(new THREE.Vector3(0, y, 0.003));
+    }
+    return g;
+  };
+  return (game = { buildPlacedModel, getModel, piece });
 }
 
 const shown = (o) => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; };
@@ -34,8 +56,8 @@ const onFloor = (o, mats) => mats.some((m) => m.name === 'surface_mat' || (m.tra
 
 // A group of meshes in the item's own frame, each with a plain material that keeps its name and colour.
 export async function itemMeshes(id) {
-  const { buildPlacedModel, getModel } = await load(), { level, era } = PICTURES[id];
-  const g = buildPlacedModel({ id: 'picture', itemId: id, level, x: 0, y: 0, rot: 0 }, STAGE, null, SEED, era, 'classic');
+  const { buildPlacedModel, getModel, piece } = await load(), { level, era } = PICTURES[id] ?? {}, [, kind, stage] = id.split('.');
+  const g = PIECES.includes(id) ? await piece(kind, +stage) : buildPlacedModel({ id: 'picture', itemId: id, level, x: 0, y: 0, rot: 0 }, STAGE, null, SEED, era, 'classic');
   g.position.set(0, 0, 0);
   // A wall board is pictured hung, without the legs it stands on away from a wall.
   g.getObjectByName(`${g.userData.model}_legs`)?.removeFromParent();

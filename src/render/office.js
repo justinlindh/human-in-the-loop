@@ -11,6 +11,7 @@ import { surfaceMaterial, surfaceTexture, carpetColor, metreUV, matSheet } from 
 import { eraArtActive, eraArtCrt, throwbackCrt } from './era-art.js';
 import { createLedBatch } from './led-batch.js';
 import { crateFloor } from './crate-floor.js';
+import { PIECE, pieceOf, lookKey, buildPiece, openPiece, movePiece, piecePanel, hidesFace, setSign, trophyPieces } from './ambition.js';
 import { SEEN_THROUGH, seeThrough, boardPanel, screenPanel, hidesSomeone, stepPanel, createBoardSheets } from './see-through.js';
 
 const T = 0.2;            // wall thickness
@@ -432,6 +433,8 @@ function fitFootprint(inner, f, againstBack, frontZone = false) {
   inner.position.z -= againstBack ? b.min.z + f.h / 2 - 0.06 : (b.min.z + b.max.z) / 2;
 }
 
+// How the ambition's piece looks in the game that is running (ambition.js pieceOf), unless `p.look` says otherwise.
+let pieceLook = null;
 // The model for a placed item in its local frame: origin at the footprint center, front toward +Z.
 export function buildPlacedModel(p, stageIdx, screens = null, seed = 0, era = 'classic', artEra = era) {
   const kind = kindOf(p.itemId);
@@ -439,6 +442,7 @@ export function buildPlacedModel(p, stageIdx, screens = null, seed = 0, era = 'c
   let inner;
   if (kind === 'desk') inner = deskSet(seed, stageIdx, screens, era, !!p.freeChair, artEra);
   else if (kind === 'meeting') inner = meetingTable(f.w, f.h, era);
+  else if (kind === PIECE) inner = buildPiece(p.look ?? pieceLook);
   else if (p.itemId === 'monitoring_wall' && era === 'classic') inner = statusTv(screens);
   else if (kind === 'whiteboard') inner = getModel('whiteboard');
   else if (kind === 'cooler') inner = getModel(coolerModel(eraArtActive() ? artEra : era));
@@ -454,7 +458,7 @@ export function buildPlacedModel(p, stageIdx, screens = null, seed = 0, era = 'c
   else inner = crate(f.w, f.h);
   // Era shop items stay off the shadow pass, which the early-era offices have no draw calls to spare for.
   if (SHADOWLESS.has(p.itemId)) inner.traverse((c) => { if (c.isMesh) c.castShadow = false; });
-  if (kind !== 'desk') screensFor(inner, screens, seed);
+  if (kind !== 'desk' && kind !== PIECE) screensFor(inner, screens, seed);
   // LEDs blink per mesh and foosball rods turn, so they stay out of the static merge.
   inner.traverse((c) => { if (c.isMesh && /_led/.test(c.name)) { c.userData.dynamic = true; c.userData.noAO = true; } });
   // The HQ record console's record turns while the radio plays.
@@ -462,7 +466,7 @@ export function buildPlacedModel(p, stageIdx, screens = null, seed = 0, era = 'c
   if (kind === 'foosball') for (let i = 0; i < 4; i++) { const r = inner.getObjectByName(`foosball_rod${i}`); if (r) r.userData.dynamic = true; }
   // Ping pong paddles hide while players hold them.
   if (kind === 'pingpong') for (let i = 0; i < 2; i++) { const pd = inner.getObjectByName(`ping_pong_paddle${i}`); if (pd) pd.userData.dynamic = true; }
-  if (kind !== 'desk' && kind !== 'meeting') fitFootprint(inner, f, !FREE_STANDING.has(kind), FRONT_ZONE.has(itemModelName(p.itemId, p.level)));
+  if (kind !== 'desk' && kind !== 'meeting' && kind !== PIECE) fitFootprint(inner, f, !FREE_STANDING.has(kind), FRONT_ZONE.has(itemModelName(p.itemId, p.level)));
   const g = new THREE.Group();
   g.add(inner);
   inner.updateMatrix();
@@ -1150,7 +1154,8 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     const target = placedTransform(cur.L, p);
     place(obj, target.x, 0, target.z, target.rotY);
     cur.furniture.add(obj);
-    const e = { id: p.id, itemId: p.itemId, level: p.level, x: p.x, y: p.y, rot: p.rot, obj, target, seed, hung, tall: !!tall, panel: tall ? screenPanel(hung) : boardPanel(obj, p.itemId, kindOf(p.itemId), !!stand) };
+    const e = { id: p.id, itemId: p.itemId, level: p.level, x: p.x, y: p.y, rot: p.rot, obj, target, seed, hung, tall: !!tall, panel: p.itemId === PIECE ? piecePanel(obj, hung ?? []) : tall ? screenPanel(hung) : boardPanel(obj, p.itemId, kindOf(p.itemId), !!stand) };
+    if (p.itemId === PIECE) e.look = lookKey(pieceLook);
     if (stand) {
       localBox(e);    // the board's own box, without its legs: it is the same one hung or standing
       e.legs = mergeStatic(under).children.slice();
@@ -1212,7 +1217,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       if (!p) continue;
       seen.add(p.id);
       const prev = placed.get(p.id);
-      if (prev && prev.itemId === p.itemId && prev.level === p.level) {
+      if (prev && prev.itemId === p.itemId && prev.level === p.level && (p.itemId !== PIECE || prev.look === lookKey(pieceLook))) {
         if (prev.x !== p.x || prev.y !== p.y || prev.rot !== p.rot) {
           Object.assign(prev, { x: p.x, y: p.y, rot: p.rot, target: placedTransform(cur.L, p), sliding: true });
           dirty = true;
@@ -1247,6 +1252,48 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     return changed;
   }
 
+  // What the company is for, from state: call before setPlaced. The piece is an item like any other, drawn as the
+  // ambition and its stage say; the trophies hang with the era's wall pieces.
+  let trophies = [];
+  function setAmbition(state) {
+    pieceLook = pieceOf(state);
+    setSign(state);
+    const won = (state.ambition?.finished ?? []).map((f) => f.id);
+    if (won.join() === trophies.join()) return;
+    trophies = won;
+    if (cur) updatePoster();
+  }
+  // For a scene about the piece: it stands there whole with its parts apart, whoever is behind it, and moves only
+  // as the scene moves it. Returns office.current.ambition, whose `parts` are then every part of the model by name
+  // (those of other stages hidden), or null when none stands there. false puts it back.
+  function stagePiece(on = true) {
+    const e = [...placed.values()].find((q) => q.itemId === PIECE);
+    if (!e || !cur.ambition) return null;
+    if (on !== !!e.open) {
+      dropBatch();
+      if (on) {
+        if (e.panel) {
+          for (const m of e.panel.meshes) m.visible = true;
+          e.panel.skin(1);
+          Object.assign(e.panel, { fade: 1, goal: 1, t: 0, whole: true });
+        }
+        e.open = openPiece(pieceLook);
+        const heart = e.obj.getObjectByName('piece_heart');
+        if (heart) e.open.parts.heart.rotation.copy(heart.rotation);
+        e.closed = e.obj.children.filter((m) => m.visible);
+        for (const m of e.closed) m.visible = false;
+        e.obj.add(e.open.group);
+      } else {
+        e.open.group.removeFromParent();
+        for (const m of e.closed) m.visible = true;
+        e.open = e.closed = null;
+      }
+      ledCache = null;
+      cur.ambition.parts = e.open?.parts ?? null;
+    }
+    return cur.ambition;
+  }
+
   // Rebuilds everything derived from placed furniture: desks, racks, zones, nav.
   function refresh() {
     const desks = [];
@@ -1255,6 +1302,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     cur.dyn.meetingChairs = [];
     cur.dyn.screens = [];
     cur.dyn.noc = null;
+    cur.ambition = null;
     for (const e of placed.values()) {
       const kind = kindOf(e.itemId);
       const t = e.target;
@@ -1284,6 +1332,8 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
         const c = Math.cos(t.rotY), sn = Math.sin(t.rotY);
         const w = (q) => ({ x: t.x + c * q.x + sn * q.z, z: t.z - sn * q.x + c * q.z, yaw: q.yaw + t.rotY });
         cur.dyn.noc = { id: e.id, level: n.level, look: n, seats: n.seats.map((q) => ({ ...w(q), nap: q.nap })),stands: n.stands.map(w) };
+      } else if (kind === PIECE) {
+        if (pieceLook) cur.ambition = { ...pieceLook, group: e.obj, parts: e.open?.parts ?? null };
       } else if (kind === 'rack' || e.itemId === 'server_rack') {
         cur.dyn.racks.push(e.obj);
       } else if (e.itemId === 'espresso') {
@@ -1333,7 +1383,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     if (!ledCache) {
       ledCache = [];
       for (const e of placed.values()) {
-        if (!['server_rack', 'rack', 'monitoring_wall', 'desk'].includes(e.itemId)) continue;
+        if (!['server_rack', 'rack', 'monitoring_wall', 'desk', PIECE].includes(e.itemId)) continue;
         e.obj.traverse((c) => { if (c.isMesh && /_led/.test(c.name)) ledCache.push({ mesh: c, phase: ledCache.length * 1.7 }); });
       }
     }
@@ -1438,7 +1488,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     if (dressing) { dressing.removeFromParent(); disposeDressing(dressing); dressing = null; }
     if (!cur) return;
     const around = hungSpans();
-    dressing = eraDressing(cur.L, era, wallBlockers().concat(around), artEra);
+    dressing = eraDressing(cur.L, era, wallBlockers().concat(around), artEra, trophies);
     dressing.userData.around = around;
     cur.root.add(dressing);
     setQuality();
@@ -1753,6 +1803,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     }
     const k = 1 - Math.exp(-dt * 10);
     for (const e of placed.values()) {
+      if (e.itemId === PIECE && !e.open) movePiece(e.obj, dt, inside ? null : yaw);
       if (!e.sliding) continue;
       const o = e.obj;
       o.position.x += (e.target.x - o.position.x) * k;
@@ -1832,7 +1883,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     sightBlockers,
     // All those signs as one mesh, or null for none.
     setPlates(mesh) { deskPlates = mesh; },
-    hungSpans, settleWalls, setStage, dropNow, setPlaced, clearPlaced, freeChair, setDeskScreen, startDeskGame, setDeskSign, setDeskRole, setEra, setThrowback, setQuality, leds, drawLeds, update, nav, tuckMeetingChairs, deskById, deskMouse,
+    hungSpans, settleWalls, setStage, dropNow, setAmbition, stagePiece, setPlaced, clearPlaced, freeChair, setDeskScreen, startDeskGame, setDeskSign, setDeskRole, setEra, setThrowback, setQuality, leds, drawLeds, update, nav, tuckMeetingChairs, deskById, deskMouse,
     get era() { return era; },
     get current() { return cur; },
     // A new office is on its way down.
@@ -1941,14 +1992,14 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       for (const e of placed.values()) {
         const p = e.panel;
         if (!p) continue;
-        const settled = e.obj.visible && !e.sliding && e.obj.scale.x === 1 && !buildMode;
+        const settled = e.obj.visible && !e.open && !e.sliding && e.obj.scale.x === 1 && !buildMode;
         // `leaf`: a door that stands open (fridge.js), where it is now.
         const people = e.tall ? still : standing;
-        const covers = () => hidesSomeone(p.box, e.obj, camera, people, p.reach) || (!!p.leaf && hidesSomeone(p.leaf.box, p.leaf, camera, people));
+        const covers = () => p.boxes ? hidesFace(p.boxes, e.obj, camera, people) : hidesSomeone(p.box, e.obj, camera, people, p.reach) || (!!p.leaf && hidesSomeone(p.leaf.box, p.leaf, camera, people));
         const hides = settled && thin.length < cur.sheets.most && covers();
         if (!settled) Object.assign(p, { fade: 1, goal: 1, t: 0 });
         const less = settled && stepPanel(p, hides, dt);
-        if (less) thin.push(e);
+        if (p.skin) p.skin(less ? p.fade : 1); else if (less) thin.push(e);
         if (p.whole !== less) continue;
         p.whole = !less;
         // Out of the merged furniture from the first time it gives way, so that it can come and go
@@ -2101,7 +2152,7 @@ for (const [era, disc] of typeof Image === 'undefined' || typeof document === 'u
   emblemTex.set(era, t);
 }
 const emblemTexture = (era) => emblemTex.get(era) ?? emblemTex.get('classic') ?? null;
-function eraDressing(L, era, blockers = [], artEra = era) {
+function eraDressing(L, era, blockers = [], artEra = era, trophies = []) {
   const g = new THREE.Group();
   g.name = 'era';
   g.userData.spans = [];
@@ -2119,7 +2170,7 @@ function eraDressing(L, era, blockers = [], artEra = era) {
   // The era's signature wall pieces and its emblem, each into the wall stretch with the most room
   // left, then spaced out evenly within their stretch.
   const reviewPieces = eraArtActive() ? eraArtPieces(artEra) : [];
-  const pieces = [...reviewPieces, ...(ERA_PIECES[era] ?? []), ...(emblemTexture(era) ? [piece(0.8, 0.8, 1.85, () => emblemTexture(era))] : [])];
+  const pieces = [...trophyPieces(trophies), ...reviewPieces, ...(ERA_PIECES[era] ?? []), ...(emblemTexture(era) ? [piece(0.8, 0.8, 1.85, () => emblemTexture(era))] : [])];
   const slots = wallSlots(L, blockers).map((sl) => ({ ...sl, left: sl.len - 0.3, got: [] }));
   for (const pc of pieces) {
     const sl = slots.reduce((a, b) => (b.left > a.left ? b : a), slots[0]);

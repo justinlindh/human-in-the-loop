@@ -56,6 +56,14 @@ describe('interface pictures', () => {
     const listed = JSON.parse(readFileSync(resolve(ROOT, 'public/icons/topics/manifest.json'), 'utf8'));
     for (const id of ['audience.everybody', 'audience.fans', 'audience.companies']) { sharp('topics', id); expect(listed[id]?.file, id).toBe(`topics/${id}.webp`); }
   });
+  it('has one for every stage of what the company is for', () => {
+    const listed = JSON.parse(readFileSync(resolve(ROOT, 'public/icons/topics/manifest.json'), 'utf8'));
+    for (const id of ['craft', 'people', 'trust', 'growth']) for (const stage of [1, 2, 3]) {
+      const name = `ambition.${id}.${stage}`;
+      sharp('topics', name, 256);
+      expect(listed[name]?.file, name).toBe(`topics/${name}.webp`);
+    }
+  });
   it('has a face for every mood the staff table can show', () => {
     for (const mood of ['ok', 'coasting', 'burnout', 'away']) sharp('topics', `mood.${mood}`);
   });
