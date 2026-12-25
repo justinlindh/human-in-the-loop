@@ -122,6 +122,9 @@
 .hitl .hud .hud-stepnote .hud-stepart { flex: none; width: 40px; height: 40px; object-fit: contain; }
 .hitl .hud .hud-stepnote .hud-lnname { overflow: visible; font-size: var(--text-label); line-height: 1.4; }
 .hitl .hud[data-size="desktop"] .hud-stepnote { width: 530px; }
+/* A wide note has the room for "Show me" on one line, low enough that the note is as tall without it. */
+.hitl .hud[data-size="desktop"] .hud-stepnote .hud-stepshow { width: auto; min-height: 32px; padding: 2px var(--space-2); white-space: nowrap; }
+.hitl .hud[data-size="desktop"] .hud-stepnote .hud-lnclose { height: 34px; min-height: 0; }
 /* A small window's note is narrow, so it leaves its picture out. */
 .hitl .hud[data-size="small"] .hud-stepnote .hud-stepart { display: none; }
 /* On a sideways phone a note stands where the chip does, so the chip waits for it. There is little height
