@@ -6,7 +6,9 @@ import { maintenanceNeed, salesForce, supportLoad } from '../../src/sim/products
 import { oversightProvided, oversightRequired } from '../../src/sim/automation.js';
 import { securityPosture } from '../../src/sim/incidents.js';
 import { planWork } from '../../src/sim/work.js';
-import { weeklyHype } from '../../src/sim/marketing.js';
+import { marketingSystem, weeklyHype } from '../../src/sim/marketing.js';
+import { makeCtx } from '../../src/sim/registry.js';
+import { weeklyJoins } from '../../src/sim/jobs.js';
 import { game, addStaff, addProduct, snapshot } from './helpers.js';
 
 const TYPES = ['sales', 'marketing', 'support', 'maintenance', 'oversight', 'security'];
@@ -149,9 +151,53 @@ describe('jobWorth', () => {
     expect(jobWorth(s, 'sales')).toEqual({ type: 'sales', have: 1, need: 1, enough: true, gain: null });
   });
 
-  it('marketing counts hype a week, and is enough when more hype would only cost customers', () => {
+  it('marketing counts customers a week: what every product gains in appeal, and the week\'s hype', () => {
     const s = company();
-    const p = product(s, { score: 7, hype: 10 });
+    const p = product(s, { customers: 0, score: 7, hype: 10 });
+    person(s, 'marketer');
+    const w = jobWorth(s, 'marketing');
+    const before = weeklyJoins({ ...s, products: [{ ...p, hype: 10 * (1 - B.hypeDecay) }] });
+    s.staff[0].assignment = on('marketing');
+    const hype = (10 + weeklyHype(s)[p.id]) * (1 - B.hypeDecay);
+    const after = weeklyJoins({ ...s, products: [{ ...p, hype }] });
+    expect(w).toMatchObject({ have: 0, need: null, enough: false, gain: { unit: 'customers', value: expect.closeTo(after - before, 1) } });
+  });
+
+  it('marketing counts the marketers\' push in the last week of a campaign, as the week itself does', () => {
+    const s = company();
+    const p = product(s, { customers: 0, score: 7, hype: 10 });
+    person(s, 'marketer');
+    s.campaigns.push({ id: 'c1', channel: 'content', audience: null, name: null, strength: null, productId: p.id, projectId: null, weeksLeft: 1 });
+    const said = jobWorth(s, 'marketing').gain.value;
+    const real = (type) => {
+      const c = structuredClone(s);
+      c.staff[0].assignment = on(type);
+      marketingSystem(makeCtx(c));
+      return weeklyJoins(c);
+    };
+    expect(said).toBeCloseTo(real('marketing') - real('idle'), 0);
+  });
+
+  it('marketing is not enough at full hype while one more still wins customers', () => {
+    const s = company();
+    product(s, { customers: 0, score: 7, hype: 100 });
+    for (let i = 0; i < 20; i++) person(s, 'marketer');
+    let n = 0;
+    for (; n < 19 && !jobWorth(s, 'marketing').enough; n++) {
+      expect(jobWorth(s, 'marketing')).toMatchObject({ have: n, need: null, gain: { unit: 'customers' } });
+      s.staff[n].assignment = on('marketing');
+    }
+    // Everybody after the ones who count adds nothing, and `need` stays where it is.
+    expect(n).toBeGreaterThanOrEqual(B.teamCounted);
+    expect(jobWorth(s, 'marketing')).toEqual({ type: 'marketing', have: n, need: n, enough: true, gain: null });
+    s.staff[n].assignment = on('marketing');
+    expect(jobWorth(s, 'marketing')).toMatchObject({ have: n + 1, need: n, enough: true });
+  });
+
+  it('marketing says hype when it brings no customers worth saying, and is enough when that would not help either', () => {
+    const s = company();
+    // Nobody is left to win, so only hype can move.
+    const p = product(s, { customers: 1e9, score: 7, hype: 10 });
     for (let i = 0; i < 12; i++) person(s, 'marketer');
     const w = jobWorth(s, 'marketing');
     const before = weeklyHype(s)[p.id];
@@ -172,21 +218,20 @@ describe('jobWorth', () => {
     expect(jobWorth(s, 'marketing')).toMatchObject({ have: n, need: n, enough: true, gain: null });
   });
 
-  it('goes by the best free person, then by who could be moved, then by a typical hire', () => {
+  it('goes by the best free person, then by a typical hire, never by somebody who has a job', () => {
     const s = company();
     product(s, { customers: 40000 });
     const hire = jobWorth(s, 'support').gain.value;
     expect(hire).toBeGreaterThan(0);
-    const moved = person(s, 'support', 'oversight', { seniority: 'senior', level: 20 });
-    const best = jobWorth(s, 'support').gain.value;
-    expect(best).toBeGreaterThan(hire);
-    const free = person(s, 'support', 'idle', { seniority: 'junior', level: 1 });
+    const strong = person(s, 'support', 'oversight', { seniority: 'senior', level: 20 });
+    expect(jobWorth(s, 'support').gain.value).toBe(hire);
+    const weak = person(s, 'support', 'idle', { seniority: 'junior', level: 1 });
     expect(jobWorth(s, 'support').gain.value).toBeLessThan(hire);
-    moved.assignment = on('idle');
-    expect(jobWorth(s, 'support').gain.value).toBe(best);
+    strong.assignment = on('idle');
+    expect(jobWorth(s, 'support').gain.value).toBeGreaterThan(hire);
     // Nobody away or worn out is counted on.
-    moved.mood = 'burnout';
-    free.mood = 'away';
+    strong.mood = 'burnout';
+    weak.mood = 'away';
     expect(jobWorth(s, 'support').gain.value).toBe(hire);
   });
 

@@ -7,7 +7,7 @@ import { maintenanceNeed, salesForce, supportLoad } from './products.js';
 import { planWork } from './work.js';
 import { oversightProvided, oversightRequired } from './automation.js';
 import { cyberChance, postureParts, securityPosture } from './incidents.js';
-import { marketersPush, weeklyHype } from './marketing.js';
+import { campaignBrand, marketersPush, weeklyHype } from './marketing.js';
 import { typicalStaff, validateAssignment } from './staff.js';
 import { UNFIT } from './advisors.js';
 import { canTake } from './hire-runway.js';
@@ -28,10 +28,49 @@ const cover = (goal, done) => ({
   goal: (s) => goal(s) * (1 - B.jobs.worth.pct / 100), done, unit: 'pct', gain: (now, then) => 100 * (Math.min(1, done(then) / goal(then)) - Math.min(1, done(now) / goal(now))),
 });
 
-// Per job: whether it has work, how much it takes (`goal`), how much gets done (`done`, which each person adds to
-// alike whoever else is on it), and what the player sees of the difference between two teams (`gain`). `full`:
-// nobody else would help, even short of the goal. `least`: a gain below this isn't worth a word. `extra`: the
-// company does without it, so short of the goal there is no number of people it needs.
+// New customers a week once this week's marketing has worked: the brand its campaigns bring, and the hype it adds, up
+// to what each product can carry.
+function joinsAfterMarketing(state) {
+  const add = weeklyHype(state, state.campaigns.filter((c) => c.weeksLeft > 1));
+  const promoted = (p) => ({ ...p, hype: Math.min(p.hype + add[p.id], Math.max(p.hype, mostHype(p))) * (1 - B.hypeDecay) });
+  const brand = Math.min(100, state.brand + campaignBrand(state));
+  return weeklyJoins({ ...state, brand, products: state.products.map((p) => (p.id in add ? promoted(p) : p)) });
+}
+
+// What the last marketer to join a team brings, { value, unit }: customers, or hype when those aren't worth saying and
+// the team before didn't fill the product yet. Null when neither is.
+function marketingGain(now, then) {
+  const customers = round(joinsAfterMarketing(then) - joinsAfterMarketing(now), 1);
+  if (customers >= B.jobs.worth.customers) return { value: customers, unit: 'customers' };
+  const product = pushed(now);
+  if (product.hype >= mostHype(product) || (marketersPush(now)?.hype ?? 0) >= holding(now) - NEAR) return null;
+  const hype = round(total(weeklyHype(then)) - total(weeklyHype(now)), 1);
+  return hype >= B.jobs.worth.hype ? { value: hype, unit: 'hype' } : null;
+}
+
+// Marketers help in two ways that stop at different sizes of team, so how many it takes is found by trying: the
+// fewest of the people on it, best first, who leave nothing for one more to add and keep the hype where it is.
+function marketingWorth(state, team, able) {
+  const type = 'marketing';
+  const onIt = { type, targetId: null };
+  const company = (people) => staffed(state, type, people.map((p) => ({ ...p, assignment: onIt })));
+  const push = (p) => marketersPush(company([p]))?.hype ?? 0;
+  const one = able.map((p) => ({ p, push: push(p) })).reduce((a, b) => (a && a.push >= b.push ? a : b), null)?.p ?? typicalStaff(state, roleFor(type));
+  const gain = (people) => marketingGain(company(people), company([...people, one]));
+  const have = team.length;
+  const now = gain(team);
+  if (now) return { type, have, need: null, enough: false, gain: now };
+  const best = team.map((p) => ({ p, push: push(p) })).sort((a, b) => b.push - a.push).map((x) => x.p);
+  const does = (people) => (marketersPush(company(people))?.hype ?? 0) >= holding(company(people)) - NEAR && !gain(people);
+  let need = have;
+  while (need > 0 && does(best.slice(0, need - 1))) need--;
+  return { type, have, need, enough: true, gain: null };
+}
+
+// Per job but marketing: whether it has work, how much it takes (`goal`), how much gets done (`done`, which each
+// person adds to alike whoever else is on it), and what the player sees of the difference between two teams (`gain`).
+// `least`: a gain below this isn't worth a word. `extra`: the company does without it, so short of the goal there is
+// no number of people it needs.
 const JOBS = {
   maintenance: { open: live, ...cover(maintenanceNeed, (s) => planWork(s).maintenance) },
   support: { open: live, ...cover((s) => supportLoad(s).need, (s) => supportLoad(s).have) },
@@ -46,12 +85,7 @@ const JOBS = {
     done: (s) => salesForce(s).peopleBoost / B.salesCloseBoostPerPerson,
     gain: (now, then) => weeklyJoins(now, salesForce(then)) - weeklyJoins(now),
   },
-  marketing: {
-    open: live, extra: true, goal: holding, unit: 'hype', least: B.jobs.worth.hype,
-    done: (s) => marketersPush(s)?.hype ?? 0,
-    full: (s) => pushed(s).hype >= mostHype(pushed(s)),
-    gain: (now, then) => total(weeklyHype(then)) - total(weeklyHype(now)),
-  },
+  marketing: { open: live },
 };
 
 const roleFor = (type) => Object.values(ROLES).find((r) => r.defaultAssignment === type)?.id ?? 'engineer';
@@ -65,14 +99,17 @@ function staffed(state, type, team) {
 
 // { type, have, need, enough, gain } for a job, or null while it has no work. have: the people on it who are in.
 // need: how many it takes, going by the person `gain` is about; null for sales and marketing while one more still
-// helps, since a company needs no set number of those. gain: what one more
-// adds now, { value, unit }: the best free person who can do it, or else who could be moved, or a typical mid-level
-// hire. It is null when there are enough, or when one person alone would change nothing the player sees.
+// helps, since a company needs no set number of those. gain: what one person more adds now, { value, unit }: the best
+// idle person who can do it, otherwise a typical mid-level hire. It is null when there are enough, or when one person
+// alone would change nothing the player sees. Somebody who has a job is never counted on: what moving them would cost
+// elsewhere is for jobSuggestions to say.
 export function jobWorth(state, type) {
   const job = Object.hasOwn(JOBS, type) ? JOBS[type] : null;
   if (!job?.open(state)) return null;
   const onIt = { type, targetId: null };
   const team = state.staff.filter((p) => p.mood !== 'away' && p.assignment.type === type);
+  const able = state.staff.filter((p) => !UNFIT.has(p.mood) && p.assignment.type === 'idle' && canTake(p, type) && !validateAssignment(state, p, onIt));
+  if (type === 'marketing') return marketingWorth(state, team, able);
   const have = team.length;
   const now = staffed(state, type, team);
   const goal = job.goal(now), done = job.done(now);
@@ -84,17 +121,12 @@ export function jobWorth(state, type) {
     for (let sofar = base; need < have && sofar < goal - NEAR; need++) sofar += each[need];
     return { type, have, need, enough: true, gain: null };
   }
-  const enough = { type, have, need: have, enough: true, gain: null };
-  if (job.full?.(now)) return enough;
-
   const more = (p) => staffed(state, type, [...team, { ...p, assignment: onIt }]);
   const best = (people) => people.map((p) => { const then = more(p); return { then, adds: job.done(then) - done }; })
     .filter((x) => x.adds > NEAR).reduce((a, b) => (a && a.adds >= b.adds ? a : b), null);
-  const able = state.staff.filter((p) => !UNFIT.has(p.mood) && p.assignment.type !== type && canTake(p, type) && !validateAssignment(state, p, onIt));
-  const one = best(able.filter((p) => p.assignment.type === 'idle')) ?? best(able.filter((p) => p.assignment.type !== 'idle'))
-    ?? best([typicalStaff(state, roleFor(type))]);
+  const one = best(able) ?? best([typicalStaff(state, roleFor(type))]);
   const value = one ? round(job.gain(now, one.then), 1) : 0;
-  if (job.least && value < job.least) return enough;
+  if (job.least && value < job.least) return { type, have, need: have, enough: true, gain: null };
   return {
     type, have, need: one && !job.extra ? have + Math.ceil((goal - done) / one.adds - NEAR) : null,
     enough: false, gain: value > 0 ? { value, unit: job.unit } : null,

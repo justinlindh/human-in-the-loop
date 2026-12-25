@@ -70,6 +70,18 @@ function campaignMults(state) {
   };
 }
 
+// What the marketers and automation make of a campaign's brand this week: (brand) -> brand. Every caller multiplies in
+// this order, because another one changes the last digits, and with them a seeded game.
+function brandMaker(state) {
+  const { marketerMult } = campaignMults(state);
+  const auto = 1 - B.autoMarketingBrandPenalty * state.automation.marketing.level;
+  const brandGain = Math.max(1, ...marketers(state).map((p) => staffMods(p).brandGain));
+  return (brand) => brand * marketerMult * auto * brandGain;
+}
+
+// The brand the running campaigns bring this week, before it fades.
+export const campaignBrand = (state) => brandMaker(state)(sum(state.campaigns, (c) => weekOf(c).brand));
+
 // What a running campaign brings this week, before the marketers.
 const weekOf = (c) => (c.audience ? campaignWeek(c) : CHANNELS[c.channel]);
 
@@ -81,12 +93,13 @@ export function marketersPush(state) {
   return product ? { product, hype: sum(marketers(state), (p) => B.marketerHypePerWeek * promoting(state, p)) } : null;
 }
 
-// The hype each live product gains in a week as things stand, by product id, before hype fades.
-export function weeklyHype(state) {
+// The hype each live product gains in a week as things stand, by product id, before hype fades. running: the campaigns
+// that keep the marketers off a product; the ones in their last week already leave it to them.
+export function weeklyHype(state, running = state.campaigns) {
   const { marketerMult, autoMult } = campaignMults(state);
   const out = Object.fromEntries(liveProducts(state).map((p) => [p.id, 0]));
   for (const c of state.campaigns) if (c.productId in out) out[c.productId] += weekOf(c).hype * marketerMult * autoMult;
-  const push = marketersPush(state);
+  const push = marketersPush({ ...state, campaigns: running });
   if (push) out[push.product.id] += push.hype;
   return out;
 }
@@ -96,10 +109,8 @@ export const hypeJab = (product) => (product.model ? 'just a wrapper' : 'all hyp
 
 export function marketingSystem(ctx) {
   const { state } = ctx;
-  const team = marketers(state);
   const { marketerMult, autoMult } = campaignMults(state);
-  const autoLevel = state.automation.marketing.level;
-  const brandGain = Math.max(1, ...team.map((p) => staffMods(p).brandGain));
+  const asBrand = brandMaker(state);
 
   for (const c of state.campaigns) {
     const week = weekOf(c);
@@ -114,7 +125,7 @@ export function marketingSystem(ctx) {
     const gain = week.hype * marketerMult * autoMult;
     if (product) product.hype += gain;
     else project.bankedHype = Math.min(100, project.bankedHype + gain);
-    state.brand += week.brand * marketerMult * (1 - B.autoMarketingBrandPenalty * autoLevel) * brandGain;
+    state.brand += asBrand(week.brand);
     c.weeksLeft--;
   }
   state.campaigns = state.campaigns.filter((c) => c.weeksLeft > 0);
