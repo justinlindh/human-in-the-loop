@@ -817,6 +817,39 @@ const CHECKS = {
       await shot('next-note-outage');
       await reach('outage card beside a launch note', '.inccard .incfoot button', 2);
       await reach('outage costs beside a launch note', '.inccard .inccost b', 3);
+      // Sideways a note stands in the top bar: it stays on the screen and clear of a figure that is falling,
+      // with "Clear all" under its longest words too.
+      const was = await page.evaluate(() => {
+        const s = window.__HITL.state, p = s.products.at(-1);
+        const kept = JSON.stringify([s.history, s.products, s.pendingDecision]);
+        s.pendingDecision = null;
+        p.name = 'Ledgerster Pro Cloud';
+        p.scoreReason = { text: 'Reviewers expect more by now' };
+        s.products.push({ ...p, id: 'phone-check-second' });
+        s.history = [{ week: s.week - 52, brand: s.brand + 20, ik: s.institutionalKnowledge + 20 }];
+        return kept;
+      });
+      for (const [width, height] of [[568, 320], [667, 375], [844, 390]]) {
+        await page.setViewportSize({ width, height });
+        await wait(page, 800);
+        await shot(`next-note-falling-${width}`);
+        const bad = await page.evaluate(() => {
+          const note = document.querySelector('.hud-launchnote');
+          if (!note?.offsetWidth) return 'no note to measure';
+          const a = note.getBoundingClientRect();
+          if (a.top < 0) return `the note starts ${Math.round(-a.top)}px above the screen`;
+          const falls = [...document.querySelectorAll('.hud-numbers.hud-low b')].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
+          if (!falls.length) return 'no falling figure to measure';
+          const under = falls.find((b) => a.right > b.left + 1 && a.left < b.right && a.bottom > b.top + 1 && a.top < b.bottom);
+          return under ? `the note covers ${Math.round(a.right - under.left)}px of a falling figure` : null;
+        });
+        if (bad) fails.push(`${width}x${height}: ${bad}`);
+      }
+      await page.evaluate((kept) => {
+        const s = window.__HITL.state;
+        [s.history, s.products, s.pendingDecision] = JSON.parse(kept);
+      }, was);
+      await page.setViewportSize({ width: 375, height: 600 });
       // Taller, there is a height where the card only just fails to fit above the news, and it moves with what
       // the card and the news line say: at every one it must settle one way and stay.
       for (let height = 600; height <= 712; height += 8) {
