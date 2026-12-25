@@ -5,7 +5,7 @@
 // createAmbitionScenes({ office, recs, walkTo, parent, spotlights, scenes, clear, makeWay, busy, sinceStaged, getYaw, burst })
 //   office       its current.ambition is the piece, and stagePiece opens it for the scene
 //   scenes       ambition id -> its scene (createRocketScene in ambition-rocket.js), with its
-//                places   { star, look, prop, back, button, room, partner, least, most, extras, trod, wide }: where the star stands and the point they face;
+//                places   { star, look, prop, back, button, room, partner, least, most, extras, trod, wide, high }: where the star stands and the point they face;
 //                         the rest is for a scene with something or somebody beside them. look, prop, back and
 //                         button are from the star: where that stands, where it goes when it is done with, and
 //                         what the player has to see of the two. room: metres free round it; partner: it is
@@ -16,7 +16,8 @@
 //                         run.show(r) do the same for anybody on the way. trod: where else the star or the
 //                         prop will be, from the piece's middle, so the others keep off it and out from
 //                         behind it. wide: how far to either side of its middle the piece hides somebody
-//                         behind it, where that is more than WIDE.piece
+//                         behind it, where that is more than WIDE.piece. high: metres from the floor to the top
+//                         of whatever the overhead picture has to show, where that is more than it shows anyway
 //                Its close camera is in swoops.js (CLOSING); without one it is seen from overhead.
 //   clear, makeWay, busy, sinceStaged: as in million.js
 //   burst(p)     confetti at a place
@@ -26,7 +27,8 @@
 // first picture until state.ambition.closing is null again. UI hears window event hitl:ambitionScene
 // { phase, id }: 'start', then 'settled' when the last picture stands and its ending may open over the bottom
 // of it, then 'end'. 'settled' comes at once, without a scene, when the office has no piece or no room round
-// it, and after LAST_CALL_S when something else has the floor all that time.
+// it, when the company has too few people for the scene or too few have a way to their places, and after
+// LAST_CALL_S when something else has the floor all that time.
 // A press on the way goes to the last picture (settle).
 
 import { Vector3 } from 'three';
@@ -40,6 +42,7 @@ export const LAST_CALL_S = 90;    // and how long it waits for the floor
 const MEET_S = 16;                // seconds they have to get there; after that it starts over
 const WAY_S = 3;                  // the most they wait, all in place, for others to walk out of the picture
 const RETRY_S = 2;
+const THERE_M = 0.35;             // metres from their place that somebody counts as standing at it
 const LEAST = 2, MOST = 5;        // how many others stand round it, unless the scene says
 const ROOM = 0.24, HALF = 1;      // metres free round a body; the piece's own floor is 2 x 2
 const APART = 0.55;               // metres between any two of them
@@ -62,14 +65,16 @@ const SIGHT_M = 20;               // how far toward the overhead camera the view
 const KEEP = { side: 2.4, front: 5, behind: -1.8 }, AHEAD_M = 0.5;   // nobody else walks in here; how far before it a walker stops
 // The overhead shot (momentcam.js), without the close camera: the piece with everybody round it, or the
 // piece and the two beside it. An upright window has only the piece and the prop, `right` metres to the
-// right of it in the picture.
-const OVER = {
-  wide: { y: 1, across: 5.6, see: [{ dx: 0, dy: 0, w: 3.8, h: 2.8 }, { dx: 0.3, dy: 0, w: 2.6, h: 2.4 }] },
-  upright(right) {
-    const a = min(-0.75, right - 0.45), b = max(0.75, right + 0.45);
-    return { y: 1, across: 3, see: [{ dx: (a + b) / 2, dy: 0, w: b - a, h: 2.8 }, { dx: 0, dy: 0, w: 1.4, h: 2.4 }] };
-  },
-};
+// right of it in the picture. A scene that goes up higher than that has the top of it in there as well.
+const OVER_Y = 1, UP = SQRT2 / Math.sqrt(3);   // UP: how much of a height the overhead picture shows
+export function overhead(right, high = 0) {
+  const box = (dx, w, h) => { const top = max(h / 2, (high - OVER_Y) * UP); return { dx, dy: (top - h / 2) / 2, w, h: h / 2 + top }; };
+  const a = min(-0.75, right - 0.45), b = max(0.75, right + 0.45);
+  return {
+    wide: { y: OVER_Y, across: 5.6, see: [box(0, 3.8, 2.8), box(0.3, 2.6, 2.4)] },
+    upright: { y: OVER_Y, across: 3, see: [box((a + b) / 2, b - a, 2.8), box(0, 1.4, 2.4)] },
+  };
+}
 const wrap = (a) => atan2(sin(a), cos(a));
 // A place in the layout, on the floor.
 export const spotAt = (c, yaw, flip, { side, deep }) => ({ x: c.x + sin(yaw) * deep + cos(yaw) * side * flip, z: c.z + cos(yaw) * deep - sin(yaw) * side * flip });
@@ -236,7 +241,7 @@ export function createAmbitionScenes({ office, recs, walkTo, parent, spotlights,
     };
     const send = (r, q, face, role, target) => {
       const goal = { ...q, yaw: atan2(face.x - q.x, face.z - q.z) };
-      r.temp = { anim: 'idle', t: 1e6, goal, faces: goal.yaw, moment: KIND, stage: { beat: 'meet', role, target } };
+      r.temp = { anim: 'idle', t: 1e6, goal, spot: q, faces: goal.yaw, moment: KIND, stage: { beat: 'meet', role, target } };
       walkTo(r, goal, true);
     };
     const piece = new Vector3(at.x, 1, at.z);
@@ -252,6 +257,10 @@ export function createAmbitionScenes({ office, recs, walkTo, parent, spotlights,
   }
   const cast = () => (run ? [run.star, ...run.watchers] : []);
   const still = () => cast().every((r) => recs.get(r.id) === r && r.temp?.moment === KIND);
+  // A walk to a place that is shut off ends as near to it as there is a way.
+  const shutOut = (r) => { const end = r.path.at(-1) ?? r.pos; return hypot(end.x - r.temp.spot.x, end.z - r.temp.spot.z) > THERE_M; };
+  // How many people the scene cannot do without.
+  const needs = ({ partner, least = LEAST }) => 1 + least + (partner ? 1 : 0);
 
   function begin() {
     const s = run, { x, z } = s.at;
@@ -264,8 +273,8 @@ export function createAmbitionScenes({ office, recs, walkTo, parent, spotlights,
     s.scene.start(s);
     // Pressed away on the way, the last picture has the clock and the camera in its turn. Pressed away once
     // more, or let go by the game loop, it stands there without them.
-    const prop = s.point(s.layout.back ?? s.layout.star), right = (prop.x - x) * cos(getYaw()) - (prop.z - z) * sin(getYaw());
-    const hold = (cut) => { s.key = spotlights.begin(KIND, cut, () => s.scene.beats.settled - min(s.t, s.scene.beats.settled), () => ({ x, z, wide: { x, z, ...OVER.wide }, upright: { x, z, ...OVER.upright(right) } }), () => run === s); };
+    const prop = s.point(s.layout.back ?? s.layout.star), right = (prop.x - x) * cos(getYaw()) - (prop.z - z) * sin(getYaw()), above = overhead(right, s.scene.places.high);
+    const hold = (cut) => { s.key = spotlights.begin(KIND, cut, () => s.scene.beats.settled - min(s.t, s.scene.beats.settled), () => ({ x, z, wide: { x, z, ...above.wide }, upright: { x, z, ...above.upright } }), () => run === s); };
     hold(() => { if (s.phase === 'play') { settle(); hold(null); } });
     for (const r of cast()) { r.temp.keepPos = true; r.temp.tick = (o, dt) => { o.yaw += wrap(o.temp.faces - o.yaw) * (1 - exp(-dt * 9)); return false; }; }
     s.filmed = !!askSwoop(KIND, { id: s.id, at: s.at, yaw: s.yaw, flip: s.flip, layout: s.layout, keys: s.keys, hits: s.scene.hits });
@@ -310,12 +319,22 @@ export function createAmbitionScenes({ office, recs, walkTo, parent, spotlights,
     }
     spotlights.end(s.key);
     for (const r of [...s.away]) s.show(r);
-    for (const r of [s.star, ...s.watchers]) {
-      if (r.temp?.moment !== KIND) continue;
-      r.temp = null;
-      r.char.express(null);
-      if (r.goal && hypot(r.goal.x - r.pos.x, r.goal.z - r.pos.z) > 0.05) walkTo(r, r.goal);
+    for (const r of [s.star, ...s.watchers]) letGo(r);
+  }
+  function letGo(r) {
+    if (r.temp?.moment !== KIND) return;
+    r.temp = null;
+    r.char.express(null);
+    if (r.goal && hypot(r.goal.x - r.pos.x, r.goal.z - r.pos.z) > 0.05) walkTo(r, r.goal);
+  }
+  // Whoever has no way to their place goes back to work, and it plays without them. -> whether it can.
+  function manage() {
+    for (const r of cast().filter(shutOut)) {
+      if (r === run.star || r === run.partner || cast().length <= needs(run.scene.places)) return false;
+      run.watchers = run.watchers.filter((w) => w !== r);
+      letGo(r);
     }
+    return true;
   }
 
   // No marks over heads from the scene's first picture until the ending is answered, nor behind an ending
@@ -334,9 +353,12 @@ export function createAmbitionScenes({ office, recs, walkTo, parent, spotlights,
     quiet();
   }
   function advance(dt) {
+    // The ending opens without a scene.
+    const over = () => { due = null; tell('settled', state.ambition.id); };
     if (run) {
       run.t += dt;
       if (!still() || shifted() || !state?.ambition?.closing) leave(run.phase === 'meet');
+      else if (run.phase === 'meet' && !manage()) { leave(); return over(); }
       else if (run.phase !== 'meet') {
         for (const r of run.leaving) if (!r.path.length || !inShot(r.pos)) run.leaving.delete(r);
         run.scene.step(run, dt);
@@ -350,11 +372,13 @@ export function createAmbitionScenes({ office, recs, walkTo, parent, spotlights,
     if (!due || run) return;
     if (!state?.ambition?.closing) { due = null; return; }
     due.t += dt; due.wait -= dt;
-    const over = () => { due = null; tell('settled', state.ambition.id); };
-    if (!sceneOf() || (office.current && !home()) || due.t >= LAST_CALL_S) return over();
+    const scene = sceneOf(), need = scene && needs(scene.places);
+    if (!scene || (office.current && !home()) || due.t >= LAST_CALL_S || state.staff.filter((p) => !p.remote).length < need) return over();
     if (due.wait > 0 || sinceStaged() < GAP_S) return;
     if (!clear()) { makeWay(); return; }
     due.wait = RETRY_S;
+    // Looking for the way round takes a while: not before there is somebody to send.
+    if ([...recs.values()].filter(here).length < need) return;
     const at = home(), spot = at && around(at);
     if (spot) call(at, spot); else if (at) over();
   }

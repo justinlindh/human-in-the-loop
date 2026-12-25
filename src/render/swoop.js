@@ -580,11 +580,13 @@ export function alarmShot({ stars, yaw, ok = () => true, fly = () => true }) {
 //                       from [[metres away, fov]], over [metres to the star's side, the best first], eye its
 //                       height, aim { side, y } what it looks at and upright the side a window taller than it
 //                       is wide has in its middle, `across` metres of it either way (else as wide as the
-//                       lens goes), drift how far it goes on, low: whether what is only waist high counts as tall
+//                       lens goes), drift how far it goes on, low: whether what is only waist high counts as
+//                       tall, sill: how far below that window's middle the floor a metre before the piece is,
+//                       as a share of half its height (else it looks at the aim's own height)
 // Shots take: at, the piece's middle; yaw, flip and layout, ambition-scene.js's arrange(); ok(pos, target) as
 // in againShot. -> { keys, tidy } or null; tidy: 2 where nothing tall stands in the side of any picture, 1
 // where nothing does in the last one, else 0.
-const LAST = { from: [[5.2, 45], [4.6, 50], [4, 56], [3.5, 62]], over: [0, 0.5, 0.9, -0.5], eye: 1.5, aim: { side: 0.15, y: 0.72 }, upright: 0.6, across: null, drift: 0.9, low: false };
+const LAST = { from: [[5.2, 45], [4.6, 50], [4, 56], [3.5, 62]], over: [0, 0.5, 0.9, -0.5], eye: 1.5, aim: { side: 0.15, y: 0.72 }, upright: 0.6, across: null, drift: 0.9, low: false, sill: null };
 const WAIST = 0.7;           // metres
 const TALLEST = 1.2;         // the most of a window taller than it is wide that a lens may show, as lensHalf has it
 function closing({ at: c, yaw, flip = 1, ok, fly }) {
@@ -598,7 +600,7 @@ function closing({ at: c, yaw, flip = 1, ok, fly }) {
     return known.get(id);
   };
   function* ends(T, see, how = {}) {
-    const { from, over: overs, eye, aim, upright, across, drift, low } = { ...LAST, ...how };
+    const { from, over: overs, eye, aim, upright, across, drift, low, sill } = { ...LAST, ...how };
     for (const tidy of [2, 1, 0]) for (const [far, fov] of from) for (const over of tidy ? overs : overs.slice(0, 1)) {
       const on = over < 0 ? -drift : drift, turn = (over - overs[0]) * 0.7;
       const wide = at(over, far, eye), end = at(over + on, far * 0.98, eye + 0.15), all = at(aim.side + turn, 0, aim.y);
@@ -607,7 +609,9 @@ function closing({ at: c, yaw, flip = 1, ok, fly }) {
       // The drift is tested as if it took a second: it is slow, and nearly straight.
       // A window taller than it is wide has the star's side in its middle, so what happens there is not cut off.
       const tall = at(upright + turn, 0, aim.y), lens = (aspect) => (across ? Math.min(TALLEST, across / (far * aspect)) : lensHalf(fov, aspect));
-      const last = (pos) => ({ pos, look: all, fov, view: (aspect) => (aspect < 1 ? { pos, look: tall, fov: (Math.atan(lens(aspect)) * 360) / PI } : null) });
+      // The aim that has the floor before the piece `sill` below the middle, in a window that shows `lens` to its top.
+      const aimed = (pos, k) => (sill == null ? tall : [tall[0], pos[1] + hypot(tall[0] - pos[0], tall[2] - pos[2]) * tan(Math.atan(sill * k) - Math.atan(pos[1] / (far - 1))), tall[2]]);
+      const last = (pos) => ({ pos, look: all, fov, view: (aspect) => (aspect < 1 ? { pos, look: aimed(pos, lens(aspect)), fov: (Math.atan(lens(aspect)) * 360) / PI } : null) });
       const id = `${far} ${over}`, tail = { t: T.seconds, ...last(end) };
       if (free(`drift ${id}`, [{ ...tail, t: 0, pos: wide }, { ...tail, t: 1 }], 0, 1)) yield { tidy, id, wide: { t: T.wide, ...last(wide) }, settle: { t: T.settle, ...last(at(over + on / 15, far, eye + 0.01)) }, tail };
     }
@@ -660,7 +664,7 @@ export function rocketShot({ at: c, strip, yaw, flip, layout: { star, prop }, ok
 // The heart: the star and the gap they can't reach, still through both jumps and the lift, close on the gap as
 // the pixel goes in, and out as the heart lights up. The last picture is full of the heart and the people,
 // who stand to the star's other side more than to theirs.
-const HEART_LAST = { from: [[4.2, 46], [3.8, 50], [3.4, 55]], over: [-0.25, -0.7, 0.2, 0.6], eye: 1.45, aim: { side: -0.25, y: 0.5 }, upright: 0.12, across: 2.25, drift: 0.6, low: true };
+const HEART_LAST = { from: [[4.2, 46], [3.8, 50], [3.4, 55]], over: [-0.25, -0.7, 0.2, 0.6], eye: 1.45, aim: { side: -0.25, y: 0.5 }, upright: 0.12, across: 2.25, drift: 0.6, low: true, sill: 0.3 };
 export function heartShot({ at: c, yaw, flip, ok = () => true, fly = () => true }) {
   const { at, open, free, ends } = closing({ at: c, yaw, flip, ok, fly }), { gap, star, helper } = HEART_SPOTS;
   const hole = at(gap.side, gap.deep, gap.y), face = at(star.side, star.deep, 0.8), m2 = (gap.side + star.side) / 2 - 0.25, m3 = (gap.side + helper.side) / 2 - 0.25, two = at(m2, 0, 0.98), pair = at(m3, 0, 1);

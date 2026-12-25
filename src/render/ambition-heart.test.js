@@ -131,6 +131,16 @@ describe("the heart's close camera", () => {
     expect(Math.abs(b - a) / 2).toBeGreaterThan(0.24);
   });
 
+  it('has the gifts right above the room for the ending in a tall window, and people beside the two of them', () => {
+    const others = regroup(AT, { ...way, keys }, open, undefined, HEART_PLACES).map((p) => layoutOf(AT, way.yaw, way.flip, [p.x, 0, p.z]));
+    for (const aspect of [PHONE, 360 / 640, 3 / 4]) for (const k of keys.slice(-2)) {
+      const see = seenFrom(k, aspect), gifts = see({ side: 0.5, deep: 1 }, 0).y;
+      expect(gifts).toBeGreaterThan(-1 / 3);
+      expect(gifts).toBeLessThan(-0.2);
+      expect(others.filter((o) => within(see(o, 0.8), 0.95)).length).toBeGreaterThanOrEqual(2);
+    }
+  });
+
   it('takes another way round furniture, and gives up when nothing is clear', () => {
     const first = key(keys, 'in').pos, near = (p) => Math.hypot(p[0] - first[0], p[2] - first[2]) < 0.15 && Math.abs(p[1] - first[1]) < 0.3;
     const other = film({ ok: (p) => !near(p) });
