@@ -136,6 +136,15 @@ function shim({ fps, seed, audioSeconds }) {
     }
     window.AudioContext = CaptureAudioContext;
     window.webkitAudioContext = CaptureAudioContext;
+    // A source takes a missing or past time as "now" by the context's native clock, which stands at 0
+    // until the render, so those times are made the virtual "now".
+    for (const [proto, method] of [[window.AudioScheduledSourceNode, 'start'], [window.AudioScheduledSourceNode, 'stop'], [window.AudioBufferSourceNode, 'start']].map(([node, m]) => [node.prototype, m])) {
+      const native = proto[method];
+      proto[method] = function (when = 0, ...rest) {
+        const at = this.context instanceof CaptureAudioContext && when >= 0 ? Math.max(when, this.context.currentTime) : when;
+        return native.call(this, at, ...rest);
+      };
+    }
   }
   window.__capture = {
     // Renders the page's sound and returns [fromMs, fromMs + ms) of virtual time as a 16-bit stereo
