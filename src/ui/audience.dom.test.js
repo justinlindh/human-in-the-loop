@@ -105,7 +105,9 @@ describe('a launch campaign for a product that keeps breaking', () => {
     const fine = running(90);
     expect(brandHeld(fine.s, fine.product)).toBe('');
     const half = running(40);
-    expect(brandHeld(half.s, half.product)).toContain('at only 50%');
+    expect(brandHeld(half.s, half.product)).toContain('the launch campaign builds your name at only 50%');
+    expect(brandHeld(half.s, { ...half.product, health: 59.9 })).toContain('at only 99%');
+    expect(brandHeld(half.s, { ...half.product, health: 20.1 })).toContain('at only 1%');
     const none = running(10);
     expect(brandHeld(none.s, none.product)).toContain('isn\u2019t building your name');
     expect(text(open(marketingPanel, ctxFor(none.s)))).toContain('isn\u2019t building your name');

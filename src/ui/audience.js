@@ -113,8 +113,8 @@ export function toldLines(s, product, prev) {
 export function brandHeld(s, product) {
   const share = s ? campaignBrandShare(s, product) : null;
   if (share === null || share >= 1) return '';
-  return share <= 0 ? 'Too many problems: this campaign isn\u2019t building your name.'
-    : `Problems: this campaign builds your name at only ${Math.round(share * 100)}%.`;
+  return share <= 0 ? 'Too many problems: the launch campaign isn\u2019t building your name.'
+    : `Problems: the launch campaign builds your name at only ${Math.min(99, Math.max(1, Math.round(share * 100)))}%.`;
 }
 
 // Whether the campaign this product's last release started is still running.
