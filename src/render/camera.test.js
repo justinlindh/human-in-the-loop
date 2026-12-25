@@ -51,6 +51,36 @@ describe('closeUp', () => {
     expect(metrePx()).toBeCloseTo(60);
   });
 
+  it('is left by the player\'s own zoom without a jump', () => {
+    const on = {}, wheel = (deltaY) => on.wheel({ deltaY, preventDefault() {} });
+    rig = createCameraRig({ ...canvas, addEventListener: (name, f) => { on[name] = f; } });
+    rig.setBounds(box); rig.resize(390, 844);
+    rig.closeUp(at, 1.9, 200);
+    const there = rig.zoomGoal;
+    expect(there).toBeGreaterThan(rig.zoomMax);
+    wheel(-100);
+    expect(rig.zoomGoal).toBeCloseTo(there);
+    wheel(20);
+    expect(rig.zoomGoal).toBeLessThan(there);
+    expect(rig.zoomGoal).toBeGreaterThan(there * 0.95);
+    for (let i = 0; i < 20; i++) wheel(100);
+    for (let i = 0; i < 40; i++) wheel(-100);
+    expect(rig.zoomGoal).toBeCloseTo(rig.zoomMax);
+  });
+
+  it('shows whoever stands at the piece, but not somebody past the edge or under a panel', () => {
+    open(1920, 1080, 1);
+    rig.closeUp(at, 1.9, 60);
+    expect(rig.shows({ x: 1, z: 1 })).toBe(true);
+    expect(rig.shows({ x: 40, z: 1 })).toBe(false);
+    expect(rig.shows({ x: 1, z: 40 })).toBe(false);
+    const panel = { left: 700, right: 1200, top: 300, bottom: 800, width: 500, height: 500 };
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0 });
+    vi.stubGlobal('document', { querySelectorAll: () => [{ getBoundingClientRect: () => panel }] });
+    expect(rig.shows({ x: 1, z: 1 })).toBe(false);
+    delete canvas.getBoundingClientRect;
+  });
+
   it('goes past the player\'s closest zoom only for the size asked for', () => {
     open(390, 844, 1);
     rig.closeUp(at, 100, 0);

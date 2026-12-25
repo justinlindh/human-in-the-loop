@@ -1716,10 +1716,19 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     if (!partyAt.parent) group.add(partyAt);
     labels.banner?.(cause, partyAt);
   }
+  // Where somebody in a desk chair gets up to, a step behind it, or null where they have no room for that.
+  function besideChair(r) {
+    const nav = office.nav(), back = seatApproach(r.goal);
+    const at = nav.isBlocked(back.x, back.z, BODY_R) ? standClear(nav, back) : back;
+    // The jump and raised arms swing the head out past a cell-wide grid test: a neighbour's chair
+    // back closer than HEAD_LEAN_M keeps them cheering in their seat.
+    return at && (at === back || !brushesOther(r.goal, r.pos, at)) && Math.hypot(at.x - r.goal.x, at.z - r.goal.z) < PARTY_STAND_M && nav.room(at.x, at.z) >= HEAD_LEAN_M ? { x: at.x, z: at.z } : null;
+  }
+
   // Gets everybody in `crowd` cheering where they are, each as how(r, k) says: { t, delay, yaw(at), moment,
-  // stage, tick }, yaw(at) being where they look from a spot they step out to.
+  // stage, tick, to }, yaw(at) being where they look from a spot they step out to; to: a place they run to
+  // first.
   function cheerThere(crowd, how) {
-    const nav = office.nav();
     // Floor already spoken for, as { a, b } steps taken together: whoever isn't getting up from a desk
     // stays put, a passer-by who stops to cheer included; only someone walking on past is still on
     // their way. Each step out is added as it is chosen. Chairs back to back step out across each
@@ -1729,16 +1738,20 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     const stepClear = (a, b) => held.every((h) => [0, 0.25, 0.5, 0.75, 1].every((k) => Math.hypot(
       a.x + (b.x - a.x) * k - h.a.x - (h.b.x - h.a.x) * k, a.z + (b.z - a.z) * k - h.a.z - (h.b.z - h.a.z) * k) >= CELEBRATE_APART));
     crowd.forEach((r, k) => {
-      const { yaw, delay, stage, ...part } = how(r, k);
+      const { yaw, delay, stage, to, ...part } = how(r, k);
       const own = { anim: 'celebrate', ...part, stage: { beat: 'cheer', role: r.char.seated ? 'seated' : 'standing', ...stage } };
+      if (to) {
+        const spot = { x: to.x, z: to.z, yaw: yaw(to), anim: 'idle' };
+        r.temp = { ...own, goal: spot, back: true };
+        held.push({ a: { ...r.pos }, b: spot });
+        walkTo(r, spot, true);
+        return;
+      }
       if (r.char.seated && r.goal?.seated) {
         // From a desk chair the cheer is hidden behind its back: up out of the chair, a step behind
-        // it, then back to the seat.
-        const back = seatApproach(r.goal);
-        const at = nav.isBlocked(back.x, back.z, BODY_R) ? standClear(nav, back) : back;
-        // The jump and raised arms swing the head out past a cell-wide grid test: a neighbour's chair
-        // back closer than HEAD_LEAN_M keeps them cheering in their seat, as does anyone in the way.
-        if (at && stepClear(r.pos, at) && (at === back || !brushesOther(r.goal, r.pos, at)) && Math.hypot(at.x - r.goal.x, at.z - r.goal.z) < PARTY_STAND_M && nav.room(at.x, at.z) >= HEAD_LEAN_M) {
+        // it, then back to the seat. Anyone in the way keeps them in it.
+        const at = besideChair(r);
+        if (at && stepClear(r.pos, at)) {
           const spot = { x: at.x, z: at.z, yaw: yaw(at), anim: 'idle' };
           r.temp = { ...own, goal: spot, back: true };
           held.push({ a: { ...r.pos }, b: spot });
@@ -2286,7 +2299,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     burst: (p) => { if (!low()) fx.confetti(p.x, 1.2, p.z, { spread: 0.6, power: 0.8 }); },
   });
   const ambitionSteps = createAmbitionSteps({
-    office, recs, low, cheer: cheerThere, getYaw: () => rig?.yaw ?? Math.PI / 4, clear: (ready) => floorFree() && (ready || !standup),
+    office, recs, low, cheer: cheerThere, stands: besideChair, inPicture: (p) => rig?.shows?.(p) ?? true,
+    getYaw: () => rig?.yaw ?? Math.PI / 4, clear: (ready) => floorFree() && (ready || !standup),
     free: (r) => !r.hidden && !r.offstage && r.mode === 'placed' && !!r.goal && !r.goal.hidden && !LIE_ANIMS.has(r.goal.anim) && !taken(r) && !(r.temp && !r.path.length) && !r.staff.remote
       && r.staff.mood !== 'away' && r.staff.mood !== 'burnout' && roomToCelebrate(r),
     burst: (p) => { if (!low()) fx.confetti(p.x, 1.2, p.z, { spread: 0.6, power: 0.6 }); },

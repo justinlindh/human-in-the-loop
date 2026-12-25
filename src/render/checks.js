@@ -2862,6 +2862,30 @@ export function pieceTiles(R) {
   return best ? { x: best.x, y: best.y } : null;
 }
 
+// Whether the player really sees somebody cheer in this frame, arms included: { good, visible, why }. visible: the
+// share of their body with nothing in front of it. A hand counts when it is up, inside the window, and has no
+// furniture and nobody else in front of it.
+export function cheersSeen(R, id) {
+  const root = charOf(R.scene, id), { visible, hands, eyes } = R.probe(id), why = [];
+  if (visible < 0.75) why.push(`body ${visible}`);
+  const ray = new THREE.Raycaster(), solid = [];
+  R.scene.traverseVisible((o) => { if (o.isMesh && !o.userData.pickProxy) solid.push(o); });
+  const own = (o) => { for (let x = o; x; x = x.parent) if (x === root) return true; return false; };
+  const clearly = (m) => m?.visible !== false && !(m?.transparent && m.opacity < 0.5);
+  for (const hand of hands) {
+    const to = new THREE.Vector3(...hand), px = to.clone().project(R.camera);
+    if (to.y < eyes[1] - 0.12) why.push('hand down');
+    if (Math.abs(px.x) > 1 || Math.abs(px.y) > 1) { why.push('hand off screen'); continue; }
+    const from = new THREE.Vector3(px.x, px.y, -1).unproject(R.camera);
+    ray.set(from, to.clone().sub(from).normalize());
+    ray.far = from.distanceTo(to) - 0.02;
+    ray.layers.mask = R.camera.layers.mask;
+    const hit = ray.intersectObjects(solid, false).find((h) => !own(h.object) && clearly(Array.isArray(h.object.material) ? h.object.material[h.face?.materialIndex ?? 0] : h.object.material));
+    if (hit) why.push(`hand behind ${hit.object.name || hit.object.parent?.name || 'something'}`);
+  }
+  return { good: !why.length, visible, why };
+}
+
 // The first or second step of what the company is for (ambition-step.js), as if it had just been reached: its piece
 // stands in the office as that step leaves it, and the nearest cheer. passer: whether somebody is just walking past it.
 export async function setupAmbitionStep(R, S, { id = 'craft', stage = 1, passer = false } = {}) {

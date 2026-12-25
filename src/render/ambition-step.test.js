@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { STEP, cheerers, facing, shown } from './ambition-step.js';
+import { STEP, audience, cheerers, clearOfEach, facing, shown } from './ambition-step.js';
 
 const who = (id, x, z, more = {}) => ({ id, pos: { x, z }, goal: { yaw: 0 }, char: { seated: false }, ...more });
 const off = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
@@ -24,6 +24,34 @@ describe('who cheers for a step reached', () => {
       expect(off(shown(who('a', Math.sin(a), Math.cos(a)), at, cam), cam)).toBeLessThanOrEqual(STEP.show + 1e-6);
     }
   });
+});
+
+describe('who cheers once the player asks to see it', () => {
+  const at = { x: 0, z: 0 }, yaw = 0;   // the camera looks along -z, so x runs across the picture
+  const how = { free: () => true, stands: (r) => r.pos, seen: () => true, room: () => true, way: (r, p) => Math.hypot(r.pos.x - p.x, r.pos.z - p.z), yaw };
+  it('are those in full view where they are, not the nearest', () => {
+    const all = [who('behind', 1, 0), who('a', 2, 0), who('b', -3, 0), who('c', 4, 0), who('d', 5, 0)];
+    const cast = audience(all, at, { ...how, seen: (p) => p.x !== 1 });
+    expect(cast.map((c) => c.r.id)).toEqual(['a', 'b', 'c']);
+    expect(cast.every((c) => !c.to)).toBe(true);
+  });
+  it('run up to a place in view where fewer than two are', () => {
+    const cast = audience([who('a', 4, 0), who('b', -4, 0), who('c', 8, 0)], at, { ...how, seen: (p) => p.z > 1 });
+    expect(cast.map((c) => c.r.id).sort()).toEqual(['a', 'b']);
+    for (const c of cast) {
+      expect(c.to.z).toBeGreaterThan(1);
+      expect(c.far).toBeGreaterThan(0);
+    }
+    expect(clearOfEach(cast[0].at, cast[1].at, yaw)).toBe(true);
+  });
+  it('never stand in front of each other', () => {
+    expect(clearOfEach({ x: 0, z: 0 }, { x: 0.2, z: 1 }, yaw)).toBe(false);
+    expect(clearOfEach({ x: 0, z: 0 }, { x: 0.7, z: 0.4 }, yaw)).toBe(true);
+    expect(clearOfEach({ x: 0, z: 0 }, { x: 0.2, z: 2 }, yaw)).toBe(true);
+    expect(audience([who('a', 0, 2), who('b', 0.2, 3)], at, how)).toHaveLength(2);
+    expect(audience([who('a', 0, 2), who('b', 0.2, 3)], at, how).some((c) => c.to)).toBe(true);
+  });
+  it('are nobody where nobody can get into view', () => expect(audience([who('a', 2, 0)], at, { ...how, seen: () => false })).toEqual([]));
 });
 
 // The moment on the studio engine: the whole renderer, in a process of its own.
