@@ -21,7 +21,8 @@
 //                Its close camera is in swoops.js (CLOSING); without one it is seen from overhead.
 //   clear, makeWay, busy, sinceStaged: as in million.js
 //   burst(p)     confetti at a place
-//   -> { sync(state), land(events), update(dt), keepsOut(r), settle(), reset({ moved }), wanted, showing, active, debug }
+//   -> { sync(state), land(events), update(dt), posed(), keepsOut(r), settle(), reset({ moved }), wanted, showing, active, debug }
+//   posed()      once the people have moved: a scene's own posed(run), if it has one, puts what they hold in their hands
 //
 // `ambitionDone` is the whole signal. The cast walks up while the clock runs, and it stands still from the
 // first picture until state.ambition.closing is null again. UI hears window event hitl:ambitionScene
@@ -402,6 +403,7 @@ export function createAmbitionScenes({ office, recs, walkTo, parent, spotlights,
   }
   return {
     sync, land, update, keepsOut, settle, reset,
+    posed() { if (run && run.phase !== 'meet') run.scene.posed?.(run); },
     dispose() { reset(); for (const s of Object.values(scenes)) s.dispose(); },
     get active() { return !!run; },
     get wanted() { return !!due; },
@@ -410,7 +412,7 @@ export function createAmbitionScenes({ office, recs, walkTo, parent, spotlights,
     // Checks: what it is doing, who is in it and where, and the scene itself.
     get cast() { return cast().map((r) => ({ id: r.id, role: r.temp?.stage?.role, x: r.pos.x, z: r.pos.z, hands: r.char.probe().hands })); },
     get scene() { return run?.scene ?? null; },
-    get debug() { const at = home(); return { phase: run?.phase ?? null, t: +(run?.t ?? 0).toFixed(2), waiting: due ? +due.t.toFixed(1) : null, home: at && { x: at.x, z: at.z }, turn: run ? +wrap(run.yaw - getYaw()).toFixed(2) : null, flip: run?.flip ?? null, filmed: !!run?.filmed, who: cast().map((r) => r.id) }; },
+    get debug() { const at = home(); return { phase: run?.phase ?? null, t: +(run?.t ?? 0).toFixed(2), waiting: due ? +due.t.toFixed(1) : null, home: at && { x: at.x, z: at.z }, turn: run ? +wrap(run.yaw - getYaw()).toFixed(2) : null, flip: run?.flip ?? null, filmed: !!run?.filmed, lens: run?.keys?.at(-1).pos ?? null, who: cast().map((r) => r.id) }; },
     get extras() { return run?.extras ?? []; },
   };
 }
