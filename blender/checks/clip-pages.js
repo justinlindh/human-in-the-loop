@@ -129,9 +129,10 @@ export const millionPage = async () => {
   return C.runMillionChecks(window.__hitlRender, window.__HITL.state);
 };
 
-export const ambitionPage = async () => {
+// id: what the company is for, whose closing scene plays.
+export const ambitionPage = async ({ id } = {}) => {
   const C = await import('/src/render/checks.js');
-  return C.runAmbitionChecks(window.__hitlRender, window.__HITL.state);
+  return C.runAmbitionChecks(window.__hitlRender, window.__HITL.state, { id });
 };
 
 export const treePage = async () => {
@@ -253,6 +254,8 @@ export const OWN_PAGES = {
   'million-hq': { mock: 'hq', rig: false, fn: millionPage, prefix: 'hq:' },
   ambition: { mock: 'floor', rig: true, fn: ambitionPage },
   'ambition-hq': { mock: 'hq', rig: false, fn: ambitionPage, prefix: 'hq:' },
+  'ambition-heart': { mock: 'floor', rig: true, fn: ambitionPage, arg: { id: 'craft' } },
+  'ambition-heart-hq': { mock: 'hq', rig: false, fn: ambitionPage, arg: { id: 'craft' }, prefix: 'hq:' },
   'ambition-tree': { mock: 'floor', rig: true, fn: treePage, prefix: 'tree:' },
   'ambition-tree-hq': { mock: 'hq', rig: false, fn: treePage, prefix: 'tree-hq:' },
   'cart-garage': { mock: 'garage', rig: false, fn: cartPage, prefix: 'garage:' },

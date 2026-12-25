@@ -13,6 +13,12 @@
 //   a station that holds out a button: body and trim are an agent's own shapes (agents.js), button
 //   where a hand has to land (a point in root's space), press 0..1 how far the button is down, reach
 //   0..1 how far its arm is out.
+// createHeart(parts) -> { root, heart, pixel, gap, filled, row(k, bright, light), dispose }   for 'craft'
+//   root     the whole piece; heart: what turns and beats in it
+//   pixel    a copy of the last one, by its middle, for somebody to carry
+//   gap      where that belongs, a point in heart's space
+//   filled   whether it is there: set it, and one of the two is hidden
+//   row      line k, 0 (the lowest) to 4: bright 0 dull to 1 its own colour; light 0 dark, 1 lit, more for a flash
 
 import * as THREE from 'three';
 import { PALETTE as P } from './palette.js';
@@ -138,6 +144,36 @@ export function createButtonAgent({ body, trim }, { low = false } = {}) {
     root, say: face.write, press, reach,
     button: new THREE.Vector3(0, TRAY.y + 0.028 + CAP.h, REACH),
     dispose() { face.dispose(); for (const m of shell) m.dispose?.(); white.dispose(); tint.dispose(); body.dispose(); trim.dispose(); },
+  };
+}
+
+const DULL = 0.5, SHINE = 0.34;     // a pixel's own colour before it is lit, and how much of it glows once it is
+// What a colour glows with: the nearer it is to white, the less, or it would burn out next to the others.
+const glowOf = (c) => c.clone().multiplyScalar(1 - 0.85 * Math.min(c.r, c.g, c.b));
+export function createHeart(parts) {
+  const { heart, stage3_last_pixel: last } = parts, root = heart.parent, lines = [];
+  const add = (o, k) => o.traverse((m) => {
+    if (!m.isMesh) return;
+    const shared = m.material, own = shared.clone();
+    own.emissive = glowOf(shared.color);
+    m.material = own;
+    (lines[k] ??= []).push({ own, shared });
+  });
+  const row = (k, bright, light) => { for (const { own, shared } of lines[k]) { own.color.copy(shared.color).multiplyScalar(DULL + (1 - DULL) * bright); own.emissiveIntensity = SHINE * light; } };
+  // The copy is taken from the shared colours, so it is bright from the start.
+  heart.updateWorldMatrix(true, true);
+  const box = new THREE.Box3().setFromObject(last), gap = heart.worldToLocal(box.getCenter(new THREE.Vector3())), pixel = new THREE.Group(), copy = last.clone();
+  copy.position.sub(gap);
+  pixel.add(copy);
+  const bright = [];
+  copy.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); m.material.emissive = m.material.color.clone(); m.material.emissiveIntensity = SHINE; bright.push(m.material); } });
+  for (let k = 0; k < 5; k++) add(parts[`stage3_row${k + 1}`], k);
+  add(last, 3);
+  return {
+    root, heart, pixel, gap, row,
+    set filled(on) { last.visible = on; pixel.visible = !on; },
+    get filled() { return last.visible; },
+    dispose() { pixel.removeFromParent(); for (const m of [...bright, ...lines.flat().map((l) => l.own)]) m.dispose(); },
   };
 }
 
