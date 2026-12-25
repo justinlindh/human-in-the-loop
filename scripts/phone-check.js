@@ -1715,6 +1715,29 @@ const CHECKS = {
       await tap(page.locator('.hud-riskkey'));
       await wait(page, 300);
     }
+    // The smallest phone on its side, with "who is it for" asked: every answer reads and Start can be had.
+    await page.setViewportSize({ width: 568, height: 320 });
+    await page.evaluate(async () => { (await import('/src/sim/balance.js')).B.audience.enabled = true; });
+    await wait(page, 500);
+    try {
+      // A picked picture redraws the form, which brings the slot the rule adds.
+      await tap(page.locator('.hud-pictures .hud-tile:visible:not(:disabled)').first());
+      await wait(page, 300);
+      await tap(page.locator('.hud-slot:visible', { hasText: 'For whom' }).first());
+      await wait(page, 400);
+      const names = await page.evaluate(() => [...document.querySelectorAll('.whotiles .hud-tile > b')]
+        .map((b) => ({ name: b.textContent, lines: Math.round(b.getBoundingClientRect().height / parseFloat(getComputedStyle(b).lineHeight || '16')) })));
+      if (names.length !== 3) fails.push('568x320: the three answers to who it is for are not offered');
+      for (const n of names) if (n.lines > 1) fails.push(`568x320: "${n.name}" breaks over ${n.lines} lines`);
+      await tap(page.locator('.whotiles .hud-tile', { hasText: 'Companies' }));
+      await wait(page, 500);
+      const go = page.locator('.hud-figures .btn.go:visible').first();
+      await go.scrollIntoViewIfNeeded();
+      await wait(page, 300);
+      await shot('startbar-568');
+      if (!await shown('.hud-figures .btn.go')) fails.push('568x320: Start building cannot be brought into view');
+      else if (await go.isDisabled()) fails.push('568x320: Start building stays grey with everything picked');
+    } catch { fails.push('568x320: who it is for cannot be picked'); await shot('startbar-568'); }
     return { fails };
   },
 

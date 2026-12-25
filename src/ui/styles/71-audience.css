@@ -27,6 +27,13 @@
   .hitl .hud-pictures .whotiles .hud-tileart .ic { --is: 2.75 !important; }
   .hitl .hud-tiles.whotiles .hud-tile { padding-block: 0.2em; gap: 0.15em; }
 }
+/* The smallest sideways phones are too narrow for three abreast without breaking the names, so the three stand
+   one over another, art beside words. */
+@media (max-height: 360px) {
+  .hitl .hud-tiles.whotiles { grid-template-columns: minmax(0, 1fr); }
+  .hitl .hud-tiles.whotiles .hud-tile { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-items: start; column-gap: 0.5em; row-gap: 0.15em; padding: 0.3em 0.4em; }
+  .hitl .hud-tiles.whotiles .hud-tileart { grid-row: span 2; }
+}
 .hitl .hud-adunder { display: none; font-style: normal; font-weight: 700; white-space: nowrap; color: var(--ink); }
 /* A figure that is a warning keeps the warning's colour. */
 .hitl .hud-figures b.bad-t, .hitl .hud-figures .hud-adunder.bad-t, .hitl .hud-warning.bad-t, .hitl .hud-riskline.bad-t { color: var(--bad); }

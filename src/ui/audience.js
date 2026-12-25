@@ -52,8 +52,8 @@ export function askRow(label, met) {
   return el;
 }
 
-// A missed strength also says what the product has, so the gap is readable.
-const askSaid = (a, angle) => (a.key === 'strength' && a.met === false && a.have !== null && a.have !== undefined
+// A strength also says what the product has, so the amount it needs never reads as the amount it has.
+const askSaid = (a, angle) => (a.key === 'strength' && a.have !== null && a.have !== undefined
   ? strengthFigure(a) : askLabel(a, angle));
 
 export const askList = (asks, angle) => h('span.asks', null, ...asks.map((a) => askRow(askSaid(a, angle), a.met)));
