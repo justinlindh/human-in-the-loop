@@ -1,9 +1,13 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { ROCKET_MODEL } from './ambition-pieces.js';
 
 // The closing scene of what the company is for on the studio engine: the whole renderer, in a process of its own.
 const ROOT = resolve(__dirname, '../..');
+// Without its model a piece has no scene to play.
+const modelled = existsSync(resolve(ROOT, `public/models/${ROCKET_MODEL}.glb`));
 function play() {
   return `
   const at = (p) => import(${JSON.stringify(`file://${ROOT}/`)} + p);
@@ -57,7 +61,7 @@ describe('the marks over heads and the closing scene', () => {
     if (!line) throw new Error(`no result: ${p.stderr.slice(-2000)}`);
     out = JSON.parse(line.slice(4));
   }, 180000);
-  it('are there until the scene begins, gone until the ending is answered, and back after it', () => {
+  it.skipIf(!modelled)('are there until the scene begins, gone until the ending is answered, and back after it', () => {
     expect(out.before).toBe(true);
     expect(out.phases).toEqual({ meet: [true], play: [false], settled: [false] });
     expect(out.after).toEqual({ mark: true, phase: null });
