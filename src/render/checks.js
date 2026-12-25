@@ -980,6 +980,35 @@ export async function runPartyCheck(R, S, { dt = 1 / 30 } = {}) {
   return { name: 'waffle:crowd', pass: p.watchers.length === 3 && behind === 0 && inside === 0 && guests.pass, watchers: p.watchers.length, behindTable: behind, insideFurniture: inside, guests };
 }
 
+// A Waffle Party, a music night and a lockdown each dim the room, by day and after dark, on every
+// quality: every light that was on before the scene goes down by at least its share, and comes back
+// once it is over.
+const DIMMED = { party: 0.35, dance: 0.35, lockdown: 0.7 };      // the most of a light that may be left
+export async function runDimCheck(R, S, { dt = 1 / 30 } = {}) {
+  const lights = [];
+  R.scene.traverse((o) => { if (o.isLight) lights.push(o); });
+  const step = (s) => { for (let t = 0; t < s; t += dt) { R.sync(S); R.advance(dt); } };
+  const read = () => lights.map((l) => (l.visible ? l.intensity : 0));
+  const scenes = {
+    party: [() => R.handleEvents([{ type: 'incentive', staffId: S.staff[0].id, reward: 'waffle_party' }], S), () => R.incentives.reset()],
+    dance: [() => R.handleEvents([{ type: 'incentive', staffId: S.staff[0].id, reward: 'music_night' }], S), () => R.incentives.reset()],
+    lockdown: [() => { S.lockdown = { since: S.week, until: S.week + 9 }; }, () => { S.lockdown = null; }],
+  };
+  const was = S.lockdown, bad = [], left = {};
+  for (const quality of ['low', 'medium', 'high']) for (const [when, hour] of [['day', 0.45], ['night', 0.95]]) for (const [name, [start, end]] of Object.entries(scenes)) {
+    R.setQuality(quality); R.setTimeOfDay(hour); step(0.2);
+    const lit = read();
+    start(); step(5);
+    const now = read(), share = Math.max(...lit.map((v, i) => (v > 0 ? now[i] / v : 0)));
+    end(); step(0.2);
+    const back = read().every((v, i) => Math.abs(v - lit[i]) < 0.01);
+    left[`${name} ${when} ${quality}`] = +share.toFixed(2);
+    if (!(share <= DIMMED[name]) || !back) bad.push(`${name}, ${when}, ${quality}: ${Math.round(100 * share)}% of a light left${back ? '' : ', and the lights stay down'}`);
+  }
+  S.lockdown = was;
+  return { name: 'dim:room', pass: !bad.length, bad, left };
+}
+
 // Music night follows the track (audio's hitl:musicTrack { genre, seconds, startsIn }): the dance
 // lasts until the music ends, and 15 s without an announcement.
 export async function runDanceLengthCheck(R, S, { dt = 1 / 30 } = {}) {

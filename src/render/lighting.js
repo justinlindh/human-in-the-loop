@@ -10,6 +10,7 @@ const SUN_DAY = 3.7, SUN_NIGHT = 0.55;      // a strong key over a dim fill, so 
 const FILL_DAY = 0.48, FILL_NIGHT = 0.5;
 const FILL_LOW = 1.8;                     // Low has no reflections (reflections.js), so its fill makes up their light
 const LAMP_NIGHT = 9;
+const LAMP_DIM = 0.48; // the share of the lamps' light lost for each step a scene dims the room (setSkeleton)
 const BOUNCE_NIGHT = 0.9;               // lamplight off the floor, so the backs of walls and chairs aren't black
 const LEAST_NIGHT = 0.85;                 // the least light people are seen by (bake.js)
 
@@ -80,6 +81,7 @@ export function createLighting(scene, { shadowSize = 2048 } = {}) {
   // recompiles materials once.
   let spots = [];
   let budget = INTERIOR_COUNT;
+  let dimK = 0;                             // setSkeleton
   function mergeSpots(points, n) {
     if (points.length <= n) return points;
     const xs = points.map((p) => p.x), zs = points.map((p) => p.z);
@@ -107,7 +109,7 @@ export function createLighting(scene, { shadowSize = 2048 } = {}) {
     });
   }
   function setLamps() {
-    const lamp = THREE.MathUtils.lerp(0, LAMP_NIGHT, THREE.MathUtils.smoothstep(env.night, 0.2, 0.9));
+    const lamp = THREE.MathUtils.lerp(0, LAMP_NIGHT, THREE.MathUtils.smoothstep(env.night, 0.2, 0.9)) * Math.max(0, 1 - LAMP_DIM * dimK);
     interior.forEach((l, i) => { l.intensity = interiorSpots[i] ? lamp * (interiorSpots[i].power ?? 1) : 0; });
   }
   function setInteriorLights(points) {
@@ -198,11 +200,12 @@ export function createLighting(scene, { shadowSize = 2048 } = {}) {
     if (tone) eraWarm.copy(C(tone[0]));
     applyAlarm();
   }
-  // Lockdown skeleton crew: the fill and sun drop a little while the office is empty.
-  let dimK = 0;
+  // The room dimmed for a scene: 1 while the office is empty in a lockdown, nearly 2 at a party. The
+  // lamps go down with the sun and the fill, since they are what lights the room after dark.
   function setSkeleton(k) {
     if (Math.abs(k - dimK) < 0.01) return;
     dimK = k;
+    setLamps();
     applyAlarm();
   }
   let fillGain = 1;
