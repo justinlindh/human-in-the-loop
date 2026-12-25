@@ -2988,17 +2988,28 @@ async function playClosing(R, S, { id, close, dt, blocked = false }) {
   }
   const { phase, filmed } = R.ambition.debug, scene = R.ambition.scene;
   if (phase === 'settled') {
+    out.hanging = leftHanging(R, S, people.map((c) => c.id));
     const cam = filmed && R.swoop.active ? R.swoop.camera : R.camera;
     own.last(out, { R, scene, lens: (at) => (cam === R.camera ? R.camera.getWorldDirection(new THREE.Vector3()).negate() : cam.getWorldPosition(new THREE.Vector3()).sub(at)) });
   }
   return { out, phase, filmed, people: people.length, frame };
 }
 
-// The ending is answered: whether anything of the scene is still there three seconds later.
+// Who still shows at furniture that has given way for a picture, but for the `cast`, and whose nameplate.
+function leftHanging(R, S, cast) {
+  const gone = [...R.office.placed.values()].filter((e) => e.yields).map((e) => e.target), plates = R.scene.getObjectByName('nameplates'), at = new THREE.Vector3();
+  const near = ({ x, z }, m) => gone.some((t) => Math.abs(x - t.x) < t.w / 2 + m && Math.abs(z - t.z) < t.h / 2 + m);
+  const who = S.staff.filter((p) => { const root = cast.includes(p.id) ? null : charOf(R.scene, p.id); return root?.visible && near(root.position, 0.5); }).map((p) => p.id);
+  const pts = plates?.geometry.attributes.position;
+  for (let i = 0; i < (pts?.count ?? 0); i++) if (near(at.fromBufferAttribute(pts, i), 0)) return [...who, 'a nameplate'];
+  return who;
+}
+
+// The ending is answered: whether anything of the scene is still there three seconds later, or anybody missing.
 function answerClosing(R, S, id, frame) {
   S.ambition = { ...S.ambition, closing: null };
   for (let i = 0; i < 90; i++) frame();
-  return CLOSING_CHECKS[id].left.some((name) => R.scene.getObjectByName(name)) || S.staff.some((p) => R.walkOf(p.id)?.temp?.moment === 'ambition') || !!R.spotlight() || !!R.office.current.ambition?.parts;
+  return S.staff.some((p) => { const w = R.walkOf(p.id); return w && !w.hidden && charOf(R.scene, p.id)?.visible === false; }) || CLOSING_CHECKS[id].left.some((name) => R.scene.getObjectByName(name)) || S.staff.some((p) => R.walkOf(p.id)?.temp?.moment === 'ambition') || !!R.spotlight() || !!R.office.current.ambition?.parts;
 }
 
 // Puts a bookcase as near half way between a camera and the piece as there is room for one that stands in its
@@ -3019,7 +3030,8 @@ function shelfBefore(R, S, placedTransform, lens, at, people) {
 }
 
 // A closing scene in each of the four views, with the close camera and without. Nobody in the scene stands in
-// furniture, in the piece or in each other; the close camera goes through nothing; once the ending is answered
+// furniture, in the piece or in each other; the close camera goes through nothing; nobody is left sitting on air
+// where a desk gave way to it; once the ending is answered
 // nothing of it is left and the piece is the office's again; and what CLOSING_CHECKS asks of it holds. Then
 // once more with a bookcase in front of the last picture, which gives way and is whole again afterwards.
 export async function runAmbitionChecks(R, S, { id = 'growth', dt = 1 / 30 } = {}) {
@@ -3027,8 +3039,8 @@ export async function runAmbitionChecks(R, S, { id = 'growth', dt = 1 / 30 } = {
   for (let i = 0; i < 240; i++) { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); }
   for (let view = 0; view < 4; view++) for (const close of [true, false]) {
     const { out, phase, filmed, people, frame } = await playClosing(R, S, { id, close, dt }), { ok, ...own } = CLOSING_CHECKS[id].row(out, extra), left = answerClosing(R, S, id, frame);
-    const pass = phase === 'settled' && filmed === close && people >= 3 && out.inside < 0.01 && out.piece < 0.01 && out.pair < 0.01 && !out.through && !left && ok;
-    results.push({ name: `moment:ambition:${id}-${close ? 'close' : 'overhead'}-${view}`, pass, phase, filmed, seconds: +(out.frames / 30).toFixed(2), people, insidePct: pct(out.inside), piecePct: pct(out.piece), pairPct: pct(out.pair), by: out.by, ...own, cameraThrough: out.through, left });
+    const pass = phase === 'settled' && filmed === close && people >= 3 && out.inside < 0.01 && out.piece < 0.01 && out.pair < 0.01 && !out.through && !out.hanging?.length && !left && ok;
+    results.push({ name: `moment:ambition:${id}-${close ? 'close' : 'overhead'}-${view}`, pass, phase, filmed, seconds: +(out.frames / 30).toFixed(2), people, insidePct: pct(out.inside), piecePct: pct(out.piece), pairPct: pct(out.pair), by: out.by, ...own, cameraThrough: out.through, hanging: out.hanging, left });
     if (close) continue;
     R.rotateView(1);
     for (let i = 0; i < 150; i++) frame();

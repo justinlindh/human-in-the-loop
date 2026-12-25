@@ -1893,7 +1893,13 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     setWaiting,
     mergeWaiting() { startBatch({ waiting: true }); },
     stand: (id) => waits.delete(id),
-    waiting: (id) => waits.has(id),
+    // Not there to be seen, so nothing may stand on it: still being put up, or given way to a picture (clearFor).
+    waiting: (id) => waits.has(id) || !!placed.get(id)?.yields,
+    // Whether somebody at p, on the floor, is at something that has given way: in its chair, on it or right by it.
+    gaveWay(p, by = 0.5) {
+      for (const { yields, target: t } of placed.values()) if (yields && Math.abs(p.x - t.x) < t.w / 2 + by && Math.abs(p.z - t.z) < t.h / 2 + by) return true;
+      return false;
+    },
     // A placed item's model again, before its meshes are merged.
     unmerged(id) { const e = placed.get(id); return e ? buildPlacedModel(e, cur.stage, screens, e.seed, era, artEra) : null; },
     // Builders for these items (an item id, or a model name with its level) as they would look bought now,

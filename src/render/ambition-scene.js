@@ -122,6 +122,14 @@ export function regroup(c, { yaw, flip, layout, keys }, free, shows = () => true
   return crowd({ layout, at, free, shows, least, wide, lenses: keys.slice(-2).map((k) => lensOf(c, yaw, flip, k)) }).slice(0, most).map(at);
 }
 
+// The others of a way found by arrange() who aren't right behind the piece as the overhead camera sees it from
+// `yaw`: all of them where too few are left without those.
+export function besides(c, { yaw: facing, flip, others }, yaw, { least = LEAST, wide = WIDE.piece } = {}) {
+  const at = ({ x, z }) => layoutOf(c, facing, flip, [x, 0, z]), lens = at({ x: c.x + sin(yaw) * SIGHT_M, z: c.z + cos(yaw) * SIGHT_M });
+  const seen = others.filter((p) => !hides({ side: 0, deep: 0 }, at(p), lens, wide));
+  return seen.length < least ? others : seen;
+}
+
 // Who stands where round a piece at c, for a camera at `yaw`: free(p, r) says whether a body of that radius
 // fits at p, cost(layout) what a layout has against it, shows(lens, p) whether the last picture's camera
 // sees somebody at p past the furniture.
@@ -201,7 +209,8 @@ export function createAmbitionScenes({ office, recs, walkTo, parent, spotlights,
         }
       }
     }
-    return arrange(c, view, free, { places, cost: (q) => 1.2 * unseen(q), turns: [...TURNS, ...QUARTER] })[0] ?? null;
+    const [best = null] = arrange(c, view, free, { places, cost: (q) => 1.2 * unseen(q), turns: [...TURNS, ...QUARTER] });
+    return best && { ...best, others: besides(c, best, view, places) };
   }
 
   function call(at, spot) {
@@ -293,6 +302,12 @@ export function createAmbitionScenes({ office, recs, walkTo, parent, spotlights,
       for (const k of [-WIDE.arms, 0, WIDE.arms]) for (const y of [0.25, 0.8]) points.push([p.x + (z / l) * k, y, p.z - (x / l) * k]);
     }
     office.clearFor(s.keys.slice(-2).map((k) => k.pos), points, s.at.group);
+    goAlong(s);
+  }
+  // Whoever is at furniture that has given way goes with it, those who get there later included.
+  function goAlong(s) {
+    if (!s.cleared) return;
+    for (const r of recs.values()) if (!r.hidden && !r.offstage && !cast().includes(r) && office.gaveWay(r.pos)) s.hide(r);
   }
   // The last picture stands: by itself, or because the player pressed something on the way.
   function settle() {
@@ -363,7 +378,7 @@ export function createAmbitionScenes({ office, recs, walkTo, parent, spotlights,
       else if (run.phase !== 'meet') {
         for (const r of run.leaving) if (!r.path.length || !inShot(r.pos)) run.leaving.delete(r);
         run.scene.step(run, dt);
-        if (run.t >= run.keys?.at(-3).t - GIVES_S) giveWay(run);
+        if (run.cleared) goAlong(run); else if (run.t >= run.keys?.at(-3).t - GIVES_S) giveWay(run);
         if (run.t >= run.scene.beats.settled) settle();
       } else if (cast().every((r) => !r.path.length) && clear()) {
         run.ready += dt;

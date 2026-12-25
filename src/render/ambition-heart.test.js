@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { HEART_BEATS as B, HEART_SHOT as SHOT, HEART_SPOTS as SPOTS } from './ambition-beats.js';
 import { HEART_PLACES, pulseAt, starAt, whereAt } from './ambition-heart.js';
-import { arrange, layoutOf, regroup, spotAt } from './ambition-scene.js';
+import { arrange, besides, layoutOf, regroup, spotAt } from './ambition-scene.js';
 import { heartShot } from './swoop.js';
 import { MOMENT_KINDS } from './spotlight-kinds.js';
 
@@ -89,6 +89,14 @@ describe('who watches the heart', () => {
         if (p.z > see({ side: 0, deep: 0 }, 0.8).z) expect(p.x + half < Math.min(...heart) || p.x - half > Math.max(...heart)).toBe(true);
       }
     }
+  });
+
+  it('has nobody right behind the heart seen from above either, unless there would be too few', () => {
+    const from = { x: Math.sin(YAW), z: Math.cos(YAW) }, put = (back, side) => ({ x: AT.x - from.x * back + from.z * side, z: AT.z - from.z * back - from.x * side });
+    const behind = put(1.9, 0.3), beside = [put(1.9, 1.6), put(0.4, -1.8)], before = put(-2, 0);
+    const kept = (others) => besides(AT, { ...way, others }, YAW, HEART_PLACES);
+    expect(kept([behind, ...beside, before])).toEqual([...beside, before]);
+    expect(kept([behind])).toEqual([behind]);
   });
 });
 
