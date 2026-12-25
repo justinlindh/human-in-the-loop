@@ -1467,6 +1467,8 @@ audienceFit(state, target, audience) -> { met, asks } | null   // pure export; n
 audienceCampaign(state, audience) -> { name, cost, hypeWeeks, brandWeeks, hype, brand }   // pure export: what the campaign of a product started today would be
 // name: the period's own name for it, which can be another one by the launch. cost: the price if building starts now, whole dollars, one week of income but never less than the minimum. hype, brand: totals before the fit and the marketers
 
+campaignBrandShare(state, product) -> number | null   // pure export: the share of its brand the product's launch campaign is building now, 0 to 1, by the product's health; null while no launch campaign is running. An update's campaign isn't one
+
 { type: 'launch', ..., prevAudienceFit }   // the product's audienceFit from before this release, the whole object, so UI can say which ask changed; null on a first launch, and at an update when no release had counted it yet
 
 campaigns: [{ id, channel, audience, name, strength, productId, projectId, weeksLeft }]
@@ -1480,6 +1482,7 @@ campaigns: [{ id, channel, audience, name, strength, productId, projectId, weeks
 - **Before the start:** UI picks nobody for the player and holds the start button until they choose. `fillInProduct` also returns `audience`: 'everybody' for a 'starter' pair, null for the others. The price stands next to the start button as an exact number: `startProject` saves it on the project, and the launch charges that and nothing else, whatever the company earns by then.
 - **While it is being built,** `audienceFit(state, project, project.audience)` moves with the work, so UI can show "Polish 22%, needs 27%". The project's card repeats `audienceCost`. An update's project keeps `audience` null, because the audience belongs to the product: UI passes the product's.
 - **At a first launch,** the fit is counted, saved on the product, and the campaign is paid at the project's `audienceCost` and starts in that same week. This holds from the very first product on, whether Marketing has unlocked or not. The launch starts at 0 hype. A project in an older save that already has `bankedHype`, or a campaign running on it, keeps both for its launch. Without the cash it doesn't run, nothing is paid, and the product still sells by its fit. It is never refused and never asks.
+- **A launch campaign builds brand only as far as its product works:** nothing at health 20 or below, all of it from 60, a straight line between. The hype doesn't depend on it. UI shows a line about it only while the share is under 1.
 - **At an update,** the fit is counted again and a free, smaller campaign runs. The audience stays the same. The build card that says the update shipped also says how these people take it now, by comparing `product.audienceFit` with the event's `prevAudienceFit`.
 - **'first'** means the company has no other product of that category on sale. The product itself never counts against it.
 - **The launch card and the product page show `product.audienceFit`,** the fit it is selling with, not a fresh count. It is saved before the `launch` event goes out, so a card opened later, or after a load, says the same as on the day.
@@ -1531,6 +1534,7 @@ Status = {
     pays,        // false when this step has paid before, so reaching it pays nothing
   }],
   stage,         // 0..3
+  noRoom,        // true: a step is reached, but the office has no free place for the piece; false at stage 0 and once it stands
   next,          // index of the step to show with the goals: the first that isn't reached and doesn't wait, else the first that isn't reached; null when all three are
   dialTooHigh,   // true: 'craft' is picked and the engineering dial is above 50%
   wontCount,     // project ids that no longer count for 'craft' because agents did too much of them, and could have counted otherwise; [] for the other three
@@ -1559,7 +1563,13 @@ ambitionScore(state) -> number        // pure export: 1.1 once finished has an e
 - **Steps can be reached in any order.** The office piece grows with `stage`, never with the number of the row. A step that is reached stays reached, also when people leave or an incident comes.
 - **Two steps in one week** give two events, in the order of the rows. When the last missing one is among them, `ambitionDone` comes last.
 - **The sim pays the money and writes the founder's chat line** in the tick that emits the event. UI makes the notice from the event. The sim sends no toast.
-- **In the office,** render draws the piece of `state.ambition.id` at `state.ambition.stage`, nothing at 0, and a trophy for each entry in `finished`. The sim gives no place for either: they aren't in `office.props` or `office.placed`, and they block no tile.
+- **In the office,** the piece is one entry in `office.placed` with `itemId: 'ambition_piece'`, 2 x 2 tiles at every stage, always level 1. Render reads what to draw from `state.ambition.id` and `state.ambition.stage`, never from the entry. A trophy hangs for each entry in `finished`; the sim gives no place for those.
+  - **When it comes:** in the tick `stage` goes from 0 to 1, before `ambitionStep` goes out. It passes the same check furniture does: the door stays clear and every desk can be reached.
+  - **Where:** of the free 2 x 2 spots, the one nearest the back corner (smallest x + y) whose four tiles along the two sides facing the starting camera (higher x and higher y) are free and can be walked to. Without such a spot, the nearest free one. The tiles beside it aren't reserved.
+  - **What the player can do with it:** move it for free, like furniture. Buying it is refused with 'Not available', upgrading with 'Nothing to upgrade' and selling with 'This one stays'. It costs nothing, has no effect and no adjacency, and counts nowhere items are counted. `ITEMS.ambition_piece` has `kind: 'ambition'`: lists of what can be bought go by `kind` and leave it out.
+  - **No room:** nothing is placed, and the sim tries again every week and right after furniture is moved or sold or the office changes. Meanwhile `noRoom` is true, and Reports says "No room for it in the office yet: free 2 by 2 tiles".
+  - **After an office move** it is placed anew by the same rule, once the rest has its places. An HQ expansion leaves it where it is.
+  - **After a change of mind** it goes at once, and the next one comes with its own first step.
 - **The closing scene** works as the first $1M month does: render waits for a free place, holds the clock while it plays, and lets a press skip it. UI then shows the ending with "Keep going", and with "Retire here" while `retireOptions(state).ambition.ok`. A game loaded with `closing` set shows the ending without the scene. The sim itself never stops for it.
 - **Before year 10** "Retire here" waits in Reports, with the reason from `retireOptions`. It stays open for the rest of the game, also after a change of mind.
 - **A change of mind** is possible once 52 weeks have passed since the pick or the last change. While it isn't, the button says from when, with the date of `change.week`. `count`, `target`, `week`, `since`, `base` and `stage` start again, with the values of that week. `paidSteps` and `finished` stay. Purpose drops to the new answer's starting value if it was higher, its `tests` stay, and the card's small effects don't run again.
