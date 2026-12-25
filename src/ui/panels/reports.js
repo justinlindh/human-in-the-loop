@@ -20,6 +20,7 @@ import { debtReadout, fmtRate } from '../debtFlow.js';
 import { inventoryView, hasInventory } from './inventory.js';
 import { stockLine } from './boxedOrder.js';
 import { createWire } from '../hud/beads.js';
+import { moonshotSection, moonshotStatus } from '../hud/moonshot.js';
 
 const money = (v) => fmtMoney(v);
 const num = (v) => fmtNum(v);
@@ -108,7 +109,7 @@ export function reportsPanel(ctx, arg) {
     const o = retireOptions(s);
     syncIpo(s, o);
     const r = s.rival;
-    const sig = `${s.flags?.dotcom?.phase}|${o.ipo?.ok}|${o.acquired?.ok}|${o.acquired?.by}|${s.flags?.anniversaryScore}|${r ? `${r.status}${Math.round((r.strength ?? 0) / 5)}` : ''}|${s.purpose ? `${s.purpose.mission}${Math.round(s.purpose.value ?? 0)}${s.purpose.tests?.length}` : ''}`;
+    const sig = `${s.flags?.dotcom?.phase}|${o.ipo?.ok}|${o.acquired?.ok}|${o.acquired?.by}|${s.flags?.anniversaryScore}|${r ? `${r.status}${Math.round((r.strength ?? 0) / 5)}` : ''}|${s.purpose ? `${s.purpose.mission}${Math.round(s.purpose.value ?? 0)}${s.purpose.tests?.length}` : ''}|${JSON.stringify(moonshotStatus(s))}`;
     if (sig === retireSig) return;
     retireSig = sig;
     const anniv = s.flags?.anniversaryScore;
@@ -117,6 +118,7 @@ export function reportsPanel(ctx, arg) {
       s.founding?.startMode === 'takeover' ? h('div.card.small', { text: `${ERA_STARTS[s.founding.takeoverEra]?.name ?? s.founding.takeoverEra} takeover at company week ${s.founding.takeoverWeek} · ${s.founding.takeoverBot} predecessor · score x${s.founding.eraScoreMult}` }) : null,
       s.flags?.dotcom ? h('div.card.small', { text: `Dot-com chapter: ${s.flags.dotcom.phase}. ${s.flags.dotcom.recovered ? 'Normal demand has resumed.' : 'Ship during the boom and keep runway for the bust. Recovery preserves your company for the next chapter.'}` }) : null,
       Number.isFinite(anniv) ? h('div.card.annivcard', null, icon('award', { size: 22 }), h('b', { text: 'Anniversary score' }), h('b.num.big', { text: fmtNum(anniv) }), h('span.small.muted', { text: s.founding?.earlyChapters?.length ? 'Locked in at the career checkpoint. You kept going.' : 'Locked in at 20 years. You kept going.' })) : null,
+      moonshotSection(s, ctx.act),
       purposeCard(s),
       rivalCard(s),
       retireBanner(ctx, s)].filter(Boolean));

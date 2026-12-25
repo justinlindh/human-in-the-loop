@@ -6,6 +6,7 @@ import { portrait, roleChip } from '../widgets.js';
 import { choiceView, totals, shortAmount, hintBeyond } from './model.js';
 import { meaningShown } from '../v2content.js';
 import { isRenewalQuestion, renewalCard } from './renewal.js';
+import { isMoonshot, moonshotCard } from './moonshot.js';
 import { backUpTitle, recoveryText, tookText } from '../incident.js';
 
 // What the incident behind a postmortem question was: the product, how long, and what it took.
@@ -82,23 +83,29 @@ export function createQuestion({ root, choose, onPreview, resolutionFor = () => 
     onPreview(i < 0 ? null : views[i]);
   }
 
-  let picking = false;
-  function renewal(s, d) {
+  // A card with its own figures draws its own answers.
+  function own(parts) {
     big = false;
     buttons = [];
     previewing = -1;
     el.classList.remove('hud-band', 'hud-looking');
     scroller = el;
-    el.replaceChildren(...renewalCard(s, d, {
+    el.replaceChildren(...parts, below);
+    requestAnimationFrame(more);
+  }
+
+  let picking = false;
+  function renewal(s, d) {
+    own(renewalCard(s, d, {
       choose, picking,
       redraw: (on) => { picking = on; renewal(latest, d); },
-    }), below);
-    requestAnimationFrame(more);
+    }));
   }
 
   function build(s, d) {
     picking = false;
     if (isRenewalQuestion(d)) { renewal(s, d); return; }
+    if (isMoonshot(d)) { own(moonshotCard(s, d, { choose })); return; }
     const parts = sim.choiceEffects?.(s, d) ?? [];
     const here = new Set(s.staff.map((p) => p.id));
     views = d.choices.map((c, i) => choiceView(parts[i] ?? [], here, meaningShown(s)));
@@ -227,7 +234,7 @@ export function createQuestion({ root, choose, onPreview, resolutionFor = () => 
       if (!shown) return false;
       const n = Number(e.key);
       // A renewal card's numbers press its own buttons, so "Another one" turns the card instead of answering.
-      if (isRenewalQuestion(shown)) {
+      if (isRenewalQuestion(shown) || isMoonshot(shown)) {
         const b = el.querySelectorAll('.hud-choice')[n - 1];
         if (b) b.click();
         return !!b;
