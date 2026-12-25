@@ -29,6 +29,7 @@ import { speechMax } from '../src/render/speech-budget.js';
 import { createYakPacer, importantChat } from '../src/yak-pacing.js';
 import { PIP_SYSTEMS } from '../src/ui/unlockPips.js';
 import { quietNewLaunch } from '../src/ui/launchCard.js';
+import { productCauses } from '../src/sim/causes.js';
 
 // Modelled human time, in real seconds. Each range is [min, max], drawn uniformly.
 const HUMAN = {
@@ -185,9 +186,43 @@ const pct = (arr, p) => (arr.length ? arr[Math.min(arr.length - 1, Math.floor(p 
 const r1 = (x) => (x === null || x === undefined ? null : Math.round(x * 10) / 10);
 const r2 = (x) => (x === null || x === undefined ? null : Math.round(x * 100) / 100);
 
-export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player = 'batch', minutes = null, weeks = null, frame = 1 / 30, weekSeconds = WEEK_SECONDS, spotlights = true, startEra } = {}) {
+// Updates started per hour of play by how many products were live, with what each cost in the menus.
+function updateStats({ started, offeredAfterWeeks, anyAfterWeeks, cardsOffered, seconds }) {
+  const sizeOf = (n) => (n <= 4 ? 'up to 4' : n <= 12 ? '5 to 12' : '13 or more');
+  const bySize = Object.fromEntries(Object.entries(seconds).map(([size, s]) => {
+    const list = started.filter((u) => sizeOf(u.products) === size);
+    const hours = s / 3600;
+    const per = (n) => (hours > 0 ? r1(n / hours) : null);
+    return [size, {
+      minutes: r1(s / 60), updates: list.length, perHour: per(list.length),
+      opensPerHour: per(list.reduce((a, u) => a + u.opens, 0)), pressesPerHour: per(list.reduce((a, u) => a + u.presses, 0)),
+    }];
+  }));
+  const spread = (list) => {
+    const s = [...list].sort((a, b) => a - b);
+    return s.length ? { min: s[0], median: pct(s, 0.5), releases: s.length } : null;
+  };
+  return {
+    started: started.length, by: Object.fromEntries(['card', 'stale', 'bot'].map((k) => [k, started.filter((u) => u.by === k).length])),
+    cardsOffered, feelsOldAfterWeeks: spread(offeredAfterWeeks), updateItAfterWeeks: spread(anyAfterWeeks), bySize,
+  };
+}
+
+// Questions per hour by era against what the office settled, and the longest stretches with none.
+function choiceStats(choices, asked, settled, eraSeconds, total) {
+  const byEra = Object.fromEntries(Object.entries(eraSeconds).map(([era, s]) => [era, {
+    minutes: r1(s / 60), asked: asked[era] ?? 0, settled: settled[era] ?? 0,
+    askedPerHour: r1((asked[era] ?? 0) / (s / 3600)), settledPerHour: r1((settled[era] ?? 0) / (s / 3600)),
+  }]));
+  const ends = [{ t: 0, week: 0, era: 'classic' }, ...choices, { t: total }];
+  const gaps = ends.slice(1).map((c, i) => ({ seconds: r1(c.t - ends[i].t), fromWeek: ends[i].week, era: ends[i].era }));
+  return { byEra, longestGaps: gaps.sort((a, b) => b.seconds - a.seconds).slice(0, 3) };
+}
+
+export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player = 'batch', minutes = null, weeks = null, frame = 1 / 30, weekSeconds = WEEK_SECONDS, spotlights = true, startEra, updates = false } = {}) {
   if (!['batch', 'eager'].includes(player)) throw new Error(`Unknown player "${player}". Players: batch, eager`);
   if (!bots.BOTS[bot]) throw new Error(`Unknown bot "${bot}". Bots: ${Object.keys(bots.BOTS).join(', ')}`);
+  if (![false, 'hints', 'all'].includes(updates)) throw new Error(`Unknown --updates "${updates}". Values: hints, all`);
   const limitSeconds = minutes !== null ? minutes * 60 : weeks === null ? 30 * 60 : Infinity;
   const limitWeeks = weeks ?? Infinity;
   const state = createGame({ seed, companyName: `Pace ${bot}`, startEra });
@@ -325,10 +360,68 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
     const mapped = propKind[d?.stage?.prop];
     if (mapped) beginSpotlight(kind === 'efficiency_consultants' ? kind : mapped, key);
   }
+  // Updates started, the questions that reach the player and the ones the office settles.
+  const upd = { started: [], offeredAfterWeeks: [], anyAfterWeeks: [], cardsOffered: 0, seconds: { 'up to 4': 0, '5 to 12': 0, '13 or more': 0 } };
+  const eraSeconds = {};
+  const choices = []; // { t, week, era }: a decision opened, or a letter or prompt put forward
+  const settled = {}; // era id -> questions the office settled or that ran out unanswered
+  const asked = {};   // era id -> questions that reached the player
+  const eraId = () => state.era?.id ?? 'classic';
+  const liveCount = () => state.products.filter((p) => !p.killed).length;
+  const sizeOf = (n) => (n <= 4 ? 'up to 4' : n <= 12 ? '5 to 12' : '13 or more');
+  const released = new Map(); // product id -> { week, seen } for its latest release
+  const teams = new Map();    // product or project name -> the people last seen on it
+  const updating = () => new Set(state.projects.filter((j) => j.kind === 'update').map((j) => j.id));
+  function choiceMade() {
+    if (choices.at(-1)?.t === t) return;
+    choices.push({ t, week: state.week, era: eraId() });
+    asked[eraId()] = (asked[eraId()] ?? 0) + 1;
+  }
+  // Starts an update as the interface's button does, staffed with whichever of `ids` are free.
+  function startUpdate(productId, ids, by, pressesBefore, opens) {
+    const res = dispatch(state, { type: 'startProject', kind: 'update', productId });
+    if (!res.ok) return null;
+    route(res.events, true);
+    const job = state.projects.find((j) => j.kind === 'update' && j.productId === productId);
+    let people = 0;
+    for (const id of ids) {
+      const p = state.staff.find((x) => x.id === id);
+      if (!job || !p || p.assignment?.type === 'project') continue;
+      if (dispatch(state, { type: 'assign', staffId: id, assignment: { type: 'project', targetId: job.id } }).ok) people++;
+    }
+    // The card staffs the same team by itself; from the product's page each person is two presses.
+    const presses = pressesBefore + (by === 'card' ? 0 : 2 * people);
+    upd.started.push({ week: state.week, by, products: liveCount(), presses, opens, people });
+    return { presses, people };
+  }
+  // The product page offers "Update it" under a cause an update answers, such as "It feels old".
+  function followStale() {
+    for (const p of state.products) {
+      if (p.killed) continue;
+      const causes = productCauses(state, p.id).filter((c) => c.fix === 'update');
+      if (!causes.length) continue;
+      const old = causes.some((c) => c.key === 'age');
+      const rel = released.get(p.id);
+      if (rel && !rel.seenAny) { rel.seenAny = true; upd.anyAfterWeeks.push(state.week - rel.week); }
+      if (rel && old && !rel.seenOld) { rel.seenOld = true; upd.offeredAfterWeeks.push(state.week - rel.week); }
+      if (!(updates === 'all' || (updates === 'hints' && old)) || menu || state.projects.some((j) => j.productId === p.id)) continue;
+      const idle = state.staff.filter((x) => x.mood !== 'away' && x.assignment?.type === 'idle' && ['engineer', 'designer'].includes(x.role)).slice(0, 2);
+      // Open Products, press Update, close.
+      const done = startUpdate(p.id, idle.map((x) => x.id), 'stale', 3, 1);
+      if (!done) continue;
+      const seconds = draw(HUMAN.menuBase) + done.presses * draw(HUMAN.menuPerAction);
+      menu = { until: t + seconds, kind: 'menu' };
+      log('menu', `update ${p.name}, ${r1(seconds)}s, update`);
+    }
+  }
+
   // As in main.js: Yak chats wait in the Yak pacer unless they carry an open prompt or come from the player's own action.
   function route(events, direct = false) {
     if (!events?.length) return show(events);
     for (const e of events) {
+      if (e.type === 'quietEvent' || e.type === 'askExpired') settled[eraId()] = (settled[eraId()] ?? 0) + 1;
+      if (e.type === 'askPresented' || e.type === 'decision') choiceMade();
+      if (e.type === 'launch') released.set(e.productId, { week: state.week });
       if (e.type !== 'askPresented') continue;
       clock.asked();
       // Cards, letters and prompts the clock puts forward, counted singly and as interruptions.
@@ -389,7 +482,7 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
           if (quietNewLaunch(e, state)) clock.beat();
           if (p?.version === 1 && firsts.launch === null) { firsts.launch = t; milestone('first launch'); }
           log('launch', `${p?.name ?? e.productId} v${p?.version ?? '?'} score ${p ? r1(p.score) : '?'}${popup ? '' : ' (no popup)'}`);
-          if (popup) launchQueue.push(p?.name ?? e.productId);
+          if (popup) launchQueue.push(e.productId);
           attention ??= 'launch';
           break;
         }
@@ -483,17 +576,25 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
       menu = { until: t + c.seconds, kind: `${c.kind} card` };
     } else if (!menu && !activeSpots.size && launchQueue.length && clock.playSeconds - launchClosed >= (speed > 1 ? B.attention.launchGapFast : B.attention.launchGap)) {
       // As in the page: launch results wait the launch gap, and all that are waiting share one card.
-      launchQueue.length = 0;
+      const onCard = launchQueue.splice(0);
       counts.launchPopups++;
-      menu = { until: t + draw(HUMAN.launch), kind: 'launch' };
+      menu = { until: t + draw(HUMAN.launch), kind: 'launch', products: onCard };
+      upd.cardsOffered += onCard.length;
     } else if (!menu && botDue && !state.pendingDecision && (player === 'eager' || attention || state.week >= nextSession)) {
       botDue = false;
       const why = player === 'eager' ? '' : attention ? `, ${attention}` : ', routine';
       if (player === 'batch') { nextSession = state.week + Math.round(draw(HUMAN.batchWeeks)); attention = null; }
       const before = fingerprint(state);
       const out = [];
+      const had = updating();
       if (sinkApi) bots.botTurn(bot, state, { onEvents: (ev) => out.push(...ev) });
       else for (const a of bots.BOTS[bot](state) ?? []) dispatch(state, a);
+      // The bot's own updates: the Update button, then its people.
+      for (const id of updating()) {
+        if (had.has(id)) continue;
+        const people = state.staff.filter((p) => p.assignment?.type === 'project' && p.assignment.targetId === id).length;
+        upd.started.push({ week: state.week, by: 'bot', products: liveCount(), presses: 3 + 2 * people, opens: 1, people });
+      }
       const { n, newStaff } = countActions(before, fingerprint(state));
       // Without the sink the bot's events are lost; hires are the ones the diff can recover.
       route(sinkApi ? out : newStaff.map((staffId) => ({ type: 'hire', staffId })), true);
@@ -504,7 +605,11 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
       }
     }
     if (menu && t >= menu.until) {
-      if (menu.kind === 'launch') launchClosed = clock.playSeconds;
+      if (menu.kind === 'launch') {
+        launchClosed = clock.playSeconds;
+        // "Start v2 with the same team", one press on the card itself.
+        if (updates) for (const id of menu.products) startUpdate(id, teams.get(state.products.find((p) => p.id === id)?.name) ?? [], 'card', 1, 0);
+      }
       menu = null;
     }
 
@@ -563,8 +668,15 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
     }
     if (menuPause) { paused.menu += frame; if (menu.kind === 'menu') paused.sessions += frame; }
     else if (state.pendingDecision) paused.decision += frame;
+    upd.seconds[sizeOf(liveCount())] += frame;
+    eraSeconds[eraId()] = (eraSeconds[eraId()] ?? 0) + frame;
     if (pacer.step(frame, { speed, running })) {
+      for (const j of state.projects) {
+        const crew = state.staff.filter((p) => p.assignment?.type === 'project' && p.assignment.targetId === j.id).map((p) => p.id);
+        if (crew.length) teams.set(j.name.replace(/ v\d+$/, ''), crew);
+      }
       route(pacer.schedule(tick(state)));
+      followStale();
       // main.js discards dropped events; pace.js presents dropped says to count them, and never shows a dropped chat.
       show(pacer.takeDropped().filter((e) => e.type !== 'chat').map((e) => ({ ...e, dropped: true })));
       botDue = true;
@@ -632,6 +744,8 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
     },
     launches: { count: counts.launches, popups: counts.launchPopups },
     incidents: counts.incidents,
+    updates: updateStats(upd),
+    choices: choiceStats(choices, asked, settled, eraSeconds, t),
     minutesTo: {
       firstLaunch: firsts.launch === null ? null : r1(firsts.launch / 60),
       era: toMin(firsts.era), goal: toMin(firsts.goal), unlock: toMin(firsts.unlock),
@@ -673,6 +787,14 @@ function printSummary(m, overlaps) {
   L('  same-speaker overlaps', m.bubbles.overlaps);
   for (const o of overlaps.slice(0, 5)) console.log(`    ${mmss(o.t)} w${o.week} ${o.source} ${o.who} cut the last bubble ${o.cutShort}s short: ${o.text.slice(0, 60)}`);
   L('launches and updates', `${m.launches.count} (${m.launches.popups} popups), incidents ${m.incidents}`);
+  const u = m.updates, old = u.feelsOldAfterWeeks;
+  L('updates started', `${u.started} (${u.by.card} from the launch card, ${u.by.stale} from "It feels old", ${u.by.bot} by the bot); ${u.cardsOffered} launch cards offered one`);
+  L('  "It feels old" after', old ? `${old.median} weeks, median of ${old.releases} releases (soonest ${old.min})` : 'never');
+  const any = u.updateItAfterWeeks;
+  L('  any "Update it" after', any ? `${any.median} weeks, median of ${any.releases} releases (soonest ${any.min})` : 'never');
+  for (const [size, x] of Object.entries(u.bySize)) if (x.minutes) L(`  ${size} products`, `${x.minutes} min: ${x.updates} updates, ${x.perHour}/h, ${x.opensPerHour} menu openings/h, ${x.pressesPerHour} presses/h`);
+  for (const [era, x] of Object.entries(m.choices.byEra)) L(`questions, ${era}`, `${x.minutes} min: ${x.asked} reached the player (${x.askedPerHour}/h), ${x.settled} settled without them (${x.settledPerHour}/h)`);
+  L('longest with no question', m.choices.longestGaps.map((g) => `${g.seconds}s from week ${g.fromWeek} (${g.era})`).join(', '));
   L('milestones (real min)', milestoneLine(m));
   L('minutes to first launch', m.minutesTo.firstLaunch ?? 'never');
   for (const kind of ['era', 'unlock', 'goal']) {
@@ -693,6 +815,7 @@ if (isMain) {
   const runs = players.map((player) => simulatePacing({
     spotlights: !a['no-spotlights'], seed: num('seed') ?? 1, speed: num('speed') ?? 1, bot: typeof a.bot === 'string' ? a.bot : 'sensible', player,
     minutes: num('minutes'), weeks: num('weeks'), frame: num('frame') ?? 1 / 30, weekSeconds: num('week-seconds') ?? WEEK_SECONDS,
+    updates: a.updates ?? false,
   }));
   if (a.check) {
     let failed = false;
