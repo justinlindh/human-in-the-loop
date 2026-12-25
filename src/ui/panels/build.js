@@ -77,6 +77,7 @@ export function buildPanel(ctx, arg) {
   // The form keeps its room for the pictures, so the inventory key waits on the Projects tab.
   function inventoryHidden(s) { return !hasInventory(s) || (tab === 'new' && !listing()); }
 
+  let shownView = null;
   function render() {
     firstTab();
     const view = viewFor();
@@ -85,6 +86,10 @@ export function buildPanel(ctx, arg) {
     // The list leads with the money; the way to the inventory follows it.
     host.replaceChildren(...(view === listView ? [view.el, inventoryLink] : [back, inventoryLink, view.el]));
     viewFor().update(ctx.getState(), true);
+    // The form opens at its first choice, however far down the list its button was.
+    const body = view === newView && view !== shownView ? host.closest('.panel-body') : null;
+    if (body) body.scrollTop = 0;
+    shownView = view;
     if (tab === 'projects' && focusProject) {
       const card = host.querySelector(`[data-project="${focusProject}"]`);
       if (card) { card.classList.add('focus'); card.scrollIntoView({ block: 'nearest' }); card.querySelector('.addsel')?.focus(); }
