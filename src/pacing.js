@@ -390,6 +390,9 @@ export function createPacer({ weekSeconds = WEEK_SECONDS } = {}) {
 // waits until it can be presented, and goes ahead of everyday asks. `cfg.opensEarly(ask)` is true for
 // one of those that may open after the 1x gap at higher speeds. `cfg.isDated(ask)` is true for a
 // question tied to its date: it goes behind those that wait for an answer and ahead of everyday ones.
+// `cfg.unseen(ask)` is true for one that must not run out because the player has never seen its kind.
+// `cfg.rank(ask, smallDue)` puts the asks in an order of the sim's own, lowest first; null keeps the order above.
+// `smallDue` is true once `cfg.smallTurn` play seconds have passed since the last `low` ask opened, or since reset().
 export const ATTENTION_DEFAULTS = {
   gap: 90,            // least play seconds between one ask opening and the next
   quiet: 45,          // least play seconds after any modal or beat closes before an ask opens
@@ -422,6 +425,8 @@ export function createAttention(cfg = {}) {
   // When the last emergency opened, the running seconds since an ask reached the player, and whether a
   // decision was open at the last tick.
   let lastEmergency, unasked, wasDecision;
+  // When the last `low` ask opened.
+  let lastSmall;
   // Running real seconds since the last panel closed.
   let sincePanel;
   // Running play seconds since the last card closed, and the attack the last presented ask belongs to.
@@ -439,7 +444,7 @@ export function createAttention(cfg = {}) {
     expiring = false;
     t = 0; lastAsk = -Infinity; lastClose = -Infinity; lastEvent = -Infinity; nextMoment = -Infinity;
     wasModal = false; windowStart = 0; watched = false; waited = new Map();
-    lastEmergency = -Infinity; unasked = 0; wasDecision = false; sincePanel = Infinity; sinceCard = Infinity; lastAttack = undefined; owed = 0;
+    lastEmergency = -Infinity; lastSmall = 0; unasked = 0; wasDecision = false; sincePanel = Infinity; sinceCard = Infinity; lastAttack = undefined; owed = 0;
   }
   reset();
 
@@ -540,7 +545,7 @@ export function createAttention(cfg = {}) {
         }
         if (a.priority === 'emergency') continue;
         if (running && !settling && !sceneHolds) waited.set(a.id, waited.get(a.id) + dt);
-        if (expiry && waited.get(a.id) >= c.expiry && !c.needsAnswer?.(a)) out.expire.push(a.id);
+        if (expiry && waited.get(a.id) >= c.expiry && !c.needsAnswer?.(a) && !c.unseen?.(a)) out.expire.push(a.id);
       }
       if (!running || modal || decisionOpen || panel || sceneHolds || !asks.length) return out;
       const live = asks.filter((a) => !out.expire.includes(a.id));
@@ -549,6 +554,7 @@ export function createAttention(cfg = {}) {
         out.present = a.id;
         lastAsk = t; lastEvent = t; lastAttack = a.attackId ?? null;
         if (a.priority === 'emergency') lastEmergency = t;
+        if (a.priority === 'low') lastSmall = t;
         return out;
       };
       // What the scene was showing comes straight after it: the attack's own ask, else the rush one.
@@ -564,11 +570,12 @@ export function createAttention(cfg = {}) {
       if (followUp) return sinceCard >= (followUp.pressing ? c.launchBreath : c.followUpGap) && settled(followUp) ? present(followUp) : out;
       if (!quietOver()) return out;
       // Questions that wait for an answer go ahead of everyday ones, oldest first; above 1x those that may
-      // open early lead them. Dated ones come next, ahead of the rest.
+      // open early lead them. Dated ones come next, ahead of the rest. c.rank may replace all but the early ones.
       const dated = (a) => a.priority !== 'emergency' && !!c.isDated?.(a);
       const must = (a) => a.priority !== 'emergency' && !!c.needsAnswer?.(a);
       const big = (a) => speed > 1 && must(a) && !!c.opensEarly?.(a);
-      const rank = (a) => (big(a) ? 0.4 : must(a) ? 0.6 : dated(a) ? 0.8 : RANK[a.priority] ?? 1);
+      const smallDue = c.smallTurn != null && t - lastSmall >= c.smallTurn;
+      const rank = (a) => (big(a) ? 0.4 : c.rank?.(a, smallDue) ?? (must(a) ? 0.6 : dated(a) ? 0.8 : RANK[a.priority] ?? 1));
       const head = live.sort((a, b) => rank(a) - rank(b))[0];
       if (!head || !settled(head)) return out;
       if (head.priority === 'emergency') {

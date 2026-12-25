@@ -18,7 +18,7 @@ export { placementCheck, suggestPlacement, adjacencyPreview, footprintCells, sea
 export { trainReason, trainOffer } from './training.js';
 export { careerPaths } from './progression.js';
 export { jobAfterLeave, personKnowHow } from './staff.js';
-export { opensEarly, isDated } from './asks.js';
+export { opensEarly, isDated, unseen, askRank } from './asks.js';
 export { awaitsFirstTest } from './first-test.js';
 export { attentionSizes } from './pace.js';
 export { renewalOutlook, renewalPreview } from './renewal.js';
