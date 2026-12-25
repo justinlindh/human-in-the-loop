@@ -196,7 +196,7 @@ describe('upkeep', () => {
     const s = createGame({ seed: 3 });
     const who = s.staff.find((p) => p.role === role);
     who.assignment = { type: 'maintenance', targetId: null };
-    s.products = [{ id: 'p1', name: 'Ledger', customers, status: 'live' }];
+    s.products = [{ id: 'p1', name: 'Ledger', category: 'notes', customers, status: 'live' }];
     s.ops.maintenanceShortfall = 1;
     return s;
   };

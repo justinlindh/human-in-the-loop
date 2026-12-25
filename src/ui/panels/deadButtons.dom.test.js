@@ -26,7 +26,7 @@ it('prices a fame campaign as the sim charges it and locks one that waits for a 
   const state = createGame({ seed: 3 });
   state.officeStage = 2;
   state.cash = 1e9;
-  state.products.push({ id: 'p', name: 'Pager', version: 1, score: 7, hype: 0, mrr: 2e6, customers: 10, killed: false });
+  state.products.push({ id: 'p', name: 'Pager', category: 'notes', status: 'live', version: 1, score: 7, hype: 0, mrr: 2e6, customers: 10, killed: false });
   const doc = card(cards(state), 'The Documentary');
   // With the audience rule on, a big campaign has no card before its era.
   if (audienceOn()) { expect(doc).toBeUndefined(); return; }

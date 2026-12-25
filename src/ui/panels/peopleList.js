@@ -6,10 +6,10 @@ import { portrait, liveView, withMood } from '../widgets.js';
 import { createTube } from '../hud/tube.js';
 import { strainOf, energyOf, STRAIN_WARN } from '../v2content.js';
 import { idleStaff, cantAnswerTickets, TICKETS_NOTE } from '../needs.js';
-import { staffingNote } from '../staffing.js';
+import { WORTH_JOBS, jobDoes, worthLine, worthOf, worthText } from '../jobWorth.js';
 import { jobSuggestions } from '../../sim/jobs.js';
-import { oversightRequired, oversightProvided } from '../../sim/automation.js';
-import { mentorOf, mentoringText,stalledProject, projectLabel, doingText, jobLabel, countingSkill } from './common.js';
+import { supportLoad } from '../../sim/products.js';
+import { mentorOf, mentoringText, stalledProject, projectLabel, doingText, jobLabel, countingSkill } from './common.js';
 
 export const wornOut = (p) => p.mood !== 'away' && (p.mood === 'burnout' || strainOf(p) >= STRAIN_WARN);
 // Which face someone wears: a worn-out person's own mood can still be the happy one.
@@ -25,27 +25,23 @@ export function jobTitle(p) {
 const amount = (v, unit) => (unit === 'pct' ? `${v}%` : `${v}`);
 export const changeText = (c) => `${c.label} ${amount(c.from, c.unit)} → ${amount(c.to, c.unit)}`;
 
-function checkingCovered(s) {
-  // Nothing to check until automation unlocks, as on the Ops screen.
-  if (s.unlocks && s.unlocks.automation == null) return 1;
-  const need = oversightRequired(s);
-  return need > 0 ? oversightProvided(s) / need : 1;
+// Support that covers less than the customers need says so, and what it costs.
+function supportWarning(s) {
+  const { have, need } = supportLoad(s);
+  return need > 0 && have / need < 0.995 ? `${Math.round((100 * have) / need)}% covered, customers are leaving` : '';
 }
-// The share covered, said only when some of it is not.
-const coveredNote = (share) => (share < 0.995 ? `${Math.round(share * 100)}% covered` : '');
 
-// Everyone in the order the list shows them: [{ key, title, note, people }].
+// Everyone in the order the list shows them:[{ key, title, note, job, worth, people }]. A job's group says what
+// it has and needs, and stays with nobody in it while one more would help.
 export function groupsOf(s) {
   const groups = new Map();
-  const group = (key, title, note = '') => groups.get(key) ?? groups.set(key, { key, title, note, people: [] }).get(key);
+  const group = (key, title, note = '', worth = null) => groups.get(key) ?? groups.set(key, { key, title, note, worth, job: worth?.type ?? null, people: [] }).get(key);
   // The fixed order; a group nobody joins is dropped at the end.
   group('worn', 'Worn out');
   group('responding', 'On the outage');
   group('idle', 'Nothing to do');
   for (const j of s.projects) group(`project:${j.id}`, projectLabel(s, j), stalledProject(s, j) ? 'nobody on it' : '');
-  group('maintenance', 'Maintenance', staffingNote(s, 'maintenance'));
-  group('support', jobLabel(s, 'support'), staffingNote(s, 'support'));
-  group('oversight', jobLabel(s, 'oversight'), coveredNote(checkingCovered(s)));
+  for (const type of WORTH_JOBS) group(type, jobLabel(s, type), type === 'support' ? supportWarning(s) : '', worthOf(s, type));
   const responders = s.outage?.responderIds ?? [];
   for (const p of s.staff) {
     const type = p.assignment?.type ?? 'idle';
@@ -54,7 +50,7 @@ export function groupsOf(s) {
     else if (wornOut(p)) g = groups.get('worn');
     else if (responders.includes(p.id)) g = groups.get('responding');
     else if (type === 'project') g = groups.get(`project:${p.assignment.targetId}`) ?? group('project', 'Project');
-    else if (type === 'maintenance' || type === 'support' || type === 'oversight' || type === 'idle') g = groups.get(type);
+    else if (WORTH_JOBS.includes(type) || type === 'idle') g = groups.get(type);
     else g = group(type, jobLabel(s, type));
     g.people.push(p);
   }
@@ -62,14 +58,14 @@ export function groupsOf(s) {
   if (away) { groups.delete('away'); groups.set('away', away); }
   for (const g of groups.values()) g.people.sort((a, b) => energyOf(a) - energyOf(b) || a.name.localeCompare(b.name));
   // A group with something to say stays, even with nobody in it.
-  return [...groups.values()].filter((g) => g.people.length || g.note);
+  return [...groups.values()].filter((g) => g.people.length || g.note || (g.worth && !g.worth.enough));
 }
 
 export function peopleList(ctx, { openCard, compare }) {
   // On a small screen the banner offers "Give work", and the jobs open under it.
   let openFor = null;
   const view = liveView(
-    (s) => [s.week, ctx.leftNeeds?.signature(s), openFor, s.outage?.responderIds?.join(), s.projects.map((j) => j.id).join(), staffingNote(s, 'maintenance'), staffingNote(s, 'support'), coveredNote(checkingCovered(s)), s.staff.length, capacityOf(s),
+    (s) => [s.week, ctx.leftNeeds?.signature(s), openFor, s.outage?.responderIds?.join(), s.projects.map((j) => j.id).join(), ...WORTH_JOBS.map((t) => worthText(worthOf(s, t))), supportWarning(s), s.staff.length, capacityOf(s),
       s.staff.map((p) => `${p.id}${p.assignment.type}${p.assignment.targetId}${p.menteeId ?? ''}${p.mood}${p.remote ? 'r' : ''}${p.pathPending ? 'p' : ''}${wornOut(p) ? 'w' : ''}${ctx.growth?.hasUnseen(p.id) ? 'g' : ''}${p.salary}`).join()].join('|'),
     (s, bind) => render(s, bind));
   const redraw = () => view.update(ctx.getState(), true);
@@ -108,7 +104,7 @@ export function peopleList(ctx, { openCard, compare }) {
         ...jobs.map((job) => h('button.btn.hud-p-job', { type: 'button', onclick: () => give(job) },
           h('b', { text: job.label }),
           countingSkill(p, job.assignment.type) ? h('span.hud-countsline', { text: countingSkill(p, job.assignment.type) }) : null,
-          staffingNote(s, job.assignment.type) ? h('span', { text: `Now ${staffingNote(s, job.assignment.type)}` }) : null,
+          worthLine(worthOf(s, job.assignment.type), { brief: true }),
           ...job.change.map((c) => h('span', { text: changeText(c) })),
           ...job.worse.map((c) => h('span.hud-p-worse', { text: changeText(c) })))),
         h('button.btn.hud-p-job.hud-p-else', { type: 'button', onclick: () => openCard(p.id, { work: true }) }, h('b', { text: 'Something else' }), h('span', { text: 'Every job they can do' }))));
@@ -151,7 +147,9 @@ export function peopleList(ctx, { openCard, compare }) {
         unmentored ? h('span.hud-p-bad', { text: `${unmentored} ${unmentored === 1 ? 'junior has' : 'juniors have'} no mentor` }) : null,
         h('button.btn.small.hud-p-compare', { type: 'button', onclick: compare }, 'Compare')),
       h('div.hud-p-list', null, ...groupsOf(s).map((g) => h('section.hud-p-group', null,
-        h('h3', null, h('span', { text: g.title }), g.note ? h('span.hud-p-note', { text: g.note }) : null),
+        h('h3', null, h('span', { text: g.title }), g.note ? h('span.hud-p-note', { text: g.note }) : null,
+          g.job ? h('span.jw-does', { text: jobDoes(g.job) }) : null),
+        worthLine(g.worth),
         ...g.people.map((p) => row(s, p, g.key === 'worn', bind))))),
     ];
   }

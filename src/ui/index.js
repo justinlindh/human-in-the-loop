@@ -29,6 +29,7 @@ import { createNewMarks, openedMarks } from './newMarks.js';
 import { newNotes } from './newNotes.js';
 import { createLeftNeeds } from './leftNeeds.js';
 import { createPickPeople } from './pickPeople.js';
+import { worthChanged } from './jobWorth.js';
 import { createProductPage } from './productPage.js';
 import { createRunwaySlow, runwaySlowText } from './runwaySlow.js';
 import { roleName } from './content.js';
@@ -138,6 +139,7 @@ export function createUI({ root, getState, dispatch, controls }) {
       console.warn('dispatch threw', e);
       res = { ok: false, reason: 'Something went wrong' };
     }
+    if (res?.ok) worthChanged();
     if ((!res || !res.ok) && quiet) return res ?? { ok: false };
     if (!res || !res.ok) {
       toasts.push(res?.reason ?? 'That did not work', 'warn', { player: true });
