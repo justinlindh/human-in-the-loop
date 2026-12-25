@@ -116,6 +116,18 @@ function play() { return `
   const shared = units.filter((u) => sat.includes(u.id)).length;
   const red = [!!faces.material.userData.red];
   for (const o of [{ productId: 'none', weeks: 1 }, null]) { S.outage = o; run(0.2); red.push(!!faces.material.userData.red); }
+  // A shelf is put where a station stands: how many floors of the stations it is on, at once and a little later.
+  const on = units.find((u) => u.x !== undefined), { W, D } = R.office.current.L;
+  const under = () => {
+    const shelf = R.office.obstacles().filter((o) => o.by === 'fresh');
+    return { shelf: shelf.length, stations: R.office.agentFloor.filter((r) => shelf.some((o) => o.x0 < r.x1 && o.x1 > r.x0 && o.z0 < r.z1 && o.z1 > r.z0)).length };
+  };
+  S.office.placed = [...S.office.placed, { id: 'fresh', itemId: 'bookshelf', level: 1, rot: 0, x: Math.floor(on.x + W / 2), y: Math.floor(on.z + D / 2) }];
+  R.sync(S);
+  const covered = [under()];
+  run(3); covered.push(under());
+  S.office.placed = S.office.placed.filter((p) => p.id !== 'fresh');
+  run(8); heard.length = 0;
   dial(0); run(8);
   const down = heard.splice(0), left = R.agents.units.length, still = R.office.agentFloor.length;
 
@@ -160,7 +172,7 @@ function play() { return `
   heard.length = 0;
   S = createMockSim({ scenario: 'floor', seed: 7 }).state;
   dial(0); run(1);
-  console.log('RESULT ' + JSON.stringify({ least, again, none, old, early, units: units.length, free, floor, sat: sat.length, shared, views, shown, red, up, down, left, still, near, ducked: ducked.size, moved: heard }));
+  console.log('RESULT ' + JSON.stringify({ covered, least, again, none, old, early, units: units.length, free, floor, sat: sat.length, shared, views, shown, red, up, down, left, still, near, ducked: ducked.size, moved: heard }));
   process.exit(0);
 `; }
 
@@ -209,6 +221,12 @@ describe('in the office', () => {
   });
   it('says that nobody runs any more when the next office has no agents', () => {
     expect(out.moved).toEqual([{ phase: 'here', fn: null, running: 0 }]);
+  });
+  it('makes room for new furniture, but not in the frame that builds it', () => {
+    const [atOnce, later] = out.covered;
+    expect(atOnce.shelf).toBeGreaterThan(0);
+    expect(atOnce.stations).toBeGreaterThan(0);
+    expect(later).toEqual({ shelf: atOnce.shelf, stations: 0 });
   });
   it('sends them all away when the dials go down, and gives the floor back', () => {
     expect(out.down.map((h) => h.phase)).toEqual(Array(24).fill('out'));
