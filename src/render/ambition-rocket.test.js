@@ -124,6 +124,17 @@ describe("the rocket's close camera", () => {
     expect(at(AT.x, 2.3, AT.z).y).toBeLessThan(1);
   });
 
+  it("has the star and the whole of the agent's screen in the last picture on a phone", () => {
+    for (const k of keys.slice(-2)) {
+      const at = seenFrom({ ...k, ...k.view(390 / 844) }, 390 / 844), { star, back } = way.layout;
+      for (const [side, deep] of [[star.side, star.deep], [back.side - 0.24, back.deep], [back.side + 0.24, back.deep], [0, 0]]) {
+        const p = spotAt(AT, way.yaw, way.flip, { side, deep });
+        expect(Math.abs(at(p.x, 0.85, p.z).x)).toBeLessThan(0.85);
+      }
+    }
+    expect(keys.at(-1).view(16 / 9)).toBe(null);
+  });
+
   it("keeps the star's head out of the middle of the low pictures", () => {
     for (const name of ['low', 'cable', 'land']) {
       const k = key(keys, name), p = seenFrom(k)(way.star.x, k.pos[1], way.star.z);

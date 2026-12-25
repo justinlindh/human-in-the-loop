@@ -30,7 +30,7 @@ import { Vector3 } from 'three';
 import { askSwoop, offLine } from './swoop.js';
 import { quietMarks } from './emotes.js';
 
-const { sin, cos, hypot, min, atan2, exp, abs, PI, SQRT2 } = Math;
+const { sin, cos, hypot, min, max, atan2, exp, abs, PI, SQRT2 } = Math;
 export const KIND = 'ambition';
 export const GAP_S = 20;          // seconds of play after the last staged scene
 export const LAST_CALL_S = 90;    // and how long it waits for the floor
@@ -57,10 +57,14 @@ const FILMED_WELL = 3;            // the close camera's best answer: nothing tal
 const SIGHT_M = 20;               // how far toward the overhead camera the view is best free
 const KEEP = { side: 2.4, front: 5, behind: -1.8 }, AHEAD_M = 0.5;   // nobody else walks in here; how far before it a walker stops
 // The overhead shot (momentcam.js), without the close camera: the piece with everybody round it, or the
-// piece and the two beside it.
+// piece and the two beside it. An upright window has only the piece and the prop, `right` metres to the
+// right of it in the picture.
 const OVER = {
   wide: { y: 1, across: 5.6, see: [{ dx: 0, dy: 0, w: 3.8, h: 2.8 }, { dx: 0.3, dy: 0, w: 2.6, h: 2.4 }] },
-  upright: { y: 1, across: 3, see: [{ dx: 0.3, dy: 0, w: 2.8, h: 2.8 }, { dx: 0, dy: 0, w: 1.4, h: 2.4 }] },
+  upright(right) {
+    const a = min(-0.75, right - 0.45), b = max(0.75, right + 0.45);
+    return { y: 1, across: 3, see: [{ dx: (a + b) / 2, dy: 0, w: b - a, h: 2.8 }, { dx: 0, dy: 0, w: 1.4, h: 2.4 }] };
+  },
 };
 const wrap = (a) => atan2(sin(a), cos(a));
 // A place in the layout, on the floor.
@@ -246,7 +250,8 @@ export function createAmbitionScenes({ office, recs, walkTo, parent, spotlights,
     s.scene.start(s);
     // Pressed away on the way, the last picture has the clock and the camera in its turn. Pressed away once
     // more, or let go by the game loop, it stands there without them.
-    const hold = (cut) => { s.key = spotlights.begin(KIND, cut, () => s.scene.beats.settled - min(s.t, s.scene.beats.settled), () => ({ x, z, wide: { x, z, ...OVER.wide }, upright: { x, z, ...OVER.upright } }), () => run === s); };
+    const prop = s.point(s.layout.back), right = (prop.x - x) * cos(getYaw()) - (prop.z - z) * sin(getYaw());
+    const hold = (cut) => { s.key = spotlights.begin(KIND, cut, () => s.scene.beats.settled - min(s.t, s.scene.beats.settled), () => ({ x, z, wide: { x, z, ...OVER.wide }, upright: { x, z, ...OVER.upright(right) } }), () => run === s); };
     hold(() => { if (s.phase === 'play') { settle(); hold(null); } });
     for (const r of cast()) { r.temp.keepPos = true; r.temp.tick = (o, dt) => { o.yaw += wrap(o.temp.faces - o.yaw) * (1 - exp(-dt * 9)); return false; }; }
     s.filmed = !!askSwoop(KIND, { id: s.id, at: s.at, yaw: s.yaw, flip: s.flip, layout: s.layout, keys: s.keys, hits: s.scene.hits });
