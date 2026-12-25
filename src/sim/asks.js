@@ -41,6 +41,8 @@ export const isDated = (ask) => !!EVENTS[ask.ref?.eventId]?.dated;
 export const askKey = ({ ref }) => ref.eventId ?? (ref.template ? `mail:${ref.template}` : `chat:${ref.promptTemplate}`);
 // Under B.pace, whether the player has never been shown a question of this kind. It then waits for its turn.
 export const unseen = (state, ask) => paceOn() && ask.priority !== 'emergency' && !(state.asksSeen ?? []).includes(askKey(ask));
+// Under B.pace, whether it gives way to the others because the player knows it (`yieldsOnceSeen` in its data).
+const yields = (state, ask) => paceOn() && !!EVENTS[ask.ref.eventId]?.yieldsOnceSeen && !unseen(state, ask);
 // Asks that can run out: neither emergencies nor ones that need an answer or that nobody has seen.
 export const expirable = (state, ask) => ask.priority !== 'emergency' && !needsAnswer(ask) && !unseen(state, ask);
 
@@ -51,8 +53,8 @@ export function askRank(state, ask, smallDue) {
   const must = needsAnswer(ask);
   const fresh = unseen(state, ask);
   if (ask.priority === 'low' && !must) return !smallDue ? 2 : fresh ? 0.5 : 0.55;
-  if (!fresh && EVENTS[ask.ref.eventId]?.yieldsOnceSeen) return 1;
-  if (must) return 0.6;
+  if (yields(state, ask)) return 1;
+  if (must) return EVENTS[ask.ref.eventId]?.holdsWork ? 0.45 : 0.6;
   return fresh ? 0.7 : isDated(ask) ? 0.8 : 1;
 }
 
@@ -119,10 +121,11 @@ export function queueTemplateLetter(ctx, templateId, mc, emergency = false) {
 }
 
 // A candidate past its expiresWeek no longer fits: it goes unseen, without an askExpired. One that must be answered
-// stays, whatever date it was queued with.
+// stays, whatever date it was queued with, unless it gives way: that one goes after staleWeeks.
 export function dropStale(ctx) {
   const { state } = ctx;
-  for (const a of (state.asks ?? []).filter((x) => x.expiresWeek !== null && state.week >= x.expiresWeek && !needsAnswer(x))) letGo(ctx, a);
+  const stale = (x) => (yields(state, x) ? state.week - x.week >= B.attention.staleWeeks : x.expiresWeek !== null && state.week >= x.expiresWeek && !needsAnswer(x));
+  for (const a of (state.asks ?? []).filter(stale)) letGo(ctx, a);
 }
 
 registerSystem('asks', dropStale, 9);

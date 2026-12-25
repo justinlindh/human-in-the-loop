@@ -37,7 +37,9 @@ const QUIET_TEST_CHOICES = [
 // noExpire: the question waits until the player answers, and may open early above 1x. waits: it waits too, but never opens early.
 // paceWaits: as waits, but only with B.pace on; 'early': as noExpire. paceWords, earlyWords: { title, text, hints } that replace the card's
 // own with B.pace on, and when the player opens it before it is due.
-// yieldsOnceSeen: with B.pace on, once the player has seen it, questions they have not seen go ahead of it. It still waits.
+// yieldsOnceSeen: with B.pace on, once the player has seen it, it goes behind the other questions, and goes away
+// quietly after B.attention.staleWeeks. holdsWork: work stands still until it is answered, so with B.pace on it goes ahead of the
+// others that wait.
 // alwaysCard: a roll always brings it to the player as a question, never settled quietly; it can still run out.
 // firstAsk: 'always' | 'whenQuiet' | 'untilSeen': a question until the player has seen it once in this company (listed in first-asks.js).
 // dated: it goes ahead of everyday questions and a full queue never drops it; it can still run out (listed in dated-asks.js).
@@ -1230,7 +1232,7 @@ const list = [
     ],
   },
   {
-    id: 'renewal_release', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: 'randomProduct', waits: true, size: 'ordinary', defaultChoice: 1,
+    id: 'renewal_release', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: 'randomProduct', waits: true, holdsWork: true, size: 'ordinary', defaultChoice: 1,
     when: () => true,
     title: 'Is {product} ready?',
     text: 'The new {product} is done, but it would score {score} instead of {was}: {why}. Nobody has pressed the button yet.',
@@ -1257,7 +1259,7 @@ const list = [
     ],
   },
   {
-    id: 'moonshot_checkin', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, happensUnseen: true, paceWaits: 'early', size: 'company',
+    id: 'moonshot_checkin', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, happensUnseen: true, paceWaits: 'early', holdsWork: true, size: 'company',
     quietLine: { channel: 'general', important: true, text: 'Project {moonshot} had its check-in and carries on, at {moonshotWeekly} a week. The curtain is now load-tested.' },
     when: () => true,
     title: 'Project {moonshot}: the check-in',

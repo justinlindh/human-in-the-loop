@@ -247,6 +247,60 @@ describe('issue #3192: which waiting question goes first', () => {
     expect(Object.values(EVENTS).filter((ev) => ev.yieldsOnceSeen).map((ev) => ev.id).sort()).toEqual([...YIELDING].sort());
   });
 
+  it.each(YIELDING)('%s goes quietly after staleWeeks once it has been seen', (eventId) => {
+    const s = state();
+    s.asks = [];
+    s.asksSeen = [eventId];
+    queued(s, eventId, { expiresWeek: null });
+    const before = JSON.stringify({ ...s, week: 0, asks: [] });
+    const ctx = makeCtx(s);
+    s.week += B.attention.staleWeeks - 1;
+    dropStale(ctx);
+    expect(s.asks).toHaveLength(1);
+    s.week += 1;
+    dropStale(ctx);
+    expect(s.asks).toEqual([]);
+    expect(JSON.stringify({ ...s, week: 0, asks: [] })).toBe(before);
+  });
+
+  it.each(YIELDING)('%s keeps waiting for a player who has never seen it', (eventId) => {
+    const s = state();
+    s.asks = [];
+    queued(s, eventId, { expiresWeek: null });
+    s.week += 10 * B.attention.staleWeeks;
+    dropStale(makeCtx(s));
+    expect(s.asks).toHaveLength(1);
+  });
+
+  it('nothing else that waits for the player goes, and with the switch off neither do these six', () => {
+    const s = state();
+    s.asks = [];
+    s.asksSeen = ['renewal_release', 'resignation_letter', 'hackathon'];
+    queued(s, 'renewal_release', { expiresWeek: null });
+    queued(s, 'resignation_letter', { expiresWeek: null });
+    s.week += 10 * B.attention.staleWeeks;
+    dropStale(makeCtx(s));
+    expect(s.asks).toHaveLength(2);
+    B.pace.enabled = false;
+    queued(s, 'hackathon', { expiresWeek: null });
+    s.week += 10 * B.attention.staleWeeks;
+    dropStale(makeCtx(s));
+    expect(s.asks).toHaveLength(3);
+  });
+
+  it.each(['renewal_release', 'moonshot_checkin'])('%s goes before a small one whose turn it is: the work stands still until it is answered', (eventId) => {
+    const s = all(state());
+    s.week = 500;
+    const a = queued(s, eventId, { expiresWeek: null });
+    expect(order(s).slice(0, 3)).toEqual(['ransomware', eventId, 'pet_request']);
+    s.asksSeen.push(eventId);
+    expect(askRank(s, a, true)).toBeLessThan(askRank(s, { ...a, priority: 'low', kind: 'prompt', ref: { eventId: 'pet_request' } }, true));
+  });
+
+  it('no other question holds up work', () => {
+    expect(Object.values(EVENTS).filter((ev) => ev.holdsWork).map((ev) => ev.id).sort()).toEqual(['moonshot_checkin', 'renewal_release']);
+  });
+
   it('is up to the usual order with the switch off', () => {
     B.pace.enabled = false;
     const s = all(state());

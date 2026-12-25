@@ -369,7 +369,7 @@ export const B = {
     chores: { awayShare: 0.25, lowMeaning: 45, solvedWeeks: 8, weakCount: 3, weakShare: 0.2 },
     // What a product and each customer need in maintenance is multiplied by these. Covered maintenance takes
     // `keepsFresh` off how fast products age.
-    upkeep: { product: 1.6, customer: 2.4, keepsFresh: 0.5 },
+    upkeep: { product: 1, customer: 1, keepsFresh: 0.5 },
     // Renewals. The office suggests one once a product has lost offerLost freshness since its last release, among those
     // that lost listLost, at the earliest gapWeeks after the last one came out or was turned down. gainWeeks: how far
     // ahead the figure on the card looks.
@@ -381,7 +381,7 @@ export const B = {
     // of the work done from which a lower score shows.
     renewal: {
       offerLost: 4, listLost: 2, gapWeeks: 78, gainWeeks: 104,
-      launchWeeks: 52, launchPull: 2.5, launchJoin: 2, launchScore: [4, 8], launchShare: 1 / 3,
+      launchWeeks: 52, launchPull: 1, launchJoin: 2, launchScore: [4, 8], launchShare: 1 / 3,
       sound: 0.9, fresh: 0.3, askDrop: 0.3, extraWeeks: 8, enough: 0.085, warnFrom: 0.5,
     },
   },

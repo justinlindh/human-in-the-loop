@@ -340,7 +340,7 @@ describe('issue #3192: a renewal is a second launch', () => {
 });
 
 describe('issue #3192: what products ask for', () => {
-  it('products and customers need more maintenance, and covered products age more slowly', () => {
+  it('maintenance is counted with the sizes under B.pace.upkeep, and covered products age more slowly', () => {
     const s = game();
     addProduct(s, { customers: 8000 });
     const on = maintenanceNeed(s);
