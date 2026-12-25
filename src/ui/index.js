@@ -219,9 +219,11 @@ export function createUI({ root, getState, dispatch, controls }) {
   };
   // The first time a reply prompt is actually on screen its expiry may start (shownExpiry, with or without the queue).
   ui.promptShown = (promptId) => { if (pacingOn('shownExpiry')) act({ type: 'promptShown', promptId }); };
+  // Going somewhere from the chat or a toast: whatever covers the screen is put away, so the place shows.
+  const goTo = (panel, arg) => { chat.setMax(false); ctx.modal?.close(); menu.open(panel, arg); };
   const chat = createChat(bottom, {
     getState,
-    onName: (id) => { controls.focusStaff?.(id); menu.open('staff', { staffId: id }); },
+    onName: (id) => { controls.focusStaff?.(id); goTo('staff', { staffId: id }); },
     onAnswer: ui.answerPrompt,
     onPost: (id) => { const r = act({ type: 'postMessage', id }); if (r.ok) sfx('confirm'); return r; },
     onShown: ui.promptShown,
@@ -308,7 +310,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     const quiet = toastUnlocks(state, keys, era);
     for (const key of quiet) {
       markNew('policies', unlockNote(key));
-      toasts.push(`${unlockInfo(key).title}. It's in Policies.`, 'good', { important: true, action: () => menu.open('policies') });
+      toasts.push(`${unlockInfo(key).title}. It's in Policies.`, 'good', { important: true, action: () => goTo('policies') });
     }
     keys = keys.filter((k) => !quiet.includes(k));
     let items = keys.map((key) => {
@@ -520,7 +522,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     const text = officePipText(fresh.map((id) => CATALOG[id]?.name).filter(Boolean));
     if (!text) return;
     if (menu.current !== 'office') newMenus.add('office');
-    toasts.push(text, 'good', { action: () => menu.open('office', { focus: fresh[0] }) });
+    toasts.push(text, 'good', { action: () => goTo('office', { focus: fresh[0] }) });
   }
 
   let lastPanelAt = -Infinity;
@@ -613,7 +615,7 @@ export function createUI({ root, getState, dispatch, controls }) {
       const p = state.staff.find((x) => x.id === b.staffId);
       if (!p) continue;
       const text = growthToast(p.name, b, roleName(p.role));
-      if (text) toasts.push(text, 'good', { person: p, action: () => menu.open('staff', { staffId: p.id }) });
+      if (text) toasts.push(text, 'good', { person: p, action: () => goTo('staff', { staffId: p.id }) });
     }
     // News the growth card tells raises no "new" mark either.
     if (evs.every((e) => told.has(e.staffId))) return;
@@ -624,7 +626,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   function onDeals(events, state) {
     if (!events.some((e) => e.type === 'deal')) return;
     const beats = dealBeats(events, state);
-    for (const t of beats.toasts) toasts.push(t.text, 'good', { person: t.person ?? undefined, glyph: t.person ? undefined : 'launch', action: () => menu.open('reports', { productId: t.productId }) });
+    for (const t of beats.toasts) toasts.push(t.text, 'good', { person: t.person ?? undefined, glyph: t.person ? undefined : 'launch', action: () => goTo('reports', { productId: t.productId }) });
     beats.quiet.forEach((text, i) => chat.add({ channel: 'wins', from: '@sales', text, id: `deal${state.week}-${i}` }, state.week));
   }
 
@@ -640,7 +642,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     // The sim records the squads unlock without an event; the week it lands gets one toast.
     if (state.unlocks?.squads === state.week && squadsToldWeek !== state.week && state.week > 0) {
       squadsToldWeek = state.week;
-      toasts.push('Squads are here: group people into teams that work as a unit. They are in Staff.', 'good', { action: () => menu.open('staff', { tab: 'squads' }) });
+      toasts.push('Squads are here: group people into teams that work as a unit. They are in Staff.', 'good', { action: () => goTo('staff', { tab: 'squads' }) });
       if (menu.current !== 'staff') newMenus.add('staff');
     }
     // The launch card carries the news, so the sim's "<name> launched!" toast is dropped
@@ -653,12 +655,12 @@ export function createUI({ root, getState, dispatch, controls }) {
           if (!sq) break;
           const crew = (e.crewIds ?? []).map((id) => state.staff.find((p) => p.id === id)?.name.split(' ')[0]).filter(Boolean);
           toasts.push(`${sq.name} is free: start something.${crew.length ? ` ${crew.join(', ')} ${crew.length === 1 ? 'stays' : 'stay'} on maintenance.` : ''}`, 'good',
-            { action: () => menu.open('staff', { tab: 'squads', squadId: sq.id }) });
+            { action: () => goTo('staff', { tab: 'squads', squadId: sq.id }) });
           break;
         }
         case 'squadBenchEnded': {
           const sq = state.squads?.find((x) => x.id === e.squadId);
-          if (sq) toasts.push(`${sq.name}'s break is over: back to their usual work.`, 'info', { action: () => menu.open('staff', { tab: 'squads', squadId: sq.id }) });
+          if (sq) toasts.push(`${sq.name}'s break is over: back to their usual work.`, 'info', { action: () => goTo('staff', { tab: 'squads', squadId: sq.id }) });
           break;
         }
         case 'decisionResolved': testResult = isFirstTest(e) && e.choice === 0; break;
