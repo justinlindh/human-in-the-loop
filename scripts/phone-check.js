@@ -1431,6 +1431,25 @@ const CHECKS = {
     });
     const sizes = touchy ? [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 320, height: 568 }, { width: 667, height: 375 }, { width: 768, height: 1024 }, { width: 1024, height: 768 }]
       : [{ width: 1920, height: 1080 }, { width: 1280, height: 800 }, { width: 1024, height: 640 }];
+    // Good news arriving in a scene longer than a line's own time still shows when the scene ends. It runs
+    // first, before any warning is waiting to be read and holds the line up by itself.
+    if (touchy) {
+      await page.setViewportSize(sizes[0]);
+      await page.evaluate(() => {
+        const H = window.__HITL;
+        window.__spot = { kind: 'visitor', key: 'check-long', caption: '', holds: false };
+        H.controls.renderer.spotlight = () => window.__spot;
+        H.controls.renderer.endSpotlight = () => { window.__spot = null; dispatchEvent(new CustomEvent('hitl:spotlight')); };
+        dispatchEvent(new CustomEvent('hitl:spotlight'));
+        window.__HITL_UI.handleEvents([{ type: 'toast', tone: 'good', text: 'A goal is finished' }], H.state);
+      });
+      await wait(page, 11000);
+      await page.evaluate(() => window.__HITL.controls.renderer.endSpotlight());
+      await wait(page, 600);
+      const late = await page.evaluate(() => [...document.querySelectorAll('.hud-yak .hud-line')]
+        .some((e) => e.textContent.includes('A goal is finished') && e.checkVisibility({ visibilityProperty: true, opacityProperty: true })));
+      if (!late) fails.push('good news from a long scene never showed');
+    }
     for (const size of sizes) {
       await page.setViewportSize(size);
       // The outage card's own buttons, without scrolling it, on a card as tall as a real outage makes it.
