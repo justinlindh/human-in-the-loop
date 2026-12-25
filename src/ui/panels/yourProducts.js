@@ -7,7 +7,7 @@ import { boxRevenue, outOfStock } from '../../sim/boxed.js';
 import { customerChange } from '../../sim/causes.js';
 import { brokenTime } from '../../sim/products.js';
 import { B } from '../../sim/balance.js';
-import { listOrder, losingLine, shownLosing } from '../losing.js';
+import { averageNet, listOrder, losingLine, shownLosing } from '../losing.js';
 
 export const liveOnes = (s) => (s.products ?? []).filter((p) => !p.killed);
 
@@ -24,7 +24,8 @@ export const weekMoney = (v) => fmtMoney(Math.round(v));
 // Which way the money is heading: a box's last two weeks of sales, otherwise the customers paying.
 export function productTrend(s, p) {
   const sales = p.boxed?.salesHistory;
-  const d = p.boxed ? (sales?.length > 1 ? sales.at(-1).net - sales.at(-2).net : 0) : customerChange(s, p.id).net;
+  const d = p.boxed ? (sales?.length > 1 ? sales.at(-1).net - sales.at(-2).net : 0)
+    : B.pace?.enabled ? Math.round(averageNet(s, p)) : customerChange(s, p.id).net;
   if (d > 0) return { word: 'Rising', cls: 'good-t' };
   if (d === 0) return { word: 'Steady', cls: 'muted' };
   if (!B.pace?.enabled) return { word: 'Falling', cls: 'bad-t' };
@@ -40,7 +41,7 @@ function troubles(s, p) {
   const alarm = form === 'alarm';
   const down = s.outage?.productId === p.id;
   if (down) out.push(['Down right now', 'bad-t']);
-  if (outOfStock({ products: [p] }).length) out.push(['Sold out', 'bad-t']);
+  if (outOfStock({ products: [p] }).length) out.push(['Sold out', paced ? 'yp-amber' : 'bad-t']);
   if (!paced) {
     if (!p.boxed && customerChange(s, p.id).net < 0) out.push(['Customers are leaving', '']);
   } else if (form) {

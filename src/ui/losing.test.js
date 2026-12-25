@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { B } from '../sim/balance.js';
 import { customerChange } from '../sim/causes.js';
 import { game as newGame, addProduct } from '../../tests/sim/helpers.js';
-import { LOSING, listOrder, losing, losingLine, monthLoss, shownLosing, supportAdvice, watchLosing } from './losing.js';
+import { LOSING, averageNet, listOrder, losing, losingLine, monthLoss, shownLosing, supportAdvice, watchLosing } from './losing.js';
 
 // A company with one online product to shape.
 function game() {
@@ -43,6 +43,27 @@ describe('a product losing customers', () => {
     expect(losingLine(s, p, 'alarm')).toBe('Customers are leaving');
     s.week += 1;
     expect(shownLosing(s, p)).toBe(null);
+  });
+
+  it('calls a loss fast by the average of the last weeks, and starts again with a new version', () => {
+    const { s, p } = game();
+    const pace = B.pace;
+    B.pace = { ...pace, enabled: true };
+    try {
+      grow(p);
+      for (let i = 0; i < LOSING.averageWeeks; i++) { watchLosing(s); s.week += 1; }
+      const gaining = averageNet(s, p);
+      expect(gaining).toBeGreaterThan(0);
+      // One bad week does not outweigh the good ones kept.
+      p.customers = 40;
+      p.health = 100;
+      expect(losing(s, p, gaining)).toBe(null);
+      expect(shownLosing(s, p)).toBe(null);
+      p.version += 1;
+      expect(averageNet(s, p)).toBe(customerChange(s, p.id).net);
+    } finally {
+      B.pace = pace;
+    }
   });
 
   it('says a loss in round figures a month', () => {

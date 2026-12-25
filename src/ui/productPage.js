@@ -14,7 +14,7 @@ import { brokenTime } from '../sim/products.js';
 import { runwayAfterHire } from '../sim/hire-runway.js';
 import { runwayLine } from './hireRunway.js';
 import { renewalSection } from './hud/renewal.js';
-import { losingLine, shownLosing, supportAdvice } from './losing.js';
+import { averageNet, losingLine, shownLosing, supportAdvice } from './losing.js';
 
 const lowerFirst = (t) => t[0].toLowerCase() + t.slice(1);
 const weeks = (n) => `${n} ${n === 1 ? 'week' : 'weeks'}`;
@@ -177,7 +177,7 @@ export function createProductPage(ctx) {
   // `chosen` holds the causes whose helpers the player has asked for while the product is out.
   function body(s, p, causes, chosen, redraw) {
     const down = brokenTime(s, p).words;
-    const { net } = customerChange(s, p.id);
+    const net = B.pace?.enabled && !p.boxed ? Math.round(averageNet(s, p)) : customerChange(s, p.id).net;
     const o = s.outage?.productId === p.id ? s.outage : null;
     // The strip above says what an outage is doing, so its own row would repeat it.
     const rest = o ? causes.filter((c) => c.key !== 'outage') : causes;
@@ -239,7 +239,7 @@ export function createProductPage(ctx) {
       Object.values(productMoney(s, p)).map(weekMoney), productTrend(s, p).word,
       s.projects.some((j) => j.kind === 'update' && j.productId === p.id), s.unlocks?.marketing,
       renewalSection(s, p)?.textContent,
-      B.pace?.enabled ? [shownLosing(s, p), supportAdvice(s)] : null,
+      B.pace?.enabled ? [shownLosing(s, p), averageNet(s, p), supportAdvice(s)] : null,
       // What each responder's row says moves with their job, which the outage itself does not record.
       (s.outage?.responderIds ?? []).map((id) => { const q = s.staff.find((x) => x.id === id); return q ? `${q.mood}${held(s, q)}` : ''; })]);
     if (!force && sig === page.sig) return;

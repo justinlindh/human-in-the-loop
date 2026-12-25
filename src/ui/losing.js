@@ -1,6 +1,7 @@
 // How the game shows a product that is losing customers, while the paced weeks are on: an alarm when something
-// is wrong with it, a fast loss, or a calm one. Pure but for the two things kept per game in memory (how long a
-// form has to stay, and how long support has been short), so a loaded save starts fresh.
+// is wrong with it, a fast loss, or a calm one. Pure but for what is kept per game in memory (the last weeks'
+// customer changes, how long an alarm has to stay, and how long support has been short), so a loaded save starts
+// fresh.
 import { B } from '../sim/balance.js';
 import { customerChange, productCauses } from '../sim/causes.js';
 import { canTake, runwayAfterHire } from '../sim/hire-runway.js';
@@ -13,7 +14,8 @@ import { hireBlocker } from './panels/hire.js';
 export const LOSING = {
   fast: 0.05,        // of its customers in a month: a fast loss
   big: 0.01,         // of the company's monthly revenue: a fast loss that goes up the list
-  holdWeeks: 8,      // an alarm or a fast loss stays until it hasn't been true this long
+  holdWeeks: 8,      // an alarm stays until it hasn't been true this long
+  averageWeeks: 8,   // of customer changes that say whether a loss is fast, and give its figures
   supportShort: 0.2, // support shortfall that, for supportWeeks in a row, may offer hiring
   supportWeeks: 4,
   cashWeeks: 26,     // of all weekly costs in the bank before hiring is offered
@@ -23,39 +25,56 @@ export const LOSING = {
 const overdue = (s, p) => p.migrationDueWeek != null && s.week > p.migrationDueWeek
   && !s.projects.some((j) => j.kind === 'migration' && j.productId === p.id);
 
-// 'alarm', 'fast', 'calm' or null, by what is true this week. Online products only.
-export function losing(s, p) {
-  if (p.boxed || p.killed) return null;
-  const { net } = customerChange(s, p.id);
-  if (net >= 0) return null;
-  if (s.outage?.productId === p.id || p.health < B.needsYou.health || overdue(s, p)) return 'alarm';
-  return 4 * -net >= LOSING.fast * Math.max(1, p.customers) ? 'fast' : 'calm';
-}
-
 const games = new WeakMap();
 function memory(s) {
   let m = games.get(s);
-  if (!m || s.week < m.week) games.set(s, m = { week: s.week, alarm: new Map(), fast: new Map(), shortSince: null });
+  if (!m || s.week < m.week) games.set(s, m = { week: s.week, alarm: new Map(), nets: new Map(), shortSince: null });
   m.week = s.week;
   return m;
 }
 
-// The form on screen: `losing`, with an alarm or a fast loss held after it stops being true. An alarm goes
-// ahead of a held fast loss.
+// The change in customers a week that the game speaks of: the mean of the weeks kept for this version of the
+// product, or this week's figure before any is.
+export function averageNet(s, p) {
+  const kept = memory(s).nets.get(p.id);
+  if (kept?.version !== p.version) return customerChange(s, p.id).net;
+  return kept.list.reduce((a, b) => a + b, 0) / kept.list.length;
+}
+
+// 'alarm', 'fast', 'calm' or null. An alarm goes by what is true this week, the other two by the average. Online
+// products only.
+export function losing(s, p, avg = averageNet(s, p)) {
+  if (p.boxed || p.killed) return null;
+  const troubled = s.outage?.productId === p.id || p.health < B.needsYou.health || overdue(s, p);
+  if (troubled && customerChange(s, p.id).net < 0) return 'alarm';
+  if (avg >= 0) return null;
+  return 4 * -avg >= LOSING.fast * Math.max(1, p.customers) ? 'fast' : 'calm';
+}
+
+// The form on screen: `losing`, with an alarm held after it stops being true.
 export function shownLosing(s, p) {
   if (p.boxed || p.killed) return null;
   const m = memory(s);
   const now = losing(s, p);
-  if (now === 'alarm' || now === 'fast') m[now].set(p.id, s.week);
-  const held = (form) => s.week - (m[form].get(p.id) ?? -Infinity) < LOSING.holdWeeks;
-  return held('alarm') ? 'alarm' : held('fast') ? 'fast' : now;
+  if (now === 'alarm') m.alarm.set(p.id, s.week);
+  return s.week - (m.alarm.get(p.id) ?? -Infinity) < LOSING.holdWeeks ? 'alarm' : now;
 }
 
-// Called as the weeks pass, so a form is known about whether or not anything on screen asked for it.
+// Called as the weeks pass, so a week is counted whether or not anything on screen asked about it.
 export function watchLosing(s) {
   if (!B.pace?.enabled) return;
-  for (const p of liveProducts(s)) shownLosing(s, p);
   const m = memory(s);
+  for (const p of liveProducts(s)) {
+    if (p.boxed) continue;
+    let kept = m.nets.get(p.id);
+    if (kept?.version !== p.version) m.nets.set(p.id, kept = { version: p.version, week: null, list: [] });
+    if (kept.week !== s.week) {
+      kept.week = s.week;
+      kept.list.push(customerChange(s, p.id).net);
+      if (kept.list.length > LOSING.averageWeeks) kept.list.shift();
+    }
+    shownLosing(s, p);
+  }
   if ((s.ops?.supportShortfall ?? 0) > LOSING.supportShort) m.shortSince ??= s.week;
   else m.shortSince = null;
 }
@@ -64,9 +83,9 @@ const twoDigits = (n) => (n < 100 ? Math.round(n) : Number(n.toPrecision(2)));
 
 // What a month of this loses, rounded for reading: customers, their share and the money. Null while it isn't.
 export function monthLoss(s, p) {
-  const { net } = customerChange(s, p.id);
-  if (net >= 0) return null;
-  const customers = 4 * -net;
+  const customers = -4 * averageNet(s, p);
+  // Less than one customer a month is not worth a figure.
+  if (customers < 0.5) return null;
   return {
     customers: twoDigits(customers),
     percent: Math.round((100 * customers) / Math.max(1, p.customers)),
@@ -80,7 +99,7 @@ export function losingLine(s, p, form) {
   if (!form) return '';
   if (form === 'alarm') return 'Customers are leaving';
   const n = monthLoss(s, p);
-  if (!n) return form === 'fast' ? 'Losing customers fast' : '';
+  if (!n) return '';
   const cause = productCauses(s, p.id)[0]?.label;
   const count = n.customers.toLocaleString('en-US');
   if (form === 'calm') return `About ${count} fewer ${n.customers === 1 ? 'customer' : 'customers'} a month.${cause ? ` ${cause}` : ''}`;
