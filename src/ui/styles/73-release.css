@@ -20,6 +20,8 @@
   .hitl .modal.launch:not(.batch) .relhelp { grid-column: 1 / -1; }
 }
 /* A short screen keeps the card whole: two by two, the bars left out. */
+/* A card that has just opened by itself lets no press land on it. */
+.hitl .modal.launch.fresh button { pointer-events: none; }
 @media (max-height: 700px) {
   .hitl .modal.launch .relstats { display: grid; grid-template-columns: 1fr 1fr; gap: 0 0.5em; }
   .hitl .modal.launch .relstats .relrow { grid-template-columns: 16px minmax(0, 1fr) auto; min-height: 1.4em; gap: 0.25em; padding: 0; font-size: 0.8em; }

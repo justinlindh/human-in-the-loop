@@ -47,6 +47,22 @@ describe('the note a launch leaves', () => {
     expect(m.calls).toEqual([['open', 'A']]);
   });
 
+  it('keeps the notes of two launches that missed their cards until each is put away', () => {
+    const missed = new Set(['A', 'B']);
+    const note = createLaunchNote({ open: () => true, dismiss: (id) => missed.delete(id), missed: () => missed });
+    document.body.append(note.el);
+    const s = { products: [product('A', { launchNote: false }), product('B', { launchNote: false })] };
+    for (let week = 0; week < 40; week++) note.update(s);
+    expect(note.el.hidden).toBe(false);
+    expect(note.el.querySelector('.hud-lnall').textContent).toBe('Clear all 2');
+    note.el.querySelector('.hud-lnclose').click();
+    note.update(s);
+    expect([note.el.hidden, missed.size]).toEqual([false, 1]);
+    note.el.querySelector('.hud-lnclose').click();
+    note.update(s);
+    expect(note.el.hidden).toBe(true);
+  });
+
   it('says what an update changed, and one press puts every note away', () => {
     const stats = (polish, reliability) => ({ features: 100, polish, reliability, novelty: 40 });
     const update = { week: 30, version: 3, score: 7.4, stats: stats(176, 89), before: { score: 6.9, stats: stats(136, 140) } };

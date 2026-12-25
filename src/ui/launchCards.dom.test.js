@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterAll, afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { createPopups, launchToastCarded, LAUNCH_GAP_MS, LAUNCH_GAP_FAST_MS } from './popups.js';
+import { createPopups, launchToastCarded, LAUNCH_GAP_MS, LAUNCH_GAP_FAST_MS, PRESS_GUARD_MS } from './popups.js';
 import { shippedDetail } from './ambient.js';
 import { pReset, pTick } from './pclock.js';
 import { B } from '../sim/balance.js';
@@ -173,6 +173,37 @@ describe('launch cards', () => {
     clock.playSeconds = 590;
     p.update(s);
     expect(heading(layer)).toBe('Beta launched!');
+  });
+
+  it('never opens a card weeks after its launch: it becomes a note', () => {
+    const { layer, p } = setup();
+    const s = state();
+    s.products[1].launchedWeek = 3;
+    p.queueLaunch(1);
+    p.update(s);
+    layer.querySelector('.btn.go').click();
+    p.queueLaunch(2);
+    p.update(s);
+    s.week = 5;
+    speed = 1;
+    pTick(LAUNCH_GAP_MS + 1000);
+    p.update(s);
+    expect(heading(layer)).toBeUndefined();
+    expect([...p.missed]).toEqual([2]);
+  });
+
+  it('takes no press for a moment when it opens by itself, and takes one at once when asked for', () => {
+    const { layer, p } = setup();
+    const s = state();
+    p.queueLaunch(1);
+    p.update(s);
+    const card = () => layer.querySelector('.modal.launch');
+    expect(card().classList.contains('fresh')).toBe(true);
+    pTick(PRESS_GUARD_MS + 10);
+    expect(card().classList.contains('fresh')).toBe(false);
+    layer.querySelector('.btn.go').click();
+    p.openLaunch(2);
+    expect(card().classList.contains('fresh')).toBe(false);
   });
 
   it('with the attention clock:a restarted clock forgets the last close', () => {

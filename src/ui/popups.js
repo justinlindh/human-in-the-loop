@@ -28,6 +28,7 @@ const isLeadership = (d) => EVENTS[d.eventId]?.kind === 'leadership' || LEADERSH
 // The sim's `B.attention.launchGap` at 1x and `launchGapFast` above it, in seconds.
 export const LAUNCH_GAP_MS = 90000;
 export const LAUNCH_GAP_FAST_MS = 150000;
+export const PRESS_GUARD_MS = 700; // a card that opened by itself takes no press for this long
 export const launchGapMs = (fast) => (B.attention?.[fast ? 'launchGapFast' : 'launchGap'] ?? (fast ? LAUNCH_GAP_FAST_MS : LAUNCH_GAP_MS) / 1000) * 1000;
 
 // True for the sim's "<name> launched!" toast when a launch card already tells that news.
@@ -40,6 +41,7 @@ export const launchToastCarded = (names, text) => names.some((n) => String(text)
 export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = () => null, elsewhere = () => false, decisionKey = () => false }) {
   const queue = []; // launch results waiting for the screen
   const scened = new Set(); // waiting products whose launch scene has ended
+  const missed = new Set(); // launches that never got their card in time, kept as notes
   // The renderer announces a launch scene's start and end: { active, productId }. It ends once, played out or not.
   addEventListener('hitl:launchScene', (e) => { const { active, productId } = e.detail ?? {}; if (active === false && queue.includes(productId)) scened.add(productId); });
   // Pressing the office's launch sign asks for that launch's full card: { productId }.
@@ -201,8 +203,26 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
   }
 
   // Takes every card off the screen and forgets the ones waiting, without answering anything.
+  // A card belongs to its launch. One still waiting when that week is well past becomes a note instead.
+  function dropStale(s) {
+    for (let i = queue.length - 1; i >= 0; i--) {
+      const p = s.products.find((x) => x.id === queue[i]);
+      const day = p?.release?.week ?? p?.launchedWeek;
+      if (day != null && s.week - day > 1) missed.add(queue.splice(i, 1)[0]);
+    }
+  }
+
+  // A card that opens by itself lands under whatever the player was about to press.
+  function guardCard() {
+    const card = backdrop.querySelector('.modal.launch');
+    if (!card || !launch) return;
+    card.classList.add('fresh');
+    launch.timers.push(pAfter(PRESS_GUARD_MS, () => card.classList.remove('fresh')));
+  }
+
   function reset() {
     launch?.timers.forEach(pClear);
+    missed.clear();
     queue.length = 0;
     launch = null;
     letter = null;
@@ -269,6 +289,7 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     }
     const i = queue.indexOf(productId);
     if (i >= 0) queue.splice(i, 1);
+    missed.delete(productId);
     // The card that was asked for stays that launch's own: the others waiting keep their turn, and the gap
     // between cards runs from when this one closes, as after any card.
     if (!showLaunch(s, productId)) return false;
@@ -353,6 +374,7 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     if (t > lastT && !shown && !launch && !s.pendingDecision && (ctx.controls.getSpeed?.() ?? 0) > 0) playSinceCard += t - lastT;
     lastT = t;
     remember(s);
+    dropStale(s);
     // A letter that expired or was answered elsewhere leaves its card.
     if (letter) { const lm = (s.mail ?? []).find((x) => x.id === letter.mailId); if (!lm || !hasOpenChoice(lm)) closeLetter(); }
     const d = s.pendingDecision;
@@ -375,7 +397,7 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
       launch.timers.forEach(pClear);
       resumeSpeed = launch.prevSpeed;
       launch = null;
-      showBatch(s, ids);
+      if (showBatch(s, ids)) guardCard();
       return;
     }
     if (pendingLetter && !shown && !launch && !letter && !holdLaunch) { const id = pendingLetter; pendingLetter = null; showLetter(s, id); return; }
@@ -384,6 +406,7 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     if (!holdLaunch && !shown && !launch && !letter && queue.length && !s.gameOver && launchGapOver() &&(ctx.spacing?.clear?.() ?? true)) {
       if (queue.length > 1) { const ids = queue.splice(0); if (!showBatch(s, ids)) queue.length = 0; }
       else while (queue.length && !showLaunch(s, queue.shift()));
+      guardCard();
     }
   }
 
@@ -467,5 +490,5 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     return false;
   }
 
-  return { update, onKey, queueLaunch, openLaunch, openLetter, reset, get open() { return !!shown || !!launch || !!letter; }, get launchOpen() { return !!launch; }, get letterOpen() { return !!letter; } };
+  return { update, onKey, queueLaunch, openLaunch, openLetter, reset, missed,get open() { return !!shown || !!launch || !!letter; }, get launchOpen() { return !!launch; }, get letterOpen() { return !!letter; } };
 }

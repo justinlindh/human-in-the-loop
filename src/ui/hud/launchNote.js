@@ -5,10 +5,10 @@ import { h, setText, setHidden, toggleClass } from '../dom.js';
 import { icon } from '../icons.js';
 import { movers, releaseScore } from '../releaseStats.js';
 
-export const notedLaunches = (s) => (s.products ?? []).filter((p) => p.launchNote && !p.killed)
+export const notedLaunches = (s, missed) => (s.products ?? []).filter((p) => (p.launchNote || missed?.has(p.id)) && !p.killed)
   .map((p, i) => [p, i]).sort(([a, i], [b, j]) => (b.release?.week ?? b.launchedWeek) - (a.release?.week ?? a.launchedWeek) || j - i).map(([p]) => p);
 
-export function createLaunchNote({ open, dismiss }) {
+export function createLaunchNote({ open, dismiss, missed }) {
   let id = null;
   const name = h('b.hud-lnname');
   const score = h('span.hud-lnscore');
@@ -26,7 +26,7 @@ export function createLaunchNote({ open, dismiss }) {
   let movedFor = '';
 
   function update(s) {
-    const list = notedLaunches(s);
+    const list = notedLaunches(s, missed?.());
     waiting = list.map((x) => x.id);
     setHidden(el, !list.length);
     const p = list[0];

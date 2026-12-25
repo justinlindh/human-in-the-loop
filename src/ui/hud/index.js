@@ -138,7 +138,9 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     openSettings: () => ui.openSettings(), openNumbers });
   const launchNote = createLaunchNote({
     open: (productId) => ui.openLaunch(productId),
-    dismiss: (productId) => ui.act({ type: 'dismissLaunchNote', productId }),
+    // A card that missed its week is the interface's own note; the rest are the sim's.
+    dismiss: (productId) => { if (!ui.missedLaunches?.delete(productId)) ui.act({ type: 'dismissLaunchNote', productId }); },
+    missed: () => ui.missedLaunches,
   });
   time.append(launchNote.el);
 
