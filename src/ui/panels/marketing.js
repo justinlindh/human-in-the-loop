@@ -37,15 +37,18 @@ export function wrapperRisk(p) {
   return null;
 }
 
+const RUNNING_OPEN = 3;
+
 // With a campaign running itself at every launch, what is left here is the brand, what is running and for
 // whom, and the big campaigns once they arrive.
 function shortPanel(ctx, arg) {
   let sel = arg?.productId ?? null;
+  let all = false;
   const live = (s) => s.products.filter((p) => !p.killed);
 
   const view = liveView(
     (s) => [live(s).map((p) => `${p.id}${p.name}`).join(), sel, s.officeStage, s.era?.id, s.campaigns.map((c) => c.id).join(),
-      s.staff.filter((p) => p.assignment.type === 'marketing').length, s.automation.marketing?.level].join('|'),
+      s.staff.filter((p) => p.assignment.type === 'marketing').length, s.automation.marketing?.level, all].join('|'),
     (s, bind) => {
       const list = live(s);
       if (!list.some((p) => p.id === sel)) sel = list[0]?.id ?? null;
@@ -70,25 +73,41 @@ function shortPanel(ctx, arg) {
           : `Hype is getting ahead of ${worst.p.name}'s quality. Improve it with an update before pushing harder.`);
       });
 
-      const running = s.campaigns.map((cp) => {
-        const ch = CHANNEL[cp.channel];
+      // One line for each product, however many campaigns it has, newest first.
+      const groups = new Map();
+      for (const cp of [...s.campaigns].reverse()) {
+        const key = cp.productId ?? cp.projectId;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(cp);
+      }
+      const rows = [...groups.values()];
+      const running = (all ? rows : rows.slice(0, RUNNING_OPEN)).map((group) => {
+        const cp = group[0];
         const own = !cp.channel;
         const tname = cp.productId ? s.products.find((p) => p.id === cp.productId)?.name : s.projects.find((j) => j.id === cp.projectId)?.name;
-        const total = own ? Math.max(B.audience.hypeWeeks, B.audience.brandWeeks) : ch?.weeks ?? cp.weeksLeft;
+        const what = own ? `for ${AUDIENCE_WORDS[cp.audience]?.name ?? '?'}` : CHANNEL[cp.channel]?.name ?? cp.channel;
+        const more = group.length > 1 ? `, and ${group.length - 1} more` : '';
         const fill = h('i', { style: { background: '#ffb020' } });
-        const left = h('span');
+        const left = h('span.fitleft.num');
+        const ids = new Set(group.map((x) => x.id));
+        const total = (x) => (x.channel ? CHANNEL[x.channel]?.weeks ?? x.weeksLeft : Math.max(B.audience.hypeWeeks, B.audience.brandWeeks));
         bind((st) => {
-          const now = st.campaigns.find((x) => x.id === cp.id);
-          if (!now) return;
-          setWidth(fill, now.weeksLeft / Math.max(1, total));
-          setText(left, `${now.weeksLeft} ${now.weeksLeft === 1 ? 'week' : 'weeks'} left`);
+          // The line counts down the campaign with the longest to run.
+          let last = null;
+          for (const x of st.campaigns) if (ids.has(x.id) && (!last || x.weeksLeft > last.weeksLeft)) last = x;
+          if (!last) return;
+          setWidth(fill, last.weeksLeft / Math.max(1, total(last)));
+          setText(left, `${last.weeksLeft} ${last.weeksLeft === 1 ? 'week' : 'weeks'} left`);
         });
         return h('div.fitcard.fitrunning', { dataset: { campaign: cp.id } },
-          h('div.fitline', null, own ? audienceArt(cp.audience, 36) : icon(`channel.${cp.channel}`),
-            h('div.fitwords', null, h('b', { text: own ? `${tname ?? '?'} \u00b7 for ${AUDIENCE_WORDS[cp.audience]?.name ?? '?'}` : `${ch?.name ?? cp.channel} \u00b7 ${tname ?? '?'}` }),
-              h('div.small.muted', null, own ? `${cp.name} \u00b7 ` : '', left))),
+          h('div.fitline', null, own ? audienceArt(cp.audience, 24) : icon(`channel.${cp.channel}`),
+            h('span.fitwhat', null, h('b', { text: tname ?? '?' }), ` \u00b7 ${what}${more}`), left),
           h('div.bar', null, fill));
       });
+      if (rows.length > RUNNING_OPEN) {
+        running.push(h('button.btn.small.fitall', { onclick: () => { all = !all; view.update(ctx.getState(), true); } },
+          all ? 'Show fewer' : `Show ${rows.length - RUNNING_OPEN} more`));
+      }
 
       const cards = big.map((c) => {
         const smallOffice = s.officeStage < (c.minStage ?? 0);

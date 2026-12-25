@@ -124,4 +124,21 @@ describe('the marketing panel', () => {
     expect(text(el)).not.toContain('Paid Ads');
     expect(el.querySelector('.card.chan')).toBeNull();
   });
+  it('shows one line a product, the newest three, and the rest behind a button', () => {
+    const s = game();
+    const run = (id, productId, weeksLeft) => s.campaigns.push({ id, channel: null, audience: 'fans', name: 'Trade Show Booth', productId, projectId: null, weeksLeft, strength: 1 });
+    for (let i = 1; i <= 5; i++) s.products.push({ id: `p${i}`, name: `App ${i}`, version: 1, score: 5, hype: 0, killed: false });
+    for (let i = 1; i <= 5; i++) run(`c${i}`, `p${i}`, 4);
+    run('c6', 'p5', 7);
+    const el = open(marketingPanel, ctxFor(s));
+    const lines = () => [...el.querySelectorAll('.fitrunning')].map((r) => text(r));
+    expect(lines()).toHaveLength(3);
+    expect(lines()[0]).toContain('App 5 \u00b7 for Fans, and 1 more');
+    expect(lines()[0]).toContain('7 weeks left');
+    const more = el.querySelector('.fitall');
+    expect(text(more)).toBe('Show 2 more');
+    more.click();
+    expect(lines()).toHaveLength(5);
+    expect(text(el.querySelector('.fitall'))).toBe('Show fewer');
+  });
 });

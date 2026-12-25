@@ -34,5 +34,8 @@
 .hitl .fittrack b { position: absolute; top: -0.25em; bottom: -0.25em; width: 0.2em; background: var(--ink); }
 .hitl .fitcard.met .fittrack i { background: var(--good); }
 
-.hitl .fitrunning { display: flex; flex-direction: column; gap: 0.35em; }
-.hitl .fitrunning .bar { height: 0.8em; }
+.hitl .fitrunning { gap: 0.25em; padding: 0.3em 0.6em; }
+.hitl .fitrunning .fitline { flex-wrap: nowrap; gap: 0.5em; }
+.hitl .fitwhat { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hitl .fitleft { flex: none; font-size: 0.85em; color: var(--ink-soft); white-space: nowrap; }
+.hitl .fitrunning .bar { height: 0.4em; }
