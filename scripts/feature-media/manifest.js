@@ -969,7 +969,110 @@ export const ITEMS = [
     publish: true,
   })),
 
-  // docs/features/interface.md: Spot the AI. An Agents-era company with the AI Video Interviews policy on: the
+  // docs/features/eras.md and interface.md: the screens of one feature each. A company is founded in the entry's
+  // era, played in the page by the sim and the balanced bot until the screen has something to show, then loaded
+  // through the game's own save. `open` are the taps that bring the screen up; `check` is true once it is there.
+  ...[
+    // Outside letters are rare, so two are delivered by the sim's own sender once the company has people and a product.
+    { name: 'mail', start: 'classic', until: "s.week > 60 && s.staff.some((p) => !p.founder && p.seniority !== 'junior') && s.products.some((p) => !p.retired)", open: [KEY('i', 'KeyI')], check: "document.body.textContent.includes('Chain of Value') || window.__HITL.state.mail.length >= 2",
+      tweak: "const { sendTemplate } = await import('/src/sim/mail.js'); const { createRng } = await import('/src/sim/rng.js'); const ctx = { state: s, rng: createRng(3), emit: () => {} }; const who = s.staff.find((p) => !p.founder && p.seniority !== 'junior').id; const product = s.products.find((p) => !p.retired).id; for (const [id, mc] of [['partnership_offer', { productId: product, staffId: null }], ['recruiter_poach', { productId: null, staffId: who }]]) if (!sendTemplate(ctx, id, { kind: id, model: null, ...mc })) throw new Error('capture: ' + id + ' would not send');" },
+    { name: 'gold-master-policy', start: 'preinternet', until: 's.products.some((p) => p.boxed)', open: [KEY('p', 'KeyP')], check: "document.body.textContent.includes('gold master')" },
+    { name: 'sold-out', start: 'preinternet', until: "(await import('/src/sim/boxed.js')).outOfStock(s).length", open: [], check: "/sold out/i.test(document.body.textContent)" },
+    { name: 'ie6-build', start: 'web2', until: 's.projects.some((j) => j.compatibility)', open: [KEY('b', 'KeyB'), CLICK_STARTS('Projects')], check: "/browser/i.test(document.body.textContent)" },
+    { name: 'web2-decision', start: 'web2', weeks: 8, event: 'web2_activex', check: "window.__HITL.state.pendingDecision?.eventId === 'web2_activex'" },
+    { name: 'dotcom-goals', start: 'dotcom', weeks: 500, until: 's.flags.dotcom?.webLaunched', open: [KEY('r', 'KeyR'), CLICK_STARTS('Goals')], check: "document.body.textContent.includes('Still answering the phone')" },
+    { name: 'period-hire', start: 'preinternet', weeks: 12, tweak: "s.candidates.slice(0, 2).forEach((c, i) => { c.traits = [['job_hopper', 'caffeinated'][i]]; });", open: [KEY('t', 'KeyT'), CLICK_STARTS('Hire')], check: "/fax machine/i.test(document.body.textContent)" },
+    { name: 'era-record', start: 'chatgbt', weeks: 20, open: [KEY('r', 'KeyR')], check: "/era/i.test(document.body.textContent)" },
+    { name: 'incident-card', start: 'classic', until: 's.outage', weeks: 600, open: [], check: "/SEV/.test(document.body.textContent)" },
+  ].map(({ name, start, weeks = 300, until = 'false', event = null, tweak = '', open = [], check }) => ({
+    // Where the screen sits in the 1920x1080 frame, as x, y, width, height; a name without one keeps the whole frame.
+    box: {
+      mail: [1350, 155, 555, 485], 'gold-master-policy': [1350, 170, 555, 815], 'sold-out': [15, 20, 990, 345],
+      'web2-decision': [1405, 470, 500, 600], 'dotcom-goals': [1350, 170, 560, 905], 'era-record': [1350, 170, 560, 905],
+      'period-hire': [1347, 95, 560, 540], 'incident-card': [1245, 160, 360, 275],
+    }[name],
+    name, start, weeks, until, event, tweak, open, check,
+  })).map(({ box, name, start, weeks, until, event, tweak, open, check }) => ({
+    id: `still-${name}`, title: `Feature screen: ${name}`, query: 'seed=1&eras&speed=0', still: true, warmup: 1, seconds: 10,
+    setup: `(async () => {
+      const { createGame } = await import('/src/sim/state.js');
+      const { tick } = await import('/src/sim/tick.js');
+      const b = await import('/src/sim/bots.js');
+      const { saveGame } = await import('/src/save/save.js');
+      const s = createGame({ seed: 1, startEra: '${start}' });
+      const met = async () => (${until});
+      for (let i = 0; i < ${weeks} && !s.gameOver; i++) { b.botDecide('balanced', s); b.botTurn('balanced', s); tick(s); if (await met()) break; }
+      if ('${until.replace(/'/g, '')}' !== 'false' && !(await met())) throw new Error('capture: ${name} never came up in this career');
+      s.cash = Math.max(s.cash, 50000);
+      s.asks = []; s.pendingDecision = null; ${tweak}
+      ${event ? `s.scheduled.push({ id: 'sch_shot', week: s.week + 1, kind: 'event', payload: { eventId: '${event}', subjectId: null } });` : ''}
+      if (!saveGame(s, localStorage)) throw new Error('could not save the game');
+      const r = window.__HITL.controls.continueGame();
+      if (!r.ok) throw new Error('the game refused the save: ' + (r.reason ?? ''));
+      window.__HITL.setSpeed?.(0);
+    })()`,
+    // A decision is raised by the game's own tick: the cards from loading are closed, then the clock runs.
+    actions: [...(event ? [...[0, 0.3, 0.6, 1].map((at) => ({ at, js: CLEAR_CARDS })), { at: 1.2, js: 'window.__HITL.setSpeed(4)' }] : CLEAR_EARLY), ...open.map((js, i) => ({ at: 3.4 + i * 0.6, js })),
+      { at: 9, js: `if (!(${check})) console.error('capture: the ${name} screen is not showing')` }],
+    screenshots: [9.2],
+    out: [{ path: `features/${name}.webp`, publishAs: `still-${name}`,
+      ...(box ? { size: `${box[2]}x${box[3]}`, crop: { x: box[0] / 1920, y: box[1] / 1080, w: box[2] / 1920, h: box[3] / 1080 } } : { size: '1600x900' }) }],
+    publish: true,
+  })),
+
+  // docs/features/eras.md: the year timeline, reached from the title with no company loaded.
+  {
+    id: 'still-year-timeline', title: 'Feature screen: year-timeline', query: 'speed=0', still: true, warmup: 2, seconds: 6,
+    actions: [{ at: 1, js: CLICK_STARTS('Pick a year') }, { at: 5, js: "if (!document.body.textContent.includes('Best first game')) console.error('capture: the year-timeline screen is not showing')" }],
+    screenshots: [5.2], out: [{ path: 'features/year-timeline.webp', size: '1600x900', publishAs: 'still-year-timeline' }], publish: true,
+  },
+
+  // docs/features/interface.md: the What's new card over the title. A dev server's build carries no card and a
+  // capture has no network, so the game's own card component is fed example items with README pictures.
+  {
+    id: 'still-whats-new', title: 'Feature screen: whats-new', query: 'speed=0', still: true, warmup: 2, seconds: 8,
+    actions: [{ at: 1, js: `(async () => {
+      const items = [
+        { title: 'Outages play out as scenes you can watch', line: 'A product outage now plays out in the office.', image: 'lockdown' },
+        { title: 'The Waffle Party', line: 'A big enough year ends with waffles for everyone.', image: 'waffle' },
+      ];
+      const { createWhatsNew } = await import('/src/ui/whatsNew.js');
+      const card = createWhatsNew({ layer: document.querySelector('.hitl'), version: 'v0.472.0', fetcher: async () => ({ ok: true, json: async () => ({ version: 'v0.472.0', id: 'capture', items }) }) });
+      await card.loaded; card.open();
+      document.querySelectorAll('.wn-pic').forEach((img, n) => { img.src = '/docs/readme/' + items[n].image + '.webp'; });
+    })()` }, { at: 6, js: "if (![...document.querySelectorAll('.wn-pic')].every((i) => i.naturalWidth)) console.error('capture: the whats-new card is not showing')" }],
+    screenshots: [6.5], out: [{ path: 'features/whats-new.webp', size: '1600x900', publishAs: 'still-whats-new' }], publish: true,
+  },
+
+  // docs/features/yak.md: a small reply prompt on a phone, played in the page until the team posts one.
+  {
+    id: 'still-phone-question', title: 'Feature screen: a small question on a phone', query: 'seed=1&speed=0', still: true, warmup: 1, seconds: 8, record: '390x844',
+    setup: `(async () => {
+      const { createGame } = await import('/src/sim/state.js');
+      const { tick } = await import('/src/sim/tick.js');
+      const b = await import('/src/sim/bots.js');
+      const { saveGame } = await import('/src/save/save.js');
+      const s = createGame({ seed: 1 });
+      const asked = () => (s.chatPrompts ?? []).some((p) => p.size === 'small' && !p.resolved);
+      for (let i = 0; i < 60; i++) { b.botDecide('balanced', s); b.botTurn('balanced', s); tick(s); }
+      s.asks = []; s.pendingDecision = null;
+      // The question is one the game sizes as small: its tick queues it, and presenting it asks it in Yak.
+      const { dispatch } = await import('/src/sim/actions.js');
+      const queued = () => (s.asks ?? []).find((a) => a.ref?.eventId === 'tabs_or_spaces');
+      for (let i = 0; i < 6 && !queued(); i++) { s.scheduled.push({ id: 'sch_shot' + i, week: s.week + 1, kind: 'event', payload: { eventId: 'tabs_or_spaces', subjectId: null } }); tick(s); }
+      if (queued()) dispatch(s, { type: 'presentAsk', askId: queued().id });
+      if (!asked()) throw new Error('capture: the small question never came up');
+      s.asks = []; s.pendingDecision = null;
+      if (!saveGame(s, localStorage)) throw new Error('could not save the game');
+      const r = window.__HITL.controls.continueGame();
+      if (!r.ok) throw new Error('the game refused the save: ' + (r.reason ?? ''));
+      window.__HITL.setSpeed?.(0);
+    })()`,
+    actions: [...CLEAR_EARLY, { at: 6.5, js: `if (!(window.__HITL.state.chatPrompts ?? []).some((p) => p.size === 'small')) console.error('capture: the small question is gone')` }],
+    screenshots: [7], out: [{ path: 'features/phone-question.webp', size: '390x844', publishAs: 'still-phone-question' }], publish: true,
+  },
+
+  // docs/features/interface.md: Spot the AI.An Agents-era company with the AI Video Interviews policy on: the
   // Hire tab, Watch the interview, the feed and the transcript line by line, then the one follow-up question.
   {
     id: 'iface-spot-the-ai', title: 'Interface: Spot the AI', query: 'seed=1&speed=0', warmup: 1,
