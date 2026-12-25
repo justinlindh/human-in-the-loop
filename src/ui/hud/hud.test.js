@@ -2,7 +2,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../../sim/index.js';
-import { choiceView, totals, upkeepShort, shortAmount, needRows, chatCarriesAward, sectionsFor, menuFor, firstWeekRows, arrived, menuHidden } from './model.js';
+import { choiceView, hintBeyond, totals, upkeepShort, shortAmount,needRows, chatCarriesAward, sectionsFor, menuFor, firstWeekRows, arrived, menuHidden } from './model.js';
 import { dueTip } from './tips.js';
 import { moves, beadCount } from './beads.js';
 
@@ -77,6 +77,20 @@ describe('a choice on the card', () => {
     const t = totals(s, choiceView([part('strain', -20, { who: 'people', whoIds: ['a'] })], here));
     expect(t.now.strain).toBe(100);
     expect(t.next.strain).toBe(90);
+  });
+});
+
+describe("a choice's hint", () => {
+  const figures = ['Messy code -2', shortAmount(part('cash', -5000, { unit: 'cash' }))];
+  it('goes when the figures beside it say all of it', () => {
+    expect(hintBeyond('-$5K, messy code -2', figures)).toBe('');
+  });
+  it('gives way where the figure says there is nothing left to move', () => {
+    expect(hintBeyond('-$5K, messy code -2', ['Messy code already empty', figures[1]])).toBe('');
+  });
+  it('keeps what only it says', () => {
+    expect(hintBeyond('Messy code -2; no cash cost', figures)).toBe('No cash cost');
+    expect(hintBeyond('No cost; web projects still include compatibility work', figures)).toBe('No cost; web projects still include compatibility work');
   });
 });
 

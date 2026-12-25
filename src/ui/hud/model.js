@@ -125,6 +125,22 @@ export function dates(s, committed = []) {
   return out.map((d) => ({ ...d, in: Math.max(0, d.week - s.week) })).sort((a, b) => a.in - b.in).slice(0, 4);
 }
 
+// A choice's hint can restate what the card works out beside it. The parts of it that one of `figures` already
+// says are left out.
+export function hintBeyond(hint, figures) {
+  if (!hint) return '';
+  // "$5K" and "$5,000" are the same figure.
+  const plain = (t) => t.trim().toLowerCase().replace(/,/g, '').replace(/\$([\d.]+)k\b/g, (_, n) => `$${Math.round(n * 1000)}`);
+  const said = new Set(figures.filter(Boolean).map(plain));
+  const parts = hint.split(/[;,]\s+/);
+  // A meter with nothing left to move is said by the figure, not by the hint's number for it.
+  const spent = [...said].flatMap((f) => f.match(/^(.+) already (?:empty|full)$/)?.[1] ?? []);
+  const left = parts.filter((p) => !said.has(plain(p)) && !spent.some((label) => plain(p).startsWith(`${label} `)));
+  if (left.length === parts.length) return hint;
+  const text = left.join(', ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 const COLUMNS = ['cash', 'strain', 'brand', 'score'];
 export function shortAmount(part) {
   if (part.amount == null) return '';
