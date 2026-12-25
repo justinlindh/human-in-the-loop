@@ -137,7 +137,7 @@ describe('issue #3192: the office does not spend your money by itself', () => {
       }
       // The agents' invoice is for work the player already agreed to.
       expect(bills).toEqual(['agent_invoice']);
-      expect(waits.sort()).toEqual(['big_customer_threat', 'data_exfiltration', 'moonshot_checkin', 'no_show_again', 'phishing_ceo', 'poached_by_bigco', 'resignation_letter']);
+      expect(waits.sort()).toEqual(['alumni_reunion', 'big_customer_threat', 'data_exfiltration', 'hackathon', 'hackathon_week', 'moonshot_checkin', 'no_show_again', 'phishing_ceo', 'poached_by_bigco', 'resignation_letter', 'team_offsite']);
     });
 
     it('nor does a question the player left open', () => {
@@ -181,6 +181,19 @@ describe('issue #3192: the office does not spend your money by itself', () => {
     expect(dispatch(s, { type: 'presentAsk' })).toMatchObject({ ok: true, opened: false });
     expect(s.pendingDecision).toBe(null);
     expect(eligibleEvents(s).some((x) => x.id === ev.id)).toBe(true);
+  });
+
+  it.each(['hackathon', 'team_offsite', 'hackathon_week', 'alumni_reunion'])('%s always comes to the player and waits, in its turn', (id) => {
+    const s = company();
+    const ev = EVENTS[id];
+    expect(cardChance(s, ev)).toBe(1);
+    raiseDecision(makeCtx(s), id, s.staff[0].id, { quiet: true });
+    expect(s.asks).toHaveLength(1);
+    expect(s.asks[0].expiresWeek).toBe(null);
+    expect(opensEarly(s.asks[0])).toBe(false);
+    expect(s.cash).toBe(5e6);
+    B.pace.enabled = false;
+    expect(mustAsk(ev)).toBe(false);
   });
 
   it('a big customer who threatens to leave always comes to the player, and waits', () => {

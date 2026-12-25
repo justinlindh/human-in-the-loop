@@ -153,7 +153,7 @@ const list = [
     ],
   },
   {
-    id: 'hackathon', kind: 'staff', weight: 2, cooldownWeeks: 40, random: true, subject: null,
+    id: 'hackathon', kind: 'staff', weight: 2, cooldownWeeks: 40, random: true, subject: null, paceWaits: true,
     when: (s) => s.staff.length >= 4,
     stage: { prop: 'pizza_boxes', anchor: 'subjectDesk' },
     title: 'Hackathon weekend?',
@@ -164,7 +164,7 @@ const list = [
     ],
   },
   {
-    id: 'team_offsite', kind: 'staff', weight: 1, cooldownWeeks: 52, random: true, subject: null,
+    id: 'team_offsite', kind: 'staff', weight: 1, cooldownWeeks: 52, random: true, subject: null, paceWaits: true,
     when: (s) => s.staff.length >= 6,
     stage: { prop: 'brochure', anchor: 'wall' },
     title: 'Team offsite',
@@ -384,7 +384,7 @@ const list = [
     ],
   },
   {
-    id: 'hackathon_week', kind: 'leadership', weight: 1, cooldownWeeks: 52, random: true, subject: 'founder',
+    id: 'hackathon_week', kind: 'leadership', weight: 1, cooldownWeeks: 52, random: true, subject: 'founder', paceWaits: true,
     when: (s, h) => s.staff.length >= 5 && h.live.length > 0,
     stage: { prop: 'pizza_boxes', anchor: 'subjectDesk' },
     title: 'A whole hackathon week',
@@ -1077,7 +1077,7 @@ const list = [
     ],
   },
   {
-    id: 'alumni_reunion', kind: 'staff', weight: 1, cooldownWeeks: 156, random: true, subject: null,
+    id: 'alumni_reunion', kind: 'staff', weight: 1, cooldownWeeks: 156, random: true, subject: null, paceWaits: true,
     when: (s) => (s.flags.alumni?.length ?? 0) >= 3,
     title: 'The alumni reunion',
     text: 'The #alumni group chat wants a reunion. It has more members than the company. {alum} volunteered to bring the old office sign.',
