@@ -86,3 +86,8 @@
   .hitl .hud-figures .btn.big > .ic { display: none; }
   .hitl .hud-options > .hud-sechead { display: none; }
 }
+/* On the shortest sideways phones a bar held at the foot would fill the whole panel and hide every choice, so it
+   scrolls with them instead: the price still stands beside Start. */
+@media (max-height: 360px) {
+  .hitl .hud-bar { position: static; margin-bottom: 0; padding-bottom: 0.4em; }
+}

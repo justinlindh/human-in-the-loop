@@ -101,6 +101,10 @@ describe("a choice's hint", () => {
     expect(hintBeyond('-$40k, brand +5, hype +25. Needs the Office Floor', ['-$40,000', 'Brand +5', 'Needs the Office Floor'])).toBe('Hype +25');
     expect(hintBeyond('Hype up now, fading over the next weeks; the team loves it', ['Hype already full'])).toBe('Hype up now, fading over the next weeks; the team loves it');
   });
+  it('stays whole when it names a condition', () => {
+    const review = 'Brand +2 for the coverage. Then, if your best product scores 7+: brand +4, hype +10. If not: brand -3, hype -6';
+    expect(hintBeyond(review, ['Brand +2', 'Hype +10'])).toBe(review);
+  });
 });
 
 describe('what the screen shows yet', () => {

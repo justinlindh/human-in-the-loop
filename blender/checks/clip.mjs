@@ -5,6 +5,9 @@
 //   node blender/checks/clip.mjs --rig    only with authored clips on (?rig=1), what players see on
 //                                         Medium and High
 //   node blender/checks/clip.mjs --plain  only without them, as on Low
+//   node blender/checks/clip.mjs --split  for running the variants side by side, as the release does:
+//                                         the groups that play the same in both are shared out, each
+//                                         run by one variant, so the two runs together cover every case
 //   node blender/checks/clip.mjs --only=printer,desk:f3   only the cases whose names contain one of
 //                                         these; exits 1 if none does. A narrowed pass is not recorded
 //                                         in the cache, so a full run stays the gate.
@@ -25,14 +28,16 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inputHash, passedAt, recordPass } from './cache.mjs';
 import { fmtTrace, fmtActor } from './diag.mjs';
-import { GROUPS, OWN_PAGE, mainGroups, emptyGroups, groupsFor } from './clip-groups.mjs';
+import { GROUPS, OWN_PAGE, mainGroups, emptyGroups, groupsFor, leftToOther } from './clip-groups.mjs';
 import * as P from './clip-pages.js';
 import { runBoth, exitFlushed } from './clip-both.mjs';
 
 const argv = process.argv.slice(2);
 // An argument it does not know is refused: two commands run together would otherwise drop a variant unsaid.
-const unknown = argv.find((a, i) => !['--rig', '--plain', '--browser', '--jobs'].includes(a) && !/^--(only|jobs|browser-step)=/.test(a) && argv[i - 1] !== '--jobs');
-if (unknown !== undefined) { console.error(`clip: unknown argument ${unknown} (--plain, --rig, --only=<names>, --jobs=N, --browser)`); process.exit(2); }
+const unknown = argv.find((a, i) => !['--rig', '--plain', '--browser', '--jobs', '--split'].includes(a) && !/^--(only|jobs|browser-step)=/.test(a) && argv[i - 1] !== '--jobs');
+if (unknown !== undefined) { console.error(`clip: unknown argument ${unknown} (--plain, --rig, --split, --only=<names>, --jobs=N, --browser)`); process.exit(2); }
+const SPLIT = argv.includes('--split');
+if (SPLIT && argv.some((a) => a.startsWith('--only='))) { console.error('clip: --split shares out a full run; give it without --only'); process.exit(2); }
 const RIG = argv.includes('--rig');
 const PLAIN = argv.includes('--plain');
 if (RIG && PLAIN) { console.error('clip: --plain and --rig each run one variant; give neither to run both'); process.exit(2); }
@@ -48,12 +53,14 @@ const ONLY = argv.find((a) => a.startsWith('--only='))?.slice(7).split(',').map(
 const noMatch = () => { console.log(`clip: no case matches --only=${ONLY.join(',')}`); process.exit(1); };
 const wanted = (name) => !ONLY || ONLY.some((p) => name.includes(p));
 const runs = groupsFor(ONLY);
+const left = SPLIT ? leftToOther(RIG) : [];
+for (const g of left) runs[g] = false;
 // A full pass is recorded against a hash of every input (cache.mjs); unchanged inputs skip the run. An
 // engine pass and a browser pass are kept apart, and an engine pass also hashes scripts/studio/.
 const studioHash = () => { const h = createHash('sha256'); const dir = new URL('../../scripts/studio/', import.meta.url).pathname; for (const f of readdirSync(dir).filter((n) => n.endsWith('.mjs')).sort()) h.update(f).update(readFileSync(join(dir, f))); return h.digest('hex').slice(0, 16); };
 // The browser step of an engine run (internal, below) never reads or records the cache.
 const STEP = argv.find((a) => a.startsWith('--browser-step='))?.slice(15);
-const hash = STEP ? null : inputHash('clip', `${rig}${BROWSER ? '' : `\nengine:${studioHash()}`}`);
+const hash = STEP ? null : inputHash('clip', `${rig}${SPLIT ? '\nsplit' : ''}${BROWSER ? '' : `\nengine:${studioHash()}`}`);
 const before = passedAt('clip', hash);
 if (ONLY && !Object.values(runs).some(Boolean)) noMatch();
 if (before && !ONLY) {
@@ -146,6 +153,7 @@ for (const r of shown) {
   }
 }
 if (errors.length) { failed++; console.log(`page errors: ${errors.join('; ')}`); }
+if (left.length) console.log(`clip --split: ${left.length} groups that play the same in both variants are the ${RIG ? '--plain' : '--rig'} run's`);
 console.log(`clip: ${shown.length - failed} of ${shown.length} passed${ONLY ? ` (--only=${ONLY.join(',')})` : ''}${BROWSER ? ' (browser)' : ''}`);
 if (!failed && !ONLY) recordPass('clip', hash);
 await exitFlushed(failed ? 1 : 0);

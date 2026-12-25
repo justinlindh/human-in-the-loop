@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { GROUPS, OWN_PAGE, mainGroups, emptyGroups, groupsFor } from '../../blender/checks/clip-groups.mjs';
+import { GROUPS, OWN_PAGE, mainGroups, emptyGroups, groupsFor, SHARED, leftToOther } from '../../blender/checks/clip-groups.mjs';
 import { OWN_PAGES, mainPage } from '../../blender/checks/clip-pages.js';
 
 describe('clip groups', () => {
@@ -7,6 +7,12 @@ describe('clip groups', () => {
     const groups = { seats: [], robot: [], garage: [], novel: [] };
     expect(mainGroups(groups)).toEqual(['seats', 'robot', 'novel']);
     expect(OWN_PAGE).toContain('garage');
+  });
+
+  it('leaves each shared group to exactly one variant of a split run, and no other group', () => {
+    expect([...leftToOther(false), ...leftToOther(true)].sort()).toEqual([...SHARED].sort());
+    expect(SHARED.length).toBeGreaterThan(1);
+    for (const g of SHARED) expect(OWN_PAGES[g].rig, g).toBe(false);
   });
 
   it('names a wanted group that returned no case, and only that group', () => {

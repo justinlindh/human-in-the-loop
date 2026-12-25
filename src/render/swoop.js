@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { wideView } from './wide-view.js';
+import { ROCKET_SHOT as ROCKET } from './ambition-beats.js';
 
 // The swoop: for a few big moments the camera leaves the overhead view, flies in close and low, and
 // comes back to exactly the view the player had. This is the camera and its shots; swoops.js decides
@@ -537,6 +538,76 @@ export function alarmShot({ stars, yaw, ok = () => true, fly = () => true }) {
         });
         if (keys) return { who, side, keys };
       }
+    }
+  }
+  return null;
+}
+// The closing scene of what the company is for (ambition-beats.js has its times). For the rocket: the two at
+// the button, the press, then low at the rocket's foot, and out until it and everybody round it stand in the
+// upper two thirds of the picture, where the camera stays and drifts.
+const AIMS = [0.05, -0.15, -0.3, -0.45], EDGE = 0.72, STAR_HEAD = 0.29, UPRIGHT_AIM = 0.6;   // UPRIGHT_AIM: metres to the prop's side; EDGE: of the way from the middle of a wide picture to its side; STAR_HEAD: metres, hair and all
+// at: the piece's middle; strip: where its cable starts, on the floor; yaw, flip and layout: ambition-scene.js's
+// arrange(); ok(pos, target) as in againShot. -> { keys, tidy } or null; tidy: 2 where nothing tall stands
+// in the side of any picture, 1 where nothing does in the last one, else 0.
+export function rocketShot({ at: c, strip, yaw, flip = 1, layout: { star, prop }, ok = () => true, fly = () => true }) {
+  const at = (side, deep, y) => [c.x + sin(yaw) * deep + cos(yaw) * side * flip, y, c.z + cos(yaw) * deep - sin(yaw) * side * flip];
+  const mid = (star.side + prop.side) / 2, two = at(mid, star.deep, 0.74), button = at(mid + 0.02, star.deep, 0.66);
+  const nose = at(0.05, 0, 1.3), pull = [(strip.x + c.x) / 2, 0.5, (strip.z + c.z) / 2];
+  // Nothing beside the lens either, where it would fill a side of the picture.
+  const open = (p, q, fov) => [-1, 1].every((s) => {
+    const x = q[0] - p[0], z = q[2] - p[2], k = s * 1.3 * Math.tan((fov * PI) / 360);
+    return ok(p, [q[0] + z * k, p[1], q[2] - x * k]);
+  });
+  // The low pictures look past the star's shoulder, and turn away from them until their head is at the very
+  // edge: the first of AIMS (metres to the rocket's other side) that does it, or the last.
+  const head = at(star.side, star.deep, 0), aside = (p, q, fov) => {
+    const x = q[0] - p[0], z = q[2] - p[2], hx = head[0] - p[0], hz = head[2] - p[2];
+    const off = Math.abs(Math.atan2(x * hz - z * hx, x * hx + z * hz)) - Math.asin(Math.min(1, STAR_HEAD / hypot(hx, hz)));
+    return off > Math.atan((EDGE * half(fov) * 16) / 9);
+  };
+  const past = (p, fov, look) => look(AIMS.find((s) => aside(p, look(s), fov)) ?? AIMS.at(-1));
+  // Many shots share a stretch of the way, and each is tested once. The keys before and after a stretch
+  // bend it a little, so a shot whose stretches are all clear is tested once more as a whole.
+  const known = new Map(), free = (id, keys, from, to) => {
+    if (!known.has(id)) known.set(id, fly(keys, from, to));
+    return known.get(id);
+  };
+  // The last picture from as far as there is room for, with a wider lens the nearer it has to be, and moved
+  // over to where nothing tall stands in the side of it. tidy: 2 asks that of the low pictures as well.
+  for (const tidy of [2, 1, 0]) for (const [far, fov] of [[5.2, 45], [4.6, 50], [4, 56], [3.5, 62]]) for (const over of tidy ? [0, 0.5, 0.9, -0.5] : [0]) {
+    const wide = at(over, far, 1.5), end = at(over + (over < 0 ? -0.9 : 0.9), far * 0.98, 1.65), all = at(0.15 + over * 0.7, 0, 0.72);
+    if (![wide, end].every((p) => ok(p, nose) && ok(p, two)) || (tidy && !(open(wide, all, fov) && open(end, all, fov)))) continue;
+    // The drift is tested as if it took a second: it is slow, and nearly straight.
+    // A window taller than it is wide has the prop's side in its middle, so what the prop says is not cut off.
+    const upright = at(UPRIGHT_AIM + over * 0.7, 0, 0.72), last = (pos) => ({
+      pos, look: all, fov, view: (aspect) => (aspect < 1 ? { pos, look: upright, fov: (Math.atan(lensHalf(fov, aspect)) * 360) / PI } : null),
+    });
+    const out = `${far} ${over}`, tail = { t: ROCKET.seconds, ...last(end) };
+    if (!free(`drift ${out}`, [{ ...tail, t: 0, pos: wide }, { ...tail, t: 1 }], 0, 1)) continue;
+    for (const [deep, y] of [[2.2, 1.05], [1.9, 1.25], [1.7, 1.5]]) for (const [side, low] of [[-0.6, 1.9], [-0.9, 1.8], [-0.4, 1.8], [-0.2, 1.8], [-0.1, 2.1]]) {
+      const first = at(mid + 0.15, star.deep + deep, y), near = at(mid + 0.05, star.deep + deep - 0.45, y + 0.04), foot = at(side, low, 0.34);
+      const back = at(side, low + 0.45, 0.72), held = at(side + 0.08, low + 0.55, 0.8);
+      if (!ok(first, two) || !ok(near, button) || !ok(foot, nose) || !ok(back, pull) || !ok(held, pull)) continue;
+      const up = past(foot, 60, (s) => at(s, 0, 1.3)), cord = past(back, 46, (s) => at(s, 0.3, 0.45)), drop = past(held, 46, (s) => at(s, 0.3, 0.45));
+      if (tidy > 1 && !(open(foot, up, 60) && open(held, drop, 46))) continue;
+      const lead = { t: ROCKET.in, pos: first, look: two, fov: 40 };
+      const body = [
+        lead,
+        { t: ROCKET.near, pos: near, look: button, fov: 38 },
+        { t: ROCKET.press, pos: near, look: button, fov: 38 },
+        { t: ROCKET.low, pos: foot, look: up, fov: 60 },
+        { t: ROCKET.look, pos: at(side + 0.02, low + 0.05, 0.36), look: [up[0], 1.35, up[2]], fov: 62 },
+        { t: ROCKET.cable, pos: back, look: cord, fov: 46 },
+        { t: ROCKET.land, pos: held, look: drop, fov: 46 },
+        { t: ROCKET.wide, ...last(wide) },
+        { t: ROCKET.settle, ...last(at(over + 0.06, far, 1.51)) },
+      ];
+      const ins = [[OVERHEAD], [OVERHEAD, above(lead, ROCKET.in - ROCKET.over)]];
+      const n = ins.findIndex((into, i) => free(`in ${i} ${deep}`, [...into, ...body], 0, ROCKET.press));
+      if (n < 0) break;
+      const keys = [...ins[n], ...body, tail];
+      if (free(`foot ${side}`, keys, ROCKET.low, ROCKET.land) && free(`dive ${deep} ${side}`, keys, ROCKET.press, ROCKET.low)
+        && free(`back ${side} ${out}`, keys, ROCKET.land, ROCKET.settle) && free(`all ${deep} ${side} ${out}`, keys, 0, ROCKET.settle)) return { keys, tidy };
     }
   }
   return null;

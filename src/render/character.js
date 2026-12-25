@@ -38,7 +38,7 @@ export const SLAP_AT = 0.5;
 
 const ANIMS = ['idle', 'typing', 'walk', 'run', 'slumped', 'burnout', 'celebrate', 'sip', 'cupsip', 'eat', 'recoil', 'peer', 'shoulder', 'swing', 'sigh', 'fan', 'despair', 'readpaper', 'readpapersit', 'slump', 'fanfrantic', 'carryhold', 'shoulderwalk', 'batswing', 'hide', 'flinch', 'pointscreen', 'wave', 'carry',
   'lie', 'sit', 'sprawl', 'play', 'paddle', 'browse', 'water', 'groan', 'playsit', 'read', 'study', 'nap', 'tired', 'desknap', 'point', 'press', 'whisper', 'shake', 'facepalm', 'facepalmsit', 'pet', 'fidget', 'dilemma',
-  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare', 'reachbag', 'studyup', 'showplate', 'putplate', 'holdcheck', 'holdcheckwalk', 'bouncecheck', 'headshake', 'gotit', 'shrug', 'nodsit', 'fridgepull', 'fridgepush', 'fridgestare', 'fridgetake', 'suspect', 'cower'];
+  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'push', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare', 'reachbag', 'studyup', 'showplate', 'putplate', 'holdcheck', 'holdcheckwalk', 'bouncecheck', 'headshake', 'gotit', 'shrug', 'nodsit', 'fridgepull', 'fridgepush', 'fridgestare', 'fridgetake', 'suspect', 'cower'];
 // Dances always play their authored clips (rig on or off); the procedural pose is a stand-in bounce
 // for the moment before the rig model has loaded.
 const ALWAYS_CLIP = /^dance_/;
@@ -840,18 +840,21 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         tgt.twist = s(t * f) * 0.08;
         break;
       }
+      case 'push':
       case 'pushsit': {
         // The big button: the hand goes up beside the head, hangs there, and comes down on it and stays.
+        // Sitting, the other hand stays on the keyboard.
         const down = animT >= PUSH.drop, [x, z] = down ? PUSH.on : PUSH.up;
+        const rest = anim === 'push' ? [0.1, 0.12] : [TYPE_REACH - (down ? PUSH.lean : 0.02), 0.18];
         tgt.lean = down ? PUSH.lean : 0.02;
         tgt.headX = down ? 0.2 : -0.02;
         tgt.bodyY += down ? -0.01 : 0.012;
         if (gestureSide > 0) {
           tgt.armLX = x; tgt.armLZ = -z;
-          tgt.armRX = TYPE_REACH - tgt.lean; tgt.armRZ = -0.18;
+          tgt.armRX = rest[0]; tgt.armRZ = -rest[1];
         } else {
           tgt.armRX = x; tgt.armRZ = z;
-          tgt.armLX = TYPE_REACH - tgt.lean; tgt.armLZ = 0.18;
+          tgt.armLX = rest[0]; tgt.armLZ = rest[1];
         }
         break;
       }

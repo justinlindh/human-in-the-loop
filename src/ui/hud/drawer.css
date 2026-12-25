@@ -105,6 +105,8 @@
   .hitl.has-hud > .panel-wrap .hud-inmenu { margin-top: 4px; padding-block: 2px; line-height: 1.15; }
   .hitl.has-hud.s-drawer.s-drawer .hud .hud-menu { left: 5px; right: auto; width: 354px; transform: none; }
   .hitl.has-hud.s-drawer.s-drawer .hud[data-size="phone"] .hud-top { right: auto; width: 354px; }
+  /* The keys and what is said under them stay on the menu's side, off the drawer. */
+  .hitl.has-hud.s-drawer.s-drawer .hud[data-size="phone"] .hud-time { right: auto; width: 354px; }
   .hitl.has-hud.s-drawer.s-drawer .hud .hud-needs,
   .hitl.has-hud.s-drawer.s-drawer .hud .hud-yak,
   .hitl.has-hud.s-drawer.s-drawer > .inccard { display: none; }
@@ -113,6 +115,16 @@
      clear of the red line under an open drawer. */
   .hitl.has-hud .moment-cap { left: 182px; max-width: 354px; }
   .hitl.has-hud.s-drawer.s-drawer.s-redline.s-redline .moment-cap { bottom: 144px; }
+}
+
+/* The smallest sideways phones have a few lines of page under the tabs: the line that needs the player is one row
+   no taller than its button, so the form under it still shows its first choice. The badge on the menu keeps the
+   count of the rest. */
+@media (min-width: 481px) and (max-height: 360px) {
+  .hitl.has-hud > .panel-wrap .hud-inmenu { margin: 2px 4px 0; padding: 0 4px; gap: 4px; }
+  .hitl.has-hud > .panel-wrap .hud-inmenu .hud-inwhat > span { display: none; }
+  .hitl.has-hud > .panel-wrap .hud-inmenu .hud-inwhat b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: 11px; line-height: 1.1; }
+  .hitl.has-hud > .panel-wrap .hud-inmenu .hud-inbtn { min-height: 36px; padding: 0 0.6em; font-size: 12px; white-space: nowrap; }
 }
 
 /* An upright phone's sheet is short: each strip of tabs keeps to one line that scrolls sideways. */

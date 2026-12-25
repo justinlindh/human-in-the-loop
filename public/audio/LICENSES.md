@@ -160,6 +160,12 @@ Meter beads and moulded buttons, mono, trimmed short and dry:
 | `ui/press_main.ogg` | the same tap lowered, layered with Kenney (kenney.nl) impact-sounds impactWood_light_002, CC0 1.0 |
 | `sfx/cheer_whoo.ogg` | the group cheer for launches, the Waffle Party and the end of a music night: freesound.org 'Voice_Crowd_Small_Expression_Applause_Cheer_Stereo' by Nox_Sound (https://freesound.org/people/Nox_Sound/sounds/752709/) with 'Small applause' by Breviceps (https://freesound.org/people/Breviceps/sounds/462362/), both CC0 1.0, trimmed, faded and levelled |
 | `sfx/launch_press.ogg` | the launch button: freesound.org 'switching_a_rattling_lever_with_room_ambience.wav' by mediatheksuche (https://freesound.org/people/mediatheksuche/sounds/623712/) with 'jp_lightswitch02.wav' by JPolito (https://freesound.org/people/JPolito/sounds/391699/) 85 ms later, both CC0 1.0, trimmed, filtered and lightly saturated |
+| `sfx/rocket_beep.ogg` | the rocket's countdown: freesound.org 'Microwave oven beeps.flac' by TRP, CC0 1.0 (https://freesound.org/people/TRP/sounds/572534/), one beep |
+| `sfx/rocket_launch.ogg` | freesound.org 'Rocket Launch' by qubodup, CC0 1.0 (https://freesound.org/people/qubodup/sounds/840511/), a firework rocket, over a rumble and a whoosh generated with Stable Audio 3 Small-SFX (Stability AI Community License, which permits use of outputs) |
+| `sfx/rocket_cable.ogg` | freesound.org 'Stretch - Medium' by NearTheAtmoshphere, CC0 1.0 (https://freesound.org/people/NearTheAtmoshphere/sounds/676987/), trimmed |
+| `sfx/rocket_powerdown.ogg` | freesound.org 'Power Cord Unplug 1_2' by Joao_Janz (https://freesound.org/people/Joao_Janz/sounds/477641/), then 'Vacuum Cleaner' by AO-SoundPawz (https://freesound.org/people/AO-SoundPawz/sounds/542149/) switching off, both CC0 1.0, trimmed, filtered and faded |
+| `sfx/rocket_thud.ogg` | freesound.org 'Box Falling Down' by danlucaz, CC0 1.0 (https://freesound.org/people/danlucaz/sounds/500283/), trimmed |
+| `sfx/rocket_popper.ogg` | freesound.org 'partypopper.flac' by Streety, CC0 1.0 (https://freesound.org/people/Streety/sounds/26349/), trimmed |
 
 The three period chat pings are original synthesis (no samples), mono, with a soft high shelf and peaks at or below -3 dBFS, released CC0 by the project:
 

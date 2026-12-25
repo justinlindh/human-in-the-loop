@@ -144,6 +144,7 @@ commit resume; : >"$tmp/fail-beta"
 suite; rc=$?
 [ $rc -eq 1 ] && ! published && [ "$(ran)" = "alpha beta gamma" ] && calls | grep -q -- '--resume --sha' \
   || fail "the first run records a failed step and offers --resume: $rc $(ran) $(cat "$tmp/out")"
+told 'release: not enough earlier runs to say' || fail "the release reports on its step times: $(cat "$tmp/out")"
 rm "$tmp/fail-beta"; resume; rc=$?
 [ $rc -eq 0 ] && published && [ "$(ran)" = beta ] && told 'reused from run .*: alpha gamma' && told 'passed only on a second try: beta (failed in run' \
   || fail "one step failing then passing: only it runs again, and it is named: $rc ran=[$(ran)] $(cat "$tmp/out")"

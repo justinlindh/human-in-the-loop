@@ -23,6 +23,8 @@ export const SWOOP_KINDS = {
   first_alarm: { after: { training: SCENE_GAP_S, growth_scene: SCENE_GAP_S } },
   // The last seconds of 1999 (y2k.js), once a game, so nothing holds it back.
   y2k: { unlimited: true },
+  // The closing scene of what the company is for (ambition-scene.js), once for each answer.
+  ambition: { everyTime: true, unlimited: true },
   // Someone back from a course (training.js), which plays without the close camera when it can't have it.
   training: {
     everyTime: true, unlimited: true, uncounted: true,

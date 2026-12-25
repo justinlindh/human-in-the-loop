@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createDirector, voiceBank, bedSeconds } from './director.js';
 import { ASSETS } from './loader.js';
-import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, GROUP_CUES, DUCK, PLAYLIST_MIN_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, musicKey, AGENTS, TRAINING, BEADS, RED, crunch } from './manifest.js';
+import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, GROUP_CUES, DUCK, PLAYLIST_MIN_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, musicKey, AGENTS, TRAINING, BEADS, RED, crunch, ROCKET_CUES } from './manifest.js';
+import { ROCKET_BEATS } from '../render/ambition-beats.js';
 import { B } from '../sim/balance.js';
 
 const contract = readFileSync(new URL('../contract/contract.md', import.meta.url), 'utf8');
@@ -1074,6 +1075,42 @@ describe('filmed first alarm', () => {
     d.firstAlarm({ phase: 'start' }, 10);
     expect(d.firstAlarm({ phase: 'red' }, 10)).toEqual([]);
     expect(sounds(d.events(incident, state, 10))).toContain('sfx.incident');
+  });
+});
+
+describe('the rocket scene', () => {
+  const s = state();
+  const start = { phase: 'start', id: 'growth' };
+  // Frames from the scene's first picture, at 10 s, up to `until` seconds into it.
+  const play = (d, until) => {
+    const out = [];
+    for (let k = 1; k <= Math.round(until * 20); k++) out.push(...d.update(s, 10 + k / 20, { spotlight: 'ambition' }));
+    return out.filter((c) => c.tag === 'rocket');
+  };
+  const begun = () => { const d = createDirector(); d.ambitionScene(start, 10); return d; };
+
+  it('plays each sound on its beat and lets the last ones ring out', () => {
+    const d = begun();
+    const plays = play(d, ROCKET_BEATS.settled);
+    expect(plays.map((c) => c.cue)).toEqual(ROCKET_CUES.map(([, , id]) => id));
+    plays.forEach((c, i) => {
+      const [beat, lead] = ROCKET_CUES[i];
+      expect(Math.abs(c.at - 10 - ROCKET_BEATS[beat] - lead)).toBeLessThan(0.051);
+    });
+    expect(d.ambitionScene({ phase: 'settled', id: 'growth' }, 10 + ROCKET_BEATS.settled)).toEqual([]);
+  });
+
+  it('stops everything when the player presses past it', () => {
+    const d = begun();
+    play(d, ROCKET_BEATS.fire + 0.5);
+    expect(d.ambitionScene({ phase: 'settled', id: 'growth' }, 10 + ROCKET_BEATS.fire + 0.5)).toEqual([{ op: 'stop', tag: 'rocket' }]);
+    expect(play(d, ROCKET_BEATS.settled)).toEqual([]);
+  });
+
+  it('is silent for another ambition’s scene', () => {
+    const d = createDirector();
+    expect(d.ambitionScene({ phase: 'start', id: 'craft' }, 10)).toEqual([]);
+    expect(play(d, ROCKET_BEATS.settled)).toEqual([]);
   });
 });
 

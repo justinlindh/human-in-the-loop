@@ -55,5 +55,18 @@ cap --changed --no-webm --size 320x180 --fps 10 --out "$co" >"$tmp/c2.log"; rc=$
 cap --changed --no-webm --size 320x180 --fps 10 --seconds 2 --only c-clip --out "$co" >"$tmp/c3.log"; ! grep -q '^skip c-clip' "$tmp/c3.log" && grep -q 'ok   c-clip' "$tmp/c3.log" || fail "a changed option renders the item again: $(tail -2 "$tmp/c3.log")"
 rm "$co/c-still-0.5s.png"; cap --changed --no-webm --size 320x180 --fps 10 --only c-still --out "$co" >"$tmp/c4.log"; [ -e "$co/c-still-0.5s.png" ] && grep -q 'ok   c-still' "$tmp/c4.log" || fail "a missing output renders again: $(tail -2 "$tmp/c4.log")"
 cap --no-webm --size 320x180 --fps 10 --only c-still --out "$co" >"$tmp/c5.log"; grep -q 'ok   c-still' "$tmp/c5.log" && ! grep -q '^skip' "$tmp/c5.log" || fail "without --changed nothing is skipped"
+# A tone the page stops with a bare stop() is heard up to the stop and not after it.
+cat >"$tmp/m3.mjs" <<'EOF3'
+export const ITEMS = [
+  { id: 'tone', title: 'a tone stopped half way', query: 'mock=garage', seconds: 2, actions: [
+    { at: 0, js: 'const c = new AudioContext(); window.__tone = c.createOscillator(); window.__tone.connect(c.destination); window.__tone.start()' },
+    { at: 1, js: 'window.__tone.stop()' },
+  ] },
+];
+EOF3
+ao="$tmp/tone"; (cd "$TREE" && timeout 300 node scripts/capture.js --manifest "$tmp/m3.mjs" --audio --no-webm --size 320x180 --fps 10 --out "$ao" >"$tmp/tone.log" 2>&1)
+loud() { ffmpeg -nostdin -ss "$1" -t 0.6 -i "$ao/tone.mp4" -vn -af volumedetect -f null - 2>&1 | sed -n 's/.*max_volume: \(-\{0,1\}[0-9]*\).*/\1/p'; }
+before="$(loud 0.2)"; after="$(loud 1.3)"
+[ -n "$before" ] && [ "$before" -gt -20 ] && [ -n "$after" ] && [ "$after" -lt -40 ] || fail "a bare stop() should end the tone where it was pressed (max dB before ${before:-none}, after ${after:-none}: $(tail -2 "$tmp/tone.log"))"
 [ $fails -eq 0 ] && echo "capture: all cases pass" || echo "capture: $fails failing"
 [ $fails -eq 0 ]

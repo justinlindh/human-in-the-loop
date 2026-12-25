@@ -126,9 +126,10 @@ export function dates(s, committed = []) {
 }
 
 // A choice's hint can restate what the card works out beside it. The parts of it that one of `figures` already
-// says are left out.
+// says are left out, unless the hint names a condition: cutting a part would cut it off from what it hangs on.
 export function hintBeyond(hint, figures) {
   if (!hint) return '';
+  if (/\b(if|unless|when)\b/i.test(hint)) return hint;
   // "$5K" and "$5,000" are the same figure.
   const plain = (t) => t.trim().toLowerCase().replace(/,/g, '').replace(/\$([\d.]+)k\b/g, (_, n) => `$${Math.round(n * 1000)}`);
   const said = new Set(figures.filter(Boolean).map(plain));

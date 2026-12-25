@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { makeTemp } from '../../scripts/tools/tmp.mjs';
@@ -29,6 +29,7 @@ case "$1 $2" in
   "run list") if [ -e "$DIR/listed" ] && [ -e "$DIR/tag" ]; then
       printf '[{"databaseId":7,"displayTitle":"balance %s","status":"queued"}]' "$(cat "$DIR/tag")"
     else echo '[]'; fi ;;
+  "run view") echo '{"status":"in_progress","url":"u","jobs":[{"name":"play (0)","status":"in_progress","startedAt":"2020-01-01T00:00:00Z","steps":[{"name":"Run actions/checkout@v7","status":"in_progress"}]}]}' ;;
 esac
 `);
 chmodSync(join(root, 'bin/gh'), 0o755);
@@ -47,6 +48,19 @@ async function interrupted(signal, ready, env = {}) {
   writeFileSync(join(dir, 'listed'), '');
   return { status: await closed, calls: calls() };
 }
+
+describe('scripts/remote-balance.mjs, a hung shard', () => {
+  it('cancels the run and names the shard when a job never reaches its play step', () => {
+    const dir = join(root, `case${++n}`);
+    mkdirSync(join(dir, 'queue'), { recursive: true });
+    const r = spawnSync(process.execPath, [join(repo, 'scripts/remote-balance.mjs'), 'exec', '--ref', 'main', '--fetch', '7', '--', 'true'], {
+      encoding: 'utf8', timeout: 60000, env: { ...process.env, PATH: `${join(root, 'bin')}:${process.env.PATH}`, DIR: dir, HITL_REMOTE_QUEUE: join(dir, 'queue') },
+    });
+    expect(r.status, r.stderr).toBe(1);
+    expect(r.stdout).toContain('play (0) hung before its play step');
+    expect(readFileSync(join(dir, 'calls'), 'utf8')).toContain('run cancel 7');
+  }, 60000);
+});
 
 describe('scripts/remote-balance.mjs, interrupted', () => {
   it('cancels a run whose id it is still looking up', async () => {

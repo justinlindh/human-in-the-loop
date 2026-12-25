@@ -118,7 +118,6 @@
 /* A step's name is what the note is about, so it wraps and is never cut short. */
 .hitl .hud .hud-stepnote .hud-lnwhat { display: block; white-space: normal; }
 .hitl .hud .hud-stepnote .hud-lnname { overflow: visible; }
-.hitl .hud[data-size="small"] .hud-stepnote { width: 360px; }
 /* On a sideways phone a note stands where the chip does, so the chip waits for it. There is little height
    above the keys, so a step's note leaves its picture out. */
 @media (min-width: 481px) and (max-height: 500px) and (pointer: coarse) {

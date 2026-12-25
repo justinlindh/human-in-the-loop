@@ -59,7 +59,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ inputs.node }}
-      - env:
+      # scripts/remote-balance.mjs takes a job that has not reached the step of this name for hung.
+      - name: play
+        env:
           SHARD: ${{ matrix.shard }}
         run: node scripts/remote-balance.mjs ci shard "$SHARD"
       - uses: actions/upload-artifact@v7

@@ -128,6 +128,15 @@ export const CUES = {
   'sfx.deal_box': { bus: 'sfx', files: ['sfx/deal_box'], cooldown: 30, priority: 3, gain: 0.8, delivered: true },
   // The red button of a filmed launch.
   'sfx.launch_press': { bus: 'sfx', files: ['sfx/launch_press'], cooldown: 1, priority: 8, delivered: true },
+  // The rocket's closing scene (see ROCKET_CUES).
+  'sfx.rocket_press': { bus: 'sfx', files: ['sfx/launch_press'], gain: 0.69, priority: 8, delivered: true },
+  'sfx.rocket_beep': { bus: 'sfx', files: ['sfx/rocket_beep'], priority: 8, delivered: true },
+  'sfx.rocket_launch': { bus: 'sfx', files: ['sfx/rocket_launch'], priority: 8, delivered: true },
+  'sfx.rocket_cable': { bus: 'sfx', files: ['sfx/rocket_cable'], priority: 8, delivered: true },
+  'sfx.rocket_powerdown': { bus: 'sfx', files: ['sfx/rocket_powerdown'], priority: 8, delivered: true },
+  'sfx.rocket_thud': { bus: 'sfx', files: ['sfx/rocket_thud'], priority: 8, delivered: true },
+  'sfx.rocket_popper': { bus: 'sfx', files: ['sfx/rocket_popper'], priority: 8, delivered: true },
+  'sfx.rocket_cheer': { bus: 'voice', files: ['sfx/cheer_whoo'], gain: 0.45, priority: 8, delivered: true },
   // The boombox: a button click when the radio goes on or off, a knob turn when the station changes.
   'sfx.radio_click': { bus: 'sfx', files: ['sfx/radio_click'], cooldown: 0.5, priority: 2, gain: 0.8, delivered: true },
   'sfx.radio_tune': { bus: 'sfx', files: ['sfx/radio_tune'], cooldown: 0.5, priority: 2, gain: 0.8, delivered: true },
@@ -167,6 +176,20 @@ export const DEAL_BOX = 'sfx.deal_box';
 // The longest a new office takes from its sim event to landing (a camera swoop on its way there holds it
 // back). A sting that waits for the others (AFTER_STINGERS) allows for it.
 export const OFFICE_LANDING_MAX_S = 3;
+// The rocket's closing scene (hitl:ambitionScene): each sound, the beat of the scene it lands on and
+// the seconds it leads or trails that beat.
+export const ROCKET_CUES = [
+  ['press', 0, 'sfx.rocket_press'],
+  ['three', 0, 'sfx.rocket_beep'],
+  ['two', 0, 'sfx.rocket_beep'],
+  ['one', 0, 'sfx.rocket_beep'],
+  ['fire', 0, 'sfx.rocket_launch'],
+  ['tight', -0.05, 'sfx.rocket_cable'],
+  ['out', -0.03, 'sfx.rocket_powerdown'],
+  ['land', 0, 'sfx.rocket_thud'],
+  ['cheer', 0, 'sfx.rocket_popper'],
+  ['cheer', 0.05, 'sfx.rocket_cheer'],
+];
 // How much before its announced length a filmed launch can end and still count as having run through.
 export const LAUNCH_END_SLACK_S = 0.25;
 // The launch sting answers the button press this long after it, so the press is heard on its own.

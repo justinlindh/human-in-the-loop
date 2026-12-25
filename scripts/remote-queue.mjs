@@ -91,6 +91,23 @@ export function expectedEnd(jobs, at = Date.now(), width = SLOTS) {
   return Math.round(Math.max(at, ...running) + Math.ceil(queued / width) * mean);
 }
 
+// The playing jobs that have been going `after` ms and have not reached their play step (the step the
+// workflow names `play`; unnamed, GitHub names it after its command). Such a runner is hung in setup.
+export function hungShards(jobs, at = Date.now(), after = 6 * 60000) {
+  return jobs.filter((j) => j.name.startsWith('play') && j.status === 'in_progress' && at - Date.parse(j.startedAt) >= after
+    && j.steps?.length && !j.steps.some((s) => /^play$|remote-balance\.mjs ci shard/.test(s.name) && ['in_progress', 'completed'].includes(s.status)));
+}
+
+// The playing jobs far past the longest of the finished ones, as { name, mins, longest } in minutes.
+export function slowShards(jobs, at = Date.now()) {
+  const play = jobs.filter((j) => j.name.startsWith('play'));
+  const done = play.filter((j) => j.status === 'completed' && j.conclusion === 'success').map((j) => Date.parse(j.completedAt) - Date.parse(j.startedAt));
+  if (!done.length) return [];
+  const longest = Math.max(...done);
+  return play.filter((j) => j.status === 'in_progress' && at - Date.parse(j.startedAt) > longest * 1.5 + 5 * 60000)
+    .map((j) => ({ name: j.name, mins: Math.round((at - Date.parse(j.startedAt)) / 60000), longest: Math.round(longest / 60000) }));
+}
+
 // Notes a run this process is playing, for whoever wants to know how long the runners are taken.
 export function playing(run, shards, ends) {
   const dir = queueDir();

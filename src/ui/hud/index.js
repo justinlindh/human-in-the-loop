@@ -11,6 +11,8 @@ import { createStepNote } from '../ambition/stepNote.js';
 import { pickedIn } from '../panels/newPictures.js';
 import { h, setText, setHidden, fmtMoney, toggleClass } from '../dom.js';
 import { createY2kDate } from './y2kDate.js';
+import { setTip } from '../tooltip.js';
+import { endLine } from '../storyEnd.js';
 import { portraitImg, moodFace } from '../widgets.js';
 import { phoneLayout } from '../media.js';
 import { weeklyNet, totalMrr, liveProducts } from '../money.js';
@@ -144,7 +146,12 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     openSettings: () => ui.openSettings(), openNumbers });
   const launchNote = createLaunchNote({
     open: (productId) => ui.openLaunch(productId),
-    dismiss: (productId) => ui.act({ type: 'dismissLaunchNote', productId }),
+    // A card that missed its week is the interface's own note; the rest are the sim's. A product can hold both.
+    dismiss: (productId) => {
+      ui.missedLaunches?.delete(productId);
+      if (getState().products.find((p) => p.id === productId)?.launchNote) ui.act({ type: 'dismissLaunchNote', productId });
+    },
+    missed: () => ui.missedLaunches,
   });
   time.append(launchNote.el);
   // A reached step's note stands in the same place, and a launch's waits behind it.
@@ -206,6 +213,7 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     [brand.el, SAYS.Brand],
     [know.el, SAYS['Know-how']],
     [debt.el, 'Messy code is code nobody here understands any more. Attacks get through more easily, and outages take longer to fix.'],
+    [date, () => endLine(getState())],
   ] });
   const numbers = createNumbers({
     targets: { ...items, cash: top.querySelector('.hud-money'), chat: yak },
@@ -349,6 +357,8 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
 
     setText(name, s.companyName || 'Your Lab');
     setText(date, `${d.year} Q${d.quarter} Wk ${d.week}`);
+    const ends = endLine(s);
+    if (date.dataset.tip !== ends) setTip(date, ends);
     const sum = `${Math.round(s.cash) < 0 ? '-' : ''}$${Math.abs(Math.round(s.cash)).toLocaleString('en-US')}`;
     setText(cash, sum);
     if (money.getAttribute('aria-label') !== `Money: ${sum}`) money.setAttribute('aria-label', `Money: ${sum}`);

@@ -2,7 +2,7 @@
 tool: `scripts/release.sh [--resume] [--sha <rev>] [--dry-run]`, `.github/workflows/release.yml`
 section: ci
 who: team-lead (cuts releases on the owner's go), integrator
-covers: scripts/release.sh scripts/release-remote.sh scripts/release.test.sh scripts/tools/step-ledger.sh scripts/tools/prewarm-step.sh
+covers: scripts/release.sh scripts/release-remote.sh scripts/release.test.sh scripts/tools/step-ledger.sh scripts/tools/prewarm-step.sh scripts/tools/release-times.mjs
 ---
 Releases happen when we choose, not on every merge. `scripts/release.sh` runs the whole suite on a commit of main and publishes it only if everything passes. It runs on this machine because the checks need its GPU.
 
@@ -21,6 +21,8 @@ Releases happen when we choose, not on every merge. `scripts/release.sh` runs th
 - A step passes only when every shard reports that commit and exit 0, and a failed test is red, like a local failure. A step is never skipped: a shard that is missing, played another commit or was killed makes it run here, and the release prints why.
 - When GitHub does not deliver a step (none of its shards has started playing after `HITL_RELEASE_START_WAIT` seconds, 1800 by default, its run fails, or it takes more than `HITL_RELEASE_REMOTE_WAIT` seconds, 5400 by default), that step runs here. A spent GitHub API limit is not a failure: the release waits for the reset, which counts against neither time, and then collects the results. A release that ends early cancels its GitHub runs.
 - `--resume` runs everything it has left on this machine, and `HITL_RELEASE_GITHUB=0` keeps a whole release here.
+
+**Slower steps are named.** At its end a run prints the steps that took over twice their usual time and at least two minutes more (`scripts/tools/release-times.mjs`), and it changes nothing about the result. Usual is the median of the last five earlier runs that played the step in the same place, three at least. A GitHub step is judged by its slowest shard, at the same shard count. `test:full` and `test:balance` are compared only between runs with nothing on GitHub. A step GitHub did not deliver is not timed: the run already says it played here. `node scripts/tools/release-times.mjs --run <run id>` reports a past run again.
 
 **A red that was not the commit's fault** (a flaky check, a test's time limit on a busy machine): `scripts/release.sh --resume --sha <sha>` runs only the steps that have not passed on that exact commit, and publishes if every step then has.
 

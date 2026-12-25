@@ -1239,7 +1239,7 @@ scoreReason: { cause, effect, text }   // on the launch event, and on the produc
 // cause: 'work' | 'bar' | 'category' | 'trend' | 'features' | 'polish' | 'reliability' | 'none'
 //   work: the team's work; bar: reviewers expect more by now; a quality: too little or, on an update, enough of it at last; none: nothing stands out
 // effect: 'helped' | 'hurt' | 'same'; 'same' only on an update that scored about as good as the version before
-// text: a whole sentence without a full stop, at most 32 characters ("Great fit for its category", "Weaker work than last time")
+// text: a whole sentence without a full stop, at most 32 characters ("Category and approach click", "Weaker work than last time"). "Fit" is kept for the audience
 ```
 
 - A new product names what helped it or held it back most. An update names what changed most since the version before, in the direction the score went, never a weakness that was already there. The limits and lines are the designer's, on #2814.
@@ -1453,8 +1453,9 @@ AUDIENCES = ['everybody', 'fans', 'companies']   // export from src/sim/index.js
 { type: 'startProject', kind: 'new', ..., audience }   // refused with 'No such audience' when it is given and isn't one of the three; left out, or while the feature is off, it is stored as null
 project.audience, product.audience   // saved; an audience id or null
 project.audienceCost                 // saved; the launch campaign's agreed price in whole dollars, set by startProject to audienceCampaign(state, audience).cost of that day; null without an audience, on every other kind of project, and in a save without it
-product.audienceFit                  // saved; null | { met /*0..3*/, asks, campaign: 'ran'|'update'|'noCash', name, cost }, as counted at the last release; null until a release has counted it
+product.audienceFit                  // saved; null | { met /*0..3*/, asks, campaign: 'ran'|'update'|'noCash', name, cost, brought }, as counted at the last release; null until a release has counted it
 // campaign: 'ran', a first launch's campaign, and cost is what was paid | 'noCash', it didn't run, and cost is what it would have been | 'update', an update's smaller, free one, and cost is 0. name: the campaign's name at that release
+// brought: { brand, hype }, the points this release's campaign has really added so far, before they fade; final once it ends; null when no campaign ran. After an update, the numbers of the release before are in product.release.before.audienceFit.brought
 
 audienceFit(state, target, audience) -> { met, asks } | null   // pure export; null when audience isn't one of the three. target: a project, a product, or { category, angle } for a form that isn't started yet
 // asks: always three, in this order:
@@ -1485,7 +1486,8 @@ campaigns: [{ id, channel, audience, name, strength, productId, projectId, weeks
 - **A launch campaign builds brand only as far as its product works:** nothing at health 20 or below, all of it from 60, a straight line between. The hype doesn't depend on it. UI shows a line about it only while the share is under 1.
 - **At an update,** the fit is counted again and a free, smaller campaign runs. The audience stays the same. The build card that says the update shipped also says how these people take it now, by comparing `product.audienceFit` with the event's `prevAudienceFit`.
 - **'first'** means the company has no other product of that category on sale. The product itself never counts against it.
-- **The launch card and the product page show `product.audienceFit`,** the fit it is selling with, not a fresh count. It is saved before the `launch` event goes out, so a card opened later, or after a load, says the same as on the day.
+- **The launch card and the product page show `product.audienceFit`,** the fit it is selling with, not a fresh count. It is saved before the `launch` event goes out, so a card opened later, or after a load, says the same as on the day. Only `brought` keeps growing while the campaign runs.
+- **When a launch campaign ends, or didn't run,** UI says what it brought (`brought`), beside what was paid and how many asks were met, so a good one and a wasted one never read alike. For 'noCash' the launch card and the note say that it didn't run, why, and that nothing was paid.
 - **What the fit does to sales** is part of `productAppeal`. A weak fit (0 or 1 met) can appear in `productCauses` with `key: 'audience'`. Its `fix` is 'update' while the next update could meet one more ask (the strength is missing, or 'first' has become true) and none is being built, otherwise null.
 - **When its product is sunset,** an audience campaign stops, its brand part included, without a message.
 - **No audience yet:** a project or product with `audience` null gets the one that fits best at its next release, the first in the order above when two fit the same. That covers saves already under way, products that came with another company, and a won moonshot. Until then it sells as if there were no such rule. A new product that launches without one gets its campaign free at full strength ('ran', with cost 0), because nobody was told a price (`audienceCost` is null); so bots and tests that start a product pick an audience.

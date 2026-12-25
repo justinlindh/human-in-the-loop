@@ -119,7 +119,7 @@ async function touchPlacement({ page, tap, touch, vp, shot, n0 }) {
   return fails;
 }
 
-const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'smallask', 'testline', 'skip', 'nextskip', 'compare', 'costing', 'startbar', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score', 'stillcards'];
+const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'smallask', 'testline', 'captip', 'skip','nextskip', 'compare', 'costing', 'startbar', 'shortform', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score', 'stillcards'];
 const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio', 'founding']);
 // Open bugs a case runs into. A result that is exactly one of these is printed as KNOWN with its
 // issue and does not fail the run; anything else in the same case still does.
@@ -559,6 +559,9 @@ const CHECKS = {
           const list = s.products.filter((p) => !p.killed).slice(0, 3);
           for (const p of list) {
             p.version = 1;
+            // Launched this week: an older launch leaves a note instead of a card.
+            p.launchedWeek = s.week;
+            delete p.release;
             p.reviews = [1, 2, 3, 4].map(() => ({ outlet: 'techpress', score: 7, quote: 'A quote long enough to take two lines on a narrow screen, maybe three.' }));
           }
           H.emit(list.map((p) => ({ type: 'launch', productId: p.id })));
@@ -1715,6 +1718,55 @@ const CHECKS = {
     return { fails };
   },
 
+  // The smallest phones on their side, with a project nobody is on: the line that says so takes one row, and the
+  // new product form still opens at its first choice.
+  async shortform({ page, tap, shot }) {
+    const fails = [];
+    const url = new URL(page.url());
+    url.searchParams.set('mock', 'floor');
+    await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
+    await waitForBoot(page, { timeout: 90000 });
+    await wait(page, 800);
+    await page.evaluate(() => {
+      document.querySelectorAll('.btn').forEach((b) => { if (/Skip tour/.test(b.textContent)) b.click(); });
+      const s = window.__HITL.state;
+      s.pendingDecision = null;
+      s.asks = [];
+      for (const p of s.staff) if (p.assignment.type === 'project') p.assignment = { type: 'idle', targetId: null };
+      // Automation would carry the project by itself, and then nothing is owed.
+      if (s.automation.engineering) s.automation.engineering.level = 0;
+      if (!s.projects.some((j) => j.kind === 'new')) s.projects.push({ id: 'pj_nobody', kind: 'new', name: 'Mailwise', category: 'email', angle: 'summarizer', size: 'small', progress: 0, pointsNeeded: 100, stats: { features: 0, polish: 0, reliability: 0, novelty: 0 } });
+    });
+    await page.setViewportSize({ width: 568, height: 320 });
+    await wait(page, 900);
+    try {
+      await tap(page.locator('.hud-menu .hud-item:visible', { hasText: 'Products' }).first());
+      await wait(page, 700);
+      await tap(page.locator('.yp-new:visible').first());
+      await wait(page, 600);
+    } catch { await shot('shortform'); return { fails: ['New Product cannot be opened'] }; }
+    for (const [width, height] of [[568, 320], [600, 340]]) {
+      const where = `${width}x${height}`;
+      await page.setViewportSize({ width, height });
+      await wait(page, 700);
+      const seen = await page.evaluate(() => {
+        const box = (q) => [...document.querySelectorAll(q)].find((n) => n.getBoundingClientRect().height)?.getBoundingClientRect();
+        const line = box('.hud-inmenu');
+        const body = box('.panel-body');
+        const slot = box('.hud-pictures .hud-slot');
+        const note = document.querySelector('.hud-stopped:not([hidden])')?.getBoundingClientRect();
+        const drawer = box('.panel-wrap > .panel');
+        return { over: !!(note?.height && drawer && note.right > drawer.left + 1), line: line?.height ?? 0, first:!!(body && slot && slot.top >= body.top - 1 && slot.bottom <= body.bottom + 1) };
+      });
+      if (!seen.line) fails.push(`${where}: nothing says a project has nobody on it`);
+      else if (seen.line > 48) fails.push(`${where}: the line about it is ${Math.round(seen.line)}px tall`);
+      if (!seen.first) fails.push(`${where}: the form's first choice is not in view`);
+      if (seen.over) fails.push(`${where}: the note that the clock is stopped lies over the drawer`);
+      await shot(`shortform-${width}`);
+    }
+    return { fails };
+  },
+
   // The screen's menu on a desktop: no button lies under anything, with a panel open or not.
   async nextmenu({ page, touchy, shot }) {
     const fails = [];
@@ -1981,6 +2033,47 @@ const CHECKS = {
     });
     if (!over) fails.push('the result line is not on screen');
     else fails.push(...over.map((t) => `"${t}" lies over the result line`));
+    return { fails };
+  },
+
+  // A scene's banner and a tip never share a place: the tip waits, whichever came first, and comes back whole.
+  async captip({ page, tap, shot, vp }) {
+    const fails = [];
+    await longHud(page);
+    await wait(page, 800);
+    await clearCards(page);
+    const tipDue = () => page.evaluate(() => {
+      const s = window.__HITL.state;
+      s.tipsSeen = { clock: 0, shipped: 0, broke: 0 };
+      s.unlocks.office = Math.max(1, s.unlocks.office ?? 0);
+    });
+    const banner = (phase) => page.evaluate((p) => dispatchEvent(new CustomEvent('hitl:moment', {
+      detail: { phase: p, id: 'captip', key: 'waffle_party', caption: 'The waffle cart has rolled in. The lights are down. Nobody is working.' },
+    })), phase);
+    const tipShown = () => page.evaluate(() => {
+      const t = document.querySelector('.hud-tip');
+      return !!t?.getBoundingClientRect().height && getComputedStyle(t).visibility !== 'hidden';
+    });
+    for (const [width, height] of [[vp.width, vp.height], [1400, 900]]) {
+      await page.setViewportSize({ width, height });
+      for (const first of ['tip', 'banner']) {
+        const where = `${width}x${height}, ${first} first`;
+        await page.evaluate(() => { window.__HITL.state.tipsSeen = undefined; });
+        await wait(page, 700);
+        if (first === 'tip') { await tipDue(); await wait(page, 700); if (!await tipShown()) { fails.push(`${where}: no tip came up`); continue; } await banner('start'); }
+        else { await banner('start'); await wait(page, 300); await tipDue(); }
+        await wait(page, 700);
+        await shot(`captip-${width}-${first}`);
+        if (!await page.locator('.moment-cap.show').count()) fails.push(`${where}: no banner`);
+        if (await tipShown()) fails.push(`${where}: the tip shows under the banner`);
+        await banner('end');
+        await wait(page, 900);
+        if (!await tipShown()) { fails.push(`${where}: the tip does not come back`); continue; }
+        try { await tap(page.locator('.hud-tip .hud-btn')); } catch { fails.push(`${where}: "Got it" cannot be pressed`); }
+        await wait(page, 500);
+        if (await tipShown()) fails.push(`${where}: "Got it" did not close the tip`);
+      }
+    }
     return { fails };
   },
 
