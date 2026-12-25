@@ -302,7 +302,7 @@ export function buildPanel(ctx, arg) {
         for (const x of statEls) { const v = cur.stats?.[x.st.id] ?? 0; setWidth(x.f, v / mx); setText(x.v, Math.round(v)); }
         // Only a first launch is paid for, at the price agreed when it started; an update's campaign is free.
         who?.set(audienceFit(st, cur, forWhom), cur.kind === 'update'
-          ? { free: audienceCampaign(st, forWhom).name } : { price: cur.audienceCost ?? null, cash: st.cash });
+          ? { free: audienceCampaign(st, forWhom).name } : { name: audienceCampaign(st, forWhom).name, price: cur.audienceCost ?? null, cash: st.cash });
       });
     }
 

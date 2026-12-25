@@ -124,7 +124,9 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
   // Who it is for. Nobody is picked for the player. The campaign's price is fixed when building starts.
   const forWhom = audienceOn() ? form.audience : null;
   const adPrice = h('b.num');
-  const adLabel = h('span.hud-adlabel', { text: 'Ads at launch' });
+  const adLabel = h('span.hud-adlabel', { text: 'Campaign' });
+  // Said before Start building, where the cash on hand wouldn't cover the campaign as well.
+  const adShort = h('div.hud-warning.bad-t', { hidden: true });
   // Where the foot is one row, the price rides under Costs instead of taking a figure of its own.
   const adUnder = h('em.hud-adunder.num');
   const whoSays = h('div.whosays');
@@ -162,7 +164,7 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
   const costs = h('b.num', { text: fmtMoney(B.sizes[form.size].cost) });
   const takes = h('b.num');
   const after = h('b.num');
-  const risks = h('div.hud-risks', null, ...warnings.map((w) => h('div.hud-warning', { text: w })), leaving, maintNote);
+  const risks = h('div.hud-risks', null, adShort, ...warnings.map((w) => h('div.hud-warning', { text: w })), leaving, maintNote);
   // Where the screen is too short to hold every warning at the foot, one line there counts them and opens them.
   const riskLine = h('span.hud-riskline');
   const riskMore = h('b.hud-riskmore');
@@ -202,15 +204,19 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
     teamSlot.el.dataset.picked = [...form.team].join();
     setText(nameSlot.querySelector('b'), form.name.trim() || 'something');
     nameSlot.setAttribute('aria-label', `Name: ${form.name}`);
-    setText(after, fmtMoney(st.cash - B.sizes[form.size].cost));
-    setClass(after, `num${st.cash < B.sizes[form.size].cost ? ' bad-t' : ''}`);
+    // The campaign is paid at launch, but what is left after it is counted now, on today's cash.
+    const c = audienceOn() && form.audience ? audienceCampaign(st, form.audience) : null;
+    const left = st.cash - B.sizes[form.size].cost - (c?.cost ?? 0);
+    const short = !!c && left < 0;
+    setText(after, fmtMoney(left));
+    setClass(after, `num${left < 0 ? ' bad-t' : ''}`);
+    const shortSaid = short ? `Not enough cash yet for ${c.name}.` : '';
+    setText(adShort, shortSaid);
+    setHidden(adShort, !short);
     if (audienceOn()) {
-      const c = form.audience ? audienceCampaign(st, form.audience) : null;
+      setText(adLabel, c?.name ?? 'Campaign');
       setText(adPrice, c ? fmtMoney(c.cost) : '?');
-      // They are paid at launch, so money coming in can still cover them.
-      const short = !!c && c.cost > st.cash - B.sizes[form.size].cost;
-      setText(adLabel, short ? 'Ads: over your cash' : 'Ads at launch');
-      setText(adUnder, c ? `+${fmtMoney(c.cost)} ads${short ? '!' : ''}` : '+ ads');
+      setText(adUnder, c ? `+${fmtMoney(c.cost)} campaign` : '+ campaign');
       setClass(adPrice, `num${short ? ' bad-t' : ''}`);
       setClass(adUnder, `hud-adunder num${short ? ' bad-t' : ''}`);
       setText(whoSays, c
@@ -218,7 +224,7 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
         : 'Pick who it is for. Their campaign starts by itself at launch.');
     }
     // The copy of the game is only played again when the choice or the week has moved.
-    const key = [st.week, form.category, form.angle, form.model, form.size, [...form.team].join(), st.staff.map((p) => `${p.assignment.type}${p.assignment.targetId}`).join()].join('|');
+    const key = [st.week, form.category, form.angle, form.model, form.size, shortSaid, [...form.team].join(), st.staff.map((p) => `${p.assignment.type}${p.assignment.targetId}`).join()].join('|');
     if (key === seen) return;
     seen = key;
     // How long it takes doesn't wait on who it is for.
@@ -228,9 +234,10 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
     setHidden(leaving, !p?.leaving.length);
     // Maintenance first: it is the one that lets the code get messy.
     const gone = [...(p?.leaving ?? [])].sort((a, b) => /maintenance/.test(b) - /maintenance/.test(a));
-    const all = [...gone, ...warnings, ...(leavesNoMaintenance(st, form.team) ? [NO_MAINTENANCE_NOTE] : [])];
+    const all = [...(shortSaid ? [shortSaid] : []), ...gone, ...warnings, ...(leavesNoMaintenance(st, form.team) ? [NO_MAINTENANCE_NOTE] : [])];
     riskCount = all.length;
     setText(riskLine, all[0] ?? '');
+    toggleClass(riskLine, 'bad-t', !!shortSaid);
     setHidden(riskKey, !all.length);
     showRisks();
   });

@@ -54,7 +54,7 @@ describe('what is being built', () => {
     builds.update(s, 'phone');
     const poor = builds.el.querySelector('.hud-bpoor');
     expect(poor.hidden).toBe(false);
-    expect(poor.textContent).toContain('Not enough cash for them today.');
+    expect(poor.textContent).toMatch(/at launch, \$.+: not enough cash today\.$/);
     expect(builds.el.querySelector('.hud-bfit').textContent).toMatch(/^For Fans: /);
     s.cash = 100000;
     builds.update(s, 'phone');
@@ -76,7 +76,7 @@ describe('what is being built', () => {
     s.products = [{ id: 'p9', name, version: 1, audienceFit: { name: 'Paid Ads', campaign: 'noCash', cost: 9000 } }];
     builds.update(s, 'desktop');
     expect(builds.el.querySelector('.hud-bpoor').hidden).toBe(false);
-    expect(builds.el.querySelector('.hud-bpoor').textContent).toBe('Paid Ads didn\u2019t run: not enough cash.');
+    expect(builds.el.querySelector('.hud-bpoor').textContent).toMatch(/^Paid Ads \(\$.+\) didn\u2019t run: not enough cash\. Nothing charged\.$/);
     B.audience.enabled = was;
   });
 

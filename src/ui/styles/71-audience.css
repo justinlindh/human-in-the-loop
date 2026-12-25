@@ -29,7 +29,7 @@
 }
 .hitl .hud-adunder { display: none; font-style: normal; font-weight: 700; white-space: nowrap; color: var(--ink); }
 /* A figure that is a warning keeps the warning's colour. */
-.hitl .hud-figures b.bad-t, .hitl .hud-figures .hud-adunder.bad-t { color: var(--bad); }
+.hitl .hud-figures b.bad-t, .hitl .hud-figures .hud-adunder.bad-t, .hitl .hud-warning.bad-t, .hitl .hud-riskline.bad-t { color: var(--bad); }
 @media (max-height: 500px), (max-width: 500px) and (max-height: 700px) {
   .hitl .hud-figures > .hud-adfig { display: none; }
   .hitl .hud-adunder { display: block; }

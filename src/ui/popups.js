@@ -289,7 +289,7 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
           h('span.small.muted', { text: p.version > 1 ? 'update' : 'new' }), h('span.spacer'),
           h(`span.lbscore.num.${tier(p.score)}`, { text: p.score.toFixed(1) }), h('span.verdict.small', { text: verdict })),
         p.scoreReason ? h('div.small.scorereason', { text: p.scoreReason.text }) : null,
-        audienceOn() && p.audienceFit ? h('div.small.fitcampaign', { text: `${verdictLine(p.audience, p.audienceFit.met)}. ${campaignLine(p.audienceFit, campaignOn(s, p))}` }) : null,
+        audienceOn() && p.audienceFit ? h(`div.small.fitcampaign${p.audienceFit.campaign === 'noCash' ? '.bad-t' : ''}`, { text: `${verdictLine(p.audience, p.audienceFit.met)}. ${campaignLine(p.audienceFit, campaignOn(s, p))}` }) : null,
         best ? h('div.batch-review', null, pressOutlet(best.outlet, { compact: true }), h('div.rquote.small', { text: `"${best.quote}"` })) : null,
         (() => {
           if (!awaitingFirstOrder(p)) return null;

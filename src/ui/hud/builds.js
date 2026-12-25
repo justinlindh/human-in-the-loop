@@ -5,7 +5,7 @@ import { createWire } from './beads.js';
 import { projectLabel, automatedProject } from '../panels/common.js';
 import { testWork, testWait } from '../firstTest.js';
 import { adsMissedLine, adsPoorLine, audienceOn, buildLine, toldLines } from '../audience.js';
-import { audienceFit } from '../../sim/audience.js';
+import { audienceFit, audienceCampaign } from '../../sim/audience.js';
 
 const KINDS = new Set(['new', 'update']);
 const SHOWN = { desktop: 3, small: 2, phone: 1 };
@@ -81,7 +81,7 @@ export function createBuilds({ open, openProduct = null, watch, now = () => perf
     if (!audienceOn() || p?.audienceFit?.campaign !== 'noCash') return;
     r.productId = p.id;
     r.changed = true;
-    setText(r.poor, adsMissedLine(p.audienceFit.name));
+    setText(r.poor, adsMissedLine(p.audienceFit.name, p.audienceFit.cost));
     setHidden(r.poor, false);
     toggleClass(r.el, 'hud-fit', true);
   }
@@ -171,7 +171,7 @@ export function createBuilds({ open, openProduct = null, watch, now = () => perf
         const fit = id ? audienceFit(s, j, id) : null;
         setText(r.who, fit ? buildLine(id, fit) : '');
         setHidden(r.who, !fit);
-        setText(r.poor, short(j) ? adsPoorLine(j.audienceCost) : '');
+        setText(r.poor, short(j) ? adsPoorLine(audienceCampaign(s, j.audience).name, j.audienceCost) : '');
         setHidden(r.poor, !short(j));
         toggleClass(r.el, 'hud-fit', !!fit || short(j));
         setText(r.note, why ?? waiting ?? (left == null ? `${Math.floor(done * 100)}%` : `about ${left} wk`));

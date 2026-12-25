@@ -37,7 +37,10 @@ describe('the words', () => {
     expect(askLabel({ key: 'approach' }, undefined)).toBe('Approach');
   });
   it('says what became of the campaign', () => {
-    expect(campaignLine({ name: 'Paid Ads', campaign: 'noCash', cost: 5000 })).toMatch(/didn\u2019t run: it costs \$5/);
+    expect(campaignLine({ name: 'Paid Ads', campaign: 'noCash', cost: 5000 })).toMatch(/^Paid Ads \(\$5,000\) didn\u2019t run: not enough cash\. Nothing charged\.$/);
+    expect(campaignLine({ name: 'Paid Ads', campaign: 'ran', cost: 0, met: 3 }, false)).toBe('Paid Ads ran at full strength, free.');
+    expect(campaignLine({ name: 'Paid Ads', campaign: 'ran', cost: 0, met: 1 })).toBe('Paid Ads is running at half strength, free.');
+    expect(campaignLine({ name: 'Paid Ads', campaign: 'ran', cost: 0, met: 3, brought: { brand: 30.6 } }, false)).toMatch(/It brought \+31 brand\.$/);
     expect(campaignLine({ name: 'Paid Ads', campaign: 'update', cost: 0 })).toMatch(/smaller and free/);
     expect(campaignLine({ name: 'Paid Ads', campaign: 'ran', cost: 0 })).toMatch(/running, free/);
     expect(campaignLine({ name: 'Paid Ads', campaign: 'ran', cost: 5000 }, false)).toMatch(/^Paid Ads ran at launch\. Paid \$5/);
@@ -105,7 +108,7 @@ describe('a launch campaign for a product that keeps breaking', () => {
     const fine = running(90);
     expect(brandHeld(fine.s, fine.product)).toBe('');
     const half = running(40);
-    expect(brandHeld(half.s, half.product)).toContain('the launch campaign builds your name at only 50%');
+    expect(brandHeld(half.s, half.product)).toMatch(/^[A-Z].* builds your name at only 50%\. (Biggest problem: .+|Too many problems)\.$/);
     expect(brandHeld(half.s, { ...half.product, health: 59.9 })).toContain('at only 99%');
     expect(brandHeld(half.s, { ...half.product, health: 20.1 })).toContain('at only 1%');
     const none = running(10);
@@ -133,6 +136,21 @@ describe('the new product form', () => {
     expect(text(card)).toContain(`needs ${audienceFit(s, s.projects.at(-1), 'fans').asks[2].need}%`);
   });
 
+  it('takes the campaign out of the cash left, and warns before the start when it is short', () => {
+    const s = game();
+    const el = open(buildPanel, ctxFor(s));
+    [...el.querySelectorAll('.whotiles button')].find((b) => /Fans/.test(b.textContent)).click();
+    const warning = () => [...el.querySelectorAll('.hud-warning')].find((w) => /^Not enough cash yet for /.test(w.textContent));
+    expect(warning()).toBeUndefined();
+    const short = open(buildPanel, ctxFor({ ...game(), cash: 1 }));
+    [...short.querySelectorAll('.whotiles button')].find((b) => /Fans/.test(b.textContent)).click();
+    const said = [...short.querySelectorAll('.hud-warning')].find((w) => /^Not enough cash yet for /.test(w.textContent));
+    expect(said.hidden).toBe(false);
+    const after = [...short.querySelectorAll('.hud-figures > span')].find((f) => /^Cash after/.test(f.textContent)).querySelector('b');
+    expect(after.textContent).toMatch(/^-/);
+    expect(after.className).toContain('bad-t');
+  });
+
   it('repeats the agreed price on the project card, and says when the cash is short of it', () => {
     const s = game();
     const ctx = ctxFor(s);
@@ -140,14 +158,15 @@ describe('the new product form', () => {
     s.cash = 500000;
     const el = open((c) => buildPanel(c, { projectId: 'j9' }), ctx);
     const line = el.querySelector('.card.proj .fitads');
-    expect(line.textContent).toBe('Ads at launch $11.1K');
+    expect(line.textContent).toMatch(/^.+ at launch: \$11\.1K$/);
+    expect(line.textContent).not.toContain('Ads at launch');
   });
 
   it('shows none of it while the rule is off', () => {
     B.audience.enabled = false;
     const el = open(buildPanel, ctxFor(game()));
     expect(el.querySelector('.hud-slot-who, .whotiles')).toBeNull();
-    expect(text(el)).not.toContain('Ads at launch');
+    expect(el.querySelector('.hud-adlabel, .fitads')).toBeNull();
   });
 });
 
@@ -170,7 +189,7 @@ describe('the marketing panel', () => {
     const el = open(marketingPanel, ctxFor(s));
     const lines = () => [...el.querySelectorAll('.fitrunning')].map((r) => text(r));
     expect(lines()).toHaveLength(3);
-    expect(lines()[0]).toContain('App 5 \u00b7 for Fans, and 1 more');
+    expect(lines()[0]).toContain('App 5 \u00b7 Trade Show Booth for Fans, and 1 more');
     expect(lines()[0]).toContain('7 weeks left');
     const more = el.querySelector('.fitall');
     expect(text(more)).toBe('Show 2 more');

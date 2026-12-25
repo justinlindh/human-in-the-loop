@@ -6,6 +6,7 @@ import { STAT } from './stats.js';
 import { eraAtLeast } from '../sim/eras.js';
 import { liveProducts } from '../sim/projects.js';
 import { campaignBrandShare } from '../sim/index.js';
+import { productCauses } from '../sim/causes.js';
 import { icon } from './icons.js';
 
 export const audienceOn = () => !!B.audience?.enabled;
@@ -109,12 +110,28 @@ export function toldLines(s, product, prev) {
   return { lines: [verdict, why], changed };
 }
 
-// Why the launch campaign of a product in poor health is not building the company's name; empty while it does.
+// The causes on a product's page that are about its own state, so about what holds its campaign back.
+const HEALTH_CAUSES = new Set(['outage', 'bugs', 'upkeep', 'migration']);
+
+// Why the launch campaign of a product in poor health is not building the company's name, with the biggest
+// problem as the product's page names it; empty while it does.
 export function brandHeld(s, product) {
   const share = s ? campaignBrandShare(s, product) : null;
   if (share === null || share >= 1) return '';
-  return share <= 0 ? 'Too many problems: the launch campaign isn\u2019t building your name.'
-    : `Problems: the launch campaign builds your name at only ${Math.min(99, Math.max(1, Math.round(share * 100)))}%.`;
+  const name = product.audienceFit?.name ?? 'The launch campaign';
+  const worst = productCauses(s, product.id).find((c) => HEALTH_CAUSES.has(c.key));
+  const why = worst ? `Biggest problem: ${worst.label}.` : 'Too many problems.';
+  return share <= 0 ? `${name} isn\u2019t building your name. ${why}`
+    : `${name} builds your name at only ${Math.min(99, Math.max(1, Math.round(share * 100)))}%. ${why}`;
+}
+
+// How hard a campaign ran, against the most a fit can give it.
+function strengthWords(met) {
+  const share = B.audience.campaign[met] / B.audience.campaign.at(-1);
+  if (!Number.isFinite(share)) return '';
+  if (share >= 1) return ' at full strength';
+  const pct = Math.round(share * 100);
+  return pct === 50 ? ' at half strength' : ` at ${pct}% strength`;
 }
 
 // Whether the campaign this product's last release started is still running.
@@ -123,10 +140,12 @@ export const campaignOn = (s, product) => !!s?.campaigns?.some((c) => c.audience
 // What became of the campaign at the last release, from the product's saved fit and whether it still runs.
 export function campaignLine(fit, running = true) {
   if (!fit?.name) return '';
-  if (fit.campaign === 'noCash') return `${fit.name} didn\u2019t run: it costs ${fmtMoney(fit.cost)} and the cash wasn\u2019t there. It still sells by its fit, and an update runs a campaign again.`;
+  if (fit.campaign === 'noCash') return adsMissedLine(fit.name, fit.cost);
   if (fit.campaign === 'update') return running ? `${fit.name} runs again, smaller and free.` : `${fit.name} ran again after the update, smaller and free.`;
-  const did = running ? 'is running' : 'ran at launch';
-  return fit.cost > 0 ? `${fit.name} ${did}. Paid ${fmtMoney(fit.cost)}.` : `${fit.name} ${did}, free.`;
+  const strength = strengthWords(fit.met);
+  const did = running ? `is running${strength}` : `ran${strength || ' at launch'}`;
+  const brought = !running && fit.brought?.brand !== undefined ? ` It brought +${Math.round(fit.brought.brand)} brand.` : '';
+  return `${fit.name} ${did}${fit.cost > 0 ? `. Paid ${fmtMoney(fit.cost)}` : ', free'}.${brought}`;
 }
 
 // The card for a released product: how its people took it, the three asks, and the campaign. Null while
@@ -141,17 +160,17 @@ export function fitCard(product, s) {
       h('b.fitverdict', { text: verdictLine(product.audience, fit.met) }),
       askList(fit.asks, product.angle))),
     next ? h('div.small.fitnext', { text: next }) : null,
-    fit.name ? h('div.small.fitcampaign', { text: campaignLine(fit, campaignOn(s, product)) }) : null,
+    fit.name ? h(`div.small.fitcampaign${fit.campaign === 'noCash' ? '.bad-t' : ''}`, { text: campaignLine(fit, campaignOn(s, product)) }) : null,
     held ? h('div.small.bad-t.fitheld', { text: held }) : null);
 }
 
-// A new product's agreed campaign that today's cash wouldn't cover.
-export const adsMissedLine = (name) => `${name} didn\u2019t run: not enough cash.`;
-export const adsPoorLine = (price) => `Ads at launch ${fmtMoney(price)}. Not enough cash for them today.`;
+// A new product's agreed campaign that the cash didn't cover at launch, and one that today's cash wouldn't.
+export const adsMissedLine = (name, price) => `${name} (${fmtMoney(price)}) didn\u2019t run: not enough cash. Nothing charged.`;
+export const adsPoorLine = (name, price) => `${name} at launch, ${fmtMoney(price)}: not enough cash today.`;
 
 // On a project being built: who it is for, the two asks already settled, and the third filling up.
 // Returns the element and `set(fit, ads)`, which only moves what changed. `ads` is what its launch will run:
-// { price, cash } for a new product's agreed price, { free: name } for an update's campaign.
+// { name, price, cash } for a new product's agreed price, { free: name } for an update's campaign.
 export function fitProgress(id, fit, angle) {
   const [kind, approach, strength] = fit.asks;
   const rows = [kind, approach].map((a) => askRow(askLabel(a, angle), a.met));
@@ -166,10 +185,10 @@ export function fitProgress(id, fit, angle) {
     h('div.fitthird', null, third, h('div.fittrack', null, fill, mark), figure),
     makers, adLine);
   const thirdRow = { el: third, mark: third.querySelector('.askmark'), said: third.querySelector('.sr-only') };
-  function set(next, { price = null, cash = 0, free = null } = {}) {
+  function set(next, { name = null, price = null, cash = 0, free = null } = {}) {
     const poor = price !== null && cash < price;
     setText(adLine, free ? `${free} runs again when it ships, smaller and free.`
-      : price === null ? '' : poor ? adsPoorLine(price) : `Ads at launch ${fmtMoney(price)}`);
+      : price === null ? '' : poor ? adsPoorLine(name, price) : `${name} at launch: ${fmtMoney(price)}`);
     toggleClass(adLine, 'bad-t', poor);
     setHidden(adLine, !free && price === null);
     const a = next.asks[2];

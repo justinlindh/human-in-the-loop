@@ -86,7 +86,7 @@ function shortPanel(ctx, arg) {
         const cp = group[0];
         const own = !cp.channel;
         const tname = cp.productId ? s.products.find((p) => p.id === cp.productId)?.name : s.projects.find((j) => j.id === cp.projectId)?.name;
-        const what = own ? `for ${AUDIENCE_WORDS[cp.audience]?.name ?? '?'}` : CHANNEL[cp.channel]?.name ?? cp.channel;
+        const what = own ? `${cp.name ? `${cp.name} ` : ''}for ${AUDIENCE_WORDS[cp.audience]?.name ?? '?'}` : CHANNEL[cp.channel]?.name ?? cp.channel;
         const more = group.length > 1 ? `, and ${group.length - 1} more` : '';
         const fill = h('i', { style: { background: '#ffb020' } });
         const left = h('span.fitleft.num');
