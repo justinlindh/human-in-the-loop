@@ -91,8 +91,9 @@ export const mainPage = async (runs) => {
   const u = runs.use ? await C.runUseChecks(R, S, useIds) : [];
   if (runs.dance) dance.push(await C.runDanceLengthCheck(R, S));
   const party = runs.party ? await C.runPartyCheck(R, S) : null;
+  const dim = runs.dim ? await C.runDimCheck(R, S) : null;
   const sky = runs.sky ? await C.runSkyCheck() : null;
-  return [runs.seats ? seatCheck : null, ...a.results, ...b.results, ...dance, ...w, ...u, party, sky, pairs].filter(Boolean);
+  return [runs.seats ? seatCheck : null, ...a.results, ...b.results, ...dance, ...w, ...u, party, dim, sky, pairs].filter(Boolean);
 };
 
 // The garage: two founders still get a game of foosball in now and then.
