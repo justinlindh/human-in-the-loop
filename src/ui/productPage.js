@@ -154,27 +154,25 @@ export function createProductPage(ctx) {
       h('button.btn', { type: 'button', text: 'See who you can hire', onclick: () => leave('staff', { tab: 'hire', job }) })];
   }
 
-  function helpers(s, cause, redraw) {
+  // A row for each person who could be sent, or the way to hire when there is nobody.
+  function helperRows(s, cause, redraw) {
     const job = CAUSE_JOBS[cause.key];
     const people = cause.helpers.map((x) => ({ x, p: s.staff.find((q) => q.id === x.staffId) })).filter((r) => r.p)
       .sort((a, b) => a.p.name.localeCompare(b.p.name));
-    return h('section.hud-helpers', null,
-      h('div.hud-sechead', null, h('b', { text: `Who could help with ${job}` }), people.length ? h('span', { text: 'in name order' }) : null),
-      ...(people.length ? people.map(({ x, p }) => h('div.hud-helper', { dataset: { staff: p.id } },
-        portrait(p, 40),
-        h('div.hud-who', null, h('b', { text: p.name }), h('span', { text: `${roleName(p.role)}, ${helperCost(s, x)}` })),
-        h('button.btn.go', { type: 'button', text: 'Send',onclick: () => { if (ctx.act({ type: 'assign', staffId: p.id, assignment: { type: job, targetId: null } }).ok) redraw(); } })))
-        : nobody(s, job)));
+    return people.length ? people.map(({ x, p }) => h('div.hud-helper', { dataset: { staff: p.id } },
+      portrait(p, 40),
+      h('div.hud-who', null, h('b', { text: p.name }), h('span', { text: `${roleName(p.role)}, ${helperCost(s, x)}` })),
+      h('button.btn.go', { type: 'button', text: 'Send',onclick: () => { if (ctx.act({ type: 'assign', staffId: p.id, assignment: { type: job, targetId: null } }).ok) redraw(); } })))
+      : nobody(s, job);
   }
 
-  function supportBlock(s) {
-    const advice = supportAdvice(s);
-    if (!advice) return null;
-    return h('section.hud-helpers.hud-support', null,
-      h('p', { text: `Support covers ${advice.covered}% of tickets.` }),
-      advice.hire ? h('p', { text: 'Hiring someone for support helps your income.' }) : null,
-      advice.hire ? h('button.btn', { type: 'button', text: 'See who you can hire', onclick: () => leave('staff', { tab: 'hire', job: 'support' }) }) : null);
+  function helpers(s, cause, redraw) {
+    return h('section.hud-helpers', null,
+      h('div.hud-sechead', null, h('b', { text: `Who could help with ${CAUSE_JOBS[cause.key]}` }), cause.helpers.length ? h('span', { text: 'in name order' }) : null),
+      ...helperRows(s, cause, redraw));
   }
+
+  const hireSupport = () => h('button.btn', { type: 'button', text: 'See who you can hire', onclick: () => leave('staff', { tab: 'hire', job: 'support' }) });
 
   // `chosen` holds the causes whose helpers the player has asked for while the product is out.
   function body(s, p, causes, chosen, redraw) {
@@ -186,29 +184,41 @@ export function createProductPage(ctx) {
     // With the paced weeks on, short support is answered by hiring or not at all: moving people to it didn't help.
     const support = B.pace?.enabled ? rest.find((c) => CAUSE_JOBS[c.key] === 'support') : null;
     const staffed = rest.filter((c) => CAUSE_JOBS[c.key] && c.fix === 'staff' && c !== support);
-    const form = B.pace?.enabled ? shownLosing(s, p) : null;
+    const paced = !!B.pace?.enabled;
+    const form = paced ? shownLosing(s, p) : null;
+    // With the paced weeks on, what answers a cause stands in its own row. An outage keeps help for the rest shut.
+    const inRow = paced && !o;
+    const remedy = (c) => {
+      if (c === support) return supportAdvice(s)?.hire ? [hireSupport()] : [];
+      return inRow && staffed.includes(c) ? helperRows(s, c, redraw) : [];
+    };
     // During an outage the helpers for another cause stay shut until asked for, so the outage is what reads.
     const choose = (c) => h('button.btn', { type: 'button', text: 'Choose who', 'aria-expanded': String(chosen.has(c.key)),
       onclick: () => { if (!chosen.delete(c.key)) chosen.add(c.key); redraw(); } });
     const list = !o || rest.length ? h('section.hud-causes', null,
       h('div.hud-sechead', null, h('b', { text: o ? 'What else is costing it' : 'What is costing it' }), rest.length ? h('span', { text: 'biggest first' }) : null),
-      ...(rest.length ? rest.flatMap((c) => [h(`div.hud-cause${c.urgent ? '.hud-urgent' : ''}`, { dataset: { cause: c.key } },
-        h('div.hud-who', null, h('b', { text: c.label }), h('span', { text: c.detail }),
-          causeCost(p, c) ? h('span.hud-cost', { text: causeCost(p, c) }) : null,
-          !o && c !== support && c.fix === 'staff' && c.helpers.length ? h('span.hud-above', { text: 'The people above can help' }) : null),
-        o && staffed.includes(c) ? choose(c) : fixButton({ act: ctx.act, open: leave }, p, c)),
-      o && c === support ? supportBlock(s) : null,
-      o && staffed.includes(c) && chosen.has(c.key) ? helpers(s, c, redraw) : null])
+      ...(rest.length ? rest.flatMap((c) => {
+        const answer = remedy(c);
+        return [h(`div.hud-cause${c.urgent ? '.hud-urgent' : ''}${answer.length ? '.hud-answered' : ''}`, { dataset: { cause: c.key } },
+          h('div.hud-who', null, h('b', { text: c.label }), h('span', { text: c.detail }),
+            causeCost(p, c) ? h('span.hud-cost', { text: causeCost(p, c) }) : null,
+            paced && c.fix === 'update' && c.key !== 'age' ? h('span.hud-above', { text: 'An update helps' }) : null,
+            !paced && !o && c.fix === 'staff' && c.helpers.length ? h('span.hud-above', { text: 'The people above can help' }) : null),
+          o && staffed.includes(c) ? choose(c) : fixButton({ act: ctx.act, open: leave }, p, c),
+          ...answer),
+        o && staffed.includes(c) && chosen.has(c.key) ? helpers(s, c, redraw) : null];
+      })
         : [h('p', { text: 'Nothing is costing it customers right now.' })]),
       rest.filter((c) => c.cost).length > 1 ? h('p.hud-overlap', { text: 'These overlap, so don\'t add them up.' }) : null) : null;
     return [
       ...(o ? [...outage(ctx, s, p, o), week(s, p), list] : [
         h('div.hud-pstate', null,
-          h('span', null, `${p.boxed ? 'Copies out' : 'Customers'}: ${num(p.boxed?.installed ?? p.customers)}, `,
-            h(`span.hud-trend${net < 0 ? trendLook(form) : ''}`, { text: trend(net) })),
+          // A fast loss is told once, in the line under this one, with what it costs.
+          h('span', null, `${p.boxed ? 'Copies out' : 'Customers'}: ${num(p.boxed?.installed ?? p.customers)}${form === 'fast' ? '' : ', '}`,
+            form === 'fast' ? null : h(`span.hud-trend${net < 0 ? trendLook(form) : ''}`, { text: trend(net) })),
           h('span', { text: down[0].toUpperCase() + down.slice(1) })),
         form === 'fast' ? h('p.yp-fast', { text: `↓ ${losingLine(s, p, form)}` }) : null,
-        week(s, p), releaseBlock(p, s), ...staffed.map((c) => helpers(s, c, redraw)), support && !o ? supportBlock(s) : null, list]).filter(Boolean),
+        week(s, p), releaseBlock(p, s), ...(paced ? [] : staffed.map((c) => helpers(s, c, redraw))), list]).filter(Boolean),
       // An update's stats carry the reason with its score.
       p.scoreReason && !p.release?.before ? h('p.scorereason', { text: `v${p.version} scored ${p.score.toFixed(1)}. ${p.scoreReason.text}.` }) : null,
       o ? releaseBlock(p, s) : null,

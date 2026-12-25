@@ -11,8 +11,8 @@
 .hitl .hud-product .hud-overlap { margin: 0; font-size: 0.85em; color: var(--ink-soft); }
 .hitl .hud-product .btn { flex: none; min-height: 40px; }
 .hitl .hud-product .hud-pmore { align-self: center; }
-.hitl .hud-product .hud-support { display: flex; flex-direction: column; gap: var(--space-2); }
-.hitl .hud-product .hud-support p { margin: 0; }
+.hitl .hud-product .hud-cause.hud-answered { flex-direction: column; align-items: stretch; }
+.hitl .hud-product .hud-cause .hud-helper { border: 0; border-top: 0.13em solid var(--line); border-radius: 0; padding: 0.4em 0 0; }
 .hitl .hud-product .hud-alarm { display: flex; flex-direction: column; gap: 0.35em; padding: 0.7em 0.8em; border-radius: 0.6em; background: var(--danger); color: var(--on-dark); }
 .hitl .hud-product .hud-alarmhead { font-size: 1.15em; line-height: 1.2; }
 .hitl .hud-product .hud-figures { display: flex; flex-wrap: wrap; gap: 0.3em 1.4em; }
