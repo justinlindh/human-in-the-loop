@@ -27,6 +27,8 @@ import { startHarness, wantGpu } from './harness.mjs';
 import { sceneBase, sceneUpToDate, recordScene, clearScene, requestedFiles } from './cache.mjs';
 import { REF_DIR as REF, sync, publish } from './golden-refs.mjs';
 import { logTiming } from '../../scripts/lib/timing.js';
+import { holdRenderLock } from '../../scripts/lib/gl.js';
+import { guardCrash } from '../../scripts/studio/crash-retry.mjs';
 import { mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -41,6 +43,9 @@ const ONLY = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split('
 // GPU run is serial and ignores --jobs. --software (SwiftShader) still renders --jobs scenes at once,
 // for a machine without the GPU; its pixels differ from the references.
 const GPU = wantGpu();
+// The slot is taken here, so that a crash of the run that holds it is seen by the guard around that run.
+holdRenderLock(GPU ? 'gpu' : 'software');
+await guardCrash('golden');
 const JOBS = GPU ? 1 : Math.max(1, Number(process.argv.find((a) => a.startsWith('--jobs='))?.slice(7)) || 8);
 const CHANNEL_TOL = 24;
 const MAX_SHARE = 0.004;
