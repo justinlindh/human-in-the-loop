@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { wideView } from './wide-view.js';
-import { ROCKET_SHOT as ROCKET } from './ambition-beats.js';
+import { ROCKET_SHOT as ROCKET, TREE_SHOT as TREE } from './ambition-beats.js';
 
 // The swoop: for a few big moments the camera leaves the overhead view, flies in close and low, and
 // comes back to exactly the view the player had. This is the camera and its shots; swoops.js decides
@@ -604,6 +604,55 @@ export function rocketShot({ at: c, strip, yaw, flip = 1, layout: { star, prop }
       const keys = [...ins[n], ...body, tail];
       if (free(`foot ${side}`, keys, ROCKET.low, ROCKET.land) && free(`dive ${deep} ${side}`, keys, ROCKET.press, ROCKET.low)
         && free(`back ${side} ${out}`, keys, ROCKET.land, ROCKET.settle) && free(`all ${deep} ${side} ${out}`, keys, 0, ROCKET.settle)) return { keys, tidy };
+    }
+  }
+  return null;
+}
+// For the treehouse: behind the founder, who looks up at it; nearer to the windows as they fill; a cut to the
+// house alone; a little up for whoever comes out on top; and out to the last picture, as for the rocket. All of
+// it from the corner that shows two sides of the house, more of one than of the other.
+// at: the tree's middle, and yaw how the house stands; the rest and the answer as for rocketShot, but for
+// tidy: 2 where the founder also stands to a side of the windows and not in front of them.
+const HOUSE = { near: 1.62, cut: 1.86, up: 2.05, last: 1.5 };     // metres up: what each picture has in its middle
+const ASIDE = 0.4;
+// The two sides of a house turned by `house` that a camera at `yaw` sees best, and where from. a, b: which way
+// they face; view: the camera's own angle, more to the front of a; right: 1 when b is on the right of it, or -1.
+export function sidesOf(yaw, house, flip = 1) {
+  const a = house + Math.round((yaw - house) / (PI / 2)) * (PI / 2), off = Math.atan2(sin(yaw - a), cos(yaw - a)), right = Math.abs(off) > 0.02 ? Math.sign(off) : flip;
+  return { a, b: a + (right * PI) / 2, view: a + (right * 34 * PI) / 180, right };
+}
+export function treeShot({ at: c, yaw, flip = 1, layout: { star } = {}, ok = () => true, fly = () => true }) {
+  const { view } = sidesOf(yaw, c.yaw ?? 0, flip), at = (side, deep, y) => [c.x + sin(view) * deep + cos(view) * side, y, c.z + cos(view) * deep - sin(view) * side];
+  const windows = at(0, 0, HOUSE.near), top = at(0, 0, 2.7), foot = [at(-1.2, 0.4, 0.7), at(1.2, 0.4, 0.7)];
+  const known = new Map(), free = (id, keys, from, to) => { if (!known.has(id)) known.set(id, fly(keys, from, to)); return known.get(id); };
+  // How far the founder's head is from the middle of a picture of the windows, 1 at its side.
+  const head = star && [c.x + sin(yaw) * star.deep + cos(yaw) * star.side * flip, c.z + cos(yaw) * star.deep - sin(yaw) * star.side * flip];
+  const beside = (p, fov) => {
+    if (!head) return 1;
+    const x = c.x - p[0], z = c.z - p[2], hx = head[0] - p[0], hz = head[1] - p[2];
+    return Math.abs(Math.atan2(x * hz - z * hx, x * hx + z * hz)) / Math.atan((half(fov) * 16) / 9);
+  };
+  for (const tidy of [2, 1, 0]) for (const [far, fov] of [[5.7, 42], [5.1, 47], [4.5, 52], [4, 58], [3.6, 63]]) for (const over of [0, 0.6, -0.6]) {
+    const wide = at(over, far, 1.75), end = at(over + (over < 0 ? -0.7 : 0.7), far * 0.98, 1.85), all = at(over * 0.4, 0, HOUSE.last);
+    if (![wide, end].every((p) => ok(p, windows) && ok(p, top) && foot.filter((q) => ok(p, q)).length > Math.min(1, tidy))) continue;
+    const tail = { t: TREE.seconds, pos: end, look: all, fov };
+    if (!free(`drift ${far} ${over}`, [{ ...tail, t: 0, pos: wide }, { ...tail, t: 1 }], 0, 1)) continue;
+    for (const side of [0, 0.4, -0.4, 0.8, -0.8]) for (const deep of [3.95, 3.6, 3.3]) {
+      const first = at(side, deep, 0.95), near = at(side, deep - 0.5, 1.2), cut = at(side + 0.1, deep - 0.25, 1.35), up = at(side + 0.1, deep - 0.2, 1.5);
+      if (![first, near, cut, up].every((p) => ok(p, windows) && ok(p, top)) || (tidy > 1 && beside(first, 42) < ASIDE)) continue;
+      const lead = { t: TREE.in, pos: first, look: at(0, 0, 1.4), fov: 42 };
+      const body = [lead, { t: TREE.near, pos: near, look: windows, fov: 41 }];
+      const after = [
+        { t: TREE.cut, pos: cut, look: at(0, 0, HOUSE.cut), fov: 41, cut: true },
+        { t: TREE.up, pos: up, look: at(0, 0, HOUSE.up), fov: 41 },
+        { t: TREE.wide, pos: wide, look: all, fov },
+        { t: TREE.settle, pos: at(over + 0.05, far, 1.76), look: all, fov },
+        tail,
+      ];
+      const ins = [[OVERHEAD], [OVERHEAD, above(lead, TREE.in - TREE.over)]];
+      const n = ins.findIndex((into, i) => free(`in ${i} ${side} ${deep}`, [...into, ...body], 0, TREE.near));
+      if (n < 0) continue;
+      if (free(`out ${side} ${deep} ${far} ${over}`, after, TREE.cut, TREE.settle)) return { keys: [...ins[n], ...body, ...after], tidy };
     }
   }
   return null;
