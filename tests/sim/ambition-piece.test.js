@@ -24,12 +24,11 @@ function ready(stage = 0, placed = []) {
   s.era = { id: 'agents', since: 0 };
   s.cash = 1e8;
   addProduct(s, { model: null, angle: 'web', customers: 60000, mrr: 1_300_000 });
-  s.goals.mrr_1m = { done: true, week: 400 };
   s.officeStage = stage;
   s.office = { ...s.office, stage, placed: [] };
   for (const [itemId, x, y, rot] of placed) put(s, itemId, x, y, rot);
   setMission(s, 'trust');
-  s.products[0].customers = 200000;
+  s.ambition.steps[0].count = s.ambition.steps[0].target - 1;
   return s;
 }
 function week(s) {
@@ -61,9 +60,10 @@ describe('the office piece of what the company is for', () => {
     ambitionSystem(ctx);
     expect(seen).toBe(1);
     expect(pieces(s)).toEqual([{ id: expect.any(String), itemId: PIECE, level: 1, x: 0, y: 0, rot: 0 }]);
-    expect(s.cash - cash).toBe(s.ambition.steps[1].paid);
+    expect(s.cash - cash).toBe(s.ambition.steps[0].paid);
     expect(ambitionStatus(s).noRoom).toBe(false);
-    for (let i = 0; i < 60; i++) week(s);
+    s.products[0].customers = 200000;
+    week(s);
     expect(s.ambition.stage).toBeGreaterThan(1);
     expect(pieces(s)).toHaveLength(1);
   });
@@ -180,7 +180,7 @@ describe('the office piece of what the company is for', () => {
     expect(ambitionStatus(s).noRoom).toBe(false);
     week(s);
     expect(pieces(s)).toEqual([]);
-    for (const a of Object.values(s.automation)) a.level = 1;
+    s.ambition.steps[0].target = 0;
     week(s);
     expect(s.ambition.stage).toBe(1);
     expect(pieces(s)).toHaveLength(1);

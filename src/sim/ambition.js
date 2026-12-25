@@ -26,8 +26,7 @@ const dials = (state) => Object.values(state.automation).map((a) => a.level);
 export const engineeringTooHigh = (state) => state.automation.engineering.level > B.ambition.craftDial + 1e-9;
 const allUp = (state) => dials(state).every((l) => l >= B.ambition.growthDial - 1e-9);
 
-// Whether a start named in B.ambition has come: null is at once, a number is a week, anything else a goal to meet.
-export const hasCome = (state, when) => when === null || (typeof when === 'number' ? state.week >= when : !!state.goals[when]?.done);
+const eraCome = (state, id, i) => B.ambition.eras[id][i] === null || eraAtLeast(state, B.ambition.eras[id][i]);
 
 // Starts whose bar for going public is lower than Classic's ask for that much less money and fewer customers.
 const lowered = (state) => Math.min(1, B.eraStarts[state.founding?.startEra ?? 'classic']?.exitMrrMult ?? 1);
@@ -35,20 +34,19 @@ export const incomePerPerson = (state) => Math.round(B.ambition.perPerson * lowe
 
 const baseOf = (state) => ({ grown: grownSeniors(state).length, customers: Math.floor(customersOf(state)) });
 
-// What each step of an ambition takes, for a company that had `base` when it began to count.
-function targets(state, id, base) {
-  const a = B.ambition;
-  if (id === 'craft') return [a.craftScore, ...a.craftProducts];
-  if (id === 'people') return [Math.max(a.grown, base.grown + a.grownMore), a.weeks, a.weeks];
-  if (id === 'trust') {
-    const customers = Math.max(a.customers * lowered(state), a.customersMore * base.customers);
-    return [a.weeks, Math.ceil(customers / 100 - 1e-9) * 100, a.trustWeeks];
-  }
-  return [dials(state).length, a.weeks, a.weeks];
+// The steps that ask for more than the company has when they begin: grown seniors and customers.
+const byCompany = (id, i) => i === 1 && (id === 'people' || id === 'trust');
+
+// What step i takes for a company that has `base` when it begins to count.
+function targetOf(state, id, i, base) {
+  const target = B.ambition.targets[id][i];
+  if (!byCompany(id, i)) return target;
+  if (id === 'people') return Math.max(target, base.grown + B.ambition.grownMore);
+  return Math.ceil(Math.max(target * lowered(state), B.ambition.customersMore * base.customers) / 100 - 1e-9) * 100;
 }
 
 const UNITS = {
-  craft: ['score', 'count', 'count'], people: ['count', 'weeks', 'weeks'], trust: ['weeks', 'customers', 'weeks'], growth: ['count', 'weeks', 'weeks'],
+  craft: ['score', 'count', 'count'], people: ['weeks', 'count', 'weeks'], trust: ['weeks', 'customers', 'weeks'], growth: ['count', 'weeks', 'weeks'],
 };
 
 // A product that came out with an answer to a card, between two weeks, counts in the next one.
@@ -56,51 +54,62 @@ export function releasedBetweenWeeks(state, product) {
   state.flags.releasedBetween = product.id;
 }
 
-// What the company released this week that counts: people did at least half of it.
-function releases({ state, events }) {
+// What the company released this week. fresh: a new product, not an update.
+function released({ state, events }) {
   const out = events.filter((e) => e.type === 'launch').map((e) => ({ id: e.productId, fresh: e.prevScore === null }));
   if (state.flags.releasedBetween && !out.some((r) => r.id === state.flags.releasedBetween)) out.push({ id: state.flags.releasedBetween, fresh: true });
-  return out.map((r) => ({ product: findProduct(state, r.id), fresh: r.fresh })).filter((r) => r.product && !r.product.byAgents);
+  return out.map((r) => ({ product: findProduct(state, r.id), fresh: r.fresh })).filter((r) => r.product);
+}
+// The ones that count for craft: people did at least half of it.
+const releases = (ctx) => released(ctx).filter((r) => !r.product.byAgents);
+
+// The weeks of the new products a growth company has released since step 1 began, as far back as releaseWeeks.
+function newProductWeeks(ctx, step) {
+  const { week } = ctx.state;
+  const now = released(ctx).filter((r) => r.fresh).map(() => week);
+  return [...(step.productWeeks ?? []).filter((w) => w > week - B.ambition.releaseWeeks), ...now];
 }
 
 const badIncident = (e) => e.type === 'incident' && !e.caught && e.severity >= B.ambition.badSeverity;
 
-// This week's count of each step, from last week's. opened: whether the steps before it are reached.
-function advance(ctx, id, counts, opened) {
+// This week's count of step i, from last week's.
+function advance(ctx, id, i, step) {
   const { state } = ctx;
-  const week = (ok, i) => counts[i] + (ok ? 1 : 0);
+  const { count } = step;
+  const week = (ok) => count + (ok ? 1 : 0);
   if (id === 'craft') {
     const out = releases(ctx);
-    const good = out.filter((r) => r.fresh && r.product.score >= B.ambition.craftGood).length;
-    return [Math.max(counts[0], ...out.map((r) => r.product.score)), counts[1] + good, counts[2] + good];
+    if (i === 0) return Math.max(count, ...out.map((r) => r.product.score));
+    return count + out.filter((r) => r.fresh && r.product.score >= B.ambition.craftGood).length;
   }
   if (id === 'people') {
+    if (i === 1) return grownSeniors(state).length;
     const team = here(state);
-    const calm = team.length > 0 && team.every((p) => p.mood === 'ok');
-    const meaning = team.length > 0 && avg(team, (p) => p.meaning) >= B.ambition.meaning;
-    const grown = grownSeniors(state).length;
-    return [grown, week(calm, 1), week(opened(0, grown) && eraAtLeast(state, 'agents') && meaning, 2)];
+    if (!team.length) return count;
+    return week(i === 0 ? team.every((p) => p.mood === 'ok') : avg(team, (p) => p.meaning) >= B.ambition.meaning);
   }
   if (id === 'trust') {
-    const bad = ctx.events.some(badIncident);
-    return [bad ? 0 : counts[0] + 1, Math.floor(customersOf(state)), bad ? 0 : counts[2] + 1];
+    if (i === 1) return Math.floor(customersOf(state));
+    return ctx.events.some(badIncident) ? 0 : count + 1;
   }
-  const up = allUp(state);
-  const checked = oversightProvided(state) >= oversightRequired(state) - 1e-6;
-  const rich = state.staff.length > 0 && totalMrr(state) / state.staff.length >= incomePerPerson(state);
-  return [dials(state).filter((l) => l >= B.ambition.growthDial - 1e-9).length, week(up && checked, 1), week(up && rich, 2)];
+  if (i === 0) return step.productWeeks.length;
+  if (!allUp(state)) return count;
+  if (i === 1) return week(oversightProvided(state) >= oversightRequired(state) - 1e-6);
+  return week(state.staff.length > 0 && totalMrr(state) / state.staff.length >= incomePerPerson(state));
 }
 
 const freshSteps = () => [0, 1, 2].map(() => ({ count: 0, target: null, week: null, paid: 0 }));
+const withStep = (steps, i, step) => steps.map((s, k) => (k === i ? step : s));
 
-// The steps whose start has come begin to count, from what the company has now. since and base are the first one's.
+// The first step that isn't reached begins to count once its era has come, from what the company has now. since and
+// base are step 1's.
 function begin(state, ambition) {
-  const due = ambition.steps.map((s, i) => s.target === null && hasCome(state, B.ambition.starts[ambition.id][i]));
-  if (!due.includes(true)) return ambition;
+  const { id, stage: i, steps } = ambition;
+  if (i >= steps.length || steps[i].target !== null || !eraCome(state, id, i)) return ambition;
   const base = baseOf(state);
-  const goal = targets(state, ambition.id, base);
-  const steps = ambition.steps.map((s, i) => (due[i] ? { ...s, target: goal[i] } : s));
-  return { ...ambition, since: ambition.since ?? state.week, base: ambition.base ?? base, steps };
+  const count = id === 'craft' && i === 2 ? steps[1].count : 0;   // its new products go on from those of step 2
+  const next = { ...steps[i], count, target: targetOf(state, id, i, base) };
+  return { ...ambition, since: ambition.since ?? state.week, base: ambition.base ?? base, steps: withStep(steps, i, next) };
 }
 
 const picked = (state, id, kept = {}) => begin(state, {
@@ -128,14 +137,15 @@ function closingOf(state, id, productId) {
   };
 }
 
-function reach(ctx, i) {
+function reach(ctx) {
   const { state } = ctx;
-  const { id } = state.ambition;
+  const { id, stage: i } = state.ambition;
   const key = `${id}.${i + 1}`;
   const paid = state.ambition.paidSteps.includes(key) ? 0 : stepPay(state);
   state.cash += paid;
-  const steps = state.ambition.steps.map((s, k) => (k === i ? { ...s, count: s.target, week: state.week, paid } : s));
-  const stage = state.ambition.stage + 1;
+  const last = state.ambition.steps[i];
+  const steps = withStep(state.ambition.steps, i, { ...last, count: last.target, week: state.week, paid });
+  const stage = i + 1;
   state.ambition = { ...state.ambition, steps, stage, paidSteps: paid ? [...state.ambition.paidSteps, key] : state.ambition.paidSteps };
   settleAmbitionPiece(state);
   const name = AMBITION_DATA[id].steps[i].name(steps[i].target, incomePerPerson(state));
@@ -160,13 +170,12 @@ export function ambitionSystem(ctx) {
 
 function countWeek(ctx) {
   const { state } = ctx;
-  const { id, steps } = state.ambition;
-  const counting = (s) => s.target !== null && s.week === null;
-  if (steps.some(counting)) {
-    const opened = (i, count) => steps[i].week !== null || (counting(steps[i]) && count >= steps[i].target);
-    const counts = advance(ctx, id, steps.map((s) => s.count), opened);
-    state.ambition = { ...state.ambition, steps: steps.map((s, i) => (counting(s) ? { ...s, count: Math.min(counts[i], s.target) } : s)) };
-    steps.forEach((s, i) => { if (counting(s) && counts[i] >= s.target) reach(ctx, i); });
+  const { id, stage, steps } = state.ambition;
+  if (stage < steps.length && steps[stage].target !== null) {
+    const step = id === 'growth' && stage === 0 ? { ...steps[0], productWeeks: newProductWeeks(ctx, steps[0]) } : steps[stage];
+    const count = Math.min(step.target, advance(ctx, id, stage, step));
+    state.ambition = { ...state.ambition, steps: withStep(steps, stage, { ...step, count }) };
+    if (count >= step.target) reach(ctx);
   }
   // Last, because what is released in the week a step starts was made before it counted.
   state.ambition = begin(state, state.ambition);
@@ -205,17 +214,15 @@ function todayLine(state, id) {
     const last = lastBad(state);
     return last ? `Today: ${last.atLeast ? 'more than ' : ''}${weeks(state.week - last.week)} since a bad incident` : 'Today: no bad incident yet';
   }
-  return eraAtLeast(state, 'agents') ? `Today: agents do ${Math.round(100 * avg(dials(state), (l) => l))}% of the work` : WAITS.agents;
+  return eraAtLeast(state, 'agents') ? `Today: agents do ${Math.round(100 * avg(dials(state), (l) => l))}% of the work` : 'Today: no agents yet';
 }
 
-function waiting(state, id, i, reached) {
-  const agents = eraAtLeast(state, 'agents');
-  if (id === 'growth') return agents ? null : WAITS.agents;
-  if (id !== 'people' || i !== 2) return null;
-  return !reached(0) ? WAITS.step1 : agents ? null : WAITS.agentsEra;
+// Why step i can't move yet for a company that has reached `stage` steps, or null.
+function waiting(state, id, i, stage) {
+  if (i > stage) return WAITS.after(i);
+  if (i < stage || eraCome(state, id, i)) return null;
+  return id === 'growth' && B.ambition.eras[id][i] === 'agents' ? WAITS.agents : WAITS.era[B.ambition.eras[id][i]];
 }
-
-const startWords = (state, when) => WAITS.goal[when] ?? `Starts in ${weeks(Math.max(1, when - state.week))}`;
 
 // Whether the player can change their mind now, and if not why and from which week they can.
 function changeOffer(state) {
@@ -231,32 +238,31 @@ export function ambitionStatus(state, id = state.ambition?.id) {
   if (!B.ambition.enabled || !isAmbition(id)) return null;
   const mine = state.ambition?.id === id ? state.ambition : null;
   const data = AMBITION_DATA[id];
-  const goal = targets(state, id, baseOf(state)).map((t, i) => mine?.steps[i].target ?? t);
-  const starts = B.ambition.starts[id];
-  const held = starts.map((when, i) => ((mine ? mine.steps[i].target !== null : hasCome(state, when)) ? null : startWords(state, when)));
-  const allHeld = held.every((h) => h === held[0]) ? held[0] : null;
+  const stage = mine?.stage ?? 0;
   const per = incomePerPerson(state);
-  const reached = (i) => mine?.steps[i].week != null;
   const paidSteps = state.ambition?.paidSteps ?? [];
-  const steps = data.steps.map((words, i) => {
+  const steps = data.steps.map((step, i) => {
+    // A step that goes by what the company has when it begins shows no number of its own before that.
+    const open = !byCompany(id, i) || (mine?.steps[i].target ?? null) !== null;
+    const words = open ? step : step.before;
+    const least = mine?.steps[i].target ?? targetOf(state, id, i, { grown: 0, customers: 0 });
+    const target = open ? least : null;
     const unit = UNITS[id][i];
     const count = mine ? mine.steps[i].count : 0;
     const key = `${id}.${i + 1}`;
     return {
-      key, name: words.name(goal[i], per), rule: words.rule(goal[i], per),
-      have: Math.min(goal[i], unit === 'score' ? Math.floor(count * 10 + 1e-9) / 10 : Math.floor(count)), target: goal[i], unit,
-      inRow: id === 'trust' && unit === 'weeks', waits: reached(i) ? null : (allHeld ? null : held[i]) ?? waiting(state, id, i, reached),
+      key, name: words.name(least, per), rule: words.rule(least, per),
+      have: Math.min(least, unit === 'score' ? Math.floor(count * 10 + 1e-9) / 10 : Math.floor(count)), target, unit,
+      inRow: id === 'trust' && unit === 'weeks', waits: waiting(state, id, i, stage),
       week: mine?.steps[i].week ?? null, paid: mine?.steps[i].paid ?? 0, pays: !paidSteps.includes(key),
     };
   });
-  const open = steps.findIndex((s) => s.week === null && !s.waits);
-  const left = steps.findIndex((s) => s.week === null);
-  const counts = (j) => (j.kind === 'new' && !(reached(1) && reached(2))) || ((j.kind === 'new' || j.kind === 'update') && !reached(0));
+  const counts = (j) => stage < steps.length && (j.kind === 'new' || (j.kind === 'update' && stage === 0));
   return {
     id, name: PURPOSE_INFO.missions[id].name, today: todayLine(state, id), note: data.note,
-    waits: allHeld,
-    pays: stepPay(state), bonus: Math.round((B.ambition.scoreMult - 1) * 100), steps, stage: mine?.stage ?? 0, noRoom: !!mine?.stage && !ambitionPiece(state),
-    next: open >= 0 ? open : left >= 0 ? left : null,
+    waits: stage === 0 ? steps[0].waits : null,
+    pays: stepPay(state), bonus: Math.round((B.ambition.scoreMult - 1) * 100), steps, stage, noRoom: stage > 0 && !ambitionPiece(state),
+    next: stage < steps.length ? stage : null,
     dialTooHigh: !!mine && id === 'craft' && engineeringTooHigh(state),
     wontCount: mine && id === 'craft' ? state.projects.filter((j) => j.byAgents && counts(j)).map((j) => j.id) : [],
     change: changeOffer(state),

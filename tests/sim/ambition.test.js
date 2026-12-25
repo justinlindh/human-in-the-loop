@@ -1,11 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { tick, dispatch, AMBITIONS, ambitionStatus, ambitionScore, retireOptions, scoreRun } from '../../src/sim/index.js';
+import { tick, dispatch, createGame, AMBITIONS, ambitionStatus, ambitionScore, retireOptions, scoreRun } from '../../src/sim/index.js';
 import { makeCtx } from '../../src/sim/registry.js';
 import { ambitionSystem, incomePerPerson } from '../../src/sim/ambition.js';
 import { purposeSystem, setMission } from '../../src/sim/purpose.js';
 import { launchMoonshot } from '../../src/sim/moonshot.js';
 import { raiseDecision } from '../../src/sim/events.js';
 import { headAsk } from '../../src/sim/asks.js';
+import { ambitionPiece } from '../../src/sim/office.js';
 import { EVENTS } from '../../src/data/events.js';
 import { EPILOGUES } from '../../src/data/epilogues.js';
 import { AMBITION_DATA } from '../../src/data/ambitions.js';
@@ -23,13 +24,13 @@ const memory = () => {
 };
 const reload = (s) => { const m = memory(); saveGame(s, m); return loadGame(m).state; };
 
-// A company past its first $1M month that has just picked `id`.
-function company(id, { week = 400, customers = 12000, era = 'agents' } = {}) {
+// A company on the Office Floor that has just picked `id`.
+function company(id, { week = 400, customers = 12000, era = 'agents', stage = 1 } = {}) {
   const s = classicGame();
   s.week = week;
   s.era = { id: era, since: 0 };
+  s.officeStage = s.office.stage = stage;
   addProduct(s, { model: null, angle: 'web', customers, mrr: 1_300_000 });
-  s.goals.mrr_1m = { done: true, week };
   if (id) setMission(s, id);
   return s;
 }
@@ -42,6 +43,15 @@ function week(s, events = []) {
   return c.events.slice(events.length);
 }
 const weeks = (s, n, events) => { const out = []; for (let i = 0; i < n; i++) out.push(...week(s, events)); return out; };
+// Plays this step of the picked ambition to its end, by setting it one short and giving it the week that fills it.
+function reachStep(s, i, events) {
+  expect(s.ambition.stage).toBe(i);
+  const step = s.ambition.steps[i];
+  if (step.target - step.count > 1) step.count = step.target - 1;
+  const out = week(s, events);
+  expect(s.ambition.stage).toBe(i + 1);
+  return out;
+}
 const junior = (s, over = {}) => addStaff(s, 'engineer', 'senior', { mood: 'ok', meaning: 80, growth: [{ week: 1, kind: 'promoted', detail: { seniority: 'mid' } }, { week: 2, kind: 'promoted', detail: { seniority: 'senior' } }], ...over });
 const release = (s, score, { fresh = true, byAgents = false } = {}) => {
   const p = addProduct(s, { score, byAgents, model: null, angle: 'web' });
@@ -50,30 +60,37 @@ const release = (s, score, { fresh = true, byAgents = false } = {}) => {
 const dialsTo = (s, level) => { for (const a of Object.values(s.automation)) a.level = level; };
 const bad = { type: 'incident', kind: 'outage', caught: false, severity: 3 };
 const steps = (s) => ambitionStatus(s).steps;
+const asked = (s) => { purposeSystem(makeCtx(s)); return s.asks.some((a) => a.ref.eventId === 'mission_statement'); };
 
 describe('the answer to "What are we for?"', () => {
   it('has the same four answers as the card, in the card\'s order', () => {
     expect(AMBITIONS).toEqual(EVENTS.mission_statement.choices.map((c) => c.effects.mission));
   });
 
-  it('is asked after the first $1M month, without a word about agents before they exist', () => {
-    const s = company(null, { era: 'classic' });
-    purposeSystem(makeCtx(s));
-    expect(s.asks.map((a) => a.ref.eventId)).toContain('mission_statement');
+  it('is asked on the Office Floor, without a word about agents before they exist', () => {
+    const s = company(null, { era: 'classic', stage: 0 });
+    expect(asked(s)).toBe(false);
+    s.officeStage = 1;
+    expect(asked(s)).toBe(true);
     raiseDecision(makeCtx(s), 'mission_statement', null, { asked: true });
-    expect(s.pendingDecision.text).toContain('A million dollars in one month');
-    expect(s.pendingDecision.text).not.toMatch(/agent/i);
+    expect(s.pendingDecision.text).toContain('blank wall');
+    expect(s.pendingDecision.text).not.toMatch(/agent|million/i);
   });
 
-  it('is asked at its old time when the Agents era comes first', () => {
-    const s = company(null);
-    s.goals.mrr_1m = { done: false, week: null };
+  it('is asked in the garage a couple of months into the Agents era', () => {
+    const s = company(null, { stage: 0 });
     s.era.since = s.week - B.missionAfterWeeks + 1;
-    purposeSystem(makeCtx(s));
-    expect(s.asks).toEqual([]);
+    expect(asked(s)).toBe(false);
     s.week++;
-    purposeSystem(makeCtx(s));
-    expect(s.asks.map((a) => a.ref.eventId)).toContain('mission_statement');
+    expect(asked(s)).toBe(true);
+  });
+
+  it.each(['agents', 'consolidation', 'plateau'])('gives a company that starts in %s its first weeks', (startEra) => {
+    const s = createGame({ seed: 1, startEra });
+    s.week = B.missionAfterWeeks - 1;
+    expect(asked(s)).toBe(false);
+    s.week++;
+    expect(asked(s)).toBe(true);
   });
 
   it('goes ahead of every waiting question but an emergency and a follow-up', () => {
@@ -92,109 +109,117 @@ describe('the answer to "What are we for?"', () => {
     expect([next(), next()]).toEqual(['agent_db_wipe', 'era_agents']);
   });
 
-  it('becomes the ambition, counted from the pick', () => {
+  it('becomes the ambition, and its first step counts from the pick', () => {
     const s = company('people');
     expect(s.ambition).toMatchObject({ id: 'people', pickedWeek: 400, since: 400, base: { grown: 0, customers: 12000 }, stage: 0, finished: [], closing: null });
-    expect(s.ambition.steps.map((x) => x.target)).toEqual([10, 52, 52]);
-  });
-
-  it('waits for the first $1M month when it was given before', () => {
-    const s = company(null);
-    s.goals.mrr_1m = { done: false, week: null };
-    setMission(s, 'trust');
-    weeks(s, 60);
-    expect(s.ambition.since).toBe(null);
-    expect(ambitionStatus(s).waits).toBe('Starts with your first $1M month');
-    s.goals.mrr_1m = { done: true, week: s.week };
-    week(s);
-    expect(s.ambition.since).toBe(s.week);
-    expect(steps(s)[0].have).toBe(0);
-    expect(ambitionStatus(s).waits).toBe(null);
+    expect(s.ambition.steps.map((x) => x.target)).toEqual([52, null, null]);
   });
 });
 
-describe('when the question and the steps start', () => {
-  const kept = { asked: B.ambition.asked, starts: B.ambition.starts };
-  const starts = (id, list) => { B.ambition.starts = { ...kept.starts, [id]: list }; };
-  // A company of the Classic years that hasn't had its first $1M month.
-  const early = (id) => {
-    const s = company(null, { era: 'classic' });
-    s.goals.mrr_1m = { done: false, week: null };
-    if (id) setMission(s, id);
-    return s;
-  };
+describe('one step after the other', () => {
+  const kept = { eras: B.ambition.eras, targets: B.ambition.targets };
   afterEach(() => { Object.assign(B.ambition, kept); });
 
-  it('has a start for each step of each ambition: at once, a week or a goal', () => {
-    const { goals } = classicGame();
-    const known = (when) => when === null || Number.isInteger(when) || when in goals;
-    expect(Object.keys(B.ambition.starts)).toEqual(AMBITIONS);
-    for (const list of Object.values(B.ambition.starts)) { expect(list).toHaveLength(3); expect(list.every(known)).toBe(true); }
-    expect(known(B.ambition.asked)).toBe(true);
+  it('has an earliest era and a target for each step, in words the player can read', () => {
+    for (const table of [B.ambition.eras, B.ambition.targets]) {
+      expect(Object.keys(table)).toEqual(AMBITIONS);
+      for (const list of Object.values(table)) expect(list).toHaveLength(3);
+    }
+    const s = company(null, { era: 'classic' });
+    for (const id of AMBITIONS) {
+      B.ambition.eras = { ...kept.eras, [id]: [kept.eras[id][2] ?? 'agents', null, null] };
+      expect(ambitionStatus(s, id).steps[0].waits, id).toEqual(expect.any(String));
+    }
   });
 
-  it('asks in a set week, or with another goal', () => {
-    const asked = (s) => { purposeSystem(makeCtx(s)); return s.asks.some((a) => a.ref.eventId === 'mission_statement'); };
-    B.ambition.asked = 401;
-    const s = early();
-    expect(asked(s)).toBe(false);
-    s.week++;
-    expect(asked(s)).toBe(true);
-    B.ambition.asked = 'mrr_100k';
-    const other = early();
-    other.goals.mrr_100k = { done: false, week: null };
-    expect(asked(other)).toBe(false);
-    other.goals.mrr_100k = { done: true, week: 400 };
-    expect(asked(other)).toBe(true);
-  });
-
-  it('counts a step from its own start, against what the company has then', () => {
-    starts('trust', [null, 'mrr_1m', 410]);
-    const s = early('trust');
-    expect(s.ambition).toMatchObject({ since: 400, base: { customers: 12000 } });
-    expect(s.ambition.steps.map((x) => x.target)).toEqual([52, null, null]);
-    expect(ambitionStatus(s).waits).toBe(null);
-    expect(steps(s).map((x) => x.waits)).toEqual([null, 'Starts with your first $1M month', 'Starts in 10 weeks']);
+  it('counts a step once the one before it is reached, against what the company has then', () => {
+    const s = company('trust', { era: 'classic' });
+    expect(steps(s).map((x) => x.waits)).toEqual([null, 'Opens after step 1', 'Opens after step 2']);
     weeks(s, 9);
-    expect(steps(s).map((x) => [x.have, x.waits])).toEqual([[9, null], [0, 'Starts with your first $1M month'], [0, 'Starts in 1 week']]);
+    expect(steps(s).map((x) => x.have)).toEqual([9, 0, 0]);
     s.products[0].customers = 40000;
-    s.goals.mrr_1m = { done: true, week: s.week };
-    week(s);
-    expect(s.ambition.steps.map((x) => [x.count, x.target])).toEqual([[10, 52], [0, 50000], [0, 208]]);
+    reachStep(s, 0);
+    expect(s.ambition.steps.map((x) => [x.count, x.target])).toEqual([[52, 52], [0, 50000], [0, null]]);
     expect(s.ambition).toMatchObject({ since: 400, base: { customers: 12000 } });
     week(s);
-    expect(steps(s).map((x) => [x.have, x.waits])).toEqual([[11, null], [40000, null], [1, null]]);
-  });
-
-  it('never takes a step that has not started for reached', () => {
-    starts('people', ['mrr_1m', null, null]);
-    const s = early('people');
-    s.era.id = 'agents';
-    for (let i = 0; i < 12; i++) junior(s);
-    for (const p of s.staff) Object.assign(p, { mood: 'ok', meaning: 90 });
-    expect(weeks(s, 5).filter((e) => e.type === 'ambitionStep')).toEqual([]);
-    expect(steps(s).map((x) => x.have)).toEqual([0, 5, 0]);
-    expect(steps(s)[2].waits).toBe('Opens after step 1');
+    expect(steps(s).map((x) => [x.have, x.waits])).toEqual([[52, null], [40000, null], [0, 'Opens after step 2']]);
     expect(ambitionStatus(s).next).toBe(1);
   });
 
-  it('says it once when all three wait for the same thing, on the card too', () => {
-    const s = early();
-    for (const id of AMBITIONS) expect(ambitionStatus(s, id).waits).toBe('Starts with your first $1M month');
-    starts('craft', ['mrr_1m', null, 'mrr_1m']);
-    expect(ambitionStatus(s, 'craft').waits).toBe(null);
-    expect(ambitionStatus(s, 'craft').steps.map((x) => x.waits)).toEqual(['Starts with your first $1M month', null, 'Starts with your first $1M month']);
+  it('holds a step back until its era, and counts nothing from before', () => {
+    B.ambition.eras = { ...kept.eras, trust: [null, null, 'agents'] };
+    const s = company('trust', { era: 'classic' });
+    reachStep(s, 0);
+    s.products[0].customers = 60000;
+    reachStep(s, 1);
+    expect(steps(s)[2]).toMatchObject({ waits: 'Opens in the Agents era', have: 0 });
+    weeks(s, 30);
+    expect(steps(s)[2].have).toBe(0);
+    s.era.id = 'agents';
+    weeks(s, 3);
+    expect(steps(s)[2]).toMatchObject({ waits: null, have: 2, target: 208 });
+  });
+
+  it('names a step after its target', () => {
+    B.ambition.targets = { ...kept.targets, people: [26, 4, 104], trust: [52, 9000, 156], craft: [9, 2, 5], growth: [4, 30, 52] };
+    const s = company(null);
+    const names = (id) => ambitionStatus(s, id).steps.map((x) => x.name);
+    expect(names('people')).toEqual(['Half a year, nobody burnt out', 'Seniors who joined as juniors', '2 years at Meaning 75+']);
+    expect(names('trust')).toEqual(['A year, no bad incident', 'Many more customers', '3 years, no bad incident']);
+    expect(names('craft')).toEqual(['A release at 9+', '2 new products at 8+', '5 new products at 8+']);
+    expect(names('growth')).toEqual(['4 new products in a year', '30 weeks, all agents checked', 'A year at $60K a person']);
+  });
+
+  it('shows the number of a step that goes by what the company has only once it begins', () => {
+    const s = company('trust', { customers: 40960 });
+    expect(steps(s)[1]).toMatchObject({ name: 'Many more customers', target: null, have: 0, rule: 'Have 25,000 customers at once, or a quarter more than you have when this step starts, whichever is more.' });
+    reachStep(s, 0);
+    expect(steps(s)[1]).toMatchObject({ name: '51,200 customers', target: 51200, rule: 'Have 51,200 customers at once.' });
+    const small = company('trust');
+    reachStep(small, 0);
+    expect(steps(small)[1].name).toBe('25,000 customers');
+    const people = company('people');
+    for (let i = 0; i < 8; i++) junior(people);
+    for (const p of people.staff) p.mood = 'ok';
+    expect(steps(people)[1]).toMatchObject({ name: 'Seniors who joined as juniors', target: null });
+    expect(ambitionStatus(people).today).toBe('Today: 8 of your seniors joined as juniors');
+    reachStep(people, 0);
+    expect(steps(people)[1]).toMatchObject({ name: '13 seniors who joined as juniors', target: 13 });
+  });
+
+  it('never gives two steps in one week, however far along the company is', () => {
+    for (const id of AMBITIONS) {
+      const s = company(id, { customers: 900000 });
+      for (let i = 0; i < 40; i++) junior(s);
+      dialsTo(s, 1);
+      for (let i = 0; i < 80; i++) {
+        const events = week(s, [release(s, 9.8), release(s, 9.9)]).filter((e) => e.type.startsWith('ambition'));
+        expect(events.length, id).toBeLessThanOrEqual(1);
+      }
+    }
   });
 });
 
 describe('Make software people love', () => {
-  it('counts new products at 8 or more, and one release at 9 or more', () => {
+  it('asks for one release at 8.5 or more, then counts new products at 8 or more', () => {
     const s = company('craft');
-    week(s, [release(s, 8.5), release(s, 7.9)]);
-    expect(steps(s).map((x) => x.have)).toEqual([8.5, 1, 1]);
+    week(s, [release(s, 8.4), release(s, 7.9)]);
+    expect(steps(s).map((x) => x.have)).toEqual([8.4, 0, 0]);
     const events = week(s, [release(s, 9.1, { fresh: false })]);
-    expect(events[0]).toMatchObject({ type: 'ambitionStep', id: 'craft', step: 0, stage: 1, name: 'A release at 9+' });
-    expect(steps(s).map((x) => x.have)).toEqual([9, 1, 1]);
+    expect(events[0]).toMatchObject({ type: 'ambitionStep', id: 'craft', step: 0, stage: 1, name: 'A release at 8.5+' });
+    expect(steps(s).map((x) => x.have)).toEqual([8.5, 0, 0]);
+    week(s, [release(s, 8.2), release(s, 7.9), release(s, 9.5, { fresh: false })]);
+    expect(steps(s).map((x) => x.have)).toEqual([8.5, 1, 0]);
+  });
+
+  it('takes the products of step 2 along to step 3', () => {
+    const s = company('craft');
+    week(s, [release(s, 9.1)]);
+    for (let i = 0; i < 3; i++) week(s, [release(s, 8.2)]);
+    expect(s.ambition.stage).toBe(2);
+    expect(steps(s)[2]).toMatchObject({ have: 3, target: 6 });
+    for (let i = 0; i < 3; i++) week(s, [release(s, 8.2)]);
+    expect(s.ambition.finished).toHaveLength(1);
   });
 
   it('leaves out what agents did too much of', () => {
@@ -219,51 +244,44 @@ describe('Make software people love', () => {
     expect(s.projects[0].byAgents).toBe(true);
   });
 
-  it('counts a moonshot that works', () => {
+  it('counts a moonshot that works, once', () => {
     const s = company('craft');
+    reachStep(s, 0, [release(s, 9.1)]);
     launchMoonshot(makeCtx(s), { name: 'Icarus' });
     week(s);
-    expect(steps(s).map((x) => x.have)).toEqual([8.6, 1, 1]);
+    expect(steps(s)[1].have).toBe(1);
     week(s);
     expect(steps(s)[1].have).toBe(1);
   });
 });
 
 describe('A place where people grow', () => {
-  it('asks for five more than today, and at least ten', () => {
-    const s = company(null);
-    for (let i = 0; i < 8; i++) junior(s);
-    addStaff(s, 'engineer', 'senior');
-    expect(ambitionStatus(s, 'people').steps[0].name).toBe('13 seniors who joined as juniors');
-    expect(ambitionStatus(s, 'people').today).toBe('Today: 8 of your seniors joined as juniors');
-  });
-
   it('adds up weeks without anybody worn out, and forgets none', () => {
     const s = company('people');
     for (const p of s.staff) p.mood = 'ok';
     weeks(s, 30);
     s.staff[0].mood = 'coasting';
     weeks(s, 5);
-    expect(steps(s)[1].have).toBe(30);
+    expect(steps(s)[0].have).toBe(30);
     s.staff[0].mood = 'away';
     weeks(s, 2);
-    expect(steps(s)[1].have).toBe(32);
+    expect(steps(s)[0].have).toBe(32);
   });
 
-  it('opens its last step after the first one, in the Agents era', () => {
+  it('counts the weeks of high Meaning last, in the Agents era', () => {
     const s = company('people', { era: 'classic' });
-    for (const p of s.staff) Object.assign(p, { mood: 'ok', meaning: 90 });
-    week(s);
-    expect(steps(s)[2]).toMatchObject({ waits: 'Opens after step 1', have: 0 });
+    for (const p of s.staff) p.mood = 'ok';
+    reachStep(s, 0);
     for (let i = 0; i < 10; i++) junior(s);
+    for (const p of s.staff) p.meaning = 90;
+    reachStep(s, 1);
     week(s);
     expect(steps(s)[2]).toMatchObject({ waits: 'Opens in the Agents era', have: 0 });
     s.staff = s.staff.filter((p) => p.founder);
     s.era.id = 'agents';
-    week(s);
+    weeks(s, 2);
     expect(steps(s)[2]).toMatchObject({ waits: null, have: 1 });
-    s.staff[0].meaning = 0;
-    s.staff[1].meaning = 0;
+    for (const p of s.staff) p.meaning = 0;
     week(s);
     expect(steps(s)[2].have).toBe(1);
   });
@@ -274,9 +292,9 @@ describe('The company customers trust', () => {
     const s = company('trust');
     weeks(s, 10);
     week(s, [{ ...bad, severity: 2 }, { ...bad, caught: true }]);
-    expect(steps(s).map((x) => x.have)).toEqual([11, 12000, 11]);
+    expect(steps(s)[0].have).toBe(11);
     week(s, [bad]);
-    expect(steps(s).map((x) => x.have)).toEqual([0, 12000, 0]);
+    expect(steps(s)[0].have).toBe(0);
     expect(ambitionStatus(s).today).toBe('Today: 0 weeks since a bad incident');
   });
 
@@ -286,33 +304,68 @@ describe('The company customers trust', () => {
     expect(events.filter((e) => e.type === 'ambitionStep')).toHaveLength(1);
     week(s, [bad]);
     expect(steps(s)[0]).toMatchObject({ have: 52, week: 452 });
-    expect(steps(s)[2].have).toBe(0);
-  });
-
-  it('asks for a quarter more customers, and at least 25,000', () => {
-    expect(steps(company('trust')).at(1).name).toBe('25,000 customers');
-    expect(steps(company('trust', { customers: 40960 })).at(1).name).toBe('51,200 customers');
   });
 });
 
 describe('Grow as fast as the tools allow', () => {
-  it('counts dials, then weeks with checked agents and with enough income a person', () => {
-    const s = company('growth');
-    s.automation.engineering.level = 1;
+  it('asks for three new products within a year, whoever built them, and none from before the pick', () => {
+    const s = company('growth', { era: 'classic' });
+    for (let i = 0; i < 5; i++) release(s, 7);
     week(s);
-    expect(steps(s).map((x) => x.have)).toEqual([1, 0, 0]);
-    dialsTo(s, 1);
+    expect(steps(s)[0].have).toBe(0);
+    week(s, [release(s, 5, { byAgents: true }), release(s, 9, { fresh: false })]);
+    weeks(s, 20);
+    week(s, [release(s, 6)]);
+    expect(steps(s)[0]).toMatchObject({ have: 2, target: 3 });
+    weeks(s, 30);
+    expect(steps(s)[0].have).toBe(2);
     week(s);
-    expect(steps(s).map((x) => x.have)).toEqual([6, 0, 1]);
-    for (let i = 0; i < 40; i++) addStaff(s, 'engineer', 'senior', { mood: 'ok', assignment: { type: 'oversight', targetId: null } });
-    week(s);
-    expect(steps(s).map((x) => x.have)).toEqual([6, 1, 1]);
+    expect(steps(s)[0].have).toBe(1);
+    expect(reload(s).ambition).toEqual(s.ambition);
+    week(s, [release(s, 6)]);
+    expect(week(s, [release(s, 6)])[0]).toMatchObject({ type: 'ambitionStep', step: 0, name: '3 new products in a year' });
   });
 
-  it('says it starts when the agents arrive', () => {
-    const s = company(null, { era: 'classic' });
-    expect(ambitionStatus(s, 'growth').today).toBe('Starts when the agents arrive');
-    expect(ambitionStatus(s, 'growth').steps.map((x) => x.waits)).toEqual(Array(3).fill('Starts when the agents arrive'));
+  it('then counts weeks with checked agents, then weeks with enough income a person', () => {
+    const s = company('growth');
+    reachStep(s, 0, [release(s, 7), release(s, 7), release(s, 7)]);
+    dialsTo(s, 1);
+    s.automation.engineering.level = 0.5;
+    for (let i = 0; i < 40; i++) addStaff(s, 'engineer', 'senior', { mood: 'ok', assignment: { type: 'oversight', targetId: null } });
+    week(s);
+    expect(steps(s)[1].have).toBe(0);
+    dialsTo(s, 1);
+    week(s);
+    expect(steps(s)[1].have).toBe(1);
+    reachStep(s, 1);
+    week(s);
+    expect(steps(s)[2].have).toBe(0);
+    s.products[0].mrr = 1e7;
+    week(s);
+    expect(steps(s)[2].have).toBe(1);
+  });
+
+  it('waits for the agents after its first step', () => {
+    const s = company('growth', { era: 'classic' });
+    expect(ambitionStatus(s).today).toBe('Today: no agents yet');
+    expect(ambitionStatus(s).waits).toBe(null);
+    expect(steps(s).map((x) => x.waits)).toEqual([null, 'Opens after step 1', 'Opens after step 2']);
+    reachStep(s, 0, [release(s, 7), release(s, 7), release(s, 7)]);
+    expect(steps(s).map((x) => x.waits)).toEqual([null, 'Starts when the agents arrive', 'Opens after step 2']);
+    expect(ambitionStatus(s).next).toBe(1);
+  });
+
+  it('shows a first step that waits for its era on the card too', () => {
+    const kept = B.ambition.eras;
+    B.ambition.eras = { ...kept, growth: ['agents', 'agents', 'agents'] };
+    const s = company('growth', { era: 'classic' });
+    expect(s.ambition).toMatchObject({ since: null, base: null });
+    expect(ambitionStatus(s).waits).toBe('Starts when the agents arrive');
+    s.era.id = 'agents';
+    week(s);
+    expect(s.ambition.since).toBe(s.week);
+    expect(ambitionStatus(s).waits).toBe(null);
+    B.ambition.eras = kept;
   });
 
   it('asks less of the starts with a lower bar for going public', () => {
@@ -320,7 +373,7 @@ describe('Grow as fast as the tools allow', () => {
     expect(incomePerPerson(s)).toBe(60000);
     s.founding.startEra = 'plateau';
     expect(incomePerPerson(s)).toBe(39000);
-    expect(ambitionStatus(s, 'trust').steps[1].target).toBe(16300);
+    expect(ambitionStatus(s, 'trust').steps[1].rule).toContain('16,300 customers');
     s.founding.startEra = 'dotcom';
     expect(incomePerPerson(s)).toBe(60000);
   });
@@ -329,45 +382,39 @@ describe('Grow as fast as the tools allow', () => {
 describe('reaching a step', () => {
   it('pays eight weeks of income, once per company, and a founder says something', () => {
     const s = company('growth');
-    dialsTo(s, 1);
+    const three = () => [release(s, 7), release(s, 7), release(s, 7)];
     const cash = s.cash;
-    const events = week(s);
+    const events = week(s, three());
     const paid = Math.round(8 * 1_300_000 * 12 / 52);
     expect(s.cash - cash).toBe(paid);
     expect(ambitionStatus(s).pays).toBe(paid);
     expect(events.map((e) => e.type)).toEqual(['ambitionStep', 'chat']);
-    expect(events[0]).toEqual({ type: 'ambitionStep', id: 'growth', step: 0, stage: 1, name: 'All agents at 100%', paid });
+    expect(events[0]).toEqual({ type: 'ambitionStep', id: 'growth', step: 0, stage: 1, name: '3 new products in a year', paid });
     s.ambition.freeChange = true;
     dispatch(s, { type: 'changeAmbition', id: 'trust' });
     s.ambition.freeChange = true;
     dispatch(s, { type: 'changeAmbition', id: 'growth' });
     expect(steps(s)[0].pays).toBe(false);
     const again = s.cash;
-    expect(week(s)[0]).toMatchObject({ type: 'ambitionStep', paid: 0 });
+    expect(week(s, three())[0]).toMatchObject({ type: 'ambitionStep', paid: 0 });
     expect(s.cash).toBe(again);
   });
 
-  it('counts the ones reached, in any order', () => {
-    const s = company('trust', { customers: 12000 });
-    s.products[0].customers = 60000;
-    expect(week(s)[0]).toMatchObject({ step: 1, stage: 1 });
-    expect(s.ambition.stage).toBe(1);
-    expect(ambitionStatus(s)).toMatchObject({ stage: 1, next: 0 });
-  });
-
-  it('finishes with the last missing one: a scene, a trophy and a better score', () => {
+  it('finishes with the third: a scene, a trophy and a better score', () => {
     const s = company('people');
+    for (const p of s.staff) p.mood = 'ok';
+    const first = weeks(s, 52);
     for (let i = 0; i < 10; i++) junior(s);
-    for (const p of s.staff) Object.assign(p, { mood: 'ok', meaning: 90 });
-    const before = scoreRun({ ...s, gameOver: { won: true } }).score;
+    for (const p of s.staff) p.meaning = 90;
+    const before = scoreRun({ ...s, cash: classicGame().cash, gameOver: { won: true } }).score;
     expect(ambitionScore(s)).toBe(1);
-    const events = weeks(s, 52);
+    const events = [...first, ...weeks(s, 53)];
     const done = events.filter((e) => e.type === 'ambitionDone');
-    expect(events.filter((e) => e.type === 'ambitionStep')).toHaveLength(2);
+    expect(events.filter((e) => e.type === 'ambitionStep').map((e) => [e.step, e.stage])).toEqual([[0, 1], [1, 2]]);
     expect(done).toHaveLength(1);
     expect(done[0].closing).toMatchObject({ id: 'people', line: '10 seniors who joined as juniors are still here.', productId: null, canFail: false });
     expect(done[0].closing.staffIds).toHaveLength(10);
-    expect(s.ambition).toMatchObject({ stage: 3, finished: [{ id: 'people', week: 452 }], closing: done[0].closing });
+    expect(s.ambition).toMatchObject({ stage: 3, finished: [{ id: 'people', week: 505 }], closing: done[0].closing });
     expect(ambitionStatus(s).next).toBe(null);
     expect(ambitionScore(s)).toBe(1.1);
     expect(scoreRun({ ...s, cash: classicGame().cash, gameOver: { won: true } }).score).toBeGreaterThan(before * 1.09);
@@ -419,11 +466,32 @@ describe('changing your mind', () => {
     expectFail(expect, dispatch, s, { type: 'changeAmbition', id: 'people' }, 'That is already what you are for');
     expect(dispatch(s, { type: 'changeAmbition', id: 'growth' }).ok).toBe(true);
     expect(s.ambition).toMatchObject({ id: 'growth', pickedWeek: 452, since: 452, stage: 0 });
-    expect(s.purpose).toMatchObject({ mission: 'growth', value: 40, tests: [{ week: 1 }] });
+    expect(s.purpose).toMatchObject({ mission: 'growth', value: B.purposeStart.growth, tests: [{ week: 1 }] });
     s.purpose.value = 20;
     s.ambition.freeChange = true;
     dispatch(s, { type: 'changeAmbition', id: 'craft' });
     expect(s.purpose.value).toBe(20);
+  });
+
+  it('halfway, begins at step 1 against what the company has now', () => {
+    const s = company('people', { customers: 900000 });
+    for (const p of s.staff) p.mood = 'ok';
+    reachStep(s, 0);
+    for (let i = 0; i < 14; i++) junior(s);
+    reachStep(s, 1);
+    s.week += 52;
+    dispatch(s, { type: 'changeAmbition', id: 'trust' });
+    expect(s.ambition).toMatchObject({ stage: 0, since: s.week, steps: [{ count: 0, target: 52, week: null }, { count: 0, target: null }, { count: 0, target: null }] });
+    expect(week(s)).toEqual([]);
+    reachStep(s, 0);
+    expect(s.ambition.steps[1].target).toBe(1125000);
+    expect(weeks(s, 5)).toEqual([]);
+    s.week += 52;
+    dispatch(s, { type: 'changeAmbition', id: 'people' });
+    expect(s.ambition.steps.map((x) => [x.count, x.target])).toEqual([[0, 52], [0, null], [0, null]]);
+    reachStep(s, 0);
+    expect(s.ambition.steps[1].target).toBe(19);
+    expect(week(s)).toEqual([]);
   });
 
   it('keeps what was reached, and never goes back to it', () => {
@@ -438,17 +506,56 @@ describe('changing your mind', () => {
   });
 });
 
-describe('saves and the switch', () => {
+describe('saves, takeovers and the switch', () => {
+  // As a save from before the feature: no ambition in it.
+  const older = (s) => { delete s.ambition; B.ambition.enabled = true; return reload(s); };
+
   it('an older save goes for the answer it gave, with a free change', () => {
     B.ambition.enabled = false;
-    const s = company('people', { week: 700 });
+    const s = company('people', { week: 700, stage: 2 });
     expect(s.ambition).toBe(null);
-    delete s.ambition;
-    B.ambition.enabled = true;
-    const loaded = reload(s);
+    const loaded = older(s);
     expect(loaded.ambition).toMatchObject({ id: 'people', pickedWeek: 700, since: 700, freeChange: true });
+    expect(asked(loaded)).toBe(false);
     expect(dispatch(loaded, { type: 'changeAmbition', id: 'craft' }).ok).toBe(true);
     expect(loaded.ambition.freeChange).toBe(false);
+  });
+
+  it('an older save that was never asked gets the question, however far past the Office Floor', () => {
+    B.ambition.enabled = false;
+    for (const era of ['classic', 'chatgbt', 'agents']) {
+      const s = company(null, { week: 300, era, stage: 2 });
+      s.goals.mrr_1m = { done: true, week: 150 };
+      s.era.since = 298;
+      const loaded = older(s);
+      expect(loaded.ambition).toBe(null);
+      expect(asked(loaded), era).toBe(true);
+      B.ambition.enabled = false;
+    }
+  });
+
+  it('an older save far along has no step reached at once', () => {
+    for (const id of AMBITIONS) {
+      B.ambition.enabled = false;
+      const s = company(id, { week: 700, stage: 2, customers: 900000 });
+      dialsTo(s, 1);
+      s.goals.mrr_1m = { done: true, week: 200 };
+      for (let i = 0; i < 40; i++) junior(s);
+      for (let i = 0; i < 6; i++) release(s, 9.6);
+      const loaded = older(s);
+      expect(loaded.ambition.id).toBe(id);
+      expect(weeks(loaded, 12), id).toEqual([]);
+      expect(loaded.ambition.stage).toBe(0);
+    }
+  });
+
+  it('a company taken over is asked anew, with nothing of the last boss\'s answer', () => {
+    const s = createGame({ seed: 1, startEra: 'agents', startMode: 'takeover' });
+    expect(s.officeStage).toBeGreaterThan(0);
+    expect(s).toMatchObject({ ambition: null, purpose: null });
+    expect(ambitionPiece(s)).toBe(null);
+    expect(s.asks.some((a) => a.ref.eventId === 'mission_statement')).toBe(false);
+    expect(asked(s)).toBe(true);
   });
 
   it('is nothing at all while it is off', () => {
@@ -462,8 +569,7 @@ describe('saves and the switch', () => {
     expect(ambitionStatus(s)).toBe(null);
     expect(ambitionStatus(s, 'growth')).toBe(null);
     s.purpose = null;
-    purposeSystem(makeCtx(s));
-    expect(s.asks).toEqual([]);
+    expect(asked(s)).toBe(false);
   });
 
   it('every status is whole and leaves the game alone', () => {
@@ -472,7 +578,7 @@ describe('saves and the switch', () => {
     for (const id of AMBITIONS) {
       const st = ambitionStatus(s, id);
       expect(st.steps.map((x) => x.key)).toEqual([1, 2, 3].map((n) => `${id}.${n}`));
-      for (const x of st.steps) { expect(x.name.length).toBeLessThanOrEqual(34); expect(x.rule).toMatch(/\.$/); expect(Number.isInteger(x.target)).toBe(true); }
+      for (const x of st.steps) { expect(x.name.length).toBeLessThanOrEqual(34); expect(x.rule).toMatch(/\.$/); expect(x.target === null || x.target > 0).toBe(true); }
       expect(AMBITION_DATA[id].chat).toHaveLength(3);
       expect(JSON.parse(JSON.stringify(st))).toEqual(st);
     }

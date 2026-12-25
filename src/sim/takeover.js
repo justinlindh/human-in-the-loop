@@ -1,6 +1,7 @@
 import { B } from './balance.js';
 import { runBot } from './bots.js';
 import { handOverFeats } from './packs.js';
+import { ambitionPiece } from './office.js';
 import { FUNDING } from '../data/funding.js';
 
 export const canTakeOver = (era) => Object.hasOwn(B.takeover.scoreMult, era);
@@ -28,6 +29,11 @@ export function buildTakeover({ startEra, funding, ...options }) {
   delete state.flags.missed;
   delete state.flags.missedLines;
   state.leftBehind = [];
+  // What the company is for is the player's to answer.
+  state.purpose = null;
+  state.ambition = null;
+  delete state.flags.missionAsked;
+  state.office.placed = state.office.placed.filter((p) => p !== ambitionPiece(state));
   Object.assign(state.founding, {
     startMode: 'takeover', takeoverEra: startEra, takeoverWeek: state.week, takeoverBot: bot,
     eraScoreMult: B.takeover.scoreMult[startEra],

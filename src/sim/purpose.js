@@ -5,7 +5,7 @@ import { fillText, raiseDecision } from './events.js';
 import { cardWaiting } from './asks.js';
 import { eraAtLeast } from './eras.js';
 import { sideRng } from './rng.js';
-import { hasCome, pickAmbition } from './ambition.js';
+import { pickAmbition } from './ambition.js';
 
 // How far Purpose sits from neutral, -1..1 (0 when there is no mission yet).
 export const purposeLift = (state) => (state.purpose ? clamp((state.purpose.value - 50) / 50, -1, 1) : 0);
@@ -30,10 +30,13 @@ export function testPurpose(state, deltas, text) {
   if (p.tests.length > B.purposeTestsKept) p.tests.splice(0, p.tests.length - B.purposeTestsKept);
 }
 
-// Whether it is time to ask what the company is for: a couple of months into the Agents era, or with ambitions on
-// at B.ambition.asked if that is earlier.
-const missionDue = (state) => (B.ambition.enabled && hasCome(state, B.ambition.asked))
-  || (eraAtLeast(state, 'agents') && (state.era.id !== 'agents' || state.week >= state.era.since + B.missionAfterWeeks));
+// Whether it is time to ask what the company is for: a couple of months into the Agents era. With ambitions on it is
+// also time from the office stage B.ambition.askedStage, and never in a company's first couple of months.
+function missionDue(state) {
+  const agents = eraAtLeast(state, 'agents') && (state.era.id !== 'agents' || state.week >= state.era.since + B.missionAfterWeeks);
+  if (!B.ambition.enabled) return agents;
+  return state.week >= B.missionAfterWeeks && (agents || state.officeStage >= B.ambition.askedStage);
+}
 
 // Raises the mission decision when it is due, and again if it was asked, never answered and no card is left (a save
 // can lose one).

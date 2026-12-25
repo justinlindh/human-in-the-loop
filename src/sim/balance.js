@@ -473,22 +473,22 @@ export const B = {
   attritionPerkFloor: 0.35, attritionGoodPolicy: 0.8, referralMeaning: 70, candidateListMax: 8, hearingFromWeek: 416,
   purposeStart: { craft: 55, people: 55, trust: 55, growth: 40 }, missionAfterWeeks: 8, purposeTestsKept: 12,
   purposeMeaning: 0.3, purposeRetention: 0.4, purposeAppeal: 0.3, purposeHiring: 6, incidentLogMax: 30,
-  // What the company is for (#3130): three steps for each answer to the mission card. craft: a release counts while the
-  // engineering dial stayed at craftDial or below; people: grown seniors who joined as juniors, at least grownMore more
-  // than at the start; trust: customers, at least customersMore times those at the start; growth: every dial at
-  // growthDial, with perPerson dollars of monthly income each. A step pays payWeeks of income once, a reached ambition
-  // multiplies the final score, and a change of mind waits changeWeeks. Starts with a lower bar for going public have
-  // perPerson and customers lowered by the same share. asked: when the card comes, unless the Agents era brings it first;
-  // starts: when each step begins to count. Both are the id of a goal to meet, a week, or null for at once.
+  // What the company is for (#3130): three steps for each answer to the mission card, one after the other. askedStage:
+  // the office stage that brings the card, unless the Agents era does first. targets: what each step takes (craft: a
+  // score, new products, new products with those of step 2; people: weeks, grown seniors who joined as juniors, weeks;
+  // trust: weeks, customers, weeks; growth: new products within releaseWeeks, weeks, weeks). eras: the earliest era a
+  // step counts in, or null.
+  // A release counts for craft while the engineering dial stayed at craftDial or below; people asks for at least
+  // grownMore more seniors than when its step begins, trust for customersMore times the customers; growth counts a dial
+  // from growthDial, and perPerson dollars of monthly income each. A step pays payWeeks of income once, a reached
+  // ambition multiplies the final score, and a change of mind waits changeWeeks. Starts with a lower bar for going
+  // public have perPerson and customers lowered by the same share.
   ambition: {
-    enabled: false, weeks: 52, payWeeks: 8, scoreMult: 1.1, changeWeeks: 52, riskyStarts: ['agents', 'consolidation', 'plateau'],
-    craftDial: 0.5, craftScore: 9, craftGood: 8, craftProducts: [3, 6], grown: 10, grownMore: 5, meaning: 75,
-    growthDial: 0.8, perPerson: 60000, customers: 25000, customersMore: 1.25, trustWeeks: 208, badSeverity: 3,
-    asked: 'mrr_1m',
-    starts: {
-      craft: ['mrr_1m', 'mrr_1m', 'mrr_1m'], people: ['mrr_1m', 'mrr_1m', 'mrr_1m'], trust: ['mrr_1m', 'mrr_1m', 'mrr_1m'],
-      growth: ['mrr_1m', 'mrr_1m', 'mrr_1m'],
-    },
+    enabled: false, payWeeks: 8, scoreMult: 1.1, changeWeeks: 52, riskyStarts: ['agents', 'consolidation', 'plateau'],
+    askedStage: 1,
+    targets: { craft: [8.5, 3, 6], people: [52, 10, 52], trust: [52, 25000, 208], growth: [3, 52, 52] },
+    eras: { craft: [null, null, 'agents'], people: [null, null, 'agents'], trust: [null, null, 'agents'], growth: [null, 'agents', 'agents'] },
+    releaseWeeks: 52, craftDial: 0.5, craftGood: 8, grownMore: 5, meaning: 75, growthDial: 0.8, perPerson: 60000, customersMore: 1.25, badSeverity: 3,
     botPause: 52, botResume: 104, botFit: 0.9,   // for the bots that go for one
   },
   plateauPolishAppeal: 1.5, plateauBrandAppeal: 0.5,
