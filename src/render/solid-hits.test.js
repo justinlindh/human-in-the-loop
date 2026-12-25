@@ -27,6 +27,37 @@ it('answers the same for many rays, and lets a caller look past some', () => {
   }
 });
 
+it('answers as three.js does for big models, turned, stretched, one-sided, unlisted or in parts', () => {
+  const flat = (g) => g.toNonIndexed(), knot = () => new THREE.TorusKnotGeometry(0.8, 0.25, 90, 12);
+  const { FrontSide, BackSide, DoubleSide } = THREE, two = new THREE.BoxGeometry(1, 1, 1, 6, 6, 6);
+  const meshes = [[knot(), FrontSide], [flat(knot()), BackSide], [new THREE.SphereGeometry(1, 40, 30), DoubleSide], [new THREE.PlaneGeometry(2, 2, 20, 20), FrontSide]]
+    .map(([g, side]) => new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side })));
+  meshes.push(new THREE.Mesh(two, two.groups.map((_, i) => new THREE.MeshBasicMaterial({ side: i % 2 ? BackSide : FrontSide }))));
+  let seen = 0;
+  meshes.forEach((m, k) => {
+    m.position.set(k * 0.3, -0.2, 0.4); m.rotation.set(k, k * 2, 0.5); m.scale.set(1, 1 + k * 0.4, k === 2 ? -1 : 0.7);
+    const g = group(m), meets = solidTester(g);
+    for (let i = 0; i < 1500; i++) {
+      const r = new THREE.Raycaster(new THREE.Vector3(Math.sin(i) * 2, Math.cos(i * 7) * 2, Math.sin(i * 13) * 2), new THREE.Vector3(Math.sin(i * 3), Math.cos(i * 5), Math.sin(i * 11)).normalize(), 0, i % 3 ? 0.2 + (i % 11) / 4 : Infinity);
+      const real = solidHits(r, g).length > 0;
+      seen += real;
+      if (meets(r) !== real) throw new Error(`mesh ${k}, ray ${i}: ${real}`);
+    }
+  });
+  expect(seen).toBeGreaterThan(500);
+});
+
+it('sees a model whose points have moved', () => {
+  const m = box(4), g = group(m), meets = solidTester(g);
+  expect(meets(along())).toBe(true);
+  m.geometry.translate(5, 0, 0);
+  m.geometry.computeBoundingBox();
+  expect(solidTester(g)(along())).toBe(false);
+  m.geometry.translate(-5, 0, 0);
+  m.geometry.computeBoundingBox();
+  expect(solidTester(g)(along())).toBe(true);
+});
+
 it('takes a box for solid when only a guess is asked for', () => {
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.05, 8, 24), new THREE.MeshBasicMaterial());
   ring.position.z = 4;
