@@ -9,7 +9,7 @@
 //            out (0 or less: still in)
 //   lights   1: on, 0: dark
 //   flame    0..1, how much fire comes out
-// createButtonAgent({ body, trim }) -> { root, button, say(text), press(k), reach(k), dispose }
+// createButtonAgent({ body, trim }, { low }) -> { root, button, say(text), press(k), reach(k), dispose }
 //   a station that holds out a button: body and trim are an agent's own shapes (agents.js), button
 //   where a hand has to land (a point in root's space), press 0..1 how far the button is down, reach
 //   0..1 how far its arm is out.
@@ -109,11 +109,20 @@ export const REACH = 0.5;            // metres from the agent's middle to the bu
 const TRAY = { y: 0.355 }, FACE = { y: 0.84 + 0.0155, z: -0.03 + 0.0985, w: 0.45, h: 0.29, tilt: -0.16 };
 const CAP = { r: 0.062, h: 0.05, dip: 0.024 };
 
-export function createButtonAgent({ body, trim }) {
+export function createButtonAgent({ body, trim }, { low = false } = {}) {
   const root = new THREE.Group(), white = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
   const tint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, color: new THREE.Color(P.case_teal) });
   root.name = 'ambition_agent';
-  root.add(mesh(body, white), mesh(trim, tint));
+  // One instance each, as the stations are drawn (agents.js): their shader is there already. Not on Low, where
+  // the stations cast no shadow, so that an instance's shadow would need shaders of its own.
+  const shell = [[body, white], [trim, tint]].map(([shape, material]) => {
+    if (low) return mesh(shape, material);
+    const m = new THREE.InstancedMesh(shape, material, 1);
+    m.setColorAt(0, new THREE.Color(1, 1, 1));
+    m.castShadow = m.receiveShadow = true;
+    return m;
+  });
+  root.add(...shell);
   const face = display(FACE.w, FACE.h, { size: 0.6, ink: P.screen_cyan });
   face.plane.rotation.x = FACE.tilt;
   face.plane.position.set(0, FACE.y, FACE.z);
@@ -128,7 +137,7 @@ export function createButtonAgent({ body, trim }) {
   return {
     root, say: face.write, press, reach,
     button: new THREE.Vector3(0, TRAY.y + 0.028 + CAP.h, REACH),
-    dispose() { face.dispose(); white.dispose(); tint.dispose(); body.dispose(); trim.dispose(); },
+    dispose() { face.dispose(); for (const m of shell) m.dispose?.(); white.dispose(); tint.dispose(); body.dispose(); trim.dispose(); },
   };
 }
 

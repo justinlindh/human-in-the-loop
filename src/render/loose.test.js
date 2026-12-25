@@ -147,6 +147,20 @@ describe('loose things', () => {
     expect(loose.live).toHaveLength(0);
   });
 
+  it('leave the first confetti drawn once ahead of time, at no size, and then out of sight until it is thrown', () => {
+    vi.stubGlobal('document', { createElement: () => ({ style: {} }) });
+    const { loose, parent } = room(), fx = createFx({ scene: parent, loose }), papers = () => fx.group.children.filter((c) => c.isInstancedMesh);
+    const [paper] = papers();
+    expect(paper.visible).toBe(true);
+    expect(paper.instanceMatrix.array.every((v) => v === 0)).toBe(true);
+    paper.onAfterRender();
+    expect(paper.visible).toBe(false);
+    fx.confetti(2, 1.2, 0);
+    paper.onAfterRender();
+    expect(papers()).toHaveLength(1);
+    expect(paper.visible).toBe(true);
+  });
+
   it('let confetti fall on when the desk it lies on goes', () => {
     vi.stubGlobal('document', { createElement: () => ({ style: {} }) });
     const { loose, office, parent } = room(), fx = createFx({ scene: parent, loose });
