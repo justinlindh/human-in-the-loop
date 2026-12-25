@@ -23,6 +23,8 @@ import { createGrowthScenes } from './growth-scene.js';
 import { createMillion } from './million.js';
 import { createAmbitionScenes } from './ambition-scene.js';
 import { createRocketScene } from './ambition-rocket.js';
+import { createHeartScene } from './ambition-heart.js';
+import { createLightScene } from './ambition-light.js';
 import { bodyGeometry, trimGeometry } from './agents.js';
 import { askSwoop } from './swoop.js';
 import { createNameplates } from './nameplates.js';
@@ -177,7 +179,7 @@ function angleLerp(a, b, k) {
   return a + d * k;
 }
 
-export function createStaffSync({ office, parent, labels, fx, loose = null, rig, caricature = () => null, setDim = () => {}, setAccent = () => {}, setPictureLight = () => {}, getProps = () => null, agentScreen = () => null, low = () => false }) {
+export function createStaffSync({ office, parent, labels, fx, loose = null, rig, caricature = () => null, setDim = () => {}, setAccent = () => {}, setPictureLight = () => {}, setBeam = () => {}, getProps = () => null, agentScreen = () => null, low = () => false }) {
   const speech = createSpeechBudget();
   const momentSpeech = createMomentSpeech();
   function speak(text, r, e = {}, checked = false) {
@@ -2274,7 +2276,11 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   });
   const ambition = createAmbitionScenes({
     office, recs, walkTo, parent: group, spotlights, busy: (r) => !!r.temp, sinceStaged: () => playTime - stagedAt,
-    scenes: { growth: createRocketScene({ parent: group, low, agent: () => ({ body: bodyGeometry(low()), trim: trimGeometry(low()) }) }) },
+    scenes: {
+      craft: createHeartScene({ parent: group }),
+      growth: createRocketScene({ parent: group, low, agent: () => ({ body: bodyGeometry(low()), trim: trimGeometry(low()) }) }),
+      trust: createLightScene({ parent: group, setDim, setBeam }),
+    },
     getYaw: () => rig?.yaw ?? Math.PI / 4,
     clear: () => !standup && floorFree(),
     makeWay: () => { if (floorFree()) cutStandup(); },
@@ -2867,7 +2873,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     // While a new office lowers in, its people come with it (and are hidden before it appears).
     const sy = office.shellY;
     if (sy === null) c.root.visible = false;
-    else if (!r.hidden) { c.root.visible = true; c.root.position.y += sy; }
+    else if (!r.hidden) { c.root.visible = !r.offstage; c.root.position.y += sy; }   // offstage: out of sight for a closing scene (ambition-scene.js)
     c.setHeadSteady(r.temp?.moment);
     c.update(dt);
   }
@@ -3424,6 +3430,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     training.posed();
     growthScenes.posed();
     million.posed();
+    ambition.posed();
     announceFaces();
     for (let i = leavers.length - 1; i >= 0; i--) {
       if (!updateLeaver(leavers[i], dt)) { disposeRec(leavers[i]); leavers.splice(i, 1); }

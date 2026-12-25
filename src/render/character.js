@@ -38,7 +38,7 @@ export const SLAP_AT = 0.5;
 
 const ANIMS = ['idle', 'typing', 'walk', 'run', 'slumped', 'burnout', 'celebrate', 'sip', 'cupsip', 'eat', 'recoil', 'peer', 'shoulder', 'swing', 'sigh', 'fan', 'despair', 'readpaper', 'readpapersit', 'slump', 'fanfrantic', 'carryhold', 'shoulderwalk', 'batswing', 'hide', 'flinch', 'pointscreen', 'wave', 'carry',
   'lie', 'sit', 'sprawl', 'play', 'paddle', 'browse', 'water', 'groan', 'playsit', 'read', 'study', 'nap', 'tired', 'desknap', 'point', 'press', 'whisper', 'shake', 'facepalm', 'facepalmsit', 'pet', 'fidget', 'dilemma',
-  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'push', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare', 'reachbag', 'studyup', 'showplate', 'putplate', 'holdcheck', 'holdcheckwalk', 'bouncecheck', 'headshake', 'gotit', 'shrug', 'nodsit', 'fridgepull', 'fridgepush', 'fridgestare', 'fridgetake', 'suspect', 'cower'];
+  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'push', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare', 'reachbag', 'studyup', 'showplate', 'putplate', 'holdcheck', 'holdcheckwalk', 'bouncecheck', 'headshake', 'gotit', 'shrug', 'nodsit', 'fridgepull', 'fridgepush', 'fridgestare', 'fridgetake', 'suspect', 'cower', 'hoistl', 'hoistr', 'holddip', 'boost', 'bring', 'clapoff', 'lookoutl', 'lookoutr'];
 // Dances always play their authored clips (rig on or off); the procedural pose is a stand-in bounce
 // for the moment before the rig model has loaded.
 const ALWAYS_CLIP = /^dance_/;
@@ -129,12 +129,14 @@ const HEAD_FREE = new Set(['idle', 'typing', 'walk', 'sit', 'tablesit']);
 // 'batswing': arm pitch at the top and at the blow, the lean at the top, and the arms' outward spread
 // at the top and at the blow (negative brings the hands in).
 const BAT_SWING = [-2.7, -1.75, -0.12, 0.2, -0.1];
-const ROLL_SWING_S = 1.2;          // seconds the eye-roll's side swing takes
+const CLAP_OFF = { at: [0.3, 0.8], reach: 1.85, open: -0.75, shut: 0.8 };   // seconds into it each clap lands, and the arms' angles
+const LOOKOUT = [-2.52, 0.2, 0.07];             // the arm's angles, with the elbow out so that it shows from behind
+const ROLL_SWING_S = 1.2;         // seconds the eye-roll's side swing takes
 // The head toward a lookAt target: radians it turns either way and tips up at most, the angle past
 // which a target counts as right behind, and how fast it follows and eases in and out, per second.
 const HEAD_LOOK = { yaw: 0.7, up: 0.25, behind: 2.6, follow: 7, ease: 9 };
 // Poses that need the head where they put it: asleep, or something held to the face or a hand under it.
-const HEAD_BUSY = new Set(['lie', 'nap', 'desknap', 'tired', 'sprawl', 'hide', 'flinch', 'cower', 'facepalm', 'facepalmsit', 'despair', 'sip', 'cupsip', 'eat', 'browse', 'whisper', 'dilemma']);
+const HEAD_BUSY = new Set(['lie', 'nap', 'desknap', 'tired', 'sprawl', 'hide', 'flinch', 'cower', 'facepalm', 'facepalmsit', 'despair', 'sip', 'cupsip', 'eat', 'browse', 'whisper', 'dilemma', 'lookoutl', 'lookoutr']);
 // Squeezing past someone (setPass), at its tightest: radians the shoulders turn, the body leans
 // sideways and forward or back, and the head turns on top of the shoulders; the share of the sideways
 // lean the head keeps out of; where the near arm goes; and how fast it all follows, per second, and
@@ -147,6 +149,7 @@ const SLEEPING = new Set(['lie', 'nap', 'desknap']);
 const NAP_HIGH = { lean: 0.3, headX: 0.42, arm: -2.15 };   // a nap at a desk too high to lie down on (setNap)
 // Facepalm shoulder pitch, lift and spread for the palm hand, then head bow and body lean, standing and seated.
 const PALM_STAND = [-3.0, 0.14, 0.2, -0.6, 0.08];
+const HOIST = [-0.45, 2.15];      // an arm held up beside the head: how far forward, and how far up from hanging
 const PALM_SHOULDER_REF = 0.166;  // metres from the spine to the shoulder of the middle build
 const PALM_BUILD_K = 3;
 const PALM_SIT = [-3.0, 0.14, 0.2, -0.6, 0.08];
@@ -1153,12 +1156,56 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         tgt.lean = -0.1;
         tgt.headX = -0.1; tgt.headZ = 0.2;
         break;
+      case 'clapoff': {
+        // Two claps up beside the face, as for a lamp that listens: CLAP_OFF.at seconds in, and again.
+        const near = Math.max(...CLAP_OFF.at.map((k) => Math.exp(-(((animT - k) / 0.08) ** 2))));
+        tgt.armLX = tgt.armRX = -CLAP_OFF.reach;
+        tgt.armLZ = CLAP_OFF.open + (CLAP_OFF.shut - CLAP_OFF.open) * near; tgt.armRZ = -tgt.armLZ;
+        tgt.headX = -0.08; tgt.bodyY = near * 0.015;
+        break;
+      }
+      case 'lookoutl': case 'lookoutr': {
+        // Looking out over something, a flat hand (the left or the right) over the eyes against the light.
+        const [x, y, z] = LOOKOUT;
+        if (anim === 'lookoutr') { tgt.armRX = x; tgt.armRY = y; tgt.armRZ = z; tgt.armLX = -0.1; tgt.armLZ = 0.14; } else { tgt.armLX = x; tgt.armLY = y; tgt.armLZ = -z; tgt.armRX = -0.1; tgt.armRZ = -0.14; }
+        tgt.lean = 0.1;
+        tgt.headX = -0.06; tgt.headY = s(t * 1.7) * 0.12;
+        break;
+      }
       case 'carryhold':
         // Standing with something held low in front in both arms (the walking version is 'carry').
         tgt.armLX = tgt.armRX = -1.05;
         tgt.armLZ = 0.35; tgt.armRZ = -0.35;
         tgt.lean = 0.06;
         tgt.bodyY = s(t * 2.2 + phase) * 0.006;
+        break;
+      case 'holddip':
+        // The same with the knees bent, about to jump.
+        tgt.armLX = tgt.armRX = -0.85;
+        tgt.armLZ = 0.35; tgt.armRZ = -0.35;
+        tgt.lean = 0.2;
+        tgt.headX = -0.3;
+        tgt.squash = 0.84;
+        break;
+      case 'hoistl': case 'hoistr': {
+        // As high as one arm goes, out beside the head, with something on the palm; the feet are off the
+        // floor and kick. The other arm is out for balance.
+        const left = anim === 'hoistl', kick = s(t * 11);
+        if (left) { tgt.armLX = HOIST[0]; tgt.armLZ = -HOIST[1]; tgt.armRX = -0.5; tgt.armRZ = 0.5; }
+        else { tgt.armRX = HOIST[0]; tgt.armRZ = HOIST[1]; tgt.armLX = -0.5; tgt.armLZ = -0.5; }
+        tgt.legL = kick * 0.45; tgt.legR = -kick * 0.45;
+        tgt.headX = -0.16; tgt.headZ = left ? -0.1 : 0.1;
+        tgt.squash = 1.05;
+        break;
+      }
+      case 'boost':
+        // Holding somebody up in front, with all their strength.
+        tgt.armLX = tgt.armRX = -1.75;
+        tgt.armLZ = 0.12; tgt.armRZ = -0.12;
+        tgt.lean = -0.1;
+        tgt.headX = -0.06; tgt.headZ = s(t * 23) * 0.025;
+        tgt.bodyY = s(t * 31) * 0.004;
+        tgt.legL = -0.18; tgt.legR = 0.18;
         break;
       case 'facepalm': case 'facepalmsit': {
         // The palm covers the camera-side eye and brow, in front of the face, with the head bowed into it.
@@ -1189,6 +1236,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         tgt.armLX = tgt.armRX = -0.95;
         tgt.armLZ = 0.32; tgt.armRZ = -0.32;
         break;
+      case 'bring':       // the same with something other than the box
       case 'carry': {
         const f = 7;
         tgt.legL = Math.sin(t * f) * 0.4;

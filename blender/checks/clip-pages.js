@@ -129,9 +129,10 @@ export const millionPage = async () => {
   return C.runMillionChecks(window.__hitlRender, window.__HITL.state);
 };
 
-export const ambitionPage = async () => {
+// id: what the company is for, whose closing scene plays.
+export const ambitionPage = async ({ id } = {}) => {
   const C = await import('/src/render/checks.js');
-  return C.runAmbitionChecks(window.__hitlRender, window.__HITL.state);
+  return C.runAmbitionChecks(window.__hitlRender, window.__HITL.state, { id });
 };
 
 // add: furniture put in the office first, [[itemId, x, y]]; brush: how much of a person the cart may touch, in
@@ -248,6 +249,10 @@ export const OWN_PAGES = {
   'million-hq': { mock: 'hq', rig: false, fn: millionPage, prefix: 'hq:' },
   ambition: { mock: 'floor', rig: true, fn: ambitionPage },
   'ambition-hq': { mock: 'hq', rig: false, fn: ambitionPage, prefix: 'hq:' },
+  'ambition-heart': { mock: 'floor', rig: true, fn: ambitionPage, arg: { id: 'craft' } },
+  'ambition-heart-hq': { mock: 'hq', rig: false, fn: ambitionPage, arg: { id: 'craft' }, prefix: 'hq:' },
+  'ambition-light': { mock: 'floor', rig: true, fn: ambitionPage, arg: { id: 'trust' } },
+  'ambition-light-hq': { mock: 'hq', rig: false, fn: ambitionPage, arg: { id: 'trust' }, prefix: 'hq:' },
   'cart-garage': { mock: 'garage', rig: false, fn: cartPage, prefix: 'garage:' },
   cart: { mock: 'floor', rig: false, fn: cartPage },
   'cart-hq': { mock: 'hq', rig: false, fn: cartPage, prefix: 'hq:' },

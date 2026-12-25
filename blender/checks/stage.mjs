@@ -269,8 +269,7 @@ const SPECS = {
     share('visible', 'body >= 30% unblocked, over the check', (x) => x.visible >= 0.3, 0.9),
     noFade,
   ] }]))),
-  // The rocket the company was for: one presses the button an agent holds out, the others watch it lift,
-  // and all of them cheer once it is down again. The last picture is the one the ending opens over.
+  // The rocket the company was for: one presses the button an agent holds out, and the others watch it lift.
   ...Object.fromEntries([['ambition', ''], ['ambition_hq', '_hq']].flatMap(([scenario, tag]) => [
     [`ambition.press${tag}`, { moment: 'ambition', scenario, beat: 'press', role: 'star', rules: [
       ...FILMED,
@@ -281,6 +280,62 @@ const SPECS = {
       share('watching', 'face within 60 deg of the rocket', (x) => x.targetAngle <= 60, 0.8),
       share('struck', 'they look shocked, then awed', (x) => ['shocked', 'panicked', 'awed'].includes(x.face), 0.9),
     ] }],
+  ])),
+  // The heart with one pixel missing: the star can't get high enough with it, a colleague lifts them, nobody
+  // says a word as it goes in, and then the heart lights up.
+  ...Object.fromEntries([['ambition_heart', '_heart'], ['ambition_heart_hq', '_heart_hq']].flatMap(([scenario, tag]) => [
+    [`ambition.near${tag}`, { moment: 'ambition', scenario, beat: 'near', role: 'star', rules: [
+      filmed,
+      share('filmVisible', 'body >= 60% unblocked from the close camera, past the heart', (x) => (x.film?.visible ?? 0) >= 0.6, 0.9),
+      share('framed', 'most of them in the picture', (x) => (x.film?.framed ?? 0) >= 0.6, 0.8),
+    ] }],
+    [`ambition.boost${tag}`, { moment: 'ambition', scenario, beat: 'lift', role: 'partner', rules: [
+      filmed,
+      share('lifting', 'they lift', (x) => x.anim === 'boost', 0.95),
+      share('atStar', 'face within 60 deg of whom they lift', (x) => x.targetAngle <= 60, 0.8),
+      share('filmVisible', 'body >= 40% unblocked from the close camera, past whom they lift', (x) => (x.film?.visible ?? 0) >= 0.4, 0.8),
+    ] }],
+    [`ambition.lifted${tag}`, { moment: 'ambition', scenario, beat: 'lift', role: 'star', rules: [
+      ...FILMED,
+      share('reaching', 'one arm up with the pixel', (x) => ['hoistl', 'hoistr'].includes(x.anim), 0.95),
+      share('framed', 'most of them in the picture', (x) => (x.film?.framed ?? 0) >= 0.6, 0.8),
+    ] }],
+    [`ambition.lights${tag}`, { moment: 'ambition', scenario, beat: 'lights', role: 'watcher', rules: [
+      share('watching', 'face within 60 deg of the heart', (x) => x.targetAngle <= 60, 0.8),
+      share('awed', 'an awed face', (x) => x.face === 'awed', 0.9),
+    ] }],
+  ])),
+  // The lighthouse: the star looks out into the dark office with the note on the back of their head, the others
+  // find it, and in the last picture it is in the star's hands.
+  ...Object.fromEntries([['ambition_light', '_light'], ['ambition_light_hq', '_light_hq']].flatMap(([scenario, tag]) => [
+    [`ambition.dark${tag}`, { moment: 'ambition', scenario, beat: 'dark', role: 'star', rules: [
+      filmed,
+      share('filmVisible', 'body >= 60% unblocked from the close camera: a desk may hide the legs', (x) => (x.film?.visible ?? 0) >= 0.6, 0.9),
+      share('looking', 'a hand over the eyes, once both claps are done', (x) => ['lookoutl', 'lookoutr'].includes(x.anim), 0.7),
+      share('away', 'the back of their head to the close camera, where the note is', (x) => (x.film?.faceCam ?? 0) >= 90, 0.7),
+      share('framed', 'most of them in the picture', (x) => (x.film?.framed ?? 0) >= 0.6, 0.8),
+    ] }],
+    [`ambition.found${tag}`, { moment: 'ambition', scenario, beat: 'note', role: 'watcher', rules: [
+      share('atNote', 'face within 60 deg of the star', (x) => x.targetAngle <= 60, 0.7),
+      share('delighted', 'a delighted face', (x) => x.face === 'delighted', 0.9),
+    ] }],
+    [`ambition.cheer${tag}`, { moment: 'ambition', scenario, beat: 'cheer', role: 'star', rules: [
+      filmed,
+      share('filmVisible', 'body >= 40% unblocked from the close camera, over the note', (x) => (x.film?.visible ?? 0) >= 0.4, 0.9),
+      share('holding', 'the note in both hands', (x) => x.anim === 'holdcheck', 0.95),
+      share('beaming', 'a beaming face', (x) => x.face === 'beaming', 0.95),
+      share('filmFace', 'face within 40 deg of the close camera', (x) => (x.film?.faceCam ?? 180) <= 40, 0.9),
+      share('framed', 'all of them in the picture', (x) => (x.film?.framed ?? 0) >= 0.95, 0.85),
+    ] }],
+  ])),
+  'ambition.calm_light': { moment: 'ambition', scenario: 'ambition_light_calm', beat: 'cheer', role: 'star', rules: [
+    share('holding', 'the note in both hands', (x) => x.anim === 'holdcheck', 0.95),
+    share('facingCamera', 'face within 40 deg of the camera', (x) => x.faceCam <= 40, 0.9),
+    share('visible', 'body >= 40% unblocked, over the note', (x) => x.visible >= 0.4, 0.9),
+    noFade,
+  ] },
+  // The last picture of each, the one the ending opens over.
+  ...Object.fromEntries([['ambition', ''], ['ambition_hq', '_hq'], ['ambition_heart', '_heart'], ['ambition_heart_hq', '_heart_hq']].flatMap(([scenario, tag]) => [
     [`ambition.cheer${tag}`, { moment: 'ambition', scenario, beat: 'cheer', role: 'star', rules: [
       ...FILMED,
       share('celebrating', 'both arms up', (x) => x.anim === 'celebrate', 0.95),
@@ -288,6 +343,8 @@ const SPECS = {
       share('filmFace', 'face within 40 deg of the close camera', (x) => (x.film?.faceCam ?? 180) <= 40, 0.9),
       share('framed', 'all of them in the picture', (x) => (x.film?.framed ?? 0) >= 0.95, 0.85),
     ] }],
+  ])),
+  ...Object.fromEntries([['ambition', ''], ['ambition_hq', '_hq'], ['ambition_heart', '_heart'], ['ambition_heart_hq', '_heart_hq'], ['ambition_light', '_light'], ['ambition_light_hq', '_light_hq']].flatMap(([scenario, tag]) => [
     [`ambition.crowd${tag}`, { moment: 'ambition', scenario, beat: 'cheer', role: 'watcher', rules: [
       filmed,
       share('celebrating', 'both arms up', (x) => x.anim === 'celebrate', 0.95),
@@ -296,16 +353,20 @@ const SPECS = {
     ] }],
   ])),
   // The same without the close camera: turned to the player's own view.
-  'ambition.calm': { moment: 'ambition', scenario: 'ambition_calm', beat: 'cheer', role: 'star', rules: [
-    share('celebrating', 'both arms up', (x) => x.anim === 'celebrate', 0.95),
-    share('facingCamera', 'face within 40 deg of the camera', (x) => x.faceCam <= 40, 0.9),
-    share('visible', 'body >= 50% unblocked', (x) => x.visible >= 0.5, 0.9),
-    noFade,
-  ] },
-  'ambition.calm_crowd': { moment: 'ambition', scenario: 'ambition_calm', beat: 'cheer', role: 'watcher', rules: [
-    share('celebrating', 'both arms up', (x) => x.anim === 'celebrate', 0.95),
-    share('visible', 'body >= 40% unblocked, past the piece and the others', (x) => x.visible >= 0.4, 0.6),
-  ] },
+  ...Object.fromEntries([['ambition_calm', ''], ['ambition_heart_calm', '_heart']].flatMap(([scenario, tag]) => [
+    [`ambition.calm${tag}`, { moment: 'ambition', scenario, beat: 'cheer', role: 'star', rules: [
+      share('celebrating', 'both arms up', (x) => x.anim === 'celebrate', 0.95),
+      share('facingCamera', 'face within 40 deg of the camera', (x) => x.faceCam <= 40, 0.9),
+      share('visible', 'body >= 50% unblocked', (x) => x.visible >= 0.5, 0.9),
+      noFade,
+    ] }],
+  ])),
+  ...Object.fromEntries([['ambition_calm', ''], ['ambition_heart_calm', '_heart'], ['ambition_light_calm', '_light']].flatMap(([scenario, tag]) => [
+    [`ambition.calm_crowd${tag}`, { moment: 'ambition', scenario, beat: 'cheer', role: 'watcher', rules: [
+      share('celebrating', 'both arms up', (x) => x.anim === 'celebrate', 0.95),
+      share('visible', 'body >= 40% unblocked, past the piece and the others', (x) => x.visible >= 0.4, 0.6),
+    ] }],
+  ])),
   'goodbye.look':goodbyeLook('goodbye', 'ok'),
   'goodbye.look_burnout': goodbyeLook('goodbye_burnout', 'sad'),
   'goodbye.go': { moment: 'goodbye', scenario: 'goodbye', beat: 'go', role: 'leaver', rules: [
@@ -766,8 +827,8 @@ const SCENARIOS = {
   // The giant check for the first $1M month (million.js): they walk to their place first.
   million: { query: 'mock=floor', patch: {}, seconds: 22, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupMillion(R, S)" },
   million_hq: { moment: 'million', query: 'mock=hq', patch: {}, seconds: 22, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupMillion(R, S)" },
-  // The closing scene of what the company is for (ambition-scene.js): the rocket, filmed close and from above.
-  ...Object.fromEntries([['ambition', 'floor', true], ['ambition_hq', 'hq', true], ['ambition_calm', 'hq', false]].map(([id, mock, close]) => [id, { moment: 'ambition', query: `mock=${mock}`, patch: {}, seconds: 30, setup: `window.__advance(120); await (await import('/src/render/checks.js')).setupAmbition(R, S, { close: ${close} })` }])),
+  // The closing scenes of what the company is for (ambition-scene.js), filmed close and from above.
+  ...Object.fromEntries([['ambition', 'growth'], ['ambition_heart', 'craft'], ['ambition_light', 'trust']].flatMap(([name, what]) => [['', 'floor', true], ['_hq', 'hq', true], ['_calm', 'hq', false]].map(([tag, mock, close]) => [`${name}${tag}`, { moment: 'ambition', query: `mock=${mock}`, patch: {}, seconds: 30, setup: `window.__advance(120); await (await import('/src/render/checks.js')).setupAmbition(R, S, { id: '${what}', close: ${close} })` }]))),
   // Promotions, career paths and legends at their own desk (growth-scene.js).
   growth_path: { moment: 'growth_scene', query: 'mock=floor', patch: {}, seconds: 9, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupGrowthScene(R, S)" },
   growth_legend: { moment: 'growth_scene', query: 'mock=floor', patch: {}, seconds: 10, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupGrowthScene(R, S, { kind: 'legend', nth: 1 })" },

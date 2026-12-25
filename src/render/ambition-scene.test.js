@@ -16,9 +16,9 @@ function play() {
   const told = [];
   window.addEventListener('hitl:ambitionScene', (e) => told.push(e.detail.phase + ' ' + e.detail.id));
   const run = (seconds, note) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.swoop.step(1 / 30); R.advance(1 / 30); note?.(); } };
-  const closing = (id) => ({ id, line: 'x', staffIds: [], productId: null, canFail: false });
-  const reach = (id) => {
-    S.ambition = { id, stage: 3, steps: [], finished: [], paidSteps: [], closing: closing(id) };
+  const closing = (id, staffIds = []) => ({ id, line: 'x', staffIds, productId: null, canFail: false });
+  const reach = (id, staffIds) => {
+    S.ambition = { id, stage: 3, steps: [], finished: [], paidSteps: [], closing: closing(id, staffIds) };
     R.sync(S);
     R.handleEvents([{ type: 'ambitionDone', id, step: 2, name: 'x', paid: 0, closing: S.ambition.closing }], S);
   };
@@ -76,12 +76,54 @@ function play() {
   run(5);
   out.early = { phase: A.debug.phase, told: told.splice(0) };
 
+  // A scene that shows three people somewhere else, first of all the two it is about.
+  run(25);
+  const { ROCKET_PLACES } = await at('src/render/ambition-rocket.js'), about = S.staff.filter((p) => !p.founder && p.mood === 'ok' && !p.remote).slice(-2).map((p) => p.id).reverse();
+  ROCKET_PLACES.extras = 3;
+  reach('growth', about);
+  let off = null;
+  const seen = (list) => list.map((r) => r.char.root.visible);
+  run(40, () => { if (!off && A.debug.phase === 'play' && A.debug.t > 1) off = { list: A.extras, during: seen(A.extras), cast: A.cast.map((c) => c.id) }; });
+  answer();
+  run(1);
+  out.extras = { about, ids: off?.list.map((r) => r.id), during: off?.during, after: seen(off?.list ?? []), watching: off?.cast.filter((id) => off.list.some((r) => r.id === id)) };
+  ROCKET_PLACES.extras = 0;
+  told.length = 0;
+
   // The piece is sent away while the scene plays: the ending opens, and everybody is free again.
   run(25);
   reach('growth');
   let gone = false;
   run(40, () => { if (!gone && A.debug.phase === 'play' && A.debug.t > 1) { gone = true; S.office.placed = S.office.placed.filter((p) => p.itemId !== PIECE); } });
   out.gone = { gone, phase: A.debug.phase, cast: S.staff.filter((p) => R.walkOf(p.id)?.temp?.moment === 'ambition').length, clock: !R.spotlight(), told: told.splice(0) };
+  answer();
+
+  // Plants all round the piece, further out than anybody would stand, desks or not: there is room for the scene,
+  // and no way in.
+  const tiles = pieceTiles(R), { W, D } = R.office.current.L, before = S.office.placed;
+  S.office.placed = [...before, { id: 'piece2', itemId: PIECE, level: 1, rot: 0, ...tiles }];
+  run(25);
+  const fence = [];
+  for (let x = tiles.x - 4; x <= tiles.x + 5; x++) for (let y = tiles.y - 4; y <= tiles.y + 5; y++) {
+    const edge = x === tiles.x - 4 || x === tiles.x + 5 || y === tiles.y - 4 || y === tiles.y + 5;
+    if (edge && x >= 0 && y >= 0 && x < W && y < D) fence.push({ id: 'fence' + x + '_' + y, itemId: 'plant', level: 1, rot: 0, x, y });
+  }
+  const open = S.office.placed;
+  S.office.placed = [...open, ...fence];
+  run(3);
+  reach('growth');
+  let called = 0;
+  run(12, () => { called = Math.max(called, A.cast.length); });
+  out.fenced = { fence: fence.length, called, phase: A.debug.phase, cast: S.staff.filter((p) => R.walkOf(p.id)?.temp?.moment === 'ambition').length, told: told.splice(0) };
+  answer();
+
+  // Two people are too few for the button and somebody to watch.
+  S.office.placed = open;
+  S.staff = S.staff.slice(0, 2);
+  run(25);
+  reach('growth');
+  run(0.1);
+  out.few = { phase: A.debug.phase, told: told.splice(0) };
   console.log('OUT ' + JSON.stringify(out));
   process.exit(0);
   `;
@@ -113,6 +155,21 @@ describe('the marks over heads and the closing scene', () => {
   it("opens the office's piece for the scene, puts it back, and ends when the piece goes away", () => {
     expect([out.open, out.closed]).toEqual([true, true]);
     expect(out.gone).toEqual({ gone: true, phase: null, cast: 0, clock: true, told: ['start growth', 'settled growth', 'end growth'] });
+  });
+  it('has the people it is about first among its extras, out of sight while it plays, and back after it', () => {
+    const { about, ids, during, after, watching } = out.extras;
+    expect(about.length).toBe(2);
+    expect(ids.length).toBe(3);
+    expect(ids.slice(0, 2)).toEqual(about);
+    expect(watching).toEqual([]);
+    expect([during, after]).toEqual([[false, false, false], [true, true, true]]);
+  });
+  it('opens the ending without a scene when nobody can get to the piece, and lets them go again', () => {
+    expect(out.fenced).toEqual({ fence: expect.any(Number), called: expect.any(Number), phase: null, cast: 0, told: ['settled growth'] });
+    expect(out.fenced.called).toBeGreaterThan(2);
+  });
+  it('opens the ending at once when the company has too few people', () => {
+    expect(out.few).toEqual({ phase: null, told: ['settled growth'] });
   });
   it('goes to the last picture when it is pressed away, and frees everybody and the clock once it is answered', () => {
     expect(out.cut).toEqual({ phase: 'settled', up: 0, phaseLater: 'settled', holds: true });

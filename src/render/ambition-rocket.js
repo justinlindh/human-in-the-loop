@@ -2,18 +2,28 @@
 // rocket shakes, smokes and rises 30 cm, which is as far as its cable reaches. The plug comes out, it drops
 // back on its pad with its lights out, and everybody cheers all the same.
 //
-// createRocketScene({ parent, agent, low }) -> { id, beats, hits, start(run), step(run), settle(run), end(run), dispose }
+// createRocketScene({ parent, agent, low }) -> { id, beats, places, hits, start(run), step(run), settle(run), end(run), dispose }
 //   run      ambition-scene.js's: { t, at, parts, yaw, front, flip, star, prop, watchers, turnTo(r, x, z), roomy(r), say(r, face, hold), beat(name), burst(p), cheer() }
 //   agent()  the shapes of an agent's station, { body, trim }
 //   hits     when the camera is knocked, and how hard
 
 import * as THREE from 'three';
-import { createRocket, createButtonAgent, pop } from './ambition-pieces.js';
+import { createRocket, createButtonAgent, pop, REACH } from './ambition-pieces.js';
 import { ROCKET_BEATS as BEATS } from './ambition-beats.js';
 import { PUSH } from './character.js';
 import { mat } from './materials.js';
 
-const { sin, cos, min, max, PI, atan2, exp, abs } = Math;
+const { sin, cos, min, max, PI, atan2, exp, abs, hypot } = Math;
+// Who stands where (ambition-scene.js `places`). The star and the agent face each other, both opened toward
+// the camera, with the button where the star's hand on the camera's side comes down. Once that is done with,
+// the agent goes straight back from the star, who needs the room to turn round and throw both arms up.
+const STAR = { side: 0.8, deep: 1 }, OPEN = { star: (25 * PI) / 180, agent: (30 * PI) / 180 }, HAND = { ahead: 0.25, out: 0.29 }, BACK_M = 0.24;
+const BUTTON = { side: cos(OPEN.star) * HAND.ahead - sin(OPEN.star) * HAND.out, deep: sin(OPEN.star) * HAND.ahead + cos(OPEN.star) * HAND.out };
+const AGENT = { side: BUTTON.side + cos(OPEN.agent) * REACH, deep: BUTTON.deep - sin(OPEN.agent) * REACH }, AWAY = 1 + BACK_M / hypot(AGENT.side, AGENT.deep);
+export const ROCKET_PLACES = {
+  star: STAR, look: { side: cos(OPEN.star), deep: sin(OPEN.star) },
+  prop: AGENT, back: { side: AGENT.side * AWAY, deep: AGENT.deep * AWAY }, button: BUTTON, room: 0.37,
+};
 export const RISE = 0.3;             // metres: as far as its cable lets it
 const PUFFS = 110, LATE = 30, PUFF_S = [0.8, 1.4];
 const clamp = (x) => min(1, max(0, x));
@@ -152,7 +162,7 @@ export function createRocketScene({ parent, agent, low = () => false }) {
     bot = smoke = null;
   }
   return {
-    id: 'growth', beats: BEATS, start, step, settle, end, dispose,
+    id: 'growth', beats: BEATS, places: ROCKET_PLACES, start, step, settle, end, dispose,
     hits: [[BEATS.press, 0.5], [BEATS.fire, 1], [BEATS.fire + 0.28, 0.8], [BEATS.tight, 1], [BEATS.land, 1.4]],
     // Checks: the button a hand has to meet, in the office's space, and how high the rocket is.
     get button() { return bot ? bot.root.localToWorld(bot.button.clone()) : null; },

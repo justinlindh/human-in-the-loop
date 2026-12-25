@@ -13,6 +13,12 @@
 //   a station that holds out a button: body and trim are an agent's own shapes (agents.js), button
 //   where a hand has to land (a point in root's space), press 0..1 how far the button is down, reach
 //   0..1 how far its arm is out.
+// createHeart(parts) -> { root, heart, pixel, gap, filled, row(k, bright, light), dispose }   for 'craft'
+//   root     the whole piece; heart: what turns and beats in it
+//   pixel    a copy of the last one, by its middle, for somebody to carry
+//   gap      where that belongs, a point in heart's space
+//   filled   whether it is there: set it, and one of the two is hidden
+//   row      line k, 0 (the lowest) to 4: bright 0 dull to 1 its own colour; light 0 dark, 1 lit, more for a flash
 
 import * as THREE from 'three';
 import { PALETTE as P } from './palette.js';
@@ -130,6 +136,84 @@ export function createButtonAgent({ body, trim }) {
     button: new THREE.Vector3(0, TRAY.y + 0.028 + CAP.h, REACH),
     dispose() { face.dispose(); white.dispose(); tint.dispose(); body.dispose(); trim.dispose(); },
   };
+}
+
+const DULL = 0.5, SHINE = 0.34;     // a pixel's own colour before it is lit, and how much of it glows once it is
+// What a colour glows with: the nearer it is to white, the less, or it would burn out next to the others.
+const glowOf = (c) => c.clone().multiplyScalar(1 - 0.85 * Math.min(c.r, c.g, c.b));
+export function createHeart(parts) {
+  const { heart, stage3_last_pixel: last } = parts, root = heart.parent, lines = [];
+  const add = (o, k) => o.traverse((m) => {
+    if (!m.isMesh) return;
+    const shared = m.material, own = shared.clone();
+    own.emissive = glowOf(shared.color);
+    m.material = own;
+    (lines[k] ??= []).push({ own, shared });
+  });
+  const row = (k, bright, light) => { for (const { own, shared } of lines[k]) { own.color.copy(shared.color).multiplyScalar(DULL + (1 - DULL) * bright); own.emissiveIntensity = SHINE * light; } };
+  // The copy is taken from the shared colours, so it is bright from the start.
+  heart.updateWorldMatrix(true, true);
+  const box = new THREE.Box3().setFromObject(last), gap = heart.worldToLocal(box.getCenter(new THREE.Vector3())), pixel = new THREE.Group(), copy = last.clone();
+  copy.position.sub(gap);
+  pixel.add(copy);
+  const bright = [];
+  copy.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); m.material.emissive = m.material.color.clone(); m.material.emissiveIntensity = SHINE; bright.push(m.material); } });
+  for (let k = 0; k < 5; k++) add(parts[`stage3_row${k + 1}`], k);
+  add(last, 3);
+  return {
+    root, heart, pixel, gap, row,
+    set filled(on) { last.visible = on; pixel.visible = !on; },
+    get filled() { return last.visible; },
+    dispose() { pixel.removeFromParent(); for (const m of [...bright, ...lines.flat().map((l) => l.own)]) m.dispose(); },
+  };
+}
+
+// The lighthouse's beam: a cone of light that is brightest at the lamp and gone at its far end.
+const BEAM = { long: 3.4, near: 0.07, far: 0.42, bits: 28, bright: 0.6 };
+export function createBeam() {
+  const g = new THREE.CylinderGeometry(BEAM.far, BEAM.near, BEAM.long, BEAM.bits, 6, true).rotateX(PI / 2).translate(0, 0, BEAM.long / 2);
+  const z = g.attributes.position, colors = new Float32Array(z.count * 3), warm = new THREE.Color(P.lamp_warm);
+  for (let i = 0; i < z.count; i++) { const k = max(0, 1 - z.getZ(i) / BEAM.long) ** 1.4; colors.set([warm.r * k, warm.g * k, warm.b * k], i * 3); }
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  const root = new THREE.Mesh(g, m);
+  root.renderOrder = 5;
+  return {
+    root,
+    // k: how bright; short: how many metres before `to` it is gone.
+    aim(from, to, k, short = 0) {
+      root.position.copy(from); root.lookAt(to);
+      root.scale.z = max(0.3, from.distanceTo(to) - short) / BEAM.long;
+      m.opacity = BEAM.bright * k;
+    },
+    dispose() { root.removeFromParent(); g.dispose(); m.dispose(); },
+  };
+}
+
+// The thank-you note: a sticky note, curled up a little at the bottom, with its front toward +z.
+const NOTE = { w: 0.27, h: 0.24, curl: 0.03, px: 512 };
+export function createNote() {
+  const canvas = document.createElement('canvas');
+  canvas.width = NOTE.px; canvas.height = Math.round((NOTE.px * NOTE.h) / NOTE.w);
+  const c = canvas.getContext('2d'), W = canvas.width, H = canvas.height;
+  c.fillStyle = P.duck_yellow; c.fillRect(0, 0, W, H);
+  c.fillStyle = P.ink; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.font = '700 150px Fredoka, sans-serif';
+  c.fillText('THANK', W / 2, H * 0.19); c.fillText('YOU', W / 2 - 62, H * 0.5);
+  c.fillStyle = P.role_designer;
+  c.save(); c.translate(W / 2 + 150, H * 0.48); c.scale(5.4, 5.4); c.beginPath();
+  c.moveTo(0, 9); c.bezierCurveTo(-16, -3, -8, -15, 0, -6); c.bezierCurveTo(8, -15, 16, -3, 0, 9); c.fill(); c.restore();
+  c.fillStyle = P.ink; c.font = '700 74px Fredoka, sans-serif';
+  c.fillText('your customers', W / 2, H * 0.83, W * 0.94);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+  const g = new THREE.PlaneGeometry(NOTE.w, NOTE.h, 1, 6), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setZ(i, NOTE.curl * max(0, 0.5 - p.getY(i) / NOTE.h) ** 2);
+  g.computeVertexNormals();
+  const m = new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.9, side: THREE.DoubleSide });
+  const root = new THREE.Mesh(g, m);
+  root.castShadow = true;
+  return { root, high: NOTE.h, glow(k) { m.emissiveIntensity = k; }, dispose() { root.removeFromParent(); g.dispose(); m.dispose(); map.dispose(); } };
 }
 
 // How a stage pops up: a little too big, then right.

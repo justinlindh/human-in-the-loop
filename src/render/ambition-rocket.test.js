@@ -1,14 +1,31 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { ROCKET_BEATS as B, ROCKET_SHOT as SHOT } from './ambition-beats.js';
-import { heightAt, screenAt, RISE } from './ambition-rocket.js';
-import { arrange, layoutOf, regroup, spotAt } from './ambition-scene.js';
+import { heightAt, screenAt, RISE, ROCKET_PLACES } from './ambition-rocket.js';
+import { arrange as arrangeFor, layoutOf, overhead, regroup, spotAt } from './ambition-scene.js';
 import { rocketShot } from './swoop.js';
 import { MOMENT_KINDS } from './spotlight-kinds.js';
 
 const YAW = Math.PI / 4, AT = { x: 3, z: -2 };
 // Open floor all round the piece's own two by two.
 const open = (p, r) => Math.abs(p.x - AT.x) > 1 + r || Math.abs(p.z - AT.z) > 1 + r;
+const arrange = (at, yaw, free) => arrangeFor(at, yaw, free, { places: ROCKET_PLACES });
+
+describe('the overhead picture of a closing scene', () => {
+  const PITCH = Math.atan(1 / Math.SQRT2), boxes = (high) => { const o = overhead(-1, high); return [...o.wide.see, ...o.upright.see]; };
+  it('is the same for whatever is no higher than it shows anyway', () => {
+    expect(boxes(2.3)).toEqual(boxes());
+    expect(boxes().map(({ dy, h }) => [dy, h])).toEqual([[0, 2.8], [0, 2.4], [0, 2.8], [0, 2.4]]);
+  });
+  it('reaches the top of something higher, from the same floor', () => {
+    boxes(3.3).forEach((b, i) => {
+      const was = boxes()[i], { y } = overhead(-1, 3.3).upright;
+      expect(b.dy + b.h / 2).toBeCloseTo((3.3 - y) * Math.cos(PITCH), 5);
+      expect(b.dy - b.h / 2).toBeCloseTo(was.dy - was.h / 2, 5);
+      expect([b.dx, b.w]).toEqual([was.dx, was.w]);
+    });
+  });
+});
 
 describe("the rocket's scene", () => {
   it('goes in order: the press, the count, up, the plug, down, and only then the cheer', () => {
@@ -51,6 +68,22 @@ describe('who stands where round the piece', () => {
     const [other] = arrange(AT, YAW, (p, r) => open(p, r) && Math.hypot(p.x - first.star.x, p.z - first.star.z) > 0.4);
     expect(Math.hypot(other.star.x - first.star.x, other.star.z - first.star.z)).toBeGreaterThan(0.4);
     expect(arrange(AT, YAW, () => false)).toEqual([]);
+  });
+
+  it('takes a star alone, with nothing beside them', () => {
+    const [way] = arrangeFor(AT, YAW, open, { places: { star: { side: 0, deep: 1.3 }, look: { side: 0, deep: -1 } } });
+    expect([way.prop, way.layout.back, way.layout.button]).toEqual([undefined, undefined, undefined]);
+    expect(Math.hypot(way.look.x - AT.x, way.look.z - AT.z)).toBeLessThan(Math.hypot(way.star.x - AT.x, way.star.z - AT.z));
+    expect(way.others.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('has as many others as the scene asks for, or none at all', () => {
+    const star = { side: 0, deep: 1.3 }, look = { side: 0, deep: -1 }, ways = (more, free = open) => arrangeFor(AT, YAW, free, { places: { star, look, ...more } });
+    for (const most of [0, 1, 3]) expect(ways({ least: 0, most })[0].others.length).toBe(most);
+    // Room for the star alone.
+    const [{ star: s }] = ways({}), alone = (p, r) => open(p, r) && Math.hypot(p.x - s.x, p.z - s.z) < 0.1;
+    expect(ways({}, alone)).toEqual([]);
+    expect(ways({ least: 0 }, alone)[0].others).toEqual([]);
   });
 
   it('puts the others where the close camera sees them past the star, wherever it stands and drifts to', () => {
