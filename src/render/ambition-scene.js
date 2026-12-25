@@ -318,7 +318,8 @@ export function createAmbitionScenes({ office, recs, walkTo, parent, spotlights,
     due.t += dt; due.wait -= dt;
     const at = home(), over = () => { due = null; tell('settled', state.ambition.id); };
     if (!sceneOf() || (office.current && !at) || due.t >= LAST_CALL_S) return over();
-    if (search && (at?.group !== search.at.group || hypot(at.x - search.at.x, at.z - search.at.z) > 0.05 || getYaw() !== search.view)) { search = null; due.wait = 0; }
+    // Nobody is called to where the piece no longer stands, or while something else has the floor.
+    if (search && (!clear() || at?.group !== search.at.group || hypot(at.x - search.at.x, at.z - search.at.z) > 0.05 || getYaw() !== search.view)) { search = null; due.wait = 0; }
     if (!search) {
       if (due.wait > 0 || sinceStaged() < GAP_S) return;
       if (!clear()) { makeWay(); return; }
@@ -359,6 +360,6 @@ export function createAmbitionScenes({ office, recs, walkTo, parent, spotlights,
     // Checks: what it is doing, who is in it and where, and the scene itself.
     get cast() { return cast().map((r) => ({ id: r.id, role: r.temp?.stage?.role, x: r.pos.x, z: r.pos.z, hands: r.char.probe().hands })); },
     get scene() { return run?.scene ?? null; },
-    get debug() { const at = home(); return { phase: run?.phase ?? null, t: +(run?.t ?? 0).toFixed(2), waiting: due ? +due.t.toFixed(1) : null, home: at && { x: at.x, z: at.z }, turn: run ? +wrap(run.yaw - getYaw()).toFixed(2) : null, flip: run?.flip ?? null, filmed: !!run?.filmed, who: cast().map((r) => r.id) }; },
+    get debug() { const at = home(); return { phase: run?.phase ?? null, t: +(run?.t ?? 0).toFixed(2), waiting: due ? +due.t.toFixed(1) : null, searching: !!search, home: at && { x: at.x, z: at.z }, turn: run ? +wrap(run.yaw - getYaw()).toFixed(2) : null, flip: run?.flip ?? null, filmed: !!run?.filmed, who: cast().map((r) => r.id) }; },
   };
 }

@@ -82,6 +82,20 @@ function play() {
   run(5);
   out.early = { phase: A.debug.phase, told: told.splice(0) };
 
+  // A question comes up while it looks for its shot: nobody sets off until it is answered.
+  run(25);
+  reach('growth');
+  const setOff = () => S.staff.filter((p) => R.walkOf(p.id)?.temp?.moment === 'ambition').length;
+  for (let i = 0; i < 90 && !A.debug.searching; i++) run(1 / 30);
+  out.asked = { searching: A.debug.searching, most: 0 };
+  S.pendingDecision = { id: 'x', options: [] };
+  run(4, () => { out.asked.most = Math.max(out.asked.most, setOff()); });
+  S.pendingDecision = null;
+  run(2, () => { out.asked.later = Math.max(out.asked.later ?? 0, setOff()); });
+  answer();
+  run(3);
+  told.splice(0);
+
   // The piece is sent away while the scene plays: the ending opens, and everybody is free again.
   run(25);
   reach('growth');
@@ -109,6 +123,10 @@ describe('the marks over heads and the closing scene', () => {
   it('sees everybody set off one a frame', () => {
     expect(out.setOff.most).toBe(1);
     expect(out.setOff.all).toBeGreaterThanOrEqual(3);
+  });
+  it('calls nobody while a question is open, and plays once it is answered', () => {
+    expect(out.asked).toMatchObject({ searching: true, most: 0 });
+    expect(out.asked.later).toBeGreaterThanOrEqual(3);
   });
   it('are gone behind an ending that has no scene', () => {
     expect(out.loaded).toEqual({ mark: false, phase: null });
