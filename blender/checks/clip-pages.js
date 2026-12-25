@@ -129,9 +129,11 @@ export const millionPage = async () => {
   return C.runMillionChecks(window.__hitlRender, window.__HITL.state);
 };
 
-export const cartPage = async () => {
-  const C = await import('/src/render/checks.js');
-  return C.runCartChecks(window.__hitlRender, window.__HITL.state);
+// add: furniture put in the office first, [[itemId, x, y]].
+export const cartPage = async (add = []) => {
+  const C = await import('/src/render/checks.js'), S = window.__HITL.state;
+  add.forEach(([itemId, x, y], i) => S.office.placed.push({ id: `cart${i}`, itemId, level: 1, x, y, rot: 0 }));
+  return C.runCartChecks(window.__hitlRender, S);
 };
 
 export const growthScenePage = async () => {
@@ -239,6 +241,9 @@ export const OWN_PAGES = {
   'cart-garage': { mock: 'garage', rig: false, fn: cartPage, prefix: 'garage:' },
   cart: { mock: 'floor', rig: false, fn: cartPage },
   'cart-hq': { mock: 'hq', rig: false, fn: cartPage, prefix: 'hq:' },
+  'cart-table': { mock: 'floor', rig: false, fn: cartPage, arg: [['meeting_table', 6, 8]], prefix: 'table:' },
+  'cart-plants': { mock: 'garage', rig: false, fn: cartPage, arg: [['plant', 5, 4], ['plant', 6, 5], ['plant', 6, 2], ['plant', 1, 4]], prefix: 'plants:' },
+  'cart-doorway': { mock: 'garage', rig: false, fn: cartPage, arg: [['plant', 4, 5], ['plant', 3, 5]], prefix: 'doorway:' },
   growth_scene: { mock: 'floor', rig: true, fn: growthScenePage },
   'growth_scene-hq': { mock: 'hq', rig: false, fn: growthScenePage, prefix: 'hq:' },
   'growth_scene-dotcom': { mock: 'floor', rig: false, era: 'dotcom', fn: growthScenePage, prefix: 'dotcom:' },

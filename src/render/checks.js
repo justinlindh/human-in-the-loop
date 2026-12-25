@@ -1050,13 +1050,13 @@ export async function runPartyCheck(R, S, { dt = 1 / 30 } = {}) {
 
 // The cart of a Waffle Party and the speakers of a music night, from the door to their place, in each of
 // the four views, for two winners a view. On every frame nobody is in the cart, on foot, on a chair, a
-// guest or the office robot, while it rolls and once it stands. It goes round the furniture and is in its
-// place soon, and everyone called reaches theirs in time. The second of a view starts right after the
+// guest or the office robot, while it rolls and once it stands. No corner of it is in any furniture, it is
+// in its place soon, and everyone called reaches theirs in time. The second of a view starts right after the
 // first ends, while everyone is on their way back.
-const CART_BODY_M = 0.17, CART_BRUSH_M = 0.1;     // half a body's width, and how much of it a sleeve may take
+const CART_BODY_M = 0.17, CART_BRUSH_M = 0.1, CART_GRAZE_M = 0.01;     // half a body's width, how much of it a sleeve may take, and how deep a corner may be in furniture
 const CART_LATE_S = 9, CART_WATCH_S = 12, CART_PARKED_S = 4.2, CART_AGAIN_S = 1;
 export async function runCartChecks(R, S, { dt = 1 / 30 } = {}) {
-  const { MODEL } = await import('./mascots.js'), { loadModels } = await import('./models.js'), { offCart } = await import('./roll-in.js');
+  const { MODEL } = await import('./mascots.js'), { loadModels } = await import('./models.js'), { offCart, cartGap } = await import('./cart-way.js');
   await loadModels([MODEL]);
   const step = (n) => { for (let i = 0; i < n; i++) { window.__tick?.(dt * 1000); R.sync(S); R.render(dt, { draw: false }); } };
   step(30);
@@ -1068,7 +1068,7 @@ export async function runCartChecks(R, S, { dt = 1 / 30 } = {}) {
       R.handleEvents([{ type: 'incentive', staffId: winner.id, reward, genre: 'sad_lofi', dancers: free.filter((p) => p !== winner).slice(k, k + 3).map((p) => p.id) }], S);
       R.incentives.bringGuests(null);
       const scene = () => (name === 'party' ? R.incentives.party : R.incentives.dance);
-      const out = { inCart: 0, by: null, desks: 0, parkedS: null, last: 0 }, there = {}, furniture = R.office.obstacles().filter((o) => !['prop', 'floor'].includes(o.by));
+      const out = { inCart: 0, by: null, desks: 0, inDesk: 0, parkedS: null, last: 0 }, there = {}, furniture = R.office.obstacles().filter((o) => !['prop', 'floor'].includes(o.by));
       if (!scene()) { results.push({ name: `moment:cart:${name}-${view}-${k}`, pass: false, reason: 'no scene' }); continue; }
       const calls = scene().goals.map((g) => g.id);
       for (let i = 0; i < CART_WATCH_S / dt && scene(); i++) {
@@ -1082,7 +1082,9 @@ export async function runCartChecks(R, S, { dt = 1 / 30 } = {}) {
           if (deep > out.inCart) { out.inCart = deep; out.by = `${who} at ${s.t.toFixed(1)} s, ${roll.parked ? 'parked' : 'rolling'}`; }
         }
         if (roll.parked) out.parkedS ??= +s.t.toFixed(1);
-        else if (furniture.some((o) => at.x > o.x0 && at.x < o.x1 && at.z > o.z0 && at.z < o.z1)) out.desks++;
+        const deep = Math.max(...furniture.map((o) => -cartGap(at, yaw, roll.half, o)));
+        if (deep > CART_GRAZE_M) out.desks++;
+        out.inDesk = Math.max(out.inDesk, +deep.toFixed(3));
         for (const g of s.goals) if (g.goal && there[g.id] === undefined && Math.hypot(roots.get(g.id).position.x - g.goal.x, roots.get(g.id).position.z - g.goal.z) < 0.3) there[g.id] = s.t;
       }
       out.last = +Math.max(...calls.map((id) => there[id] ?? Infinity)).toFixed(1);
