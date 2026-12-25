@@ -517,7 +517,6 @@ const RIB_STEP = 0.3;
 const CEILING_CLEAR = 0.1;       // gap kept between a hung fixture and the furniture under it
 const STRIP_MIN = 0.5;           // a strip light cut shorter than this by a column or furniture is left out
 const COLUMN_HALF = 0.19;        // a column's half width at its cap
-const PASS_BY = [1.2, 2.6];      // metres from a flying camera at which a column is gone, and still whole
 const CEILING_GLOW = 0.55;       // the ceiling's own light, standing in for light bounced up off the room
 const CEILING_LAMP = 1.8;        // the lights' glow
 const CEILING_STRIP = 0.6;       // of that, for strip lights, which bloom along their whole length
@@ -1817,17 +1816,22 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
   // triangle in one mesh), and with shell the walls, floor and columns too. A mesh blocks when it
   // is drawn, or when the batch draws it for it, or when it is a board that has turned see-through
   // (it is whole again as soon as a shot begins). The raycaster ignores visibility, so the caller asks.
-  function sightBlockers({ shell = false } = {}) {
+  // pillars: false leaves the columns out. plates: the signs on people's desks (nameplates.js) as well.
+  let deskPlates = null;
+  function sightBlockers({ shell = false, pillars = true, plates = false } = {}) {
     const hidden = new Set(batch ? [...batch.members, ...batch.swaps] : []);
     for (const e of placed.values()) if (e.panel && !e.panel.whole) for (const m of e.panel.meshes) hidden.add(m);
     const targets = [...placed.values()].filter((e) => e.obj.visible).map((e) => e.obj);
-    if (shell && cur) for (const c of cur.root.children) if (c !== cur.furniture) targets.push(c);
+    if (shell && cur) for (const c of cur.root.children) if (c !== cur.furniture && (pillars || c !== cur.columnSet?.group)) targets.push(c);
+    if (plates && deskPlates) targets.push(deskPlates);
     const drawn = (m) => { if (hidden.has(m)) return true; for (let o = m; o; o = o.parent) if (!o.visible) return false; return true; };
     return { targets, drawn };
   }
 
   return {
     sightBlockers,
+    // All those signs as one mesh, or null for none.
+    setPlates(mesh) { deskPlates = mesh; },
     hungSpans, settleWalls, setStage, dropNow, setPlaced, clearPlaced, freeChair, setDeskScreen, startDeskGame, setDeskSign, setDeskRole, setEra, setThrowback, setQuality, leds, drawLeds, update, nav, tuckMeetingChairs, deskById, deskMouse,
     get era() { return era; },
     get current() { return cur; },
@@ -1956,8 +1960,8 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       cur.sheets.show(thin);
     },
     // Columns standing in front of anyone (on screen, nearer the camera) fade to SEEN_THROUGH. `passing`:
-    // the camera is flying by, and one close to it clears away altogether.
-    fadeColumns(camera, people, dt, passing = false) {
+    // (x, z, height) -> how much the camera is flying right by one there, 0 to 1; at 1 it clears away altogether.
+    fadeColumns(camera, people, dt, passing = null) {
       if (!cur?.columns?.length) return;
       const k = 1 - Math.exp(-dt * 10);
       const a = new THREE.Vector3(), b = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Vector3();
@@ -1978,10 +1982,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
         // under something barely visible reads as dirt).
         col.fade += ((hide ? SEEN_THROUGH : 1) - col.fade) * k;
         if (!hide && col.fade > 0.99) col.fade = 1;
-        if (passing) {
-          const { x, y, z } = camera.position, gap = Math.hypot(x - col.x, Math.max(0, y - col.h), z - col.z);
-          col.fade = Math.min(col.fade, THREE.MathUtils.smoothstep(gap, ...PASS_BY));
-        }
+        if (passing) col.fade = Math.min(col.fade, 1 - passing(col.x, col.z, col.h));
       }
       cur.columnSet?.refresh();
     },
