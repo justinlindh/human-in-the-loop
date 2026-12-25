@@ -8,7 +8,7 @@ import { UNFIT, offered } from './advisors.js';
 import { responding } from './responders.js';
 import { liveProducts } from './projects.js';
 import { upkeepHealth } from './products.js';
-import { weakProducts } from './needs.js';
+import { enoughWeak } from './needs.js';
 import { today } from './causes.js';
 import { emitChat } from './chat.js';
 
@@ -63,8 +63,8 @@ export function choresSystem(ctx) {
     const missing = () => today(state).ops.maintenanceShortfall;
     note(send(ctx, { type: 'maintenance', targetId: null }, (p) => p.skills.reliability, () => missing() > 0, (p) => p.role === 'engineer'),
       (p) => verb(p, 'joins maintenance', 'join maintenance'));
-    // The warning (needsSignals.upkeepShort) is about products that matter, already do badly, and can't recover on this.
-    if (upkeepHealth(state, missing()) < 0 && weakProducts(state).length) state.flags.upkeepShortWeek = state.week;
+    // The warning (needsSignals.upkeepShort) is about products that already do badly and can't recover on this.
+    if (upkeepHealth(state, missing()) < 0 && enoughWeak(state)) state.flags.upkeepShortWeek = state.week;
     note(send(ctx, { type: 'support', targetId: null }, (p) => p.level ?? 0, () => today(state).ops.supportShortfall > 0),
       (p) => verb(p, 'joins support', 'join support'));
   }

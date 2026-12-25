@@ -159,6 +159,54 @@ describe('issue #3192: the maintenance warning', () => {
     expect(needsSignals(s).upkeepShort).toBe(true);
   });
 
+  describe('small products count together', () => {
+    const SICK = B.needsYou.health - 20;
+    // Ledgerly, healthy, next to small products with these shares of all revenue.
+    const line = (shares, over = {}) => {
+      const s = company();
+      const rest = 1 - shares.reduce((a, x) => a + x, 0);
+      for (const [i, x] of shares.entries()) addProduct(s, { name: `Side ${i}`, customers: 5, mrr: s.products[0].mrr * x / rest, health: SICK, ...over });
+      return s;
+    };
+    const signals = (s, upkeep = 0.5) => { cover(s, { upkeep }); chores(s); return needsSignals(s); };
+
+    it('comes once those that break down bring in a tenth of the revenue together', () => {
+      expect(signals(line([0.04, 0.05]))).toMatchObject({ upkeepShort: false, smallWeak: 2, weakProducts: [] });
+      expect(signals(line([0.05, 0.06]))).toMatchObject({ upkeepShort: true, smallWeak: 2, weakProducts: [] });
+      expect(signals(line([0.05, 0.06]), 1.01).upkeepShort).toBe(false);
+    });
+
+    it('comes once enough of them break down, however little they earn', () => {
+      const n = B.pace.chores.weakCount;
+      const sick = (count, fine) => {
+        const s = line(Array(count).fill(0.001));
+        for (let i = 0; i < fine; i++) addProduct(s, { name: `Fine ${i}`, mrr: 10 });
+        return signals(s);
+      };
+      expect(sick(n - 1, 0)).toMatchObject({ upkeepShort: false, smallWeak: n - 1 });
+      expect(sick(n, 0)).toMatchObject({ upkeepShort: true, smallWeak: n });
+      // Ledgerly is one of the healthy ones.
+      const most = Math.round(n / B.pace.chores.weakShare);
+      expect(sick(n, most - n - 1).upkeepShort).toBe(true);
+      expect(sick(n, most - n).upkeepShort).toBe(false);
+    });
+
+    it('leaves out the one in an outage, boxed products and those with a row of their own', () => {
+      const n = B.pace.chores.weakCount;
+      const s = line(Array(n).fill(0.001));
+      s.outage = { productId: s.products.at(-1).id, weeks: 1, responderIds: [] };
+      expect(signals(s)).toMatchObject({ upkeepShort: false, smallWeak: n - 1 });
+      const two = line([0.05, 0.06]);
+      two.outage = { productId: two.products.at(-1).id, weeks: 1, responderIds: [] };
+      expect(signals(two)).toMatchObject({ upkeepShort: false, smallWeak: 1 });
+      const boxed = line(Array(n).fill(0.001));
+      boxed.products.at(-1).boxed = { ...newInventory(), installed: 400 };
+      boxed.products.at(-1).mrr = 0;
+      expect(signals(boxed).smallWeak).toBe(n - 1);
+      expect(signals(line([0.2, 0.01]))).toMatchObject({ upkeepShort: true, smallWeak: 1, weakProducts: [{ share: expect.closeTo(0.2, 6) }] });
+    });
+  });
+
   it('comes when nobody is free, and stays until it has been solved for a while', () => {
     const s = company();
     weak(s);

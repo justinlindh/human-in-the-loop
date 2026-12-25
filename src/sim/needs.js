@@ -52,8 +52,9 @@ export const cashWarning = (state) => state.cash < 0 || lowRunway(runway(state).
 // noMaintenance: live products need upkeep that automation doesn't cover, and nobody present is on maintenance;
 // upkeepLosing: so much maintenance is missing that online products lose health this week. With B.pace off that is
 //   any shortage;
-// upkeepShort: with B.pace on, there is a weak product while upkeep is losing and nobody is free to help, or there
-//   was until a few weeks ago;
+// upkeepShort: with B.pace on, there are enough weak products (enoughWeak) while upkeep is losing and nobody is free
+//   to help, or there were until a few weeks ago;
+// smallWeak: how many online products are under B.needsYou.health health without being in weakProducts or in an outage;
 // outOfStock: ids of live boxed products sold out with buyers still asking and no batch on the way;
 // committed: cash still scheduled to land, [{ week, cash, label }], soonest first.
 export function needsSignals(state) {
@@ -65,12 +66,14 @@ export function needsSignals(state) {
   const upkeepLosing = live.length > 0 && upkeepHealth(state, state.ops.maintenanceShortfall) < 0;
   return {
     runwayWeeks, lowRunway: lowRunway(runwayWeeks), redWeeksLeft, weakProducts: weakProducts(state),
-    noMaintenance, upkeepLosing, upkeepShort: upkeepShort(state), outOfStock: outOfStock(state), committed: committed(state),
+    noMaintenance, upkeepLosing, upkeepShort: upkeepShort(state),
+    smallWeak: sickOnline(state).filter((w) => w.share < B.needsYou.revenueShare).length,
+    outOfStock: outOfStock(state), committed: committed(state),
   };
 }
 
-export function weakProducts(state) {
-  const T = B.needsYou;
+// Live products under B.needsYou.health health with their share of revenue, lowest health first.
+function sickProducts(state) {
   const mrr = totalMrr(state);
   const boxSales = boxAnnualSales(state);
   const share = (p) => {
@@ -78,10 +81,25 @@ export function weakProducts(state) {
     return total > 0 ? own / total : 1;
   };
   return liveProducts(state)
-    .filter((p) => p.health < T.health)
+    .filter((p) => p.health < B.needsYou.health)
     .map((p) => ({ productId: p.id, health: p.health, uptime: p.uptime, share: share(p) }))
-    .filter((w) => w.share >= T.revenueShare)
     .sort((a, b) => a.health - b.health);
+}
+const weakProducts = (state) => sickProducts(state).filter((w) => w.share >= B.needsYou.revenueShare);
+
+// The sick online products. One in an outage has the outage's row.
+const sickOnline = (state) => {
+  const online = new Set(liveProducts(state).filter((p) => !p.boxed && p.id !== state.outage?.productId).map((p) => p.id));
+  return sickProducts(state).filter((w) => online.has(w.productId));
+};
+
+// Whether weak products matter enough for the maintenance warning: one is big enough by itself, or the online ones
+// are together, or there are many of them.
+export function enoughWeak(state) {
+  const { weakCount, weakShare } = B.pace.chores;
+  const sick = sickOnline(state);
+  return weakProducts(state).length > 0 || sick.reduce((a, w) => a + w.share, 0) >= B.needsYou.revenueShare
+    || sick.length >= Math.max(weakCount, weakShare * liveProducts(state).length);
 }
 
 // Whether the office found upkeep short (choresSystem) within the last B.pace.chores.solvedWeeks.
