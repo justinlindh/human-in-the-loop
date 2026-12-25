@@ -121,7 +121,7 @@
 .hitl .hud .hud-stepnote .hud-stepshow[hidden] { display: none; }
 .hitl .hud .hud-stepnote .hud-stepart { flex: none; width: 40px; height: 40px; object-fit: contain; }
 .hitl .hud .hud-stepnote .hud-lnname { overflow: visible; font-size: var(--text-label); line-height: 1.4; }
-.hitl .hud[data-size="desktop"] .hud-stepnote { width: 430px; }
+.hitl .hud[data-size="desktop"] .hud-stepnote { width: 530px; }
 /* A small window's note is narrow, so it leaves its picture out. */
 .hitl .hud[data-size="small"] .hud-stepnote .hud-stepart { display: none; }
 /* On a sideways phone a note stands where the chip does, so the chip waits for it. There is little height
