@@ -92,6 +92,15 @@ describe("a choice's hint", () => {
     expect(hintBeyond('Messy code -2; no cash cost', figures)).toBe('No cash cost');
     expect(hintBeyond('No cost; web projects still include compatibility work', figures)).toBe('No cost; web projects still include compatibility work');
   });
+  it('drops cash, brand and hype where each has its figure', () => {
+    expect(hintBeyond('-$15k, brand +2, hype +10 on newest product', ['-$15,000', 'Brand +2', 'Hype +10'])).toBe('Hype +10 on newest product');
+    expect(hintBeyond('-$5k, brand +2', ['-$5,000', 'Brand +2'])).toBe('');
+  });
+  it('never takes a following sentence, or words that are no figure, with a full meter', () => {
+    expect(hintBeyond('-$40k, brand +5, hype +25. Needs the Office Floor', ['-$40,000', 'Brand +5', 'Hype already full'])).toBe('Needs the Office Floor');
+    expect(hintBeyond('-$40k, brand +5, hype +25. Needs the Office Floor', ['-$40,000', 'Brand +5', 'Needs the Office Floor'])).toBe('Hype +25');
+    expect(hintBeyond('Hype up now, fading over the next weeks; the team loves it', ['Hype already full'])).toBe('Hype up now, fading over the next weeks; the team loves it');
+  });
 });
 
 describe('what the screen shows yet', () => {

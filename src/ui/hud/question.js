@@ -122,7 +122,8 @@ export function createQuestion({ root, choose, onPreview, resolutionFor = () => 
       const share = same ? `${touches}, ${shortAmount({ ...v.cells.strain, amount: shares[0] })} each` : touches;
       const sub = (big ? [share] : [share, ...v.notes]).filter(Boolean).join(' · ');
       // The hint says in words what the figures cannot.
-      const hint = hintBeyond(c.hint, [...v.notes, figure(v, 'cash')?.text]);
+      const brand = figure(v, 'brand')?.text;
+      const hint = hintBeyond(c.hint, [...v.notes, figure(v, 'cash')?.text, brand && `Brand ${brand}`, off && c.reason]);
       const words = h('span.hud-what', null, h('b', { text: c.label }),
         marking && c.agree ? h('span.hud-changes', { text: 'Changes the company' }) : null,
         off && c.reason ? h('span.hud-sub', { text: c.reason }) : null,
