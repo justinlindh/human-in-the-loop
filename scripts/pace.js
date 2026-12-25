@@ -30,6 +30,7 @@ import { createYakPacer, importantChat } from '../src/yak-pacing.js';
 import { PIP_SYSTEMS } from '../src/ui/unlockPips.js';
 import { quietNewLaunch } from '../src/ui/launchCard.js';
 import { productCauses } from '../src/sim/causes.js';
+import { guardCrash } from './studio/crash-retry.mjs';
 
 // Modelled human time, in real seconds. Each range is [min, max], drawn uniformly.
 const HUMAN = {
@@ -810,6 +811,7 @@ function printSummary(m, overlaps) {
 
 const isMain = import.meta.url === `file://${process.argv[1]}`;
 if (isMain) {
+  await guardCrash('pace');
   const a = parseArgs(process.argv.slice(2));
   if (a.browser) {
     const { runBrowserPacing } = await import('./pace-browser.js');
