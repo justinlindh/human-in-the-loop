@@ -391,16 +391,17 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
     return (places) => {
       const on = [...recs.values()].filter((o) => !o.hidden && o.mode === 'placed' && o.path.length);
       return rollIn({ from: door, to: at, yaw, half, nav, seconds: ROLL_S,
-        standing: [...afoot().filter((o) => !o.path.length).map((o) => o.pos), ...places],
+        // The office robot stays where it is until the scene has settled.
+        standing: [...afoot().filter((o) => !o.path.length).map((o) => o.pos), ...[robot?.blocker()].filter(Boolean), ...places],
         walkers: on.map((o) => ({ x: o.pos.x, z: o.pos.z, path: o.path, speed: o.speed })) });
     };
   }
   const afoot = () => [...recs.values()].filter((o) => !o.hidden && o.mode === 'placed' && !o.char.seated);
   function rollCart(obj, roll, dt) {
-    // Where everyone on their feet is, and where those on their way will be in a moment.
-    roll.update(dt, afoot().flatMap((o) => {
-      const q = o.path[0], d = q ? Math.hypot(q.x - o.pos.x, q.z - o.pos.z) : 0, k = d ? Math.min(1, o.speed * SOON_S / d) : 0;
-      return k ? [o.pos, { x: o.pos.x + (q.x - o.pos.x) * k, z: o.pos.z + (q.z - o.pos.z) * k }] : [o.pos];
+    // Where everyone on their way is, and where they will be in a moment, save whoever is letting it by.
+    roll.update(dt, afoot().filter((o) => o.path.length && !o.cartWait).flatMap((o) => {
+      const q = o.path[0], d = Math.hypot(q.x - o.pos.x, q.z - o.pos.z), k = d ? Math.min(1, o.speed * SOON_S / d) : 0;
+      return [o.pos, { x: o.pos.x + (q.x - o.pos.x) * k, z: o.pos.z + (q.z - o.pos.z) * k }];
     }));
     obj.position.set(roll.x, 0, roll.z);
     obj.rotation.y = roll.yaw;

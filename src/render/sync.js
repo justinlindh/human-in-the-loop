@@ -119,7 +119,7 @@ const AISLE_LOOK_M = 4;        // and how far ahead
 const AISLE_MOUTH_M = 0.6;     // a walker waits once this near a narrow stretch someone is coming through
 const AISLE_BEYOND_M = 1.5;    // someone this far past its far end, heading in, counts as coming through
 const AISLE_WAIT_S = 6;        // the longest they wait before going on regardless
-const PARTY_AISLE_S = 0.8;     // and on the way to a party or a music night, which don't wait for them
+const PARTY_AISLE_S = 0.8;     // and on the way to a party or a music night, which don't wait for them (behind a stander too)
 const STEP_WAIT_S = 0.4;       // how long someone waits before trying to step out again
 const STEP_WAITS = 6;          // and how many times
 const STEP_IN_NEAR_M = 0.9;    // someone walking in stops this far short of a taken step-in point
@@ -2313,6 +2313,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     keepOffRobot(r, target);
     for (const g of incentives.guests?.cast ?? []) if (g.root.visible) keepOffGuest(r, target, g);
     const passing = incentives.rolling && letCartBy(r, target, was, incentives.rolling);
+    r.cartWait = !!passing;
     followWalkers(r, dt);
     r.char.setMoveSpeed(passing ? 0 : speed);
     r.char.setAnim(passing ? 'idle' : anim);
@@ -2516,7 +2517,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       }
       if (r.standHold.rerouted) return false;
       r.standHold.t += dt;
-      return r.standHold.t < (inSeat ? SEAT_WAIT_S : STAND_WAIT_S);
+      return r.standHold.t < (inSeat ? SEAT_WAIT_S : r.temp?.party ? PARTY_AISLE_S : STAND_WAIT_S);
     }
     return false;
   }
@@ -2616,15 +2617,18 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     return Math.hypot(p.x - a.x - t * dx, p.z - a.z - t * dz);
   }
 
-  // A cart on its way in (roll-in.js): someone about to step into its side waits for it to go by (true), and
-  // goes round it once it has stopped for them.
-  const CART_GAP = 0.3, CART_R = 0.7;
+  // A cart on its way in (roll-in.js): someone about to step onto the floor it rolls over next waits for it to
+  // go by (true). Whoever is on that floor already walks on, round the cart itself.
+  const CART_GAP = 0.3, CART_R = 0.7, ON_WAY_M = 0.15;
   function letCartBy(r, target, was, cart) {
-    const off = offCart(r.pos, cart, cart.yaw, cart.half);
-    if (off >= CART_GAP) return false;
-    if (cart.slow || off >= offCart(was, cart, cart.yaw, cart.half)) { slideRound(r, target, { x: cart.x, z: cart.z, r: CART_R }); return false; }
-    r.pos.set(was.x, 0, was.z);
-    return true;
+    const off = cart.off(r.pos), before = off < CART_GAP ? cart.off(was) : 0;
+    if (off < CART_GAP && before > ON_WAY_M && off < before) {
+      r.pos.set(was.x, 0, was.z);
+      if (r.path[0] !== target) r.path.unshift(target);
+      return true;
+    }
+    if (offCart(r.pos, cart, cart.yaw, cart.half) < CART_GAP) slideRound(r, target, { x: cart.x, z: cart.z, r: CART_R });
+    return false;
   }
   const GUEST_R = 0.55;      // floor walkers keep out of round the waffle party's guests (mascots.js)
   function keepOffGuest(r, target, g) {

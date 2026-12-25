@@ -982,10 +982,11 @@ export async function runPartyCheck(R, S, { dt = 1 / 30 } = {}) {
 
 // The cart of a Waffle Party and the speakers of a music night, from the door to their place, in each of
 // the four views, for two winners a view. On every frame nobody is in the cart, on foot, on a chair, a
-// guest or the office robot, while it rolls and once it stands. It goes round the furniture, and
-// everyone called reaches their place in time.
+// guest or the office robot, while it rolls and once it stands. It goes round the furniture and is in its
+// place soon, and everyone called reaches theirs in time. The second of a view starts right after the
+// first ends, while everyone is on their way back.
 const CART_BODY_M = 0.17, CART_BRUSH_M = 0.1;     // half a body's width, and how much of it a sleeve may take
-const CART_LATE_S = 9, CART_WATCH_S = 12;
+const CART_LATE_S = 9, CART_WATCH_S = 12, CART_PARKED_S = 4.2, CART_AGAIN_S = 1;
 export async function runCartChecks(R, S, { dt = 1 / 30 } = {}) {
   const { MODEL } = await import('./mascots.js'), { loadModels } = await import('./models.js'), { offCart } = await import('./roll-in.js');
   await loadModels([MODEL]);
@@ -1017,9 +1018,8 @@ export async function runCartChecks(R, S, { dt = 1 / 30 } = {}) {
         for (const g of s.goals) if (g.goal && there[g.id] === undefined && Math.hypot(roots.get(g.id).position.x - g.goal.x, roots.get(g.id).position.z - g.goal.z) < 0.3) there[g.id] = s.t;
       }
       out.last = +Math.max(...calls.map((id) => there[id] ?? Infinity)).toFixed(1);
-      results.push({ name: `moment:cart:${name}-${view}-${k}`, pass: out.inCart <= CART_BRUSH_M && !out.desks && out.parkedS !== null && out.last <= CART_LATE_S, ...out, inCart: +out.inCart.toFixed(3) });
-      R.incentives.reset();
-      step(16 / dt);
+      results.push({ name: `moment:cart:${name}-${view}-${k}`, pass: out.inCart <= CART_BRUSH_M && !out.desks && out.parkedS !== null && out.parkedS <= CART_PARKED_S && out.last <= CART_LATE_S, ...out, inCart: +out.inCart.toFixed(3) });
+      if (k) { R.incentives.reset(); step(16 / dt); } else { for (let i = 0; i < 30 / dt && scene(); i++) step(1); step(CART_AGAIN_S / dt); }
     }
     R.rotateView(1);
     step(45);

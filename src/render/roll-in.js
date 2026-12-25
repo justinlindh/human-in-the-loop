@@ -3,15 +3,16 @@
 
 const { abs, atan2, cos, exp, hypot, max, min, sin, PI } = Math;
 const CLEAR_M = 0.35;                         // the way keeps this far from furniture where it can
-const STANDING_M = 0.75;                      // and its middle this far from anyone standing still
+const STANDING_M = [0.75, 0.55];              // and its middle this far from anyone standing still, the most there is room for
 const BODY_M = 0.25, PLAN_M = 0.4;            // a person's radius with a little air, and the room to plan with
 const LOOK_S = 0.2, LOOK_M = 0.5;             // how far ahead it looks: this long at its speed, and this much more
 const SETTLE_S = 0.7;                         // of its time goes to slowing down at the end
 const BRAKE = 45, SLOWEST = 0.5;
 const SWING_M = 0.9, SWUNG_M = 0.2;           // it turns into its place between these distances from it
-const WAIT_MAX_S = 3.2, WAIT_STEP_S = 0.2;    // how long it may wait at the door for people to pass
-const PATIENCE_S = 1.6;                       // on the way it stops this long in all, then comes on slowly
-const TILE_M = 0.25;                          // half a square of the floor it stands on
+const WAIT_MAX_S = 1.2, WAIT_STEP_S = 0.2;    // how long it may wait at the door for people to pass
+const DELAY_MAX_S = 1.4;                     // and how long people hold it up in all, the door included
+const CLEAR_S = 1, STEP_M = 0.25;             // walkers keep off the floor it rolls over next, this long ahead
+const TILE_M = 0.25;                         // half a square of the floor it stands on
 
 // The floor a parked cart covers, as squares along its long side, for the walk grid. half: its half sizes.
 export function cartFloor(at, yaw, half) {
@@ -49,12 +50,20 @@ function line(pts) {
 //   seconds    how long it takes with nobody in its way
 // x, z and yaw are where it is now, wait how long it stays at the door first, and parked is true once it is there.
 export function rollIn({ from, to, yaw, half, nav, standing = [], walkers = [], seconds }) {
-  const avoid = standing.filter((p) => hypot(p.x - to.x, p.z - to.z) > STANDING_M && hypot(p.x - from.x, p.z - from.z) > STANDING_M).map((p) => ({ x: p.x, z: p.z, r: STANDING_M }));
-  const found = (avoid.length && nav.path(from, to, CLEAR_M, { avoid })) || nav.path(from, to, CLEAR_M, { soft: true });
+  let found = null;
+  for (const r of STANDING_M) {
+    found ??= nav.path(from, to, CLEAR_M, { soft: true, avoid: standing.filter((p) => hypot(p.x - to.x, p.z - to.z) > r && hypot(p.x - from.x, p.z - from.z) > r).map((p) => ({ x: p.x, z: p.z, r })) });
+  }
+  found ??= nav.path(from, to, CLEAR_M, { soft: true });
   const way = line([{ x: from.x, z: from.z }, ...found.slice(1, -1), { x: to.x, z: to.z }]);
   const { long, point } = way, cruise = long / max(0.5, seconds - SETTLE_S);
   // Pushed along by its end, whichever way round is nearer to how it will stand.
   const along = (dir) => { const turn = dir - PI / 2 - yaw; return yaw + turn - PI * Math.round(turn / PI); };
+  // Where it is at a distance along its way, and how it is turned there.
+  const pose = (d) => {
+    const p = point(d), end = min(1, max(0, (SWING_M - (long - d)) / (SWING_M - SWUNG_M)));
+    return { x: p.x, z: p.z, yaw: along(p.dir) * (1 - end) + yaw * end };
+  };
   const start = () => ({ x: from.x, z: from.z, yaw: along(point(0).dir), s: 0, v: 0, parked: false });
 
   // One step of its way; want: the speed it may have, when something holds it back.
@@ -62,9 +71,9 @@ export function rollIn({ from, to, yaw, half, nav, standing = [], walkers = [], 
     const want = min(most, max(SLOWEST, min(cruise, (long - c.s) * 4)));
     c.v = want < c.v ? max(want, c.v - BRAKE * dt) : min(want, c.v + BRAKE * dt);
     c.s = min(long, c.s + c.v * dt);
-    const p = point(c.s), end = min(1, max(0, (SWING_M - (long - c.s)) / (SWING_M - SWUNG_M)));
+    const p = pose(c.s);
     c.x = p.x; c.z = p.z;
-    c.yaw += (along(p.dir) * (1 - end) + yaw * end - c.yaw) * (1 - exp(-dt * 18));
+    c.yaw += (p.yaw - c.yaw) * (1 - exp(-dt * 18));
     if (c.s >= long) { c.parked = true; c.yaw = yaw; }
   }
 
@@ -86,21 +95,34 @@ export function rollIn({ from, to, yaw, half, nav, standing = [], walkers = [], 
     if (n < least) { least = n; wait = t; }
   }
 
-  const cart = { ...start(), half, wait, held: 0, holding: false, slow: false, floor: cartFloor(to, yaw, half), update };
+  const cart = { ...start(), half, wait, held: 0, holding: false, floor: cartFloor(to, yaw, half), update };
   let age = 0;
-  // people: [{ x, z }] on their feet now. It stops for anyone it is about to run into.
-  function update(dt, people = []) {
+  // How far a point is from the floor it will roll over in the next CLEAR_S.
+  cart.off = (q) => {
+    const from = cart.s, to = min(long, from + cruise * max(0, min(CLEAR_S, CLEAR_S + age - wait)));
+    let least = offCart(q, cart, cart.yaw, half);
+    for (let d = from + STEP_M; d < to + STEP_M && least > 0; d += STEP_M) {
+      const p = pose(min(d, to));
+      least = min(least, offCart(q, p, p.yaw, half));
+    }
+    return least;
+  };
+  // passing: [{ x, z }] of whoever is walking now. It stops for anyone it is about to run into, until it
+  // has been held up for DELAY_MAX_S in all. Whoever stands still would only keep it there.
+  function update(dt, passing = []) {
     if (cart.parked || (age += dt) <= wait) return;
     const look = min(long, cart.s + LOOK_M + half.x + cruise * LOOK_S);
     let ahead = false;
-    for (let d = cart.s; d <= look && !ahead; d += 0.25) {
-      const p = point(d);
-      ahead = people.some((q) => offCart(q, p, along(p.dir), half) < BODY_M && offCart(q, to, yaw, half) > 0.05 && (q.x - cart.x) * sin(p.dir) + (q.z - cart.z) * cos(p.dir) > 0);
+    if (wait + cart.held < DELAY_MAX_S) {
+      const near = passing.map((q) => ({ q, room: min(BODY_M, offCart(q, cart, cart.yaw, half) - 0.01) })).filter(({ q, room }) => room > 0 && offCart(q, to, yaw, half) > 0.05);
+      for (let d = cart.s + STEP_M; d <= look && !ahead; d += STEP_M) {
+        const p = pose(d);
+        ahead = near.some(({ q, room }) => offCart(q, p, p.yaw, half) < room);
+      }
     }
-    cart.holding = ahead && cart.held < PATIENCE_S;
-    cart.slow = ahead;
+    cart.holding = ahead;
     if (ahead) cart.held += dt;
-    move(cart, dt, cart.holding ? 0 : ahead ? SLOWEST : Infinity);
+    move(cart, dt, ahead ? 0 : Infinity);
   }
   return cart;
 }
