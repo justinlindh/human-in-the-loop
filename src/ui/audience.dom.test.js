@@ -74,9 +74,9 @@ describe('the words', () => {
   });
   it('puts the third ask on one line for the build card', () => {
     const fit = (have, met) => ({ asks: [{}, {}, { stat: 'polish', need: 27, have, met }] });
-    expect(buildLine('everybody', fit(21, false))).toBe('For Everybody: Polish 21%, needs 27%');
-    expect(buildLine('everybody', fit(null, null))).toBe('For Everybody: needs Polish 27%');
-    expect(buildLine('everybody', fit(30, true))).toBe('For Everybody: Polish met');
+    expect(buildLine('everybody', fit(21, false))).toBe('For Everybody: 0 of 3, Polish 21%, needs 27%');
+    expect(buildLine('everybody', fit(null, null))).toBe('For Everybody: 0 of 3, needs Polish 27%');
+    expect(buildLine('everybody', fit(30, true))).toBe('For Everybody: 1 of 3, Polish met');
   });
   it('shows no card for a product nobody has counted', () => {
     expect(fitCard({ audience: 'fans', audienceFit: null })).toBeNull();

@@ -62,6 +62,24 @@ describe('what is being built', () => {
     B.audience.enabled = was;
   });
 
+  it('says on the shipped card that a campaign did not run for want of cash', () => {
+    const was = B.audience.enabled;
+    B.audience.enabled = true;
+    const builds = createBuilds({ open: () => {}, watch: () => {} });
+    document.body.append(builds.el);
+    const s = game([job({ progress: 90, audience: 'fans', audienceCost: 9000 })]);
+    s.cash = 100;
+    builds.update(s, 'desktop');
+    const name = s.projects[0].name;
+    s.projects = [];
+    s.week++;
+    s.products = [{ id: 'p9', name, version: 1, audienceFit: { name: 'Paid Ads', campaign: 'noCash', cost: 9000 } }];
+    builds.update(s, 'desktop');
+    expect(builds.el.querySelector('.hud-bpoor').hidden).toBe(false);
+    expect(builds.el.querySelector('.hud-bpoor').textContent).toBe('Paid Ads didn\u2019t run: not enough cash.');
+    B.audience.enabled = was;
+  });
+
   it('never folds a stuck one away', () => {
     const builds = createBuilds({ open: () => {}, watch: () => {} });
     document.body.append(builds.el);

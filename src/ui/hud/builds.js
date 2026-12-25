@@ -4,7 +4,7 @@ import { h, setText, setHidden, toggleClass } from '../dom.js';
 import { createWire } from './beads.js';
 import { projectLabel, automatedProject } from '../panels/common.js';
 import { testWork, testWait } from '../firstTest.js';
-import { adsPoorLine, audienceOn, buildLine, toldLines } from '../audience.js';
+import { adsMissedLine, adsPoorLine, audienceOn, buildLine, toldLines } from '../audience.js';
 import { audienceFit } from '../../sim/audience.js';
 
 const KINDS = new Set(['new', 'update']);
@@ -56,7 +56,7 @@ export function createBuilds({ open, openProduct = null, watch, now = () => perf
     const poor = h('span.hud-bpoor', { hidden: true });
     const told = [h('span'), h('span')];
     const toldEl = h('span.hud-btold', { hidden: true }, ...told);
-    const r = { name, note, work, who, poor, told, toldEl, wire, shippedAt: null, productId: null, changed: false };
+    const r = { name, note, work, who, poor, told, toldEl, wire, shippedAt: null, productId: null, built: null, changed: false };
     r.el = h('button.hud-build', {
       // A shipped update leads to its product.
       type: 'button', onclick: () => (r.shippedAt !== null && r.productId && openProduct ? openProduct(r.productId) : open(id)),
@@ -69,10 +69,21 @@ export function createBuilds({ open, openProduct = null, watch, now = () => perf
     r.shippedAt = now();
     r.wire.set(100);
     setText(r.note, 'Shipped!');
-    // The launch card says what became of the campaign.
+    // What became of the campaign is said after this, where it did not run.
     setHidden(r.poor, true);
     toggleClass(r.el, 'hud-shipped', true);
     toggleClass(r.el, 'hud-stuck', false);
+  }
+
+  // A new product has no launch card of its own to lean on, so this one says that its campaign did not run.
+  function missedAds(s, r) {
+    const p = r.built === null ? null : [...s.products].reverse().find((x) => x.name === r.built && x.version === 1);
+    if (!audienceOn() || p?.audienceFit?.campaign !== 'noCash') return;
+    r.productId = p.id;
+    r.changed = true;
+    setText(r.poor, adsMissedLine(p.audienceFit.name));
+    setHidden(r.poor, false);
+    toggleClass(r.el, 'hud-fit', true);
   }
 
   function tell(s, r) {
@@ -121,7 +132,10 @@ export function createBuilds({ open, openProduct = null, watch, now = () => perf
         if (list.some((j) => j.id === id)) continue;
         const r = rows.get(id);
         const near = was.progress + Math.max(was.pace * 1.25, was.need * 0.2) >= was.need;
-        if (r && r.shippedAt === null && (launches.has(r.productId) || (s.week !== was.week && near))) ship(r);
+        if (r && r.shippedAt === null && (launches.has(r.productId) || (s.week !== was.week && near))) {
+          ship(r);
+          missedAds(s, r);
+        }
         seen.delete(id);
       }
       for (const r of rows.values()) if (r.shippedAt !== null && launches.has(r.productId)) tell(s, r);
@@ -142,6 +156,7 @@ export function createBuilds({ open, openProduct = null, watch, now = () => perf
         let r = rows.get(j.id);
         if (!r) { r = row(j.id); rows.set(j.id, r); }
         r.productId = j.kind === 'update' ? j.productId : null;
+        r.built = j.kind === 'new' ? j.name : null;
         // A build whose work is done and waits for its question isn't stuck, whoever is on it.
         const waiting = testWait(s, j);
         const why = waiting ? null : stuckWhy(s, j);

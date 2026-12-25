@@ -124,6 +124,7 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
   // Who it is for. Nobody is picked for the player. The campaign's price is fixed when building starts.
   const forWhom = audienceOn() ? form.audience : null;
   const adPrice = h('b.num');
+  const adLabel = h('span.hud-adlabel', { text: 'Ads at launch' });
   // Where the foot is one row, the price rides under Costs instead of taking a figure of its own.
   const adUnder = h('em.hud-adunder.num');
   const whoSays = h('div.whosays');
@@ -179,7 +180,7 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
   };
   const bar = h('div.hud-bar', null, risks, riskKey,
     h('div.hud-figures', null,
-      h('span', null, 'Costs', costs, audienceOn() ? adUnder : null), audienceOn() ? h('span.hud-adfig', null, 'Ads at launch', adPrice) : null, h('span', null, 'Takes', takes), h('span', null, 'Cash after', after), startBtn),
+      h('span', null, 'Costs', costs, audienceOn() ? adUnder : null), audienceOn() ? h('span.hud-adfig', null, adLabel, adPrice) : null, h('span', null, 'Takes', takes), h('span', null, 'Cash after', after), startBtn),
     note);
   foot = h('div.hud-startfoot', null, bar);
 
@@ -206,7 +207,12 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
     if (audienceOn()) {
       const c = form.audience ? audienceCampaign(st, form.audience) : null;
       setText(adPrice, c ? fmtMoney(c.cost) : '?');
-      setText(adUnder, c ? `+${fmtMoney(c.cost)} ads` : '+ ads');
+      // They are paid at launch, so money coming in can still cover them.
+      const short = !!c && c.cost > st.cash - B.sizes[form.size].cost;
+      setText(adLabel, short ? 'Ads: over your cash' : 'Ads at launch');
+      setText(adUnder, c ? `+${fmtMoney(c.cost)} ads${short ? '!' : ''}` : '+ ads');
+      setClass(adPrice, `num${short ? ' bad-t' : ''}`);
+      setClass(adUnder, `hud-adunder num${short ? ' bad-t' : ''}`);
       setText(whoSays, c
         ? `${c.name} starts by itself at launch: ${AUDIENCE_WORDS[form.audience].brings}. You pay ${fmtMoney(c.cost)} for it then.`
         : 'Pick who it is for. Their campaign starts by itself at launch.');

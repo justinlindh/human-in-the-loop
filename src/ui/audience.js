@@ -146,6 +146,7 @@ export function fitCard(product, s) {
 }
 
 // A new product's agreed campaign that today's cash wouldn't cover.
+export const adsMissedLine = (name) => `${name} didn\u2019t run: not enough cash.`;
 export const adsPoorLine = (price) => `Ads at launch ${fmtMoney(price)}. Not enough cash for them today.`;
 
 // On a project being built: who it is for, the two asks already settled, and the third filling up.
@@ -189,9 +190,10 @@ export function fitProgress(id, fit, angle) {
 // The same in one line, for the build card over the office.
 export function buildLine(id, fit) {
   const a = fit.asks[2];
+  const met = fit.asks.filter((x) => x.met).length;
   const name = statName(a.stat);
   const third = a.met ? `${name} met` : a.have === null ? `needs ${name} ${a.need}%` : `${name} ${a.have}%, needs ${a.need}%`;
-  return `For ${AUDIENCE_WORDS[id].name}: ${third}`;
+  return `For ${AUDIENCE_WORDS[id].name}: ${met} of 3, ${third}`;
 }
 
 // The campaigns still bought by hand.
