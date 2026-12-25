@@ -50,6 +50,17 @@ const OTHERS = 3;            // how many people it tries for the end of a run wh
 const MARKS = [6, 9];       // metres up: under the first the marks over people's heads are hidden, over the second they show
 const GROUND_S = 0.5;        // seconds the ground past the board takes to come in while the camera is at a desk
 const STRIP = { x: 0.84, z: 0.66 };   // where the rocket's cable starts, from its middle (`cable_strip` in its model)
+// The closing scene of each ambition (ambition-scene.js): when the last picture stands and how long the way
+// home takes, and its shot, from { at, yaw, flip, layout, ok, fly }.
+const CLOSING = {
+  growth: {
+    times: ROCKET,
+    shot: ({ at, ...o }) => {
+      const sin = Math.sin(at.yaw), cos = Math.cos(at.yaw);
+      return rocketShot({ at, strip: { x: at.x + cos * STRIP.x + sin * STRIP.z, z: at.z + cos * STRIP.z - sin * STRIP.x }, ...o });
+    },
+  },
+};
 const THUMP = 0.022, BLOW = 0.012, JOLT = 0.01;   // how hard a landing, a bat and an alarm knock the camera
 
 // The player's settings (hitl:cameraSettings): swoops on or off; without that setting, off for anyone
@@ -300,32 +311,32 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // it is over. The last seconds of 1999 have everybody lined up for the camera, which comes however lately
   // the player turned the view. 'sight' is for finding a spot the camera will see (`without`: past that
   // piece of furniture), and 'filming' is whether some other moment has the camera. The closing scene of an
-  // ambition asks with `plan` whether it may be filmed at all, and with a `layout` too, how well that one
+  // ambition (`id`) asks with `plan` whether it may be filmed at all, and with a `layout` too, how well that one
   // can be: { well, keys }, well from 1 to 3, the best, or null for not at all; `strict` asks for a way that
   // doesn't pass through a pillar either. `at` is where the piece stands: { group, x, z, yaw }. It hands the
   // keys back when it starts, and they are flown if the way is still clear.
   // For the first of the worst incidents it is { who }: which of `stars` it films.
-  setSwoopAsk((kind, { c, bat, hits = [], seat, screen, head, facing, heads = [], marks = [], thing = null, stars = [], clock, rotY, row, plan = false, strict = false, keys: given, ended = false, at = null, yaw = 0, flip = 1, layout, without = null } = {}) => {
+  setSwoopAsk((kind, { id, c, bat, hits = [], seat, screen, head, facing, heads = [], marks = [], thing = null, stars = [], clock, rotY, row, plan = false, strict = false, keys: given, ended = false, at = null, yaw = 0, flip = 1, layout, without = null } = {}) => {
     if (kind === 'sight') return sight(null, true, without);
     if (kind === 'filming') return swoop.active && swoop.kind !== 'training';
     const own = kind === 'training' || kind === 'growth_scene';
     if (own && ended) return swoop.kind === kind ? swoop.cancel() : false;
     if (kind === 'ambition') {
-      if (ended) return swoop.kind === kind && (swoop.home(ROCKET.home) || swoop.cancel());
-      if (!(plan ? swoopsOn() : free(false, false, false)) || !rules.want(kind)) return null;
+      const scene = CLOSING[id];
+      if (ended) return swoop.kind === kind && ((scene && swoop.home(scene.times.home)) || swoop.cancel());
+      if (!scene || !(plan ? swoopsOn() : free(false, false, false)) || !rules.want(kind)) return null;
       if (plan && !layout) return true;
       // The piece is what it looks at, so it is only in the way of the flight.
       const clear = sight(), past = sight(null, true, at.group), ok = remember((p, q) => past(p, q, -0.25));
-      const [sin, cos] = [Math.sin(at.yaw), Math.cos(at.yaw)], strip = { x: at.x + cos * STRIP.x + sin * STRIP.z, z: at.z + cos * STRIP.z - sin * STRIP.x };
-      const film = (fly) => rocketShot({ at, strip, yaw, flip, layout, ok, fly });
+      const film = (fly) => scene.shot({ at, yaw, flip, layout, ok, fly });
       if (plan) {
         const s = strict ? film(flight(clear)) : clearest(film, clear);
         return s && { well: 1 + s.tidy, keys: s.keys };
       }
-      const kept = given && flight(clear)(given, 0, ROCKET.settle);
+      const kept = given && flight(clear)(given, 0, scene.times.settle);
       if (kept) way = 'clear';
       const s = kept ? { keys: given } : clearest(film, clear);
-      return s &&swoop.play(kind, s.keys, { settle: ROCKET.settle, beats: hits.map(([t, amp]) => ({ t, amp: amp * JOLT })) }) ? {} : null;
+      return s && swoop.play(kind, s.keys, { settle: scene.times.settle, beats: hits.map(([t, amp]) => ({ t, amp: amp * JOLT })) }) ? {} : null;
     }
     if (kind === 'y2k' && plan) return swoopsOn() && rules.want(kind);
     if (!free(kind === 'growth_scene', kind === 'first_alarm', kind !== 'y2k')) return null;
