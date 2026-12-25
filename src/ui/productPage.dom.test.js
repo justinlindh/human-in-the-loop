@@ -169,6 +169,7 @@ describe('a failing product\'s page', () => {
       expect(document.querySelector('.yp-row').textContent).not.toContain('Steady');
       make(s).page.open(p.id);
       expect(document.querySelector('.hud-pstate').textContent).toContain('losing about 1 a month');
+      expect(document.querySelector('.hud-causes .hud-sechead span').textContent).toBe('');
     } finally {
       B.pace = pace;
     }

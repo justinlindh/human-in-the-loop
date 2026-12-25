@@ -108,8 +108,10 @@ function outage(ctx, s, p, o) {
 function week(s, p) {
   const m = productMoney(s, p);
   const row = (label, amount, cls = '') => h(`div${cls}`, null, h('span', { text: label }), h('b.num', { text: weekMoney(amount) }));
+  const form = B.pace?.enabled && !p.boxed ? shownLosing(s, p) : null;
+  const word = form && losingLine(s, p, form) ? '' : productTrend(s, p).word;
   return h('section.hud-causes', null,
-    h('div.hud-sechead', null, h('b', { text: 'What it brings in a week' }), h('span', { text: productTrend(s, p).word })),
+    h('div.hud-sechead', null, h('b', { text: 'What it brings in a week' }), h('span', { text: word })),
     h('div.yp-week', null,
       m.monthly || !p.boxed ? row(p.boxed ? 'Service income' : 'Subscriptions', m.monthly) : null,
       p.boxed ? row('Box sales', m.boxes) : null,
