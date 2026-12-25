@@ -39,6 +39,9 @@ const REVIEW_MIN = 10;
 const DEAD_URL = 'http://127.0.0.1:9/';
 // What a minute of a Sonnet sitting uses, for the estimate printed before one starts.
 const PER_MINUTE = { input: 450000, output: 2500, usd: 0.19 };
+// A human-time player's minute of play is mostly their own reading, so it costs less, at the
+// context those kinds keep.
+const PER_PLAY_MINUTE = { input: 230000, output: 950, usd: 0.08, context: 80000 };
 // The minutes a sitting runs past the time asked for while the player writes up.
 const WRAP_MIN = 2;
 
@@ -70,7 +73,7 @@ export const SYSTEM = `You are a person who has sat down to play a game. The gam
 
 export const HUMAN_SYSTEM = SYSTEM.replace('The game keeps running while you think.', 'The game waits while you think. When you act, it first runs for as long as a person would need to read what is new on the screen, decide and reach the button, so things can happen or go by before your hand gets there. With each thing you do, say why.');
 
-const LINK_HERE ='Here is the link.';
+const LINK_HERE = 'Here is the link.';
 export function firstPrompt(kind, url) {
   const { prompt, line } = KINDS[kind];
   return prompt ? prompt.replace(LINK_HERE, () => `${LINK_HERE}\n\n${url}`) : `${PROMPT}\n\n${url}\n\n${line}`;
@@ -160,12 +163,13 @@ export const tokenLine = (t) => `tokens: ${k(t.input + t.cacheWrite + t.cacheRea
 
 // The figures were taken from Sonnet at the default context, and a larger context costs about that
 // much more per minute. No other model's price is known here.
-export function estimateLine(minutes, model = 'sonnet', context = CONTEXT) {
-  const n = minutes + WRAP_MIN, size = context / CONTEXT;
+export function estimateLine(minutes, model = 'sonnet', context = CONTEXT, human = false) {
+  const rate = human ? PER_PLAY_MINUTE : PER_MINUTE;
+  const n = minutes + WRAP_MIN, size = context / (rate.context ?? CONTEXT);
   const price = /sonnet/i.test(model)
-    ? `$${(n * PER_MINUTE.usd * size).toFixed(2)} at list price for a Sonnet player`
+    ? `$${(n * rate.usd * size).toFixed(2)} at list price for a Sonnet player`
     : `the list price for a ${model} player is not known to this tool`;
-  return `estimate for ${minutes} minutes: about ${k(n * PER_MINUTE.input * size)} tokens in (most from cache), ${k(n * PER_MINUTE.output)} out, ${price}`;
+  return `estimate for ${minutes} minutes: about ${k(n * rate.input * size)} tokens in (most from cache), ${k(n * rate.output)} out, ${price}`;
 }
 
 // Why this shell may not start a player, or null.
@@ -211,17 +215,24 @@ export function busyReason({ dir = lockDir(), proc = '/proc' } = {}) {
   return null;
 }
 
-// One player at a time on this machine. Resolves to the release, or null while another holds it.
-function holdSeat(dir, seat) {
-  const p = spawn('flock', ['-n', join(dir, seat), 'sh', '-c', 'echo locked; read _'], { stdio: ['pipe', 'pipe', 'ignore'] });
+// Resolves to the release, or null while another holds it.
+function holdSeat(dir, seat, mode = '-x') {
+  const p = spawn('flock', ['-n', mode, join(dir, seat), 'sh', '-c', 'echo locked; read _'], { stdio: ['pipe', 'pipe', 'ignore'] });
   return new Promise((ok) => {
     p.stdout.once('data', () => ok(() => p.stdin.end()));
     p.once('exit', () => ok(null));
   });
 }
 
-// A second seat is only for a player whose game does not run by the wall clock.
-const holdTable = async (dir, human) => (await holdSeat(dir, 'player.lock')) ?? (human ? holdSeat(dir, 'player2.lock') : null);
+// A player whose game runs by the wall clock sits alone, since another game's load would slow
+// theirs. Human-time players share the table with each other, two at most.
+export async function holdTable(dir, human) {
+  const table = await holdSeat(dir, 'player.lock', human ? '-s' : '-x');
+  if (!table || !human) return table;
+  const seat = (await holdSeat(dir, 'seat1.lock')) ?? (await holdSeat(dir, 'seat2.lock'));
+  if (!seat) { table(); return null; }
+  return () => { seat(); table(); };
+}
 
 const git = (...args) => execFileSync('git', ['-C', REPO, ...args], { encoding: 'utf8' }).trim();
 
@@ -360,7 +371,7 @@ export async function main(argv, { open, release = build, busy = busyReason } = 
   const context = Number(opts.context ?? kind?.context ?? CONTEXT);
   if (!(context >= 20000)) usage('--context wants a number of tokens, 20000 or more');
   const model = opts.model ?? saved?.model ?? 'sonnet';
-  if (command === 'sit') console.log(estimateLine(minutes, model, context));
+  if (command === 'sit') console.log(estimateLine(minutes, model, context, !!kind?.human));
   const refused = refusal({ approved: opts.approved });
   if (refused) { console.error(`fresh-player: refused: ${refused}`); return 1; }
   if (command === 'sit' && saved && played(saved) >= MAX_HOURS * 60) { console.error(`fresh-player: ${name} has played ${MAX_HOURS} hours, the most a player gets`); return 1; }
@@ -369,8 +380,12 @@ export async function main(argv, { open, release = build, busy = busyReason } = 
 
   mkdirSync(folder, { recursive: true });
   const human = !!kind?.human;
-  const releaseTable = await holdTable(root, human);
-  if (!releaseTable) { console.error('fresh-player: another player is sitting'); return 1; }
+  // One name is one save and one diary, so it sits once.
+  const releaseName = await holdSeat(folder, 'sitting.lock');
+  if (!releaseName) { console.error(`fresh-player: ${name} is already sitting`); return 1; }
+  const releaseSeat = await holdTable(root, human);
+  if (!releaseSeat) { releaseName(); console.error('fresh-player: another player is sitting'); return 1; }
+  const releaseTable = () => { releaseSeat(); releaseName(); };
   appendFileSync(join(folder, 'approvals.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), command, approved: opts.approved, model, ...(command === 'sit' ? { minutes } : { question }) })}\n`);
   const children = new Set();
   let game, stopped = false, saveSitting = () => {};

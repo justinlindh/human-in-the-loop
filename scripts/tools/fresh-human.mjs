@@ -82,6 +82,14 @@ export function transients() {
   };
 }
 
+// human.jsonl's line for a toast or bubble that went: its own `kind` moves to `what`.
+export const goneLine = ({ kind, ...g }, sitting) => ({ kind: 'gone', what: kind, sitting, ...g });
+// Logs also hold these lines under the toast's or bubble's own kind.
+const isGone = (e) => e.kind === 'gone' || (typeof e.missed === 'boolean' && (e.kind === 'toast' || e.kind === 'bubble'));
+
+// Words still to be read after watching the screen for `seconds`.
+export const stillUnread = (words, seconds) => Math.max(0, words - Math.round((seconds * HUMAN.wordsPerMinute) / 60));
+
 // Read in the page, so it stands alone: the text a person could read now, the toasts and bubbles up,
 // whether a menu or card is open, and what says customers are being lost.
 export function scanPage() {
@@ -131,10 +139,12 @@ function figures(samples, acts, gone) {
     if (is && !was) losingShown++;
     was = is;
   }
+  // A press that was beaten to it was never made, though the time went into it.
+  const made = acts.filter((a) => !a.beaten);
   return {
     minutes: mins(total),
-    actions: acts.length,
-    why: Object.fromEntries(WHYS.map((w) => [w, acts.filter((a) => a.why === w).length])),
+    actions: made.length,
+    why: Object.fromEntries(WHYS.map((w) => [w, made.filter((a) => a.why === w).length])),
     menus: mins(sum((s) => s.menu)),
     reading: mins(acts.reduce((n, a) => n + (a.read ?? 0), 0)),
     watching: mins(sum((s) => s.watching)),
@@ -148,12 +158,12 @@ function figures(samples, acts, gone) {
 }
 
 // `log` is human.jsonl: `{kind:'step', t, dt, era, speed, going, menu, watching, acted, losing}` for
-// each step of the clock, `{kind:'act', t, era, why, read}` and `{kind:'gone', at, missed}`.
+// each step of the clock, `{kind:'act', t, era, why, read, beaten}` and `{kind:'gone', at, missed}`.
 export function pacing(log) {
   const steps = log.filter((e) => e.kind === 'step');
   const acts = log.filter((e) => e.kind === 'act');
   const eraAt = (t) => steps.findLast((s) => s.t <= t)?.era ?? null;
-  const gone = log.filter((e) => e.kind === 'gone').map((g) => ({ ...g, t: g.at, era: eraAt(g.at) }));
+  const gone = log.filter(isGone).map((g) => ({ ...g, t: g.at, era: eraAt(g.at) }));
   const by = (key) => {
     const names = [...new Set(steps.map(key))];
     return names.map((name) => [name, figures(steps.filter((s) => key(s) === name), acts.filter((a) => key(a) === name), gone.filter((g) => key(g) === name))]);

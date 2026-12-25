@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HUMAN, actSeconds, pacing, pacingReport, reader, readSeconds, transients } from '../../scripts/tools/fresh-human.mjs';
+import { HUMAN, actSeconds, goneLine, pacing, pacingReport, reader, readSeconds, stillUnread, transients } from '../../scripts/tools/fresh-human.mjs';
 import { toolList } from '../../scripts/tools/fresh-game.mjs';
 import { KINDS, HUMAN_SYSTEM, SYSTEM } from '../../scripts/tools/fresh-player.mjs';
 
@@ -47,6 +47,36 @@ describe('the pacing report', () => {
     expect(p.slices.map(([n]) => n)).toEqual(['0-10 min', '10-20 min']);
     expect(p.eras.map(([n, f]) => [n, f.actions, f.shortLived, f.speed[0]])).toEqual([['classic', 1, 1, 0], ['dotcom', 0, 1, 100]]);
     expect(pacingReport('p1', log)).toContain('| classic |');
+  });
+});
+
+describe('what the driver writes', () => {
+  const stepAt = (t) => ({ kind: 'step', t, dt: 1, era: 'classic', speed: 1, going: true, menu: false, watching: false, acted: false, losing: 0 });
+  const seen = () => {
+    const t = transients();
+    t.seen([{ kind: 'toast', text: 'a toast' }, { kind: 'bubble', text: 'a bubble' }], 0);
+    return t.seen([], 1);
+  };
+
+  it('reaches the report as missed, for toasts and bubbles alike', () => {
+    const log = [stepAt(1), ...seen().map((g) => goneLine(g, 1))];
+    expect(pacing(log).all).toMatchObject({ shortLived: 2, missed: 2 });
+  });
+
+  it('is read too from lines that carry the toast\'s or bubble\'s own kind', () => {
+    const log = [stepAt(1), ...seen().map((g) => ({ kind: 'gone', sitting: 1, ...g }))];
+    expect(log.map((e) => e.kind)).toEqual(['step', 'toast', 'bubble']);
+    expect(pacing(log).all).toMatchObject({ shortLived: 2, missed: 2 });
+  });
+
+  it('keeps the reading of a press that was beaten without counting it as an action', () => {
+    const log = [stepAt(1), { kind: 'act', t: 1, era: 'classic', why: 'told', read: 30, beaten: true }];
+    expect(pacing(log).all).toMatchObject({ actions: 0, reading: 0.5, why: { told: 0 } });
+  });
+
+  it('takes time spent watching off what is left to read', () => {
+    expect(stillUnread(100, 12)).toBe(100 - Math.round((12 * HUMAN.wordsPerMinute) / 60));
+    expect(stillUnread(10, 60)).toBe(0);
   });
 });
 

@@ -9,7 +9,7 @@ import { chromium } from 'playwright';
 import { PAGE_LOAD_TIMEOUT, glArgs, glMode, rendererMatches } from '../lib/gl.js';
 import { waitForBoot } from '../lib/boot.js';
 import { FROM } from './fresh-words.mjs';
-import { HUMAN, WHY, actSeconds, reader, scanPage, transients } from './fresh-human.mjs';
+import { HUMAN, WHY, actSeconds, goneLine, reader, readSeconds, scanPage, stillUnread, transients } from './fresh-human.mjs';
 
 // The actions that put a hand on the game, which a human-time player takes time over and gives a
 // reason for.
@@ -159,7 +159,7 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
     // The title screen has a company behind it that nobody is playing.
     if (!h.playing) return { week: null, date: null, speed: 0, running: false, cash: null, seed: null, question: null, panel, over: false };
     return { week: s.week, date: document.querySelector('.hitl :is(.date, .hud-date)')?.innerText.replace(/\s+/g, ' ').trim() ?? null,
-      era: s.era?.id ?? null, speed: c.speed,running: c.speed > 0 && !c.frozen, cash: Math.round(s.cash), seed: s.seed,
+      era: s.era?.id ?? null, speed: c.speed, running: c.speed > 0 && !c.frozen, cash: Math.round(s.cash), seed: s.seed,
       ...window.__openQuestions(s), panel, busy: c.busy, over: !!s.gameOver };
   }).catch(() => null);
 
@@ -169,7 +169,7 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
   const recorded = join(folder, 'recording.jsonl');
   const ending = endingSeen(entriesOf(recorded));
   // `ran`: the play seconds since the last look, for a human-time player; else the wall clock counts.
-  const record =(ran) => (sampling = sampling.then(async () => {
+  const record = (ran) => (sampling = sampling.then(async () => {
     const s = await sample();
     const now = human ? play * 1000 : Date.now();
     if (human) { if (s?.running) running += ran ?? 0; }
@@ -189,7 +189,7 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
 
   const scan = () => page.evaluate(scanPage).catch(() => ({ lines: [], items: [], menu: false, losing: [] }));
   const at = () => Math.round(play * 10) / 10;
-  const gone = (items, pictured) => { for (const g of going.seen(items, at(), pictured)) write('human.jsonl', { kind: 'gone', sitting, ...g }); };
+  const gone = (items, pictured) => { for (const g of going.seen(items, at(), pictured)) write('human.jsonl', goneLine(g, sitting)); };
   // Runs the game for `seconds` of the player's time, a step at a time. `watching` player sees what
   // goes by; `until` ends it early; `acted` marks the first step after the player's hand.
   async function advance(seconds, { watching = false, acted = false, until } = {}) {
@@ -271,6 +271,12 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
     if (human && !WHY[args.why]) throw new Error(`say why: ${Object.keys(WHY).join(', ')}`);
   }
 
+  // What the pacing report keeps of a press: why, and the time its reading took.
+  const spent = async (words, why, beaten) => {
+    const s = await sample();
+    write('human.jsonl', { kind: 'act', sitting, t: at(), era: s?.week == null ? null : s.era, why, read: readSeconds(words), ...(beaten ? { beaten } : {}) });
+  };
+
   // A hand on the game. A human-time player first takes the time to read what is new, decide and get
   // there, and the game runs meanwhile: what they aimed at may be gone by then.
   async function hand(name, args) {
@@ -282,13 +288,13 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
       unread = 0;
       await advance(actSeconds(read));
       if (await aim(...spot) !== before) {
-        await acted('beaten', { read: read && Math.round((read * 60) / HUMAN.wordsPerMinute), why: args.why });
+        await acted('beaten', { why: args.why, words: read });
+        await spent(read, args.why, true);
         return [{ type: 'text', text: 'Before you got there, the screen changed, so you did not do it. This is what is there now.' }, ...await see({ look: true })];
       }
     }
-    const s = human ? await sample() : null;
     await acted(name, human ? { why: args.why, words: read } : {});
-    if (human) write('human.jsonl', { kind: 'act', sitting, t: at(), era: s?.week == null ? null : s.era, why: args.why, read: Math.min(HUMAN.maxReadS, (read * 60) / HUMAN.wordsPerMinute) });
+    if (human) await spent(read, args.why);
     if (name === 'click' || name === 'tap') {
       if (touch) await page.touchscreen.tap(args.x, args.y);
       else await page.mouse.click(args.x, args.y);
@@ -326,7 +332,8 @@ export async function openGame({ dir, port, profile, screen, folder, sitting, mi
       if (human) {
         // Watching ends when something opens or is announced.
         const before = await layout();
-        await advance(Math.min(HUMAN.maxWaitS, seconds), { watching: true, until: async () => await layout() !== before });
+        const watched = await advance(Math.min(HUMAN.maxWaitS, seconds), { watching: true, until: async () => await layout() !== before });
+        unread = stillUnread(unread, watched);
       } else {
         await page.waitForTimeout(1000 * Math.min(MAX_WAIT_S, seconds));
         await record();
