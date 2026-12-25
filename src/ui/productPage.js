@@ -13,6 +13,7 @@ import { customerChange, productCauses, CAUSE_JOBS } from '../sim/causes.js';
 import { brokenTime } from '../sim/products.js';
 import { runwayAfterHire } from '../sim/hire-runway.js';
 import { runwayLine } from './hireRunway.js';
+import { renewalSection } from './hud/renewal.js';
 
 const lowerFirst = (t) => t[0].toLowerCase() + t.slice(1);
 const weeks = (n) => `${n} ${n === 1 ? 'week' : 'weeks'}`;
@@ -195,6 +196,7 @@ export function createProductPage(ctx) {
       p.scoreReason && !p.release?.before ? h('p.scorereason', { text: `v${p.version} scored ${p.score.toFixed(1)}. ${p.scoreReason.text}.` }) : null,
       o ? releaseBlock(p, s) : null,
       ownerLine(s, p),
+      renewalSection(s, p),
       actions(ctx, s, p, leave),
       h('button.btn.hud-pmore',{ type: 'button', text: 'More about this product', onclick: () => leave('reports', { productId: p.id }) }),
     ].filter(Boolean);
@@ -209,6 +211,7 @@ export function createProductPage(ctx) {
       p.version, p.scoreReason?.text, p.ownerId,
       Object.values(productMoney(s, p)).map(weekMoney), productTrend(s, p).word,
       s.projects.some((j) => j.kind === 'update' && j.productId === p.id), s.unlocks?.marketing,
+      renewalSection(s, p)?.textContent,
       // What each responder's row says moves with their job, which the outage itself does not record.
       (s.outage?.responderIds ?? []).map((id) => { const q = s.staff.find((x) => x.id === id); return q ? `${q.mood}${held(s, q)}` : ''; })]);
     if (!force && sig === page.sig) return;

@@ -4,6 +4,7 @@ import { h, setText, setHidden, toggleClass } from '../dom.js';
 import { createWire } from './beads.js';
 import { projectLabel, automatedProject } from '../panels/common.js';
 import { testWork, testWait } from '../firstTest.js';
+import { renewalOutlook } from './renewal.js';
 
 const KINDS = new Set(['new', 'update']);
 const SHOWN = { desktop: 3, small: 2, phone: 1 };
@@ -110,9 +111,12 @@ export function createBuilds({ open, watch, now = () => performance.now() }) {
         const left = weeksLeft(j, seen.get(j.id).pace);
         const done = share(j);
         setText(r.name, projectLabel(s, j));
-        const work = testWork(j);
+        // An update heading for a lower score says so while there is still time to move someone to it.
+        const heading = j.kind === 'update' ? renewalOutlook(s, j.id) : null;
+        const work = heading ? `Heading for ★ ${heading.score.toFixed(1)}, was ${heading.was.toFixed(1)}` : testWork(j);
         setText(r.work, work ?? '');
         setHidden(r.work, !work);
+        toggleClass(r.work, 'hud-bad', !!heading);
         setText(r.note, why ?? waiting ?? (left == null ? `${Math.floor(done * 100)}%` : `about ${left} wk`));
         toggleClass(r.el, 'hud-stuck', !!why);
         toggleClass(r.el, 'hud-waiting', !why && !!waiting);
