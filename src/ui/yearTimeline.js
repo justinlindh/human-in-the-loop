@@ -6,6 +6,7 @@ import { canTakeOver } from '../sim/takeover.js';
 import { ERA_STARTS } from '../data/era-modes.js';
 import { ERAS } from '../data/eras.js';
 import { B } from '../sim/balance.js';
+import { startEndYear, draftSeed } from './storyEnd.js';
 
 export const START_YEARS = { preinternet: 1990, dotcom: 1997, web2: 2003, classic: 2019, chatgbt: 2022, agents: 2025, consolidation: 2029, plateau: 2034 };
 
@@ -29,10 +30,11 @@ const earlyWeeks = (id) => ({
 }[id] ?? 0);
 
 // A company taken over keeps its age, so only the rest of its run is left to play.
-function lasts(id, takeover) {
-  if (takeover) return `About ${Math.round((B.runWeeks - ERAS.find((e) => e.id === id).week) / 52)} more years`;
+function lasts(id, takeover, seed) {
+  const to = `to ${startEndYear(id, takeover, seed)}`;
+  if (takeover) return `About ${Math.round((B.runWeeks - ERAS.find((e) => e.id === id).week) / 52)} more years, ${to}`;
   const years = Math.round((B.runWeeks + earlyWeeks(id)) / 52);
-  return earlyWeeks(id) ? `${years} years, early ones faster` : `${years} years`;
+  return earlyWeeks(id) ? `${years} years ${to}, early ones faster` : `${years} years, ${to}`;
 }
 
 // The year's share of the score, and under it what the chosen money takes off.
@@ -59,7 +61,7 @@ export function yearCard(draft, { onChoose, onMode }) {
         fact('You sell', sells),
         fact('First job', job),
         fact('You start with', takeover ? 'A company already running' : `${fmtMoney(cash)} and ${kit.desks} desks`),
-        fact('It lasts', lasts(id, takeover)),
+        fact('It lasts', lasts(id, takeover, draftSeed(draft))),
         fact('Final score', finalScore(id, takeover, funding), '.yt-score')),
       canTakeOver(id) ? h('button.btn.fc-takeover', { type: 'button', 'aria-pressed': String(takeover), onclick: onMode },
         takeover ? 'Found a new company instead' : 'Take over a company instead') : null,

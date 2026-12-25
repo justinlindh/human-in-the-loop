@@ -20,7 +20,7 @@ export function createFigureTips({ root, figures }) {
     close();
     open = el;
     el.setAttribute('aria-expanded', 'true');
-    setText(text, says);
+    setText(text, typeof says === 'function' ? says() : says);
     setHidden(box, false);
     const at = el.getBoundingClientRect(), frame = root.getBoundingClientRect();
     const left = Math.min(Math.max(8, at.left + at.width / 2 - box.offsetWidth / 2), frame.width - box.offsetWidth - 8);

@@ -10,6 +10,8 @@ import { createLaunchNote } from './launchNote.js';
 import { pickedIn } from '../panels/newPictures.js';
 import { h, setText, setHidden, fmtMoney, toggleClass } from '../dom.js';
 import { createY2kDate } from './y2kDate.js';
+import { setTip } from '../tooltip.js';
+import { endLine } from '../storyEnd.js';
 import { portraitImg, moodFace } from '../widgets.js';
 import { phoneLayout } from '../media.js';
 import { weeklyNet, totalMrr, liveProducts } from '../money.js';
@@ -194,6 +196,7 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     [brand.el, SAYS.Brand],
     [know.el, SAYS['Know-how']],
     [debt.el, 'Messy code is code nobody here understands any more. Attacks get through more easily, and outages take longer to fix.'],
+    [date, () => endLine(getState())],
   ] });
   const numbers = createNumbers({
     targets: { ...items, cash: top.querySelector('.hud-money'), chat: yak },
@@ -337,6 +340,8 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
 
     setText(name, s.companyName || 'Your Lab');
     setText(date, `${d.year} Q${d.quarter} Wk ${d.week}`);
+    const ends = endLine(s);
+    if (date.dataset.tip !== ends) setTip(date, ends);
     const sum = `${Math.round(s.cash) < 0 ? '-' : ''}$${Math.abs(Math.round(s.cash)).toLocaleString('en-US')}`;
     setText(cash, sum);
     if (money.getAttribute('aria-label') !== `Money: ${sum}`) money.setAttribute('aria-label', `Money: ${sum}`);
@@ -402,8 +407,9 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
       // A phone's outage card hangs below the head of the needs list, or else below the keys. Sideways it
       // stands beside the keys, so with no list it starts under the bar.
       const head = needs.hidden ? null : needs.firstElementChild;
-      // What is being built stands under the speed keys.
-      const under2 = `${Math.round(time.offsetTop + time.offsetHeight + 6)}px`;
+      // What is being built stands under the speed keys. An open panel moves it across, under the bar's end.
+      const beside = size === 'desktop' && layer.classList.contains('s-drawer');
+      const under2 = `${beside ? barUnder + 8 : Math.round(time.offsetTop + time.offsetHeight + 6)}px`;
       if (builds.el.style.top !== under2) builds.el.style.top = under2;
       const bare = innerWidth > 480 ? barUnder + 6 : time.offsetTop + time.offsetHeight + (builds.el.hidden ? 0 : builds.el.offsetHeight + 6);
       // Upright, a folded list is at the bottom and clears nothing at the top; an open one hangs from here.
