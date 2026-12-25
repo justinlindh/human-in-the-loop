@@ -37,6 +37,7 @@ const QUIET_TEST_CHOICES = [
 // noExpire: the question waits until the player answers, and may open early above 1x. waits: it waits too, but never opens early.
 // paceWaits: as waits, but only with B.pace on; 'early': as noExpire. paceWords, earlyWords: { title, text, hints } that replace the card's
 // own with B.pace on, and when the player opens it before it is due.
+// yieldsOnceSeen: with B.pace on, once the player has seen it, questions they have not seen go ahead of it. It still waits.
 // alwaysCard: a roll always brings it to the player as a question, never settled quietly; it can still run out.
 // firstAsk: 'always' | 'whenQuiet' | 'untilSeen': a question until the player has seen it once in this company (listed in first-asks.js).
 // dated: it goes ahead of everyday questions and a full queue never drops it; it can still run out (listed in dated-asks.js).
@@ -125,7 +126,7 @@ const list = [
     auto: { teamMeaning: -1 },
   },
   {
-    id: 'poached_by_bigco', kind: 'staff', weight: 2, cooldownWeeks: 26, random: true, subject: 'seniorStaff', oncePerSubject: true, paceWaits: true,
+    id: 'poached_by_bigco', kind: 'staff', weight: 2, cooldownWeeks: 26, random: true, subject: 'seniorStaff', oncePerSubject: true, paceWaits: true, yieldsOnceSeen: true,
     when: (s) => s.week >= 26,
     title: 'A recruiter is circling',
     text: '{incumbent} offered {name} a job with a title that has three words and one of them is "Principal".',
@@ -153,7 +154,7 @@ const list = [
     ],
   },
   {
-    id: 'hackathon', kind: 'staff', weight: 2, cooldownWeeks: 40, random: true, subject: null, paceWaits: true,
+    id: 'hackathon', kind: 'staff', weight: 2, cooldownWeeks: 40, random: true, subject: null, paceWaits: true, yieldsOnceSeen: true,
     when: (s) => s.staff.length >= 4,
     stage: { prop: 'pizza_boxes', anchor: 'subjectDesk' },
     title: 'Hackathon weekend?',
@@ -164,7 +165,7 @@ const list = [
     ],
   },
   {
-    id: 'team_offsite', kind: 'staff', weight: 1, cooldownWeeks: 52, random: true, subject: null, paceWaits: true,
+    id: 'team_offsite', kind: 'staff', weight: 1, cooldownWeeks: 52, random: true, subject: null, paceWaits: true, yieldsOnceSeen: true,
     when: (s) => s.staff.length >= 6,
     stage: { prop: 'brochure', anchor: 'wall' },
     title: 'Team offsite',
@@ -384,7 +385,7 @@ const list = [
     ],
   },
   {
-    id: 'hackathon_week', kind: 'leadership', weight: 1, cooldownWeeks: 52, random: true, subject: 'founder', paceWaits: true,
+    id: 'hackathon_week', kind: 'leadership', weight: 1, cooldownWeeks: 52, random: true, subject: 'founder', paceWaits: true, yieldsOnceSeen: true,
     when: (s, h) => s.staff.length >= 5 && h.live.length > 0,
     stage: { prop: 'pizza_boxes', anchor: 'subjectDesk' },
     title: 'A whole hackathon week',
@@ -438,7 +439,7 @@ const list = [
     ],
   },
   {
-    id: 'big_customer_threat', kind: 'market', weight: 2, cooldownWeeks: 26, random: true, subject: 'randomProduct', paceWaits: 'early',
+    id: 'big_customer_threat', kind: 'market', weight: 2, cooldownWeeks: 26, random: true, subject: 'randomProduct', paceWaits: 'early', yieldsOnceSeen: true,
     when: (s, h) => h.live.some((p) => p.customers > 500),
     title: 'Your biggest customer is unhappy',
     text: 'Your largest {product} account says {incumbent} offered them a 40% discount. They want to "talk".',
@@ -1077,7 +1078,7 @@ const list = [
     ],
   },
   {
-    id: 'alumni_reunion', kind: 'staff', weight: 1, cooldownWeeks: 156, random: true, subject: null, paceWaits: true,
+    id: 'alumni_reunion', kind: 'staff', weight: 1, cooldownWeeks: 156, random: true, subject: null, paceWaits: true, yieldsOnceSeen: true,
     when: (s) => (s.flags.alumni?.length ?? 0) >= 3,
     title: 'The alumni reunion',
     text: 'The #alumni group chat wants a reunion. It has more members than the company. {alum} volunteered to bring the old office sign.',

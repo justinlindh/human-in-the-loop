@@ -22,7 +22,7 @@ import { eraOnlyAllowsText, eraAtLeast, currentEra, eraIndex } from './eras.js';
 import { openEventPrompt, promptSlotFree } from './prompts.js';
 import { deliversAsMail, mailSlotFree, openEventMail, mailEventNotice } from './mail.js';
 import { preinternetChoiceReason } from './boxed.js';
-import { askQueueOn, queueDecision, queuePrompt, queueEventLetter, defaultChoiceOf, isEmergency, mustAsk, needsAnswer } from './asks.js';
+import { askQueueOn, queueDecision, queuePrompt, queueEventLetter, defaultChoiceOf, isEmergency, mustAsk } from './asks.js';
 import { sensibleValue, founderCall, playedQuietly, takesOffJob, costsMoney, letsGo, LEAST_BAD } from './value.js';
 import { paceOn } from './pace.js';
 import { asksFirst, firstAskWaiting, noteFirstAskSeen } from './first-asks.js';
@@ -280,9 +280,6 @@ const eventText = (state, ev) => [ev.title, ev.text, ev.chat ?? '', ...(ev.choic
 export const eventFitsEra = (state, ev) => periodAllows(state, 'events', ev.id) && packAllows(state, ev.id)
   && (ev.eras ? ev.eras.includes(currentEra(state).id) : eraOnlyAllowsText(state, eventText(state, ev)));
 
-// Whether a question that needs the player's answer already waits for it.
-const playersWaiting = (state, eventId) => (state.asks ?? []).some((a) => a.ref?.eventId === eventId && a.priority !== 'emergency' && needsAnswer(a));
-
 export function eligibleEvents(state) {
   const h = helpers(state);
   // A new company gets a quiet start: no decisions until its first launch or a few weeks in.
@@ -290,7 +287,7 @@ export function eligibleEvents(state) {
     || (lastPauseWeek(state) !== undefined && state.week - lastPauseWeek(state) < B.decisionGapWeeks);
   return Object.values(EVENTS).filter((ev) => ev.random && !(grace && ev.choices)
     && (state.flags[`cd_${ev.id}`] ?? -1) <= state.week
-    && !(paceOn() && playersWaiting(state, ev.id))
+    && !(paceOn() && (state.asks ?? []).some((a) => a.ref.eventId === ev.id))
     && eventFitsEra(state, ev)
     && (!ev.funding || ev.funding === (state.founding?.funding ?? 'bootstrapped'))
     && ev.when(state, h)

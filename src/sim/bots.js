@@ -648,7 +648,7 @@ export function botAsks(s, { onEvents = null } = {}) {
   sink = onEvents;
   try {
     if (B.pacing.askExpiry) {
-      for (const a of s.asks.filter((x) => expirable(x) && s.week - x.week >= B.attention.botExpiryWeeks)) dispatch(s, { type: 'expireAsk', askId: a.id });
+      for (const a of s.asks.filter((x) => expirable(s, x) && s.week - x.week >= B.attention.botExpiryWeeks)) dispatch(s, { type: 'expireAsk', askId: a.id });
     }
     const head = headAsk(s);
     if (!head || (head.kind === 'decision' && s.pendingDecision)) return;

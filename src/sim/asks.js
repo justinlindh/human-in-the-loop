@@ -37,8 +37,24 @@ export const opensEarly = (ask) => noExpire(EVENTS[ask.ref?.eventId]);
 // A question only worth asking around the time it is raised (`dated` in its data): it goes ahead of everyday ones and
 // the cap leaves it alone, but it can still run out.
 export const isDated = (ask) => !!EVENTS[ask.ref?.eventId]?.dated;
-// Asks that can run out: neither emergencies nor ones that need an answer.
-export const expirable = (ask) => ask.priority !== 'emergency' && !needsAnswer(ask);
+// What kind of question an ask is, whoever it is about, as state.asksSeen lists those that have opened for the player.
+export const askKey = ({ ref }) => ref.eventId ?? (ref.template ? `mail:${ref.template}` : `chat:${ref.promptTemplate}`);
+// Under B.pace, whether the player has never been shown a question of this kind. It then waits for its turn.
+export const unseen = (state, ask) => paceOn() && ask.priority !== 'emergency' && !(state.asksSeen ?? []).includes(askKey(ask));
+// Asks that can run out: neither emergencies nor ones that need an answer or that nobody has seen.
+export const expirable = (state, ask) => ask.priority !== 'emergency' && !needsAnswer(ask) && !unseen(state, ask);
+
+// Where a question stands in the line under B.pace, lowest first; null for an emergency and with B.pace off, which
+// keep the usual order. smallDue: it is a small question's turn. The attention clock and the bots both use it.
+export function askRank(state, ask, smallDue) {
+  if (!paceOn() || ask.priority === 'emergency') return null;
+  const must = needsAnswer(ask);
+  const fresh = unseen(state, ask);
+  if (ask.priority === 'low' && !must) return !smallDue ? 2 : fresh ? 0.5 : 0.55;
+  if (!fresh && EVENTS[ask.ref.eventId]?.yieldsOnceSeen) return 1;
+  if (must) return 0.6;
+  return fresh ? 0.7 : isDated(ask) ? 0.8 : 1;
+}
 
 // Whether a decision is still to be answered: open, in the ask queue, or scheduled.
 export const cardWaiting = (state, eventId) => state.pendingDecision?.eventId === eventId
@@ -68,7 +84,7 @@ function enqueue(ctx, { kind, priority, ref, defaultChoice, attackId = null, rus
   state.asks.push(ask);
   ctx.emit({ type: 'askQueued', askId: ask.id, kind, priority });
   // With expiry on, a full queue lets its least pressing, oldest ask go.
-  const waiting = state.asks.filter((a) => expirable(a) && !isDated(a));
+  const waiting = state.asks.filter((a) => expirable(state, a) && !isDated(a));
   if (B.pacing.askExpiry && waiting.length > B.attention.queueCap) {
     const out = waiting.sort((a, b) => RANK[b.priority] - RANK[a.priority] || a.week - b.week || seqOf(a) - seqOf(b))[0];
     expire(ctx, out);
@@ -112,12 +128,13 @@ export function dropStale(ctx) {
 registerSystem('asks', dropStale, 9);
 
 // A card from the attack last shown goes first, then a rush card, then emergencies, the ones that need an answer,
-// dated ones, normal and low; oldest first within each.
+// dated ones, normal and low; oldest first within each. Under B.pace askRank orders all but the first three.
 export function headAsk(state) {
   const asks = state.asks ?? [];
   const last = state.flags.lastAskAttackId ?? null;
+  const smallDue = state.week - (state.flags.lastSmallAskWeek ?? 0) >= B.pace.attention.botSmallTurnWeeks;
   const follow = (a) => (last !== null && a.attackId === last ? 0 : a.rush ? 1 : 2);
-  const rank = (a) => (a.priority === 'emergency' ? 0 : needsAnswer(a) ? 0.5 : isDated(a) ? 0.75 : RANK[a.priority]);
+  const rank = (a) => askRank(state, a, smallDue) ?? (a.priority === 'emergency' ? 0 : needsAnswer(a) ? 0.5 : isDated(a) ? 0.75 : RANK[a.priority]);
   return asks.length ? [...asks].sort((a, b) => follow(a) - follow(b) || rank(a) - rank(b) || a.week - b.week || seqOf(a) - seqOf(b))[0] : null;
 }
 
@@ -152,6 +169,7 @@ registerAction('presentAsk', (ctx, { askId } = {}) => {
   if (ask.kind === 'decision' && state.pendingDecision) return { ok: false, reason: 'Finish the open decision first' };
   removeAsk(state, ask.id);
   state.flags.lastAskWeek = state.week;
+  if (paceOn() && ask.priority === 'low') state.flags.lastSmallAskWeek = state.week;
   const mailSeq = state.flags.mailSeq ?? 0;
   const promptSeq = state.flags.promptSeq ?? 0;
   // A candidate whose moment has passed (its subject left, its era ended) opens nothing.
@@ -163,6 +181,8 @@ registerAction('presentAsk', (ctx, { askId } = {}) => {
     const promptId = ask.kind !== 'letter' && (state.flags.promptSeq ?? 0) > promptSeq ? state.chatPrompts.at(-1)?.id ?? null : null;
     ctx.emit({ type: 'askPresented', askId: ask.id, kind: promptId ? 'prompt' : ask.kind, priority: ask.priority, mailId, promptId, attackId: ask.attackId ?? null, rush: !!ask.rush });
     state.flags.lastAskAttackId = ask.attackId ?? null;
+    state.asksSeen ??= [];
+    if (!state.asksSeen.includes(askKey(ask))) state.asksSeen.push(askKey(ask));
     // Any ask on screen ends a drought.
     state.droughtPending = false;
   } else firstAskMissed(state, ask.ref.eventId, ask.ref.subjectId);
@@ -195,6 +215,7 @@ registerAction('expireAsk', (ctx, { askId } = {}) => {
   if (!ask) return { ok: false, reason: 'No such ask' };
   if (ask.priority === 'emergency') return { ok: false, reason: 'Emergencies never expire' };
   if (needsAnswer(ask)) return { ok: false, reason: 'This one needs an answer' };
+  if (unseen(state, ask)) return { ok: false, reason: 'Nobody has seen this one yet' };
   expire(ctx, ask);
   return { ok: true };
 });

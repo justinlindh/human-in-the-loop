@@ -357,9 +357,11 @@ export const B = {
   pace: {
     enabled: false,
     // Which rolled questions reach the player: those whose best and worst answer are `stakes` or more apart by
-    // sensibleValue, and those with a founder's call. `attention` replaces those values of B.attention.
+    // sensibleValue, and those with a founder's call. `attention` replaces those values of B.attention
+    // and adds smallTurn: the seconds of play after the last small question until the next one goes ahead of the
+    // others. Bots stand in botSmallTurnWeeks for it.
     stakes: 3,
-    attention: { gap: 105, botGapWeeks: 13 },
+    attention: { gap: 105, botGapWeeks: 13, smallTurn: 900, botSmallTurnWeeks: 112 },
     // The office's chores: at most awayShare of the company is away at once when it sends home the tired and then
     // those under lowMeaning Meaning. The warning about short maintenance stays until it has been solved for
     // solvedWeeks. Weak products too small for a row of their own set it off once there are weakCount of them and
@@ -378,7 +380,7 @@ export const B = {
     // or more asks first; working on takes extraWeeks, until each quality has `enough` of the work. warnFrom: the share
     // of the work done from which a lower score shows.
     renewal: {
-      offerLost: 4, listLost: 2, gapWeeks: 52, gainWeeks: 104,
+      offerLost: 4, listLost: 2, gapWeeks: 78, gainWeeks: 104,
       launchWeeks: 52, launchPull: 2.5, launchJoin: 2, launchScore: [4, 8], launchShare: 1 / 3,
       sound: 0.9, fresh: 0.3, askDrop: 0.3, extraWeeks: 8, enough: 0.085, warnFrom: 0.5,
     },
