@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { wideView } from './wide-view.js';
-import { ROCKET_SHOT as ROCKET, HEART_SHOT as HEART, HEART_SPOTS } from './ambition-beats.js';
+import { ROCKET_SHOT as ROCKET, HEART_SHOT as HEART, HEART_SPOTS, TRUST_SHOT as TRUST } from './ambition-beats.js';
 
 // The swoop: for a few big moments the camera leaves the overhead view, flies in close and low, and
 // comes back to exactly the view the player had. This is the camera and its shots; swoops.js decides
@@ -688,6 +688,39 @@ export function heartShot({ at: c, yaw, flip, ok = () => true, fly = () => true 
       if (n < 0) continue;
       const keys = [...ins[n], ...body, tail];
       if (free(`lift ${own}`, keys, HEART.hops, HEART.stay) && free(`back ${side} ${out}`, keys, HEART.stay, HEART.settle) && free(`all ${own} ${out}`, keys, 0, HEART.settle)) return { keys, tidy };
+    }
+  }
+  return null;
+}
+// The lighthouse: the star beside it, a step back for the way of the beam, close on the back of their head when it
+// has come back to the note, and out to the last picture with the note in their hands.
+const TRUST_LAST = { from: [[4.6, 42], [4, 47], [3.5, 53]], over: [0.35, 0, 0.8, -0.4], eye: 1.45, aim: { side: 0.6, y: 0.85 }, upright: 0.8, across: 1.5, drift: 0.6, low: false };
+export function trustShot({ at: c, yaw, flip = 1, layout: { star }, ok = () => true, fly = () => true }) {
+  const { at, open, free, ends } = closing({ at: c, yaw, flip, ok, fly }), head = at(star.side, star.deep, 0.72), lamp = at(0, 0, 1.7), two = at(star.side * 0.66, star.deep * 0.5, 1), all = at(star.side * 0.3, 0, 0.95);
+  for (const { tidy, id: out, wide, settle, tail } of ends(TRUST, [lamp, head, ...[-0.2, 0.2].map((s) => at(star.side + s, star.deep + 0.25, 0.45))], TRUST_LAST)) {
+    for (const [deep, y] of [[2.7, 1.05], [2.4, 1.15], [3, 1.1]]) for (const s of [0.9, 0.5, 1.3]) for (const turn of [-46, -34, -56]) {
+      const a = (turn * PI) / 180, near = (far, h) => at(star.side + Math.sin(a) * far, star.deep + Math.cos(a) * far, h);
+      const first = at(s, deep, y), held = at(s - 0.1, deep + 0.1, y), back = at(s - 0.4, deep + 0.7, y + 0.35), on = at(s - 0.3, deep + 0.65, y + 0.3), close = near(1.25, 0.98), stay = near(1.12, 0.94);
+      const chest = at(star.side + 0.08, star.deep, 0.62), proud = at(star.side - 0.15, star.deep + 1.75, 0.95), read = at(star.side - 0.12, star.deep + 1.65, 0.93);
+      if (![first, held, back, on].every((p) => ok(p, head) && ok(p, lamp)) || ![close, stay, proud].every((p) => ok(p, head))) continue;
+      if (tidy > 1 && !(open(first, two, 46) && open(back, all, 50))) continue;
+      const lead = { t: TRUST.in, pos: first, look: two, fov: 46 };
+      const body = [
+        lead,
+        { t: TRUST.held, pos: held, look: two, fov: 46 },
+        { t: TRUST.round, pos: back, look: all, fov: 50 },
+        { t: TRUST.follow, pos: on, look: all, fov: 50 },
+        { t: TRUST.close, pos: close, look: head, fov: 38 },
+        { t: TRUST.stay, pos: stay, look: head, fov: 38 },
+        { t: TRUST.proud, pos: proud, look: chest, fov: 38 },
+        { t: TRUST.read, pos: read, look: chest, fov: 38 },
+        wide, settle,
+      ];
+      const ins = [[OVERHEAD], [OVERHEAD, above(lead, TRUST.in - TRUST.over)]], own = `${deep} ${s}`;
+      const n = ins.findIndex((into, i) => free(`in ${i} ${own}`, [...into, ...body], 0, TRUST.follow));
+      if (n < 0) break;
+      const keys = [...ins[n], ...body, tail];
+      if (free(`near ${own} ${turn}`, keys, TRUST.follow, TRUST.stay) && free(`back ${turn} ${out}`, keys, TRUST.stay, TRUST.settle) && free(`all ${own} ${turn} ${out}`, keys, 0, TRUST.settle)) return { keys, tidy };
     }
   }
   return null;
