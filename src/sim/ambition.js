@@ -90,7 +90,8 @@ function advance(ctx, id, i, step) {
   }
   if (id === 'trust') {
     if (i === 1) return Math.floor(customersOf(state));
-    return ctx.events.some(badIncident) ? 0 : count + 1;
+    if (!ctx.events.some(badIncident)) return count + 1;
+    return i === 0 ? 0 : count - count % 52;   // the last step keeps its clean years
   }
   if (i === 0) return step.productWeeks.length;
   if (!allUp(state)) return count;
@@ -115,6 +116,9 @@ function begin(state, ambition) {
 const picked = (state, id, kept = {}) => begin(state, {
   id, pickedWeek: state.week, since: null, base: null, steps: freshSteps(), stage: 0, paidSteps: [], finished: [], freeChange: false, closing: null, ...kept,
 });
+
+// Where Purpose starts for a mission.
+export const firstPurpose = (id) => (B.ambition.enabled ? B.ambition.purposeStart[id] : undefined) ?? B.purposeStart[id] ?? 50;
 
 // The answer to "What are we for?" is the ambition too.
 export function pickAmbition(state, id) {
@@ -201,6 +205,7 @@ function lastBad(state) {
   return log.length >= B.incidentLogMax ? { week: log[0].week, atLeast: true } : null;
 }
 
+// Null when there is nothing to say yet: before the agents, nobody knows what a dial is.
 function todayLine(state, id) {
   if (id === 'craft') {
     const best = Math.max(0, ...state.products.filter((p) => p.reviews?.length || p.scoreReason).map((p) => p.score));
@@ -214,14 +219,15 @@ function todayLine(state, id) {
     const last = lastBad(state);
     return last ? `Today: ${last.atLeast ? 'more than ' : ''}${weeks(state.week - last.week)} since a bad incident` : 'Today: no bad incident yet';
   }
-  return eraAtLeast(state, 'agents') ? `Today: agents do ${Math.round(100 * avg(dials(state), (l) => l))}% of the work` : 'Today: no agents yet';
+  return eraAtLeast(state, 'agents') ? `Today: agents do ${Math.round(100 * avg(dials(state), (l) => l))}% of the work` : null;
 }
 
-// Why step i can't move yet for a company that has reached `stage` steps, or null.
+// Why step i can't move yet for a company that has reached `stage` steps, or null. A step names its era until that has
+// come, even while the step before it is open, so the player knows before choosing.
 function waiting(state, id, i, stage) {
-  if (i > stage) return WAITS.after(i);
-  if (i < stage || eraCome(state, id, i)) return null;
-  return id === 'growth' && B.ambition.eras[id][i] === 'agents' ? WAITS.agents : WAITS.era[B.ambition.eras[id][i]];
+  if (i < stage) return null;
+  if (!eraCome(state, id, i)) return WAITS.era[B.ambition.eras[id][i]];
+  return i > stage ? WAITS.after(i) : null;
 }
 
 // Whether the player can change their mind now, and if not why and from which week they can.
@@ -253,13 +259,13 @@ export function ambitionStatus(state, id = state.ambition?.id) {
     return {
       key, name: words.name(least, per), rule: words.rule(least, per),
       have: Math.min(least, unit === 'score' ? Math.floor(count * 10 + 1e-9) / 10 : Math.floor(count)), target, unit,
-      inRow: id === 'trust' && unit === 'weeks', waits: waiting(state, id, i, stage),
+      inRow: id === 'trust' && i === 0, waits: waiting(state, id, i, stage),
       week: mine?.steps[i].week ?? null, paid: mine?.steps[i].paid ?? 0, pays: !paidSteps.includes(key),
     };
   });
   const counts = (j) => stage < steps.length && (j.kind === 'new' || (j.kind === 'update' && stage === 0));
   return {
-    id, name: PURPOSE_INFO.missions[id].name, today: todayLine(state, id), note: data.note,
+    id, name: PURPOSE_INFO.missions[id].name, today: todayLine(state, id), note: eraAtLeast(state, 'agents') ? data.note : null,
     waits: stage === 0 ? steps[0].waits : null,
     pays: stepPay(state), bonus: Math.round((B.ambition.scoreMult - 1) * 100), steps, stage, noRoom: stage > 0 && !ambitionPiece(state),
     next: stage < steps.length ? stage : null,
@@ -282,7 +288,7 @@ registerAction('changeAmbition', ({ state }, { id }) => {
   if (!offer.ok) return { ok: false, reason: offer.reason };
   state.ambition = picked(state, id, { paidSteps: a.paidSteps, finished: a.finished, closing: a.closing });
   state.office.placed = state.office.placed.filter((p) => p !== ambitionPiece(state));
-  state.purpose = { ...state.purpose, mission: id, value: Math.min(state.purpose.value, B.purposeStart[id]) };
+  state.purpose = { ...state.purpose, mission: id, value: Math.min(state.purpose.value, firstPurpose(id)) };
   return { ok: true };
 });
 

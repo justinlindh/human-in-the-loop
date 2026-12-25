@@ -5,13 +5,13 @@ import { fillText, raiseDecision } from './events.js';
 import { cardWaiting } from './asks.js';
 import { eraAtLeast } from './eras.js';
 import { sideRng } from './rng.js';
-import { pickAmbition } from './ambition.js';
+import { firstPurpose, pickAmbition } from './ambition.js';
 
 // How far Purpose sits from neutral, -1..1 (0 when there is no mission yet).
 export const purposeLift = (state) => (state.purpose ? clamp((state.purpose.value - 50) / 50, -1, 1) : 0);
 
 export function setMission(state, mission) {
-  state.purpose = { value: B.purposeStart[mission] ?? 50, mission, tests: [] };
+  state.purpose = { value: firstPurpose(mission), mission, tests: [] };
   pickAmbition(state, mission);
 }
 

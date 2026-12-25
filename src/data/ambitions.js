@@ -1,10 +1,11 @@
 // What a company can be for (#3130): the words of each ambition and its steps. The rules are in src/sim/ambition.js
 // and the numbers in B.ambition. t is a step's target, as a number; per is the monthly income a person, in dollars.
 // before: the words of a step that asks for more than the company has when it starts, until then. t is the least it asks.
+import { B } from '../sim/balance.js';
+
 const num = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ',');
 const money = (n) => `$${Math.round(n / 1000)}K`;
 const time = (weeks) => (weeks === 26 ? 'Half a year' : weeks === 52 ? 'A year' : weeks % 52 ? `${weeks} weeks` : `${weeks / 52} years`);
-const quiet = { name: (t) => `${time(t)}, no bad incident`, rule: (t) => `${t} weeks in a row without a SEV1, SEV2 or SEV3 that nobody caught early.` };
 
 export const AMBITION_DATA = {
   craft: {
@@ -27,9 +28,9 @@ export const AMBITION_DATA = {
       { name: (t) => `${time(t)}, nobody burnt out`, rule: (t) => `${t} weeks with nobody burnt out or checked out. The weeks add up.` },
       {
         name: (t) => `${t} seniors who joined as juniors`, rule: (t) => `Have ${t} seniors on the team who joined as juniors. Once you have, it counts for good.`,
-        before: { name: () => 'Seniors who joined as juniors', rule: (t) => `Have ${t} seniors on the team who joined as juniors, or five more than you have when this step starts, whichever is more.` },
+        before: { name: (t) => `At least ${t} seniors who joined as juniors`, rule: (t) => `Have ${t} seniors on the team who joined as juniors, or five more than you have when this step starts, whichever is more.` },
       },
-      { name: (t) => `${time(t)} at Meaning 75+`, rule: (t) => `${t} weeks with the team's average Meaning at 75 or more. The weeks add up.` },
+      { name: (t) => `${time(t)} of meaningful work (Meaning ${B.ambition.meaning}+)`, rule: (t) => `${t} weeks with the team's average Meaning at ${B.ambition.meaning} or more. The weeks add up.` },
     ],
     chat: [
       'I went looking for whoever is having a bad week. I found nobody. I checked the kitchen too.',
@@ -41,12 +42,12 @@ export const AMBITION_DATA = {
   trust: {
     note: null,
     steps: [
-      quiet,
+      { name: (t) => `${time(t)}, no bad incident`, rule: (t) => `${t} weeks in a row without a SEV1, SEV2 or SEV3 that nobody caught early.` },
       {
         name: (t) => `${num(t)} customers`, rule: (t) => `Have ${num(t)} customers at once.`,
-        before: { name: () => 'Many more customers', rule: (t) => `Have ${num(t)} customers at once, or a quarter more than you have when this step starts, whichever is more.` },
+        before: { name: (t) => `At least ${num(t)} customers`, rule: (t) => `Have ${num(t)} customers at once, or a quarter more than you have when this step starts, whichever is more.` },
       },
-      quiet,
+      { name: (t) => `${t / 52} clean years in total`, rule: (t) => `${t / 52} years in total without a SEV1, SEV2 or SEV3 that nobody caught early. One of those costs only the year you are in.` },
     ],
     chat: [
       'A customer wrote in to say that nothing is wrong. That was the whole email.',
@@ -59,7 +60,7 @@ export const AMBITION_DATA = {
     note: null,
     steps: [
       { name: (t) => `${t} new products in a year`, rule: (t) => `Release ${t} new products within 52 weeks, all of them after you picked this. What the agents built counts too.` },
-      { name: (t) => `${time(t)}, all agents checked`, rule: (t) => `${t} weeks with all six dials at 100% and people checking everything the agents do. The weeks add up.` },
+      { name: (t) => `${time(t)}, all agents at 100% and checked`, rule: (t) => `${t} weeks with all six dials at 100% and people checking everything the agents do. The weeks add up.` },
       { name: (t, per) => `${time(t)} at ${money(per)} a person`, rule: (t, per) => `${t} weeks with all six dials at 100% and ${money(per)} of monthly income for each person on the team. The weeks add up.` },
     ],
     chat: [
@@ -74,6 +75,5 @@ export const AMBITION_DATA = {
 // Why a step doesn't count yet. era: the words for each era that B.ambition.eras may name.
 export const WAITS = {
   after: (step) => `Opens after step ${step}`,
-  agents: 'Starts when the agents arrive',
-  era: { chatgbt: 'Opens with the ChatGBT Moment', agents: 'Opens in the Agents era', consolidation: 'Opens with Consolidation', plateau: 'Opens on the Plateau' },
+  era: { chatgbt: 'From the ChatGBT Moment on', agents: 'From the Agents era on', consolidation: 'From Consolidation on', plateau: 'From the Plateau on' },
 };

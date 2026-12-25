@@ -477,7 +477,8 @@ export const B = {
   // the office stage that brings the card, unless the Agents era does first. targets: what each step takes (craft: a
   // score, new products, new products with those of step 2; people: weeks, grown seniors who joined as juniors, weeks;
   // trust: weeks, customers, weeks; growth: new products within releaseWeeks, weeks, weeks). eras: the earliest era a
-  // step counts in, or null.
+  // step counts in, or null. purposeStart: where Purpose starts instead of at B.purposeStart. A bad incident sets trust's
+  // first step back to zero, and its last one back to the clean years it has.
   // A release counts for craft while the engineering dial stayed at craftDial or below; people asks for at least
   // grownMore more seniors than when its step begins, trust for customersMore times the customers; growth counts a dial
   // from growthDial, and perPerson dollars of monthly income each. A step pays payWeeks of income once, a reached
@@ -485,10 +486,10 @@ export const B = {
   // public have perPerson and customers lowered by the same share.
   ambition: {
     enabled: false, payWeeks: 8, scoreMult: 1.1, changeWeeks: 52, riskyStarts: ['agents', 'consolidation', 'plateau'],
-    askedStage: 1,
+    askedStage: 1, purposeStart: { growth: 50 },
     targets: { craft: [8.5, 3, 6], people: [52, 10, 52], trust: [52, 25000, 208], growth: [3, 52, 52] },
     eras: { craft: [null, null, 'agents'], people: [null, null, 'agents'], trust: [null, null, 'agents'], growth: [null, 'agents', 'agents'] },
-    releaseWeeks: 52, craftDial: 0.5, craftGood: 8, grownMore: 5, meaning: 75, growthDial: 0.8, perPerson: 60000, customersMore: 1.25, badSeverity: 3,
+    releaseWeeks: 52, craftDial: 0.5, craftGood: 8, grownMore: 5, meaning: 70,growthDial: 0.8, perPerson: 60000, customersMore: 1.25, badSeverity: 3,
     botPause: 52, botResume: 104, botFit: 0.9,   // for the bots that go for one
   },
   plateauPolishAppeal: 1.5, plateauBrandAppeal: 0.5,

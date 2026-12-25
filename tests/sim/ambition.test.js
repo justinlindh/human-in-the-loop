@@ -134,7 +134,7 @@ describe('one step after the other', () => {
 
   it('counts a step once the one before it is reached, against what the company has then', () => {
     const s = company('trust', { era: 'classic' });
-    expect(steps(s).map((x) => x.waits)).toEqual([null, 'Opens after step 1', 'Opens after step 2']);
+    expect(steps(s).map((x) => x.waits)).toEqual([null, 'Opens after step 1', 'From the Agents era on']);
     weeks(s, 9);
     expect(steps(s).map((x) => x.have)).toEqual([9, 0, 0]);
     s.products[0].customers = 40000;
@@ -142,8 +142,11 @@ describe('one step after the other', () => {
     expect(s.ambition.steps.map((x) => [x.count, x.target])).toEqual([[52, 52], [0, 50000], [0, null]]);
     expect(s.ambition).toMatchObject({ since: 400, base: { customers: 12000 } });
     week(s);
-    expect(steps(s).map((x) => [x.have, x.waits])).toEqual([[52, null], [40000, null], [0, 'Opens after step 2']]);
+    expect(steps(s).map((x) => [x.have, x.waits])).toEqual([[52, null], [40000, null], [0, 'From the Agents era on']]);
     expect(ambitionStatus(s).next).toBe(1);
+    for (const id of AMBITIONS) expect(ambitionStatus(company(null, { era: 'chatgbt' }), id).steps[2].waits, id).toBe('From the Agents era on');
+    s.era.id = 'agents';
+    expect(steps(s)[2].waits).toBe('Opens after step 2');
   });
 
   it('holds a step back until its era, and counts nothing from before', () => {
@@ -152,7 +155,7 @@ describe('one step after the other', () => {
     reachStep(s, 0);
     s.products[0].customers = 60000;
     reachStep(s, 1);
-    expect(steps(s)[2]).toMatchObject({ waits: 'Opens in the Agents era', have: 0 });
+    expect(steps(s)[2]).toMatchObject({ waits: 'From the Agents era on', have: 0 });
     weeks(s, 30);
     expect(steps(s)[2].have).toBe(0);
     s.era.id = 'agents';
@@ -164,15 +167,15 @@ describe('one step after the other', () => {
     B.ambition.targets = { ...kept.targets, people: [26, 4, 104], trust: [52, 9000, 156], craft: [9, 2, 5], growth: [4, 30, 52] };
     const s = company(null);
     const names = (id) => ambitionStatus(s, id).steps.map((x) => x.name);
-    expect(names('people')).toEqual(['Half a year, nobody burnt out', 'Seniors who joined as juniors', '2 years at Meaning 75+']);
-    expect(names('trust')).toEqual(['A year, no bad incident', 'Many more customers', '3 years, no bad incident']);
+    expect(names('people')).toEqual(['Half a year, nobody burnt out', 'At least 5 seniors who joined as juniors', `2 years of meaningful work (Meaning ${B.ambition.meaning}+)`]);
+    expect(names('trust')).toEqual(['A year, no bad incident', 'At least 9,000 customers', '3 clean years in total']);
     expect(names('craft')).toEqual(['A release at 9+', '2 new products at 8+', '5 new products at 8+']);
-    expect(names('growth')).toEqual(['4 new products in a year', '30 weeks, all agents checked', 'A year at $60K a person']);
+    expect(names('growth')).toEqual(['4 new products in a year', '30 weeks, all agents at 100% and checked','A year at $60K a person']);
   });
 
   it('shows the number of a step that goes by what the company has only once it begins', () => {
     const s = company('trust', { customers: 40960 });
-    expect(steps(s)[1]).toMatchObject({ name: 'Many more customers', target: null, have: 0, rule: 'Have 25,000 customers at once, or a quarter more than you have when this step starts, whichever is more.' });
+    expect(steps(s)[1]).toMatchObject({ name: 'At least 25,000 customers',target: null, have: 0, rule: 'Have 25,000 customers at once, or a quarter more than you have when this step starts, whichever is more.' });
     reachStep(s, 0);
     expect(steps(s)[1]).toMatchObject({ name: '51,200 customers', target: 51200, rule: 'Have 51,200 customers at once.' });
     const small = company('trust');
@@ -181,7 +184,7 @@ describe('one step after the other', () => {
     const people = company('people');
     for (let i = 0; i < 8; i++) junior(people);
     for (const p of people.staff) p.mood = 'ok';
-    expect(steps(people)[1]).toMatchObject({ name: 'Seniors who joined as juniors', target: null });
+    expect(steps(people)[1]).toMatchObject({ name: 'At least 10 seniors who joined as juniors', target: null });
     expect(ambitionStatus(people).today).toBe('Today: 8 of your seniors joined as juniors');
     reachStep(people, 0);
     expect(steps(people)[1]).toMatchObject({ name: '13 seniors who joined as juniors', target: 13 });
@@ -276,14 +279,17 @@ describe('A place where people grow', () => {
     for (const p of s.staff) p.meaning = 90;
     reachStep(s, 1);
     week(s);
-    expect(steps(s)[2]).toMatchObject({ waits: 'Opens in the Agents era', have: 0 });
+    expect(steps(s)[2]).toMatchObject({ waits: 'From the Agents era on', have: 0 });
     s.staff = s.staff.filter((p) => p.founder);
     s.era.id = 'agents';
     weeks(s, 2);
     expect(steps(s)[2]).toMatchObject({ waits: null, have: 1 });
-    for (const p of s.staff) p.meaning = 0;
+    for (const p of s.staff) p.meaning = B.ambition.meaning - 1;
     week(s);
     expect(steps(s)[2].have).toBe(1);
+    for (const p of s.staff) p.meaning = B.ambition.meaning;
+    week(s);
+    expect(steps(s)[2].have).toBe(2);
   });
 });
 
@@ -296,6 +302,26 @@ describe('The company customers trust', () => {
     week(s, [bad]);
     expect(steps(s)[0].have).toBe(0);
     expect(ambitionStatus(s).today).toBe('Today: 0 weeks since a bad incident');
+  });
+
+  it('counts clean years last: a bad incident costs only the year it falls in', () => {
+    const s = company('trust');
+    reachStep(s, 0);
+    s.products[0].customers = 60000;
+    reachStep(s, 1);
+    const [first, , last] = steps(s);
+    expect([first.inRow, last.inRow]).toEqual([true, false]);
+    expect(last).toMatchObject({ name: '4 clean years in total', target: 208, have: 0,
+      rule: '4 years in total without a SEV1, SEV2 or SEV3 that nobody caught early. One of those costs only the year you are in.' });
+    weeks(s, 30);
+    week(s, [bad]);
+    expect(steps(s)[2].have).toBe(0);
+    weeks(s, 130);
+    week(s, [bad]);
+    expect(steps(s)[2].have).toBe(104);
+    week(s, [bad]);
+    expect(steps(s)[2].have).toBe(104);
+    expect(weeks(s, 104).filter((e) => e.type === 'ambitionDone')).toHaveLength(1);
   });
 
   it('keeps the first year once it is reached', () => {
@@ -347,11 +373,14 @@ describe('Grow as fast as the tools allow', () => {
 
   it('waits for the agents after its first step', () => {
     const s = company('growth', { era: 'classic' });
-    expect(ambitionStatus(s).today).toBe('Today: no agents yet');
+    expect(ambitionStatus(s).today).toBe(null);
+    expect(ambitionStatus(s, 'craft').note).toBe(null);
+    expect(ambitionStatus(company('growth'))).toMatchObject({ today: expect.stringMatching(/^Today: agents do \d+% of the work$/), note: null });
+    expect(ambitionStatus(company('craft')).note).toBe(AMBITION_DATA.craft.note);
     expect(ambitionStatus(s).waits).toBe(null);
-    expect(steps(s).map((x) => x.waits)).toEqual([null, 'Opens after step 1', 'Opens after step 2']);
+    expect(steps(s).map((x) => x.waits)).toEqual([null, 'From the Agents era on', 'From the Agents era on']);
     reachStep(s, 0, [release(s, 7), release(s, 7), release(s, 7)]);
-    expect(steps(s).map((x) => x.waits)).toEqual([null, 'Starts when the agents arrive', 'Opens after step 2']);
+    expect(steps(s).map((x) => x.waits)).toEqual([null, 'From the Agents era on', 'From the Agents era on']);
     expect(ambitionStatus(s).next).toBe(1);
   });
 
@@ -360,7 +389,7 @@ describe('Grow as fast as the tools allow', () => {
     B.ambition.eras = { ...kept, growth: ['agents', 'agents', 'agents'] };
     const s = company('growth', { era: 'classic' });
     expect(s.ambition).toMatchObject({ since: null, base: null });
-    expect(ambitionStatus(s).waits).toBe('Starts when the agents arrive');
+    expect(ambitionStatus(s).waits).toBe('From the Agents era on');
     s.era.id = 'agents';
     week(s);
     expect(s.ambition.since).toBe(s.week);
@@ -466,7 +495,7 @@ describe('changing your mind', () => {
     expectFail(expect, dispatch, s, { type: 'changeAmbition', id: 'people' }, 'That is already what you are for');
     expect(dispatch(s, { type: 'changeAmbition', id: 'growth' }).ok).toBe(true);
     expect(s.ambition).toMatchObject({ id: 'growth', pickedWeek: 452, since: 452, stage: 0 });
-    expect(s.purpose).toMatchObject({ mission: 'growth', value: B.purposeStart.growth, tests: [{ week: 1 }] });
+    expect(s.purpose).toMatchObject({ mission: 'growth', value: B.ambition.purposeStart.growth, tests: [{ week: 1 }] });
     s.purpose.value = 20;
     s.ambition.freeChange = true;
     dispatch(s, { type: 'changeAmbition', id: 'craft' });
@@ -578,7 +607,7 @@ describe('saves, takeovers and the switch', () => {
     for (const id of AMBITIONS) {
       const st = ambitionStatus(s, id);
       expect(st.steps.map((x) => x.key)).toEqual([1, 2, 3].map((n) => `${id}.${n}`));
-      for (const x of st.steps) { expect(x.name.length).toBeLessThanOrEqual(34); expect(x.rule).toMatch(/\.$/); expect(x.target === null || x.target > 0).toBe(true); }
+      for (const x of st.steps) { expect(x.name.length).toBeLessThanOrEqual(41); expect(x.rule).toMatch(/\.$/); expect(x.target === null || x.target > 0).toBe(true); }
       expect(AMBITION_DATA[id].chat).toHaveLength(3);
       expect(JSON.parse(JSON.stringify(st))).toEqual(st);
     }
