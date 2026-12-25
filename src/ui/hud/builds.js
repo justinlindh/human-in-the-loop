@@ -58,8 +58,8 @@ export function createBuilds({ open, openProduct = null, watch, now = () => perf
     const toldEl = h('span.hud-btold', { hidden: true }, ...told);
     const r = { name, note, work, who, poor, told, toldEl, wire, shippedAt: null, productId: null, changed: false };
     r.el = h('button.hud-build', {
-      // A shipped update leads to its product, when the rule gives it something to say there.
-      type: 'button', onclick: () => (r.shippedAt !== null && r.productId && openProduct && audienceOn() ? openProduct(r.productId) : open(id)),
+      // A shipped update leads to its product.
+      type: 'button', onclick: () => (r.shippedAt !== null && r.productId && openProduct ? openProduct(r.productId) : open(id)),
       onpointerenter: () => watch(id), onpointerleave: () => watch(null), onfocus: () => watch(id), onblur: () => watch(null),
     }, h('span.hud-bhead', null, name, note), work, wire.el, who, poor, toldEl);
     return r;
@@ -121,7 +121,7 @@ export function createBuilds({ open, openProduct = null, watch, now = () => perf
         if (list.some((j) => j.id === id)) continue;
         const r = rows.get(id);
         const near = was.progress + Math.max(was.pace * 1.25, was.need * 0.2) >= was.need;
-        if (r && r.shippedAt === null && ((audienceOn() && launches.has(r.productId)) || (s.week !== was.week && near))) ship(r);
+        if (r && r.shippedAt === null && (launches.has(r.productId) || (s.week !== was.week && near))) ship(r);
         seen.delete(id);
       }
       for (const r of rows.values()) if (r.shippedAt !== null && launches.has(r.productId)) tell(s, r);
