@@ -47,7 +47,21 @@ function play() {
 
   S.office.placed = [...S.office.placed, { id: 'piece', itemId: PIECE, level: 1, rot: 0, ...pieceTiles(R) }];
   run(2);
-  const phases = {}, note = () => { const p = A.debug.phase; if (p) (phases[p] ??= new Set()).add(mark.visible); };
+  // How many set off for it in one frame, at the most, and how many in all.
+  let called = 0, most = 0;
+  const phases = {}, note = () => {
+    const p = A.debug.phase, n = S.staff.filter((q) => R.walkOf(q.id)?.temp?.moment === 'ambition').length;
+    if (p) (phases[p] ??= new Set()).add(mark.visible);
+    most = Math.max(most, n - called); called = n; out.setOff = { most, all: Math.max(out.setOff?.all ?? 0, n) };
+    if (p === 'meet') out.meet = furniture();
+    if (p === 'play') out.begins ??= furniture();
+  };
+  // Whether the other furniture is drawn merged, whether the piece is, and whether its opened model waits there unseen.
+  const furniture = () => {
+    const is = (e) => { let yes = false; e.obj.traverse((m) => { yes ||= !!m.userData.drawnByBatch; }); return yes; };
+    const all = [...R.office.placed.values()], piece = all.find((e) => e.itemId === PIECE);
+    return { merged: all.some((e) => e !== piece && is(e)), piece: is(piece), waits: piece.obj.children.some((o) => o.visible && o.scale.x > 0 && o.scale.x < 0.01) };
+  };
   reach('growth');
   for (let i = 0; i < 60 && A.debug.phase !== 'settled'; i++) run(1, note);
   out.open = !!R.office.current.ambition.parts;
@@ -61,6 +75,7 @@ function play() {
 
   // Pressed on the way: straight to the last picture, which stays until the ending is answered.
   run(25);
+  out.back = furniture();
   reach('growth');
   let cut = null;
   run(40, () => { if (!cut && A.debug.phase === 'play' && A.debug.t > 1) { R.endSpotlight(); cut = { phase: A.debug.phase, up: A.scene.ship.position.y }; } });
@@ -114,6 +129,26 @@ function play() {
   run(1);
   out.tree.told = told.splice(0);
 
+  // A question comes up while it looks for its shot: nobody sets off until it is answered.
+  run(25);
+  reach('growth');
+  const setOff = () => S.staff.filter((p) => R.walkOf(p.id)?.temp?.moment === 'ambition').length;
+  for (let i = 0; i < 90 && !A.debug.searching; i++) run(1 / 30);
+  out.asked = { searching: A.debug.searching, most: 0 };
+  S.pendingDecision = { id: 'x', options: [] };
+  run(4, () => { out.asked.most = Math.max(out.asked.most, setOff()); });
+  S.pendingDecision = null;
+  run(2, () => { out.asked.later = Math.max(out.asked.later ?? 0, setOff()); });
+  // Answered while they walk over, with the piece ready for the scene: it is put back.
+  for (let i = 0; i < 90 && !furniture().waits; i++) run(1 / 30);
+  out.left = { phase: A.debug.phase, waited: furniture().waits };
+  answer();
+  run(3);
+  out.left.waits = furniture().waits;
+  run(22);
+  out.left.after = furniture();
+  told.splice(0);
+
   // The piece is sent away while the scene plays: the ending opens, and everybody is free again.
   run(25);
   reach('growth');
@@ -137,6 +172,14 @@ describe('the marks over heads and the closing scene', () => {
     expect(out.before).toBe(true);
     expect(out.phases).toEqual({ meet: [true], play: [false], settled: [false] });
     expect(out.after).toEqual({ mark: true, phase: null });
+  });
+  it('sees everybody set off one a frame', () => {
+    expect(out.setOff.most).toBe(1);
+    expect(out.setOff.all).toBeGreaterThanOrEqual(3);
+  });
+  it('calls nobody while a question is open, and plays once it is answered', () => {
+    expect(out.asked).toMatchObject({ searching: true, most: 0 });
+    expect(out.asked.later).toBeGreaterThanOrEqual(3);
   });
   it('are gone behind an ending that has no scene', () => {
     expect(out.loaded).toEqual({ mark: false, phase: null });
@@ -167,6 +210,14 @@ describe('the marks over heads and the closing scene', () => {
     expect(out.spare[0].watch).toBe(0);
     expect(out.spare[0].extras).toBeGreaterThan(5);
     expect(out.spare[2].watch).toBe(2);
+  });
+  it('has the piece ready before the scene begins, so that the first frame only shows it and the furniture stays merged', () => {
+    expect(out.meet).toEqual({ merged: true, piece: false, waits: true });
+    expect(out.begins).toEqual({ merged: true, piece: false, waits: false });
+    expect(out.back).toEqual({ merged: true, piece: true, waits: false });
+  });
+  it('puts the piece back when the ending is answered while they walk over', () => {
+    expect(out.left).toEqual({ phase: 'meet', waited: true, waits: false, after: { merged: true, piece: true, waits: false } });
   });
   it('goes to the last picture when it is pressed away, and frees everybody and the clock once it is answered', () => {
     expect(out.cut).toEqual({ phase: 'settled', up: 0, phaseLater: 'settled', holds: true });

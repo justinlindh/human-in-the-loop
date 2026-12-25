@@ -48,6 +48,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, CACHE, simHash, readIndex, match, parseQuery, indexDir } from './lib.js';
 import { scan } from './scan.js';
+import { guardCrash } from '../studio/crash-retry.mjs';
 
 const argv = process.argv.slice(2);
 const JSON_OUT = argv.includes('--json');
@@ -71,6 +72,7 @@ if (typeof q.rank === 'string') { if (typeof q.where !== 'string') refuse('bad-q
 const limitAt = argv.indexOf('--limit');
 const limit = limitAt >= 0 ? Number(argv[limitAt + 1]) : 5;
 if (!q.id && typeof q.where !== 'string') refuse('no-query', 'no event id or type given');
+await guardCrash('find');
 const hash = simHash();
 let idx;
 try { idx = readIndex(hash); } catch (e) { refuse('bad-index', `the event index for this sim code (${hash}) can't be read: ${e.message}`); }
