@@ -167,10 +167,10 @@ describe('one step after the other', () => {
     B.ambition.targets = { ...kept.targets, people: [26, 4, 104], trust: [52, 9000, 156], craft: [9, 2, 5], growth: [4, 30, 52] };
     const s = company(null);
     const names = (id) => ambitionStatus(s, id).steps.map((x) => x.name);
-    expect(names('people')).toEqual(['Half a year, nobody burnt out', 'At least 5 seniors who joined as juniors', `2 years of meaningful work (Meaning ${B.ambition.meaning}+)`]);
-    expect(names('trust')).toEqual(['A year, no bad incident', 'At least 9,000 customers', '3 clean years in total']);
+    expect(names('people')).toEqual(['Half a year with nobody burnt out', 'At least 5 seniors who joined as juniors', `2 years of meaningful work (Meaning ${B.ambition.meaning}+)`]);
+    expect(names('trust')).toEqual(['A year with no bad incident', 'At least 9,000 customers', '3 clean years in total']);
     expect(names('craft')).toEqual(['A release at 9+', '2 new products at 8+', '5 new products at 8+']);
-    expect(names('growth')).toEqual(['4 new products in a year', '30 weeks, all agents at 100% and checked','A year at $60K a person']);
+    expect(names('growth')).toEqual(['4 new products in a year', '30 weeks of every agent at 100% and checked', 'A year earning $60K a person a month']);
   });
 
   it('shows the number of a step that goes by what the company has only once it begins', () => {

@@ -25,7 +25,7 @@ export const AMBITION_DATA = {
   people: {
     note: null,
     steps: [
-      { name: (t) => `${time(t)}, nobody burnt out`, rule: (t) => `${t} weeks with nobody burnt out or checked out. The weeks add up.` },
+      { name: (t) => `${time(t)} with nobody burnt out`, rule: (t) => `${t} weeks with nobody burnt out or checked out. The weeks add up.` },
       {
         name: (t) => `${t} seniors who joined as juniors`, rule: (t) => `Have ${t} seniors on the team who joined as juniors. Once you have, it counts for good.`,
         before: { name: (t) => `At least ${t} seniors who joined as juniors`, rule: (t) => `Have ${t} seniors on the team who joined as juniors, or five more than you have when this step starts, whichever is more.` },
@@ -42,7 +42,7 @@ export const AMBITION_DATA = {
   trust: {
     note: null,
     steps: [
-      { name: (t) => `${time(t)}, no bad incident`, rule: (t) => `${t} weeks in a row without a SEV1, SEV2 or SEV3 that nobody caught early.` },
+      { name: (t) => `${time(t)} with no bad incident`, rule: (t) => `${t} weeks in a row without a SEV1, SEV2 or SEV3 that nobody caught early.` },
       {
         name: (t) => `${num(t)} customers`, rule: (t) => `Have ${num(t)} customers at once.`,
         before: { name: (t) => `At least ${num(t)} customers`, rule: (t) => `Have ${num(t)} customers at once, or a quarter more than you have when this step starts, whichever is more.` },
@@ -60,8 +60,8 @@ export const AMBITION_DATA = {
     note: null,
     steps: [
       { name: (t) => `${t} new products in a year`, rule: (t) => `Release ${t} new products within 52 weeks, all of them after you picked this. What the agents built counts too.` },
-      { name: (t) => `${time(t)}, all agents at 100% and checked`, rule: (t) => `${t} weeks with all six dials at 100% and people checking everything the agents do. The weeks add up.` },
-      { name: (t, per) => `${time(t)} at ${money(per)} a person`, rule: (t, per) => `${t} weeks with all six dials at 100% and ${money(per)} of monthly income for each person on the team. The weeks add up.` },
+      { name: (t) => `${time(t)} of every agent at 100% and checked`, rule: (t) => `${t} weeks with all six dials at 100% and people checking everything the agents do. The weeks add up.` },
+      { name: (t, per) => `${time(t)} earning ${money(per)} a person a month`, rule: (t, per) => `${t} weeks with all six dials at 100% and ${money(per)} of monthly income for each person on the team. The weeks add up.` },
     ],
     chat: [
       'We shipped so much this year that I found one of our products by searching for it.',
