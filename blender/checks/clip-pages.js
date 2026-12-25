@@ -129,6 +129,11 @@ export const millionPage = async () => {
   return C.runMillionChecks(window.__hitlRender, window.__HITL.state);
 };
 
+export const ambitionPage = async () => {
+  const C = await import('/src/render/checks.js');
+  return C.runAmbitionChecks(window.__hitlRender, window.__HITL.state);
+};
+
 // add: furniture put in the office first, [[itemId, x, y]]; brush: how much of a person the cart may touch, in
 // metres, where a cramped office leaves them no room to go round it.
 export const cartPage = async ({ add = [], brush, pops } = {}) => {
@@ -239,6 +244,8 @@ export const OWN_PAGES = {
   launch: { mock: 'floor', rig: true, fn: launchPage },
   million: { mock: 'floor', rig: true, fn: millionPage },
   'million-hq': { mock: 'hq', rig: false, fn: millionPage, prefix: 'hq:' },
+  ambition: { mock: 'floor', rig: true, fn: ambitionPage },
+  'ambition-hq': { mock: 'hq', rig: false, fn: ambitionPage, prefix: 'hq:' },
   'cart-garage': { mock: 'garage', rig: false, fn: cartPage, prefix: 'garage:' },
   cart: { mock: 'floor', rig: false, fn: cartPage },
   'cart-hq': { mock: 'hq', rig: false, fn: cartPage, prefix: 'hq:' },
