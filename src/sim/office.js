@@ -118,11 +118,11 @@ function solidGrid(st, placed) {
   return solid;
 }
 
-// Flood fill from the door over open tiles; then whether every desk's chair has a reached tile beside it.
-function seatsReachable(st, solid, desks) {
+// Flood fill from the door over open tiles: 1 for each tile someone can walk to, or null with the door blocked.
+function walkable(st, solid) {
   const { w, h } = st.grid;
   const { x: dx0, y: dy0 } = st.door;
-  if (dx0 < 0 || dy0 < 0 || dx0 >= w || dy0 >= h || solid[dy0 * w + dx0]) return false;
+  if (dx0 < 0 || dy0 < 0 || dx0 >= w || dy0 >= h || solid[dy0 * w + dx0]) return null;
   const seen = new Uint8Array(w * h);
   seen[dy0 * w + dx0] = 1;
   const queue = [dy0 * w + dx0];
@@ -135,6 +135,13 @@ function seatsReachable(st, solid, desks) {
       if (!seen[k] && !solid[k]) { seen[k] = 1; queue.push(k); }
     }
   }
+  return seen;
+}
+
+function seatsReachable(st, solid, desks) {
+  const { w, h } = st.grid;
+  const seen = walkable(st, solid);
+  if (!seen) return false;
   return desks.every((d) => {
     const [sx, sy] = seatTile(d);
     return STEPS.some(([dx, dy]) => {
@@ -243,6 +250,36 @@ export function findSpot(stageIdx, placed, itemId, rots = [0, 1, 2, 3], level = 
     }
   }
   return null;
+}
+
+const PIECE = 'ambition_piece';
+export const ambitionPiece = (state) => state.office.placed.find((p) => p.itemId === PIECE) ?? null;
+
+// Where the piece of what the company is for goes: the free spot nearest the back corner whose tiles on the two
+// sides facing the starting camera are free and can be walked to, else the nearest free one, or null.
+function pieceSpot(layout, placed) {
+  const st = shapeOf(layout);
+  const { w, h } = st.grid;
+  const check = layoutChecker(layout, placed);
+  const spots = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) spots.push({ itemId: PIECE, x, y, rot: 0 });
+  spots.sort((a, b) => (a.x + a.y) - (b.x + b.y) || a.y - b.y);
+  let nearest = null;
+  for (const spot of spots) {
+    if (check(spot)) continue;
+    nearest ??= spot;
+    const { x, y } = spot;
+    const seen = walkable(st, solidGrid(st, [...placed, spot]));
+    if ([[x + 2, y], [x + 2, y + 1], [x, y + 2], [x + 1, y + 2]].every(([a, b]) => a < w && b < h && seen[b * w + a])) return spot;
+  }
+  return nearest;
+}
+
+// Puts the piece in the office once a step is reached and there is room for it. id: the one it had before a move.
+export function settleAmbitionPiece(state, id = null) {
+  if (!B.ambition.enabled || !state.ambition?.stage || ambitionPiece(state)) return;
+  const spot = pieceSpot(layoutOf(state), state.office.placed);
+  if (spot) state.office.placed.push({ id: id ?? newId(state, 'f'), itemId: PIECE, level: 1, x: spot.x, y: spot.y, rot: 0 });
 }
 
 // Desk slots in islands: bands four tiles tall (chair, desk, desk, chair, so each pair faces across the
@@ -432,6 +469,7 @@ registerAction('moveItem', (ctx, { id, x, y, rot = 0 }) => {
   const check = placementCheck(ctx.state, { id, x, y, rot });
   if (!check.ok) return check;
   Object.assign(ctx.state.office.placed.find((p) => p.id === id), { x, y, rot });
+  settleAmbitionPiece(ctx.state);
   return { ok: true };
 });
 
@@ -470,6 +508,7 @@ registerAction('sellItem', (ctx, { id }) => {
   const { state } = ctx;
   const placed = state.office.placed.find((p) => p.id === id);
   if (!placed) return { ok: false, reason: 'No such item' };
+  if (placed.itemId === PIECE) return { ok: false, reason: 'This one stays' };
   if (placed.itemId === 'desk' && deskCapacity(state) <= state.staff.length) return { ok: false, reason: 'Someone sits there' };
   const it = ITEMS[placed.itemId];
   const refund = spentOn(placed) / 2;
@@ -478,6 +517,7 @@ registerAction('sellItem', (ctx, { id }) => {
   if (placed.itemId === 'desk') { assignSeats(state); clearSoldDesks(state); }
   if (placed.itemId === 'office_robot') state.robot = null;
   if (placed.itemId === 'boombox') boomboxSold(ctx);
+  settleAmbitionPiece(state);
   ctx.emit({ type: 'toast', text: `Sold the ${it.name} for $${refund.toLocaleString('en-US')}.`, tone: 'info' });
   return { ok: true };
 });

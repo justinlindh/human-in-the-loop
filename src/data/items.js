@@ -97,6 +97,9 @@ export const ITEMS = Object.fromEntries([
       levelStage: LEVEL_STAGE[id] ?? null, unique: UNIQUE.has(id) },
   ]),
   ['boombox', boomboxItem()],
+  // Comes with the first step of what the company is for (src/sim/ambition.js); never bought, upgraded or sold.
+  ['ambition_piece', { id: 'ambition_piece', name: 'What We Are For', desc: 'What this company is for, as a thing you can walk around. It can move. It cannot leave.', kind: 'ambition',
+    minStage: 0, costs: [0], effects: [{}], requires: null, footprint: { w: 2, h: 2 }, adjacency: null, era: null, onlyEras: [], outdoor: false, frontFrom: null, levelStage: null, unique: true }],
 ]);
 
 // The boombox: its adjacency pays only while the radio is on (src/sim/bonus.js). The item always exists, so a

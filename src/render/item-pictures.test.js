@@ -18,6 +18,8 @@ const ROOT = resolve(__dirname, '../..');
 const run = (...args) => spawnSync(process.execPath, ['blender/icons/items.mjs', ...args], { cwd: ROOT, encoding: 'utf8', timeout: 170000 });
 // The banner server borrows the server rack's picture (src/ui/icons.js).
 const BORROWS = ['dotcom_banner'];
+// Never sold, and its picture depends on the ambition and the stage.
+const NOT_IN_SHOP = ['ambition_piece'];
 
 function sharp(dir, id, px = 128) {
   const file = resolve(ROOT, `public/icons/${dir}/${id}.webp`);
@@ -29,7 +31,7 @@ function sharp(dir, id, px = 128) {
 
 describe('interface pictures', () => {
   it('has one for every shop item, sharp at twice the size it is shown', () => {
-    for (const id of Object.keys(ITEMS)) if (!BORROWS.includes(id)) sharp('items', id);
+    for (const id of Object.keys(ITEMS)) if (![...BORROWS, ...NOT_IN_SHOP].includes(id)) sharp('items', id);
   });
   it('has one for every product category, research tool, training option, product size and era', () => {
     const kinds = { cat: Object.keys(CATEGORIES), research: Object.keys(RESEARCH), train: Object.keys(TRAINING), size: ['small', 'medium', 'large'], era: [...EARLY_ORDER, ...ERA_IDS] };

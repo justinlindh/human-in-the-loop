@@ -107,13 +107,16 @@ export function dropStale(ctx) {
 
 registerSystem('asks', dropStale, 9);
 
-// A card from the attack last shown goes first, then a rush card, then emergencies, the ones that need an answer,
-// dated ones, normal and low; oldest first within each.
+// "What are we for?" opens the ambition, so while there are ambitions it waits for emergencies alone.
+const opensAmbition = (a) => B.ambition.enabled && a.ref?.eventId === 'mission_statement';
+
+// A card from the attack last shown goes first, then a rush card, then emergencies, the one that opens the ambition,
+// the ones that need an answer, dated ones, normal and low; oldest first within each.
 export function headAsk(state) {
   const asks = state.asks ?? [];
   const last = state.flags.lastAskAttackId ?? null;
   const follow = (a) => (last !== null && a.attackId === last ? 0 : a.rush ? 1 : 2);
-  const rank = (a) => (a.priority === 'emergency' ? 0 : needsAnswer(a) ? 0.5 : isDated(a) ? 0.75 : RANK[a.priority]);
+  const rank = (a) => (a.priority === 'emergency' ? 0 : opensAmbition(a) ? 0.25 : needsAnswer(a) ? 0.5 : isDated(a) ? 0.75 : RANK[a.priority]);
   return asks.length ? [...asks].sort((a, b) => follow(a) - follow(b) || rank(a) - rank(b) || a.week - b.week || seqOf(a) - seqOf(b))[0] : null;
 }
 

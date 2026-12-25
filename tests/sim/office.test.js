@@ -19,7 +19,7 @@ const fresh = () => { const s = classicGame(); s.cash = 1e6; s.office.placed = [
 describe('office data', () => {
   it('every item has a kind, a footprint, and prices; every stage a grid with a free door', () => {
     for (const it of Object.values(ITEMS)) {
-      expect(['furniture', 'shop'], it.id).toContain(it.kind);
+      expect(['furniture', 'shop', 'ambition'], it.id).toContain(it.kind);
       expect(it.footprint.w >= 1 && it.footprint.h >= 1, it.id).toBe(true);
       expect(it.costs.length, it.id).toBe(it.kind === 'shop' ? 3 : 1);
       if (it.adjacency) expect(it.adjacency.radius >= 1 && Number.isFinite(it.adjacency.value), it.id).toBe(true);

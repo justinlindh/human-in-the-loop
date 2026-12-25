@@ -80,7 +80,7 @@ function slotValues(ctx, cast, context) {
   const prod = context?.product ?? (products.length ? pick(rng, products) : null);
   const auto = state.automation.engineering;
   const project = cast.a?.assignment.type === 'project' ? state.projects.find((j) => j.id === cast.a.assignment.targetId) : null;
-  const items = state.office.placed.filter((p) => p.itemId !== 'desk');
+  const items = state.office.placed.filter((p) => p.itemId !== 'desk' && ITEMS[p.itemId].kind !== 'ambition');
   const others = around(state).filter((p) => !Object.values(cast).some((c) => c && (c.id === p.id || first(c) === first(p))));
   const pet = state.pets[0] ?? null;
   return {

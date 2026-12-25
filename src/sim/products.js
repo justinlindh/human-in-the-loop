@@ -14,7 +14,7 @@ import { modifierBonus } from './modifiers.js';
 import { perk } from './bonus.js';
 import { staffMods } from './staff.js';
 import { currentEra, eraAtLeast } from './eras.js';
-import { autoArrange, spentOn } from './office.js';
+import { ambitionPiece, autoArrange, settleAmbitionPiece, spentOn } from './office.js';
 import { rivalPressure } from './ladder.js';
 import { purposeLift } from './purpose.js';
 import { outageProductGone } from './incidents.js';
@@ -323,6 +323,7 @@ export function expandOffice(ctx) {
   if (state.cash < step.upgradeCost) return { ok: false, reason: 'Not enough cash' };
   state.cash -= step.upgradeCost;
   state.office.expansion = step.step;
+  settleAmbitionPiece(state);
   state.flags.officeMovedWeek = state.week;
   ctx.emit({ type: 'officeUpgrade', stage: state.officeStage, expansion: step.step });
   ctx.emit({ type: 'toast', text: `The ${step.name} is open. Room for ${B.expansionDeskStep} more desks.`, tone: 'good' });
@@ -339,10 +340,12 @@ registerAction('upgradeOffice', (ctx) => {
   state.cash -= next.upgradeCost;
   state.officeStage++;
   // The movers put everything somewhere sensible; anything that does not fit is refunded in full.
-  const { placed, left } = autoArrange(state.officeStage, state.office.placed);
+  const piece = ambitionPiece(state);
+  const { placed, left } = autoArrange(state.officeStage, state.office.placed.filter((p) => p !== piece));
   for (const p of left) state.cash += spentOn(p);
   // Lingering props belong to the old layout, so they stay behind.
   state.office = { stage: state.officeStage, placed, expansion: 0, props: [] };
+  settleAmbitionPiece(state, piece?.id);
   clearSoldDesks(state);
   state.flags.officeMovedWeek = state.week;
   ctx.emit({ type: 'officeUpgrade', stage: state.officeStage });

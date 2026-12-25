@@ -68,4 +68,5 @@ export const ITEM_RULES = {
   dotcom_banner: () => 'only available and effective during dot-com; unique',
   desk: (B) => `seats one person; every hire needs a free desk. From the Office Floor on, at most ${B.hqDeskCap}, plus ${B.expansionDeskStep} per expansion`,
   meeting_table: (B) => `with Daily Standups on, everyone in the weekly standup gains ${B.meetingTableXp} XP`,
+  ambition_piece: () => 'comes with the first step of what the company is for; can be moved, never bought or sold; no effect',
 };

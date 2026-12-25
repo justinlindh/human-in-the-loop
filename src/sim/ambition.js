@@ -11,6 +11,7 @@ import { installedCustomers } from './boxed.js';
 import { oversightProvided, oversightRequired } from './automation.js';
 import { emitChat } from './chat.js';
 import { founderOf } from './mail.js';
+import { ambitionPiece, settleAmbitionPiece } from './office.js';
 import { AMBITION_DATA, WAITS } from '../data/ambitions.js';
 import { PURPOSE_INFO } from '../data/purpose.js';
 
@@ -134,6 +135,7 @@ function reach(ctx, i) {
   const steps = state.ambition.steps.map((s, k) => (k === i ? { ...s, count: s.target, week: state.week, paid } : s));
   const stage = state.ambition.stage + 1;
   state.ambition = { ...state.ambition, steps, stage, paidSteps: paid ? [...state.ambition.paidSteps, key] : state.ambition.paidSteps };
+  settleAmbitionPiece(state);
   const name = AMBITION_DATA[id].steps[i].name(steps[i].target, incomePerPerson(state));
   if (stage < steps.length) ctx.emit({ type: 'ambitionStep', id, step: i, stage, name, paid });
   else {
@@ -147,7 +149,10 @@ function reach(ctx, i) {
 
 export function ambitionSystem(ctx) {
   if (ctx.events.some(badIncident)) ctx.state.flags.badIncidentWeek = ctx.state.week;
-  if (B.ambition.enabled && ctx.state.ambition) countWeek(ctx);
+  if (B.ambition.enabled && ctx.state.ambition) {
+    countWeek(ctx);
+    settleAmbitionPiece(ctx.state);
+  }
   delete ctx.state.flags.releasedBetween;
 }
 
@@ -244,7 +249,7 @@ export function ambitionStatus(state, id = state.ambition?.id) {
   return {
     id, name: PURPOSE_INFO.missions[id].name, today: todayLine(state, id), note: data.note,
     waits: mine ? (mine.since === null ? WAITS.million : null) : million(state) ? null : WAITS.million,
-    pays: stepPay(state), bonus: Math.round((B.ambition.scoreMult - 1) * 100), steps, stage: mine?.stage ?? 0,
+    pays: stepPay(state), bonus: Math.round((B.ambition.scoreMult - 1) * 100), steps, stage: mine?.stage ?? 0, noRoom: !!mine?.stage && !ambitionPiece(state),
     next: open >= 0 ? open : left >= 0 ? left : null,
     dialTooHigh: !!mine && id === 'craft' && engineeringTooHigh(state),
     wontCount: mine && id === 'craft' ? state.projects.filter((j) => j.byAgents && counts(j)).map((j) => j.id) : [],
@@ -264,6 +269,7 @@ registerAction('changeAmbition', ({ state }, { id }) => {
   const offer = changeOffer(state);
   if (!offer.ok) return { ok: false, reason: offer.reason };
   state.ambition = picked(state, id, { paidSteps: a.paidSteps, finished: a.finished, closing: a.closing });
+  state.office.placed = state.office.placed.filter((p) => p !== ambitionPiece(state));
   state.purpose = { ...state.purpose, mission: id, value: Math.min(state.purpose.value, B.purposeStart[id]) };
   return { ok: true };
 });

@@ -5,6 +5,7 @@ import { ambitionSystem, incomePerPerson } from '../../src/sim/ambition.js';
 import { purposeSystem, setMission } from '../../src/sim/purpose.js';
 import { launchMoonshot } from '../../src/sim/moonshot.js';
 import { raiseDecision } from '../../src/sim/events.js';
+import { headAsk } from '../../src/sim/asks.js';
 import { EVENTS } from '../../src/data/events.js';
 import { EPILOGUES } from '../../src/data/epilogues.js';
 import { AMBITION_DATA } from '../../src/data/ambitions.js';
@@ -73,6 +74,22 @@ describe('the answer to "What are we for?"', () => {
     s.week++;
     purposeSystem(makeCtx(s));
     expect(s.asks.map((a) => a.ref.eventId)).toContain('mission_statement');
+  });
+
+  it('goes ahead of every waiting question but an emergency and a follow-up', () => {
+    const s = company(null);
+    const order = ['team_offsite', 'era_agents', 'moonshot_result', 'mission_statement', 'agent_db_wipe'];
+    for (const id of order) { raiseDecision(makeCtx(s), id, null, { queue: true }); s.week++; }
+    const next = () => { const a = headAsk(s); s.asks = s.asks.filter((x) => x !== a); return a.ref.eventId; };
+    const waiting = [...s.asks];
+    expect(order.map(next)).toEqual(['agent_db_wipe', 'mission_statement', 'era_agents', 'moonshot_result', 'team_offsite']);
+    s.asks = waiting;
+    s.asks.find((a) => a.ref.eventId === 'team_offsite').attackId = 'x';
+    s.flags.lastAskAttackId = 'x';
+    expect(next()).toBe('team_offsite');
+    B.ambition.enabled = false;
+    s.asks = waiting.filter((a) => a.ref.eventId !== 'team_offsite');
+    expect([next(), next()]).toEqual(['agent_db_wipe', 'era_agents']);
   });
 
   it('becomes the ambition, counted from the pick', () => {
