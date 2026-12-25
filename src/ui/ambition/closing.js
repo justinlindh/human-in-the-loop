@@ -8,8 +8,13 @@ import { retireOptions } from '../retire.js';
 export function createAmbitionClosing({ layer, act }) {
   let el = null;
   let shown = null;
-  const drop = () => { el?.remove(); el = shown = null; };
+  // While the ending shows, the screen is the scene's last picture and this card. The class is on the root
+  // because the office's own labels stand outside the interface's layer.
+  const clear = (on) => document.documentElement.classList.toggle('amb-ending', on);
+  const drop = () => { if (!el) return; el.remove(); el = shown = null; clear(false); };
   return {
+    // Holds the clock: nothing may happen behind a cleared screen.
+    get up() { return !!el; },
     update(s, held) {
       const c = s.ambition?.closing;
       if (!c || held || s.gameOver) { drop(); return; }
@@ -26,6 +31,7 @@ export function createAmbitionClosing({ layer, act }) {
         onKeep: () => act({ type: 'closeAmbition' }),
       }));
       layer.append(el);
+      clear(true);
     },
   };
 }

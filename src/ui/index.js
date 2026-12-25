@@ -586,7 +586,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     buildMode.update(state);
     const covered = !!(menu.current || ctx.modal || announcer.open || popups.open || settings.isOpen || chat.maximized);
     incidentCard.update(state, covered || buildMode.on || gameover.open);
-    ambitionEnd.update(state, covered || buildMode.on || gameover.open || holdForMoment());
+    ambitionEnd.update(state, covered || buildMode.on || gameover.open || !!state.pendingDecision || holdForMoment());
     // On a narrow upright phone the pad stands below the card, so it stays.
     camRot.update(covered || (incidentCard.open && PHONE.matches && innerWidth > 480));
     firstPerson.update(covered || buildMode.on || gameover.open || firstPerson.active, popups.open || announcer.open || gameover.open);
@@ -781,6 +781,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   // True while the player is busy in a menu, so main.js holds time. Not the title screen, and
   // not the decision popup (the sim already waits for decisions).
   function isBusy() {
+    if (ambitionEnd.up) return true;
     if (settings.values.pauseMenus === false) return false;
     return !!(menu.current || ctx.modal || buildMode.on || announcer.open || popups.launchOpen || popups.letterOpen || settings.isOpen || chat.maximized);
   }
