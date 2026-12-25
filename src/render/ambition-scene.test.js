@@ -103,6 +103,17 @@ function play() {
   ROCKET_PLACES.extras = 0;
   told.length = 0;
 
+  // The treehouse has no prop beside it.
+  await (await at('src/render/models.js')).loadModels(ambitionModels({ ambition: { id: 'people' } }));
+  run(25);
+  reach('people');
+  out.tree = { heads: 0 };
+  run(40, () => { out.tree.heads = Math.max(out.tree.heads, A.scene?.heads?.length ?? 0); });
+  out.tree.phase = A.debug.phase;
+  answer();
+  run(1);
+  out.tree.told = told.splice(0);
+
   // The piece is sent away while the scene plays: the ending opens, and everybody is free again.
   run(25);
   reach('growth');
@@ -140,6 +151,9 @@ describe('the marks over heads and the closing scene', () => {
   it("opens the office's piece for the scene, puts it back, and ends when the piece goes away", () => {
     expect([out.open, out.closed]).toEqual([true, true]);
     expect(out.gone).toEqual({ gone: true, phase: null, cast: 0, clock: true, told: ['start growth', 'settled growth', 'end growth'] });
+  });
+  it('plays a scene that has no prop', () => {
+    expect(out.tree).toEqual({ heads: 10, phase: 'settled', told: ['start people', 'settled people', 'end people'] });
   });
   it('has the people it is about first among its extras, out of sight while it plays, and back after it', () => {
     const { about, ids, during, after, watching } = out.extras;

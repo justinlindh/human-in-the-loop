@@ -252,7 +252,7 @@ export function createAmbitionScenes({ office, recs, walkTo, parent, spotlights,
     s.scene.start(s);
     // Pressed away on the way, the last picture has the clock and the camera in its turn. Pressed away once
     // more, or let go by the game loop, it stands there without them.
-    const prop = s.point(s.layout.back), right = (prop.x - x) * cos(getYaw()) - (prop.z - z) * sin(getYaw());
+    const prop = s.point(s.layout.back ?? s.layout.star), right = (prop.x - x) * cos(getYaw()) - (prop.z - z) * sin(getYaw());
     const hold = (cut) => { s.key = spotlights.begin(KIND, cut, () => s.scene.beats.settled - min(s.t, s.scene.beats.settled), () => ({ x, z, wide: { x, z, ...OVER.wide }, upright: { x, z, ...OVER.upright(right) } }), () => run === s); };
     hold(() => { if (s.phase === 'play') { settle(); hold(null); } });
     for (const r of cast()) { r.temp.keepPos = true; r.temp.tick = (o, dt) => { o.yaw += wrap(o.temp.faces - o.yaw) * (1 - exp(-dt * 9)); return false; }; }
