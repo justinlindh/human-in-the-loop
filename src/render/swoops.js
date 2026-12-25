@@ -25,7 +25,7 @@
 // busy(closing, cardWaits): with cardWaits an open question doesn't count, since its card waits for the shot.
 
 import * as THREE from 'three';
-import { createSwoop, setSwoopAsk, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, y2kShot, offLine, endShot, rocketShot, MOVE, SMASH, GOODBYE, RESTS_S, ALARM, ENDING, Y2K } from './swoop.js';
+import { createSwoop, setSwoopAsk, stretches, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, y2kShot, offLine, endShot, rocketShot, MOVE, SMASH, GOODBYE, RESTS_S, ALARM, ENDING, Y2K } from './swoop.js';
 import { ROCKET_SHOT as ROCKET } from './ambition-beats.js';
 import { createSwoopRules } from './swoop-rules.js';
 import { showMarks } from './emotes.js';
@@ -224,9 +224,14 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   }
   // fly(keys, from, to): the camera touches nothing on that stretch of a shot, in seconds (all of it by
   // default). clear() is a sight(); floor as swoop.play has it. The way is taken as the few straight
-  // lines it is nearly made of, each tested through the middle of the lens and at its edges.
+  // lines it is nearly made of, each tested through the middle of the lens and at its edges. What is
+  // between the two sides of a cut isn't on it.
   function flight(clear, floor = -Infinity) {
-    return (keys, from = 0, to = keys.at(-1).t) => {
+    const flies = leg(clear, floor);
+    return (keys, from = 0, to = keys.at(-1).t) => stretches(keys, from, to).every(([a, b]) => flies(keys, a, b));
+  }
+  function leg(clear, floor) {
+    return (keys, from, to) => {
       const n = Math.max(1, Math.ceil((to - from) * 30));
       const way = swoop.along(keys, Array.from({ length: n + 1 }, (_, i) => from + ((to - from) * i) / n)).map(({ pos: [x, y, z] }) => [x, Math.max(floor, y), z]);
       const straight = (a, b) => {

@@ -9,7 +9,8 @@ import { ROCKET_SHOT as ROCKET } from './ambition-beats.js';
 // createSwoop({ rig, onEnd, onSettle }) ->
 //   { play(kind, keys, { beats, floor, settle }), step(dt), cancel(), home(seconds), hold(on), camera, active, kind, t, settled, held }
 //   keys: [{ t, pos: [x, y, z], look: [x, y, z], fov }], seconds from the start; `overhead: true` in
-//     place of a position is the player's own view. The first and last keys are overhead.
+//     place of a position is the player's own view. The first and last keys are overhead. `cut: true`: the
+//     camera jumps to this key, and stands at the one before until then.
 //   beats: [{ t, amp }], when the camera is knocked (a blow, a landing).
 //   floor: the lowest the camera may go: pulling back while it looks up would sink it.
 //   onEnd(kind, skipped): it ended, by itself or because the player pressed something.
@@ -55,10 +56,23 @@ export function slopes(t, v) {
   return m;
 }
 export function curve(t, v, m, s) {
+  if (t.length < 2) return v[0];
   let i = 0;
   while (i < t.length - 2 && s > t[i + 1]) i++;
   const h = t[i + 1] - t[i], u = Math.min(1, Math.max(0, (s - t[i]) / h)), u2 = u * u, u3 = u2 * u;
   return (2 * u3 - 3 * u2 + 1) * v[i] + (u3 - 2 * u2 + u) * h * m[i] + (3 * u2 - 2 * u3) * v[i + 1] + (u3 - u2) * h * m[i + 1];
+}
+
+// A shot's keys from one cut to the next: the camera flies within each, and jumps between them.
+const takes = (keys) => {
+  const first = keys.flatMap((k, i) => (!i || k.cut ? [i] : []));
+  return first.map((a, i) => keys.slice(a, first[i + 1]));
+};
+const CUT_S = 1e-4;            // seconds before a cut that still show the last of what was before it
+// [from, to] in seconds, in the stretches the camera flies without a cut.
+export function stretches(keys, from, to) {
+  const cuts = keys.filter((k) => k.cut && k.t > from && k.t <= to).map((k) => k.t);
+  return [from, ...cuts].map((a, i) => [a, i < cuts.length ? cuts[i] - CUT_S : to]);
 }
 
 // Any press while a swoop plays: it ends the swoop and reaches nothing else, so neither the button
@@ -150,10 +164,14 @@ export function createSwoop({ rig, onEnd = () => {}, onSettle = () => {} }) {
   // Where the camera is at each of these seconds of a shot, and what it looks at.
   function along(keys, at) {
     // The overhead view goes on easing under the swoop, so its keys are read afresh.
-    let near = null;
-    const rows = keys.map((k) => { const c = channels(k, near); near = c[3]; return c; });
-    const ts = keys.map((k) => k.t), all = rows[0].map((_, j) => { const v = rows.map((r) => r[j]); return [v, slopes(ts, v)]; });
+    const ways = takes(keys).map((part) => {
+      let near = null;
+      const rows = part.map((k) => { const c = channels(k, near); near = c[3]; return c; });
+      const ts = part.map((k) => k.t);
+      return { ts, all: rows[0].map((_, j) => { const v = rows.map((r) => r[j]); return [v, slopes(ts, v)]; }) };
+    });
     return at.map((s) => {
+      const { ts, all } = ways.filter((w) => w.ts[0] <= s).at(-1) ?? ways[0];
       const [x, y, z, yaw, pitch, ld, ll] = all.map(([v, m]) => curve(ts, v, m, s)), dist = exp(ld);
       return { x, y, z, dist, lens: exp(ll), pos: [x + sin(yaw) * cos(pitch) * dist, y + sin(pitch) * dist, z + cos(yaw) * cos(pitch) * dist] };
     });
@@ -234,13 +252,18 @@ export function createSwoop({ rig, onEnd = () => {}, onSettle = () => {} }) {
     aim(t);
     return true;
   }
+  // So many seconds from now, or as near to it as the camera flies without a cut.
+  function flown(s) {
+    const [from, to] = stretches(shot.keys, 0, shot.keys.at(-1).t).filter(([a]) => a <= t).at(-1);
+    return Math.min(to, Math.max(from, t + s));
+  }
   // The camera's way just before and just after now, as points `at` seconds from now.
   let ahead = { t: null, way: [] };
   function wayNow() {
     if (ahead.t === t && ahead.shot === shot) return ahead.way;
-    const last = shot.keys.at(-1).t, at = [];
+    const at = [];
     for (let s = -PASSES.span[1]; s < PASSES.span[1] + 1e-6; s += PASSES.step) at.push(s);
-    const way = along(shot.keys, at.map((s) => Math.min(last, Math.max(0, t + s)))).map((f, i) => ({ at: at[i], pos: f.pos }));
+    const way = along(shot.keys, at.map(flown)).map((f, i) => ({ at: at[i], pos: f.pos }));
     ahead = { t, shot, way };
     return way;
   }
@@ -252,7 +275,7 @@ export function createSwoop({ rig, onEnd = () => {}, onSettle = () => {} }) {
     // How fast the camera flies: 0 while it stands or drifts, 1 on its way somewhere.
     get pace() {
       if (!shot || held) return 0;
-      const last = shot.keys.at(-1).t, [a, b] = along(shot.keys, [Math.max(0, t - PACE_S), Math.min(last, t + PACE_S)]).map((f) => f.pos);
+      const [a, b] = along(shot.keys, [flown(-PACE_S), flown(PACE_S)]).map((f) => f.pos);
       return THREE.MathUtils.smoothstep(hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / (2 * PACE_S), ...PACE);
     },
     // Whether the camera is flying right by an upright at x, z, `h` metres tall: 1 as it passes, 0 a moment

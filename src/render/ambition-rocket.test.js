@@ -61,6 +61,15 @@ describe('who stands where round the piece', () => {
     expect(way.others.length).toBeGreaterThanOrEqual(2);
   });
 
+  it('has as many others as the scene asks for, or none at all', () => {
+    const star = { side: 0, deep: 1.3 }, look = { side: 0, deep: -1 }, ways = (more, free = open) => arrangeFor(AT, YAW, free, { places: { star, look, ...more } });
+    for (const most of [0, 1, 3]) expect(ways({ least: 0, most })[0].others.length).toBe(most);
+    // Room for the star alone.
+    const [{ star: s }] = ways({}), alone = (p, r) => open(p, r) && Math.hypot(p.x - s.x, p.z - s.z) < 0.1;
+    expect(ways({}, alone)).toEqual([]);
+    expect(ways({ least: 0 }, alone)[0].others).toEqual([]);
+  });
+
   it('puts the others where the close camera sees them past the star, wherever it stands and drifts to', () => {
     const [way] = arrange(AT, YAW, open);
     for (const flip of [1, -1]) for (const [from, to] of [[0, 0.9], [0.9, 1.8], [-0.5, -1.4]]) {
