@@ -120,7 +120,7 @@ async function touchPlacement({ page, tap, touch, vp, shot, n0 }) {
   return fails;
 }
 
-const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'smallask', 'testline', 'captip', 'skip','nextskip', 'compare', 'costing', 'startbar', 'shortform', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score', 'stillcards'];
+const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'smallask', 'testline', 'captip', 'skip','nextskip', 'compare', 'costing', 'startbar', 'shortform', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score', 'stillcards', 'tabletbar'];
 const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio', 'founding']);
 // Open bugs a case runs into. A result that is exactly one of these is printed as KNOWN with its
 // issue and does not fail the run; anything else in the same case still does.
@@ -542,6 +542,46 @@ const outOfReach = (page, sel) => page.evaluate((selector) => {
 }, sel);
 
 const CHECKS = {
+  // On an upright tablet with its longest figures and an outage, the top bar's cells stay apart and inside
+  // the bar, and the needs line lies clear of the outage card.
+  async tabletbar({ page, shot }) {
+    const fails = [];
+    const before = page.viewportSize();
+    if (before.width < 700 || before.width >= before.height) return { fails };
+    await longHud(page);
+    await page.evaluate(async () => {
+      const { startOutage } = await import('/src/sim/incidents.js');
+      const s = window.__HITL.state;
+      startOutage({ state: s, rng: { next: () => 0.3, int: (a) => a, pick: (a) => a[0], chance: () => false }, emit: () => {} },
+        { productId: s.products[s.products.length - 1].id, kind: 'outage', severity: 3, cause: 'A bad deploy took the database down.' });
+    });
+    for (const size of [before, { width: 700, height: 1000 }, { width: 900, height: 1200 }]) {
+      await page.setViewportSize(size);
+      await page.evaluate(() => { const s = window.__HITL.state; s.pendingDecision = null; s.asks = []; });
+      await wait(page, 1500);
+      await shot(`tabletbar-${size.width}`);
+      const seen = await page.evaluate(() => {
+        const box = (e) => e?.getBoundingClientRect();
+        const bar = document.querySelector('.hitl .hud-top');
+        const edge = box(bar);
+        const inner = edge.right - parseFloat(getComputedStyle(bar).borderRightWidth);
+        const cells = [...bar.children].filter((e) => !e.classList.contains('hud-calendar') && box(e).width).map(box).sort((a, b) => a.left - b.left);
+        const touching = cells.filter((c, i) => i && c.left - cells[i - 1].right < 4).length;
+        const out = [...bar.querySelectorAll('.hud-fig')].filter((e) => box(e).width && box(e).right > inner + 1).map((e) => e.textContent);
+        const card = box(document.querySelector('.hitl .inccard'));
+        const line = box(document.querySelector('.hitl .hud-needs'));
+        const over = !!card?.width && !!line?.width && line.left < card.right && card.left < line.right && line.top < card.bottom && card.top < line.bottom;
+        return { touching, out, card: !!card?.width, over };
+      });
+      if (seen.touching) fails.push(`${size.width}: ${seen.touching} of the top bar's cells touch the one before`);
+      if (seen.out.length) fails.push(`${size.width}: figures stick out of the top bar: ${seen.out.join(', ')}`);
+      if (!seen.card) fails.push(`${size.width}: the outage has no card`);
+      if (seen.over) fails.push(`${size.width}: the needs line lies on the outage card`);
+    }
+    await page.setViewportSize(before);
+    return { fails };
+  },
+
   // The cards that come up on their own (launch results, a new era): from the frame a button can first be
   // pressed to a second later, it stays where it is.
   async stillcards({ page, shot }) {
