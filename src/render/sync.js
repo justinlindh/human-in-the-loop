@@ -151,7 +151,8 @@ const EYES_Y = 0.8;            // the height of a standing person's eyes, for a 
 // A standing person's bounds (metres) for screen tests, with room for a lean or a reaching arm:
 // half-width and height.
 const BODY_BOX = { r: 0.45, h: 1.3 };
-// Incident responders stand at least `apart` metres from each other, off every chair by `seatClear`,
+// Incident responders stand at least `apart` metres from each other, off every chair by `seatClear`, out of
+// the way of anyone getting up from a desk,
 // never within `hideAcross` of the line to the camera from a seated lead or another responder closer
 // than `hideAlong`, nearest the hub and then (weighted by `sideWeight`) nearest where they come from, a
 // place behind a column costing `columnCost` metres more and one with their back to the camera up to
@@ -2008,9 +2009,11 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     });
   }
   // The tests a standing place passes, by name (for the spot search's diagnostics): clear of
-  // furniture, `apart` from `places`, off every chair, and hiding nobody gathered (the seated lead, if
-  // any, or anyone at `places`) nor hidden by them.
-  function spotTests(lead, places) {
+  // furniture, `apart` from `places`, off every chair, out of the way of anyone else getting up from their
+  // desk, and hiding nobody gathered (the seated lead, if any, or anyone at `places`) nor hidden by them.
+  // `r` is who the place is for, when that is known.
+  function spotTests(lead, places, r = null) {
+    let exits = null;
     const yaw = rig?.yaw ?? Math.PI / 4, cx = Math.sin(yaw), cz = Math.cos(yaw);
     const hides = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z, along = dx * cx + dz * cz; return along > 0 && along < RESPOND.hideAlong && Math.abs(dx * cz - dz * cx) < RESPOND.hideAcross; };
     return {
@@ -2019,10 +2022,26 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       roomy: (q) => office.nav().room(q.x, q.z) >= HEAD_LEAN_M,
       apart: (q) => !places.some((p) => Math.hypot(p.x - q.x, p.z - q.z) < RESPOND.apart),
       seats: (q) => !office.current.desks.some((d) => Math.hypot(d.seat.x - q.x, d.seat.z - q.z) < RESPOND.seatClear),
+      wayOut: (q) => !(exits ??= waysOut(lead, r)).some(([a, b]) => segDist(q, a, b) < PERSON_GAP),
       unhidden: (q) => !(lead && hides(q, lead)) && !places.some((p) => hides(q, p) || hides(p, q)),
     };
   }
-  const SPOT_NEEDS = ['clear', 'roomy', 'apart', 'seats', 'unhidden'];
+  // The way from each desk chair to the floor behind it, for those who sit there and aren't at the incident:
+  // from the chair there is no way round somebody standing in it.
+  let exitCache = null;
+  function waysOut(lead, except) {
+    if (exitCache?.cur !== office.current || exitCache.v !== office.navVersion) exitCache = { cur: office.current, v: office.navVersion, at: new Map() };
+    const out = [];
+    for (const r of recs.values()) {
+      const g = r.goal;
+      if (r === except || !g?.seated || g.hidden || r.hidden || r.temp?.respond || lead && g.x === lead.x && g.z === lead.z) continue;
+      const key = `${g.x},${g.z},${g.yaw}`;
+      if (!exitCache.at.has(key)) exitCache.at.set(key, [{ x: g.x, z: g.z }, seatApproach(g)]);
+      out.push(exitCache.at.get(key));
+    }
+    return out;
+  }
+  const SPOT_NEEDS = ['clear', 'roomy', 'apart', 'seats', 'wayOut', 'unhidden'];
   function spotFree(q, lead, places) {
     const t = spotTests(lead, places);
     return SPOT_NEEDS.every((k) => t[k](q));
@@ -2038,7 +2057,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     const spot = pickSpot(c, {
       ring: { radii: SPOT_RADII[h.kind], count: 16 },
       needs: [...SPOT_NEEDS, 'inView'],
-      checks: { ...spotTests(h.kind === 'desk' ? c : null, places), inView: (q) => moments.inView(q, { body: true, walls: true }) },
+      checks: { ...spotTests(h.kind === 'desk' ? c : null, places, r), inView: (q) => moments.inView(q, { body: true, walls: true }) },
       score: (q) => Math.hypot(q.x - c.x, q.z - c.z) + RESPOND.sideWeight * Math.hypot(q.x - r.pos.x, q.z - r.pos.z) + (columnFront(q) ? RESPOND.columnCost : 0)
         // Side on to the camera rather than with their back to it.
         + RESPOND.backCost * Math.max(0, -Math.cos(Math.atan2(aim.x - q.x, aim.z - q.z) - (rig?.yaw ?? Math.PI / 4))),
@@ -2094,8 +2113,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       paceRetry = playTime + RESPOND.retry;
       const free = nearestFew(Infinity).filter((x) => !x.temp && !named.includes(x.id) && !crew.includes(x.id));
       r = free.find((x) => x.staff.founder) ?? free[0];
-      const c = hubAt(), places = r ? rackPlaces(r) : [], tests = spotTests(null, places);
-      const ends = r ? [...spotRing(c, { radii: RESPOND.paceRadii, count: 20 })].filter((q) => ['clear', 'roomy', 'apart', 'seats'].every((k) => tests[k](q)) && moments.inView(q, { body: true, walls: true })) : [];
+      const c = hubAt(), places = r ? rackPlaces(r) : [], tests = spotTests(null, places, r);
+      const ends = r ? [...spotRing(c, { radii: RESPOND.paceRadii, count: 20 })].filter((q) => ['clear', 'roomy', 'apart', 'seats', 'wayOut'].every((k) => tests[k](q)) && moments.inView(q, { body: true, walls: true })) : [];
       const open = (a, b) => { for (let i = 1; i < 6; i++) { const q = { x: a.x + (b.x - a.x) * i / 6, z: a.z + (b.z - a.z) * i / 6 }; if (!tests.clear(q) || !tests.apart(q)) return false; } return true; };
       // As long a stretch as fits, near the others and not in front of them, nor behind a column.
       const cost = new Map(ends.map((q) => [q, Math.hypot(q.x - c.x, q.z - c.z) * 0.3 + (tests.unhidden(q) ? 0 : 0.8) + (columnFront(q) ? RESPOND.columnCost : 0)]));
