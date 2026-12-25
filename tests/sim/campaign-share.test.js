@@ -1,21 +1,33 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { B } from '../../src/sim/balance.js';
-import { campaignBrandShare, tick } from '../../src/sim/index.js';
-import { releaseToAudience } from '../../src/sim/audience.js';
-import { game, addProduct, snapshot } from './helpers.js';
+import { campaignBrandShare, dispatch, tick } from '../../src/sim/index.js';
+import { campaignWeek } from '../../src/sim/audience.js';
+import { game, addStaff, snapshot } from './helpers.js';
 
 const { enabled } = B.audience;
 beforeEach(() => { B.audience.enabled = true; });
 afterEach(() => { B.audience.enabled = enabled; });
 
-// A company with one product launched this week, after the launch week's own marketing step.
+const week = (s) => { s.pendingDecision = null; s.cash = 1e8; const was = s.week; tick(s); expect(s.week).toBe(was + 1); };
+
+// Starts a project the way a player does and plays the week in which it is finished.
+function release(s, action) {
+  expect(dispatch(s, { type: 'startProject', ...action }).ok).toBe(true);
+  const j = s.projects.at(-1);
+  Object.assign(j.stats, { features: 40, polish: 40, reliability: 10, novelty: 10 });
+  j.progress = j.pointsNeeded;
+  week(s);
+  expect(s.projects).not.toContain(j);
+}
+
+// A company in the week after it launched its first product.
 function launched(health) {
   const s = game(1);
-  s.week = 300;
-  s.brand = 40;
-  const p = addProduct(s, { model: null, angle: 'web', health, hype: 0, audience: 'fans', launchedWeek: s.week });
-  releaseToAudience(s, p, { first: true });
-  for (const c of s.campaigns) c.weeksLeft--;
+  s.cash = 1e8;
+  addStaff(s, 'engineer', 'mid');
+  release(s, { kind: 'new', name: 'Jotly', category: 'notes', angle: 'web', model: null, size: 'small' });
+  const p = s.products.at(-1);
+  p.health = health;
   return { s, p };
 }
 
@@ -37,27 +49,35 @@ describe('campaignBrandShare', () => {
     expect(campaignBrandShare(s, p)).toBe(null);
   });
 
-  it('is null without a launch campaign: none, an update\'s, one bought by hand, or one that is over', () => {
+  it('is null without a campaign, and for one bought by hand', () => {
     const { s, p } = launched(40);
-    const [launch] = s.campaigns;
+    s.campaigns = s.campaigns.map((c) => ({ ...c, channel: 'documentary', audience: null }));
+    expect(campaignBrandShare(s, p)).toBe(null);
     s.campaigns = [];
     expect(campaignBrandShare(s, p)).toBe(null);
-    s.campaigns = [{ ...launch, channel: 'documentary', audience: null }];
-    expect(campaignBrandShare(s, p)).toBe(null);
-    s.week += 10;
-    s.campaigns = [];
-    releaseToAudience(s, p, { first: false });
-    s.campaigns[0].weeksLeft--;
-    expect(campaignBrandShare(s, p)).toBe(null);
-    s.campaigns.unshift({ ...launch, weeksLeft: launch.weeksLeft - 10 });
-    expect(campaignBrandShare(s, p)).toBe(0.5);
   });
 
-  it('lasts as long as the brand does in a played game', () => {
+  it('is there in every week the launch campaign brings brand, and in no other', () => {
     const { s, p } = launched(90);
-    s.cash = 1e8;
+    const [launch] = s.campaigns;
     let weeks = 0;
-    for (; campaignBrandShare(s, p) !== null && weeks < 60; weeks++) { s.pendingDecision = null; tick(s); }
+    for (let i = 0; i < 40; i++) {
+      const brings = s.campaigns.some((c) => c.id === launch.id && campaignWeek(c, p).brand > 0);
+      expect(campaignBrandShare(s, p) !== null, `week ${i + 1} after the launch`).toBe(brings);
+      weeks += brings;
+      week(s);
+    }
     expect(weeks).toBe(B.audience.brandWeeks - 1);
+  });
+
+  it('goes by the launch campaign when an update brings another, and is null for the update\'s alone', () => {
+    const { s, p } = launched(90);
+    week(s);
+    release(s, { kind: 'update', productId: p.id });
+    expect(s.campaigns.filter((c) => c.audience)).toHaveLength(2);
+    p.health = 40;
+    expect(campaignBrandShare(s, p)).toBe(0.5);
+    s.campaigns = s.campaigns.slice(-1);
+    expect(campaignBrandShare(s, p)).toBe(null);
   });
 });

@@ -68,7 +68,7 @@ export function campaignWeek(c) {
 // The share of its brand a product's launch campaign is building now, 0 to 1, or null while none is running. An
 // update's campaign isn't one: the launch campaign is the one as old as the product.
 export function campaignBrandShare(state, product) {
-  const gone = state.week - product.launchedWeek + 1;
+  const gone = state.week - product.launchedWeek;
   const running = gone < B.audience.brandWeeks
     && state.campaigns.some((c) => c.audience && c.productId === product.id && longest() - c.weeksLeft === gone);
   return running ? brandShare(product) : null;
