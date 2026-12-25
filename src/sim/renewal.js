@@ -67,13 +67,16 @@ export function renewalCrew(state, size) {
 
 const send = (ctx, crew, projectId) => { for (const p of crew) getAction('assign')(ctx, { staffId: p.id, assignment: { type: 'project', targetId: projectId } }); };
 
-// { productId, gain, weeks, crewIds }: what renewing this product now would bring a month, how many weeks the work
-// takes with the crew the office would send, and who they are. weeks: null when nobody would work on it.
+// { productId, gain, weeks, crewIds, borrowed }: what renewing this product now would bring a month, how many weeks the
+// work takes with the crew the office would send, and who they are. weeks: null when nobody would work on it.
+// borrowed: { staffId, projectId } when the one it sends leaves another project for it, else null.
 export function renewalPlan(state, product) {
   const crew = renewalCrew(state, product.size);
   const job = { ...updateProject(state, product), id: 'renewal', progress: 0 };
   const staffed = { ...state, projects: [...state.projects, job], staff: state.staff.map((p) => (crew.includes(p) ? { ...p, assignment: { type: 'project', targetId: job.id } } : p)) };
-  return { productId: product.id, gain: renewalGain(state, product), weeks: weeksToShip(job, projectRates(staffed)[job.id]), crewIds: crew.map((p) => p.id) };
+  const leaves = crew.find((p) => p.assignment.type === 'project');
+  return { productId: product.id, gain: renewalGain(state, product), weeks: weeksToShip(job, projectRates(staffed)[job.id]), crewIds: crew.map((p) => p.id),
+    borrowed: leaves ? { staffId: leaves.id, projectId: leaves.assignment.targetId } : null };
 }
 
 // The same for a product's own page: null with B.pace off, and while the product is gone or being worked on.
@@ -90,9 +93,6 @@ export function renewalChoices(state) {
   return live.filter((p) => lostFreshness(p) >= rules().listLost).map((p) => renewalPlan(state, p)).filter((x) => x.gain > 0).sort((a, b) => b.gain - a.gain);
 }
 
-// Weeks between two suggestions: the more products, the sooner the next.
-export const renewalGap = (state) => clamp(rules().gapProducts / Math.max(1, liveProducts(state).length), ...rules().gap);
-
 export function renewalSystem(ctx) {
   const { state } = ctx;
   if (!paceOn()) return;
@@ -103,7 +103,7 @@ export function renewalSystem(ctx) {
     for (const j of running) if (!crewOf(state, j).length) send(ctx, renewalCrew(state, j.size), j.id);
     return;
   }
-  if (state.week - (state.flags.lastRenewalWeek ?? -Infinity) < renewalGap(state) || asked(state, 'renewal_offer')) return;
+  if (state.week - (state.flags.lastRenewalWeek ?? -Infinity) < rules().gapWeeks || asked(state, 'renewal_offer')) return;
   if (!renewalChoices(state).length) return;
   raiseDecision(ctx, 'renewal_offer', null, { queue: true });
 }
@@ -188,6 +188,11 @@ export function holdRenewal(ctx, project) {
   return true;
 }
 
+// Notes a week of work on a renewal: what dropping it would lose.
+export function countWork(project) {
+  if (paceOn() && isRenewal(project)) project.renewal = { ...project.renewal, worked: (project.renewal?.worked ?? 0) + 1 };
+}
+
 export const inExtraWeeks = (state, project) => state.week < (project.renewal?.extraUntil ?? 0);
 
 // A week of extra work on a finished renewal: it goes into what is missing first, and the rest where the crew is good.
@@ -214,7 +219,7 @@ registerDecisionDetails('renewal_release', (state, productId) => {
   const ahead = scoreAhead(state, j, product);
   if (!worse(ahead)) return null;
   return { subjectId: productId, fill: { score: ahead.score.toFixed(1), was: ahead.was.toFixed(1), why: ahead.reason[0].toLowerCase() + ahead.reason.slice(1), extra: String(rules().extraWeeks) },
-    fields: { release: { projectId: j.id, ...ahead } }, blocked: crewOf(state, j).length ? {} : { extend: 'Nobody works on it' } };
+    fields: { release: { projectId: j.id, ...ahead, weeks: j.renewal?.worked ?? 0 } }, blocked: crewOf(state, j).length ? {} : { extend: 'Nobody works on it' } };
 });
 
 // The player's answer: 'extend' keeps the crew on it, 'release' lets it out as it is, 'drop' loses the work.
@@ -222,7 +227,7 @@ export function answerRelease(ctx, productId, answer) {
   const { state } = ctx;
   const j = waiting(state, productId);
   if (!j) return;
-  if (answer === 'extend') j.renewal = { extra: true, extraUntil: state.week + rules().extraWeeks };
+  if (answer === 'extend') j.renewal = { ...j.renewal, extra: true, extraUntil: state.week + rules().extraWeeks };
   else if (answer === 'release') j.renewal = { ...j.renewal, release: true };
   else if (answer === 'drop') cancelProject(ctx, j.id);
 }

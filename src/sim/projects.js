@@ -31,7 +31,7 @@ import { scoreParts, newReason, updateReason } from './score-reason.js';
 import { audienceCampaign, isAudience, releaseToAudience } from './audience.js';
 import { paceOn } from './pace.js';
 import { relaunchFor } from './products.js';
-import { addExtraWork, holdRenewal, inExtraWeeks, renewedScore } from './renewal.js';
+import { addExtraWork, countWork, holdRenewal, inExtraWeeks, renewedScore } from './renewal.js';
 
 const STAT_LABEL = { features: 'Features', polish: 'Polish', reliability: 'Reliability', novelty: 'New ideas' };
 
@@ -383,6 +383,7 @@ export function projectsSystem(ctx) {
       j.stats[st] += gained[st] * speed * f * bonus;
     }
     if (inExtraWeeks(state, j)) addExtraWork(j, gained);
+    if (f > 0 || (step > 0 && inExtraWeeks(state, j))) countWork(j);
     j.progress = Math.min(j.pointsNeeded, j.progress + step * f);
     j.agentEffort = (j.agentEffort ?? 0) + (ctx.weekAgentEffort?.[j.id] ?? 0) * speed * f;
     const top = [...(ctx.contributors?.[j.id] ?? [])]

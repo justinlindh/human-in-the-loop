@@ -360,8 +360,8 @@ export const B = {
     // `keepsFresh` off how fast products age.
     upkeep: { product: 1.6, customer: 2.4, keepsFresh: 0.5 },
     // Renewals. The office suggests one once a product has lost offerLost freshness since its last release, among those
-    // that lost listLost, gapProducts / live products weeks after the last one, within `gap`. gainWeeks: how far ahead
-    // the figure on the card looks.
+    // that lost listLost, at the earliest gapWeeks after the last one came out or was turned down. gainWeeks: how far
+    // ahead the figure on the card looks.
     // The second launch: for launchWeeks, fading, it multiplies the product's appeal by up to 1 + launchPull and the
     // rate people join by up to 1 + launchJoin. It is full from a score of launchScore[1] and gone at launchScore[0],
     // and gone for a product that holds launchShare of its market.
@@ -369,7 +369,7 @@ export const B = {
     // or more asks first; working on takes extraWeeks, until each quality has `enough` of the work. warnFrom: the share
     // of the work done from which a lower score shows.
     renewal: {
-      offerLost: 4, listLost: 2, gapProducts: 480, gap: [18, 52], gainWeeks: 104,
+      offerLost: 4, listLost: 2, gapWeeks: 52, gainWeeks: 104,
       launchWeeks: 52, launchPull: 2.5, launchJoin: 2, launchScore: [4, 8], launchShare: 1 / 3,
       sound: 0.9, fresh: 0.3, askDrop: 0.3, extraWeeks: 8, enough: 0.085, warnFrom: 0.5,
     },

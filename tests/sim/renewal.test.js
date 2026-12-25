@@ -5,7 +5,7 @@ import { makeCtx as simCtx } from '../../src/sim/registry.js';
 import { projectsSystem } from '../../src/sim/projects.js';
 import { maintenanceNeed, productAppeal, joinRate, salesForce, relaunchFor, marketSize } from '../../src/sim/products.js';
 import { ageing, relaunchLeft } from '../../src/sim/pace.js';
-import { renewalGap, renewalChoices, renewalGain, renewalSystem } from '../../src/sim/renewal.js';
+import { renewalChoices, renewalGain, renewalSystem } from '../../src/sim/renewal.js';
 import { EVENTS } from '../../src/data/events.js';
 import { runBot } from '../../src/sim/bots.js';
 import { game, addProduct, addStaff, dispatch, makeCtx } from './helpers.js';
@@ -88,8 +88,7 @@ describe('issue #3192: the office suggests one product to renew', () => {
     const { s } = offered();
     dispatch(s, { type: 'resolveDecision', choice: LATER });
     expect(s.projects).toEqual([]);
-    const gap = Math.ceil(renewalGap(s));
-    s.week += gap - 1;
+    s.week += R.gapWeeks - 1;
     renewalSystem(makeCtx(s));
     expect(s.pendingDecision).toBe(null);
     s.week += 1;
@@ -111,13 +110,17 @@ describe('issue #3192: the office suggests one product to renew', () => {
     expect(pr.version).toBe(1);
   });
 
-  it('asks sooner the more products there are, within bounds', () => {
-    const s = game();
-    expect(renewalGap(s)).toBe(R.gap[1]);
-    for (let i = 0; i < 20; i++) addProduct(s);
-    expect(renewalGap(s)).toBe(R.gapProducts / 20);
-    for (let i = 0; i < 20; i++) addProduct(s);
-    expect(renewalGap(s)).toBe(R.gap[0]);
+  it('names who would leave which project for it, and nobody while free people do it', () => {
+    const { s, people } = offered();
+    expect(s.pendingDecision.renewal.borrowed).toBe(null);
+    s.pendingDecision = null;
+    dispatch(s, { type: 'startProject', kind: 'refactor' });
+    const [big] = s.projects;
+    for (const p of s.staff) p.assignment = { type: 'support', targetId: null };
+    for (const p of people.slice(0, 2)) p.assignment = { type: 'project', targetId: big.id };
+    const [plan] = renewalChoices(s);
+    expect(plan.crewIds).toHaveLength(1);
+    expect(plan.borrowed).toEqual({ staffId: plan.crewIds[0], projectId: big.id });
   });
 
   it('waits in the ask queue for an answer, however long it takes, and one at a time', () => {
@@ -283,6 +286,31 @@ describe('issue #3192: a renewal is a second launch', () => {
     projectsSystem(makeCtx(s));
     expect(s.pendingDecision?.eventId).toBe('renewal_release');
     expect(pr.version).toBe(1);
+  });
+
+  it('says how many weeks of work "Drop it" loses: worked ones and extra ones, not the waiting', () => {
+    const s = game();
+    s.market.trend = 'steady';
+    const pr = old(s);
+    const { projectId } = dispatch(s, { type: 'startProject', kind: 'update', productId: pr.id });
+    const j = s.projects.find((x) => x.id === projectId);
+    addStaff(s, 'engineer', 'senior').assignment = { type: 'project', targetId: j.id };
+    const week = (effort) => {
+      const ctx = makeCtx(s);
+      ctx.weekEffort = { [j.id]: { features: effort, polish: 0, reliability: 0, novelty: 0 } };
+      ctx.weekStats = { [j.id]: { features: effort / 4, polish: 0, reliability: 0, novelty: 0 } };
+      projectsSystem(ctx);
+      s.week++;
+    };
+    week(0);
+    for (let i = 0; i < 3; i++) week(j.pointsNeeded / 3 + 1);
+    expect(s.pendingDecision.release.weeks).toBe(3);
+    week(5);
+    expect(j.renewal.worked).toBe(3);
+    dispatch(s, { type: 'resolveDecision', choice: EXTEND });
+    for (let i = 0; i < R.extraWeeks; i++) week(0.01);
+    week(0);
+    expect(s.pendingDecision.release.weeks).toBe(3 + R.extraWeeks);
   });
 
   it('nobody can keep working when nobody is on it', () => {

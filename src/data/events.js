@@ -1223,7 +1223,7 @@ const list = [
     choices: [
       { label: 'Agree', hint: 'The office puts free people on it. You can change who', effects: { renew: 'agree' }, outcome: '{product} gets a new version. Someone has already renamed the branch twice.' },
       { label: 'Another one', hint: 'Pick a different product', effects: { renew: 'other' }, outcome: '{product} it is. The office pretends that was its second choice all along.' },
-      { label: 'Not now', hint: 'Nothing is renewed. The office asks again in a few months', effects: { renew: 'later' }, outcome: 'Fine. {product} goes back to being a classic.' },
+      { label: 'Not now', hint: 'Nothing is renewed. The office asks again in a year', effects: { renew: 'later' }, outcome: 'Fine. {product} goes back to being a classic.' },
     ],
   },
   {
