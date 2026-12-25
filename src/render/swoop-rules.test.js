@@ -26,11 +26,39 @@ describe('which moments get a swoop', () => {
     const r = game();
     r.played('office_move');
     r.tick(SWOOP_GAP_S - 1);
-    expect(r.want('printer_jam')).toBe(false);
+    expect(r.want('goodbye')).toBe(false);
     expect(r.want('office_move')).toBe(true);
     expect(r.want('launch')).toBe(true);
     r.tick(1);
-    expect(r.want('printer_jam')).toBe(true);
+    expect(r.want('goodbye')).toBe(true);
+  });
+
+  it('films the printer a minute after any other shot, and starts the ten minutes for the others', () => {
+    for (const first of ['y2k', 'office_move', 'launch', 'launch_again', 'goodbye', 'first_alarm', 'ambition', 'training', 'growth_scene']) {
+      const r = game();
+      r.played(first);
+      r.tick(SCENE_GAP_S - 1);
+      expect(r.why('printer_jam')).toBe(`soon after ${first}`);
+      r.tick(1);
+      expect(r.why('printer_jam')).toBe(null);
+    }
+    const r = game();
+    r.played('printer_jam');
+    r.tick(SWOOP_GAP_S - 1);
+    expect(r.why('goodbye')).toBe('soon after printer_jam');
+  });
+
+  it('films the printer in the middle of its own scene, and never within a minute of another one', () => {
+    const r = game();
+    r.scene('coffee_machine_broke');
+    r.tick(SCENE_GAP_S - 1);
+    r.scene('printer_jam');
+    expect(r.why('printer_jam')).toBe('soon after a scene');
+    r.tick(1);
+    r.scene('printer_jam');
+    expect(r.why('printer_jam')).toBe(null);
+    // Its own scene holds back the others, filmed or not.
+    expect(r.why('first_alarm')).toBe('soon after a scene');
   });
 
   it('keeps a minute of play between a swoop and a training scene, either way round', () => {
@@ -88,8 +116,8 @@ describe('which moments get a swoop', () => {
     }
     r.setGame(2);
     r.played('launch_again');
-    expect(r.want('printer_jam')).toBe(true);
-    r.played('printer_jam');
+    expect(r.want('goodbye')).toBe(true);
+    r.played('goodbye');
     r.tick(300);
     expect(r.want('launch_again')).toBe(true);
   });
@@ -108,7 +136,7 @@ describe('which moments get a swoop', () => {
     const r = game();
     r.scene();   // an incident nobody staged
     expect(r.want('goodbye')).toBe(true);
-    for (const [first, wait] of [[() => r.played('printer_jam'), SWOOP_GAP_S], [() => r.played('training'), SCENE_GAP_S], [() => r.scene(true), SCENE_GAP_S]]) {
+    for (const [first, wait] of [[() => r.played('printer_jam'), SWOOP_GAP_S], [() => r.played('training'), SCENE_GAP_S], [() => r.scene('standup'), SCENE_GAP_S]]) {
       first();
       r.tick(wait - 1);
       expect(r.want('goodbye')).toBe(false);
@@ -125,15 +153,15 @@ describe('which moments get a swoop', () => {
 
   it('says what keeps a shot from playing, and nothing when it may', () => {
     const r = game();
-    expect(r.why('printer_jam')).toBe(null);
+    expect(r.why('goodbye')).toBe(null);
     r.played('launch');
     r.tick(SWOOP_GAP_S - 1);
     r.played('training');
-    expect(r.why('printer_jam')).toBe('soon after launch');
+    expect(r.why('goodbye')).toBe('soon after launch');
     expect(r.why('launch')).toBe('had it');
     r.tick(1);
-    expect(r.why('printer_jam')).toBe('soon after training');
-    r.scene(true);
+    expect(r.why('goodbye')).toBe('soon after training');
+    r.scene('standup');
     expect(r.why('goodbye')).toBe('soon after a scene');
   });
 
@@ -141,7 +169,7 @@ describe('which moments get a swoop', () => {
     const r = game();
     r.scene();   // the incident itself
     expect(r.want('first_alarm')).toBe(true);
-    for (const first of ['y2k', 'office_move','printer_jam', 'launch', 'launch_again', 'goodbye', 'ambition', 'training', 'growth_scene']) {
+    for (const first of ['y2k', 'office_move', 'printer_jam', 'launch', 'launch_again', 'goodbye', 'ambition', 'training', 'growth_scene']) {
       r.played(first);
       r.tick(SCENE_GAP_S - 1);
       expect(r.want('first_alarm')).toBe(false);
@@ -157,7 +185,7 @@ describe('which moments get a swoop', () => {
   it('films no worst incident within a minute of a staged scene, and lets smaller incidents pass', () => {
     const r = game();
     r.tick(10);
-    for (let i = 0; i < 5; i++) { r.scene(true); r.tick(1); }   // a staged scene, for as long as it lasts
+    for (let i = 0; i < 5; i++) { r.scene('standup'); r.tick(1); }   // a staged scene, for as long as it lasts
     r.tick(SCENE_GAP_S - 2);
     r.scene();
     expect(r.why('first_alarm')).toBe('soon after a scene');
@@ -167,7 +195,7 @@ describe('which moments get a swoop', () => {
     // A later launch waits for either.
     expect(r.why('launch_again')).toBe('soon after a scene');
     r.setGame(2);
-    r.scene(true);
+    r.scene('standup');
     expect(r.why('launch_again')).toBe('soon after a scene');
     r.setGame(3);
     expect(r.why('first_alarm')).toBe(null);
