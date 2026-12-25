@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import * as THREE from 'three';
 import { TREE_BEATS as B, TREE_POPS as POPS, TREE_SHOT as SHOT } from './ambition-beats.js';
-import { HEADS, sagAt, turnsFor } from './ambition-tree.js';
+import { HEADS, foldNeck, sagAt, turnsFor } from './ambition-tree.js';
 import { sidesOf, treeShot } from './swoop.js';
 
 describe("the treehouse's times", () => {
@@ -49,6 +49,23 @@ describe('whose turn it is', () => {
   it('manages without anybody', () => { expect(turnsFor(0)).toEqual([]); });
 });
 
+describe('a head without its neck', () => {
+  it('has a round chin, and keeps what is further out', () => {
+    // A neck from -3 to 2 cm, the chin it widens into, and a braid beside it.
+    const ring = (y, r, n = 12) => Array.from({ length: n }, (_, i) => [Math.cos((i * 2 * Math.PI) / n) * r, y, Math.sin((i * 2 * Math.PI) / n) * r]);
+    const points = [...ring(-0.03, 0.06), ...ring(0.01, 0.07), ...ring(0.04, 0.13), ...ring(0.1, 0.2), [0.2, -0.1, 0]].flat();
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(points.map(() => 0), 3));
+    foldNeck(g);
+    const at = (i) => new THREE.Vector3().fromBufferAttribute(g.attributes.position, i);
+    for (let i = 0; i < 36; i++) { expect(at(i).y).toBeGreaterThan(0.02); expect(at(i).y).toBeLessThan(0.046); }
+    expect(Math.hypot(at(0).x, at(0).z)).toBeLessThan(0.001);
+    expect(at(40).y).toBeCloseTo(0.1, 6);
+    expect(at(48).toArray()).toEqual([expect.closeTo(0.2, 6), expect.closeTo(-0.1, 6), 0]);
+  });
+});
+
 describe("the treehouse's close camera", () => {
   const at = { x: 3, z: -2, yaw: 0 }, star = { side: 0.95, deep: 1.35 };
   const see = (k, aspect = 16 / 9) => {
@@ -64,11 +81,12 @@ describe("the treehouse's close camera", () => {
     expect(Math.cos(b - view)).toBeGreaterThan(0.45);
     expect(Math.cos(view - yaw)).toBeGreaterThan(0.8);
     const last = see(keys.find((k) => k.t === SHOT.settle));
-    // Everything that has to be seen is in the upper two thirds: the heads under the deck, and the founder.
-    for (const [x, y, z] of [[0, 3.35, 0], [0, 1.05, 0], [0.8, 1.6, 0], [-0.8, 1.6, 0]]) {
+    // Everything that has to be seen is above the ending and under the game's bar: from the heads under the deck
+    // to the founder on top.
+    for (const [x, y, z] of [[0, 3.4, 0], [0, 1.05, 0], [0.8, 1.6, 0], [-0.8, 1.6, 0]]) {
       const p = last(x, y, z);
       expect(Math.abs(p.x)).toBeLessThan(0.6);
-      expect(p.y).toBeLessThan(1);
+      expect(p.y).toBeLessThan(0.74);
       expect(p.y).toBeGreaterThan(-1 / 3);
     }
     // On a phone held upright too, from side to side.

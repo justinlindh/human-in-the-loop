@@ -33,7 +33,7 @@ export function slotsOf({ a, b, view, right }) {
   const place = (angle, out, along, up) => [sin(angle) * out + cos(angle) * along, up, cos(angle) * out - sin(angle) * along];
   const window = (angle, along) => ({ kind: 'window', angle, at: place(angle, WINDOW.out, along * WINDOW.apart, WINDOW.up), yaw: angle + wrap(view - angle) * 0.45 + along * 0.16, down: WINDOW.down, roll: -along * 0.12, from: place(angle, IN.out, -along * 0.06, IN.up) });
   const roof = (side, deep, turn, up = ROOF.up) => ({ kind: 'roof', angle: view, at: place(view, deep, side, up), yaw: view + turn, down: 0.12, roll: -side * 0.2, from: place(view, -0.2, -side * 0.4, -0.42) });
-  const under = (angle, along) => ({ kind: 'under', angle, at: place(angle, UNDER.out, along, UNDER.up), yaw: angle + wrap(view - angle) * 0.6, down: -0.1, roll: PI, from: place(angle, -0.05, 0, 0.36) });
+  const under = (angle, along) => ({ kind: 'under', angle, at: place(angle, UNDER.out, along, UNDER.up), yaw: angle + wrap(view - angle) * 0.6, down: -0.1, roll: PI, from: place(angle, -0.32, -along * 0.5, 0.42) });
   // Alone in its window until the second one pushes it aside.
   const first = { ...window(a, 0), roll: 0 }, second = { ...window(b, 0), roll: 0 };
   return [
@@ -66,6 +66,25 @@ export function sagAt(t, turns = []) {
   return down + bump - up - hop;
 }
 
+// Folds the neck under a head up into its chin, which is then round and closed. geometry: a head's own, with the
+// neck's joint at its origin; anything further out than the chin (hair, a beard, a scarf) stays.
+const CHIN = { y: 0.045, r: 0.15, bulge: 0.022, foot: -0.03, neck: 0.078, widens: 0.85 };
+export function foldNeck(geometry) {
+  const { position: p, normal: n } = geometry.attributes;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.hypot(x, z);
+    if (y >= CHIN.y || r >= CHIN.r || r > CHIN.neck + CHIN.widens * (y - CHIN.foot)) continue;
+    // The tube closes toward its foot.
+    const k = clamp((y - CHIN.foot) / (CHIN.y - CHIN.foot)) ** 0.5, far = (r * k) / CHIN.r;
+    p.setXYZ(i, x * k, CHIN.y - CHIN.bulge * (1 - far * far), z * k);
+    if (n) { const s = 1 / Math.hypot(0.6 * far, 1); n.setXYZ(i, ((0.6 * x * k) / CHIN.r) * s, -s, ((0.6 * z * k) / CHIN.r) * s); }
+  }
+  p.needsUpdate = true;
+  if (n) n.needsUpdate = true;
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+}
+
 export function createTreeScene({ parent, copy }) {
   let house = null, heads = [], top = null, turns = [], slots = [], leaf = null, root = null;
   const q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), box = new THREE.Box3(), size = new THREE.Vector3();
@@ -82,6 +101,7 @@ export function createTreeScene({ parent, copy }) {
     char.update(0);
     let skull = null;
     char.root.traverse((o) => { if (HIDDEN.has(o.userData.part)) o.visible = false; if (o.userData.part === 'head') skull ??= o; });
+    if (skull && !skull.geometry.userData.shared) foldNeck(skull.geometry);
     char.root.position.set(0, 0, 0);
     char.root.updateMatrixWorld(true);
     box.setFromObject(skull ?? char.root, true).getSize(size);
@@ -119,8 +139,9 @@ export function createTreeScene({ parent, copy }) {
     const { char, mid, scale, half } = head, to = other ?? slot;
     q.setFromEuler(e.set(slot.down + (to.down - slot.down) * shift, slot.yaw + wrap(to.yaw - slot.yaw) * shift + turn, slot.roll + (to.roll - slot.roll) * shift, 'YXZ'));
     char.root.quaternion.copy(q);
-    // Out of a window it comes up first and out then, over the sill.
-    const window = slot.kind === 'window', out = window ? over((k - 0.3) / 0.7) : over(k), up = window ? over(k / 0.7) : out;
+    // Out of a window it comes up first and out then, over the sill; and down through the floor the same way,
+    // still behind the walls.
+    const window = slot.kind === 'window', turns = window || slot.kind === 'under', out = turns ? over((k - (window ? 0.3 : 0.5)) / (window ? 0.7 : 0.5)) : over(k), up = turns ? over(k / (window ? 0.7 : 0.55)) : out;
     const at = (i, u) => slot.at[i] + (to.at[i] - slot.at[i]) * shift + slot.from[i] * (1 - u);
     v.copy(mid).multiplyScalar(scale).applyQuaternion(q);
     // A lot of hair would be in the wall, the way the head is turned: it leans out a little further.
@@ -195,7 +216,8 @@ export function createTreeScene({ parent, copy }) {
   function dispose() { end(); leaf?.geometry.dispose(); leaf = root = null; }
   return {
     id: 'people', beats: BEATS, start, step, settle, end, dispose,
-    places: { star: { side: 0.95, deep: 1.35 }, look: { side: 0, deep: 0 }, least: 0, most: 3, extras: HEADS },
+    // The founder stands to one side of the windows in the picture, and looks at the tree.
+    places: { star: { side: 0.95, deep: 1.35 }, look: { side: -0.95, deep: -1.35 }, least: 0, most: 3, extras: HEADS },
     hits: [[BEATS.creak, 1.2], [BEATS.top, 0.6]],
     // Checks: the heads as they are now, [{ who, slot, root, half }], the founder's last.
     get heads() { return [...heads.map((h, who) => ({ who, h })), ...(top ? [{ who: 'top', h: top }] : [])].filter(({ h }) => h.char.root.visible).map(({ who, h }) => ({ who, root: h.char.root, half: h.half })); },

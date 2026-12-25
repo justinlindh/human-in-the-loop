@@ -23,6 +23,7 @@ import { createGrowthScenes } from './growth-scene.js';
 import { createMillion } from './million.js';
 import { createAmbitionScenes } from './ambition-scene.js';
 import { createRocketScene } from './ambition-rocket.js';
+import { createTreeScene } from './ambition-tree.js';
 import { bodyGeometry, trimGeometry } from './agents.js';
 import { askSwoop } from './swoop.js';
 import { createNameplates } from './nameplates.js';
@@ -261,8 +262,9 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     traceLine(r.id, what, { from: tempLabel(old), to: tempLabel(v), by });
   }
 
+  const characterOf = (s) => createCharacter(s.appearance, ROLE_COLORS[s.role], { role: s.role, seed: s.id, voice: s.voice?.set, wardrobe: wardrobeEra(lastState) });
   function makeRec(s) {
-    const char = createCharacter(s.appearance, ROLE_COLORS[s.role], { role: s.role, seed: s.id, voice: s.voice?.set, wardrobe: wardrobeEra(lastState) });
+    const char = characterOf(s);
     if (!charShadows) char.setShadows(false);
     char.pickProxy.userData.staffId = s.id;
     group.add(char.root);
@@ -2274,7 +2276,10 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   });
   const ambition = createAmbitionScenes({
     office, recs, walkTo, parent: group, spotlights, busy: (r) => !!r.temp, sinceStaged: () => playTime - stagedAt,
-    scenes: { growth: createRocketScene({ parent: group, low, agent: () => ({ body: bodyGeometry(low()), trim: trimGeometry(low()) }) }) },
+    scenes: {
+      growth: createRocketScene({ parent: group, low, agent: () => ({ body: bodyGeometry(low()), trim: trimGeometry(low()) }) }),
+      people: createTreeScene({ parent: group, copy: ({ staff: s }) => characterOf(s) }),
+    },
     getYaw: () => rig?.yaw ?? Math.PI / 4,
     clear: () => !standup && floorFree(),
     makeWay: () => { if (floorFree()) cutStandup(); },

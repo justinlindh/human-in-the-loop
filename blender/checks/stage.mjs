@@ -295,6 +295,20 @@ const SPECS = {
       share('filmFace', 'face within 75 deg of the close camera', (x) => (x.film?.faceCam ?? 180) <= 75, 0.8),
     ] }],
   ])),
+  // The treehouse: the founder looks up at it from beside the windows, and whoever watches cheers at the end.
+  // The heads in it are measured in src/render/ambition-tree.test.js.
+  'ambition.tree_look': { moment: 'ambition', scenario: 'ambition_tree', beat: 'heads', role: 'star', rules: [
+    filmed,
+    share('atTree', 'face within 45 deg of the tree', (x) => x.targetAngle <= 45, 0.9),
+    share('framed', 'some of them in the picture', (x) => (x.film?.framed ?? 0) >= 0.2, 0.8),
+  ] },
+  'ambition.tree_crowd': { moment: 'ambition', scenario: 'ambition_tree', beat: 'cheer', role: 'watcher', rules: [
+    filmed,
+    share('celebrating', 'both arms up', (x) => x.anim === 'celebrate', 0.95),
+    share('beaming', 'a beaming face', (x) => x.face === 'beaming', 0.95),
+    share('filmFace', 'face within 75 deg of the close camera', (x) => (x.film?.faceCam ?? 180) <= 75, 0.8),
+    share('filmVisible', 'body >= 50% unblocked from the close camera, past the others', (x) => (x.film?.visible ?? 0) >= 0.5, 0.6),
+  ] },
   // The same without the close camera: turned to the player's own view.
   'ambition.calm': { moment: 'ambition', scenario: 'ambition_calm', beat: 'cheer', role: 'star', rules: [
     share('celebrating', 'both arms up', (x) => x.anim === 'celebrate', 0.95),
@@ -768,6 +782,7 @@ const SCENARIOS = {
   million_hq: { moment: 'million', query: 'mock=hq', patch: {}, seconds: 22, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupMillion(R, S)" },
   // The closing scene of what the company is for (ambition-scene.js): the rocket, filmed close and from above.
   ...Object.fromEntries([['ambition', 'floor', true], ['ambition_hq', 'hq', true], ['ambition_calm', 'hq', false]].map(([id, mock, close]) => [id, { moment: 'ambition', query: `mock=${mock}`, patch: {}, seconds: 30, setup: `window.__advance(120); await (await import('/src/render/checks.js')).setupAmbition(R, S, { close: ${close} })` }])),
+  ambition_tree: { moment: 'ambition', query: 'mock=hq', patch: {}, seconds: 30, setup: "window.__advance(120); await (await import('/src/render/checks.js')).setupAmbition(R, S, { id: 'people' })" },
   // Promotions, career paths and legends at their own desk (growth-scene.js).
   growth_path: { moment: 'growth_scene', query: 'mock=floor', patch: {}, seconds: 9, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupGrowthScene(R, S)" },
   growth_legend: { moment: 'growth_scene', query: 'mock=floor', patch: {}, seconds: 10, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupGrowthScene(R, S, { kind: 'legend', nth: 1 })" },
