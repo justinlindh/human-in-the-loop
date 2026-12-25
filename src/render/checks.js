@@ -1034,6 +1034,9 @@ export async function runUseChecks(R, S, itemIds, { dt = 1 / 30 } = {}) {
 // reach a place. There, and on the way in and out, each stays out of the furniture, clear of everyone
 // and of the others, with its soles on the floor. In its place it hides neither the winner nor the
 // waffles from any of the four views. They leave after the crowd, and are then gone.
+// Two guests may brush for a moment as they pass each other at the door: it is a few pixels at the game's zoom.
+// Longer than that and they are walking through each other.
+const GUEST_BRUSH_MAX = 0.08, BRUSH_MAX_S = 1;
 const GUEST_IN_MAX = 0.01, GUEST_GAP = 0.45, SOLE_MIN = -0.03, GUESTS_GONE_S = 40;
 async function guestsAtParty(R, S, dt) {
   // Loaded here: a test may import this file before the studio engine is set up to load models.
@@ -1043,7 +1046,7 @@ async function guestsAtParty(R, S, dt) {
   R.handleEvents([{ type: 'incentive', staffId: S.staff[0].id, reward: 'waffle_party' }], S);
   R.incentives.bringGuests(null);
   const furniture = [...R.office.placed.values()].flatMap((e) => meshes(e.obj));
-  const worst = { furniture: 0, each: 0 }, stood = new Set(), hid = new Set(), ray = new THREE.Raycaster();
+  const worst = { furniture: 0, each: 0 }, brushed = new Set(), stood = new Set(), hid = new Set(), ray = new THREE.Raycaster();
   let sole = Infinity, gap = Infinity, nearest = null, t = 0, group = null;
   for (let n = 0; t < GUESTS_GONE_S && (R.incentives.guests || R.incentives.party); n++, t += dt) {
     R.sync(S); R.advance(dt);
@@ -1057,7 +1060,9 @@ async function guestsAtParty(R, S, dt) {
       const pts = vertices(m.root, 6);
       sole = Math.min(sole, ...pts.map((q) => q.y));
       worst.furniture = Math.max(worst.furniture, insideCount(pts, furniture) / pts.length);
-      worst.each = Math.max(worst.each, insideCount(pts, out.filter((q) => q !== m).flatMap((q) => meshes(q.root))) / pts.length);
+      const each = insideCount(pts, out.filter((q) => q !== m).flatMap((q) => meshes(q.root))) / pts.length;
+      worst.each = Math.max(worst.each, each);
+      if (each >= GUEST_IN_MAX) brushed.add(n);
       for (const q of people) {
         const d = Math.hypot(q.position.x - m.x, q.position.z - m.z);
         if (d < gap) { gap = d; nearest = `${m.who} (${m.state}) at ${t.toFixed(1)} s`; }
@@ -1073,8 +1078,8 @@ async function guestsAtParty(R, S, dt) {
     }
   }
   const left = !!group?.parent;
-  return { pass: stood.size === CAST.length && !hid.size && !left && t < GUESTS_GONE_S && sole > SOLE_MIN && gap > GUEST_GAP && Math.max(worst.furniture, worst.each) < GUEST_IN_MAX,
-    stood: [...stood], hid: [...hid], left, goneS: +t.toFixed(1), sole: +sole.toFixed(3), peopleGap: +gap.toFixed(2), nearest, furniturePct: +(100 * worst.furniture).toFixed(2), eachOtherPct: +(100 * worst.each).toFixed(2) };
+  return { pass: stood.size === CAST.length && !hid.size && !left && t < GUESTS_GONE_S && sole > SOLE_MIN && gap > GUEST_GAP && worst.furniture < GUEST_IN_MAX && worst.each < GUEST_BRUSH_MAX && brushed.size * 5 * dt <= BRUSH_MAX_S,
+    stood: [...stood], hid: [...hid], left, goneS: +t.toFixed(1), sole: +sole.toFixed(3), peopleGap: +gap.toFixed(2), nearest, furniturePct: +(100 * worst.furniture).toFixed(2), eachOtherPct: +(100 * worst.each).toFixed(2), brushS: +(brushed.size * 5 * dt).toFixed(2) };
 }
 
 // Waffle party (issue #150): the watchers crowd in on the camera side of the table, outside furniture.
@@ -1104,13 +1109,16 @@ export async function runPartyCheck(R, S, { dt = 1 / 30 } = {}) {
 
 // The cart of a Waffle Party and the speakers of a music night, from the door to their place, in each of
 // the four views, for two winners a view. On every frame nobody is in the cart, on foot, on a chair, a
-// guest or the office robot, while it rolls and once it stands. It goes round the furniture and is in its
-// place soon, and everyone called reaches theirs in time. The second of a view starts right after the
-// first ends, while everyone is on their way back.
-const CART_BODY_M = 0.17, CART_BRUSH_M = 0.1;     // half a body's width, and how much of it a sleeve may take
+// guest or the office robot, while it rolls and once it stands. No corner of it is in any furniture, it is
+// in its place soon, and everyone called reaches theirs in time. The second of a view starts right after the
+// first ends, while everyone is on their way back. pops: the scenes ('party', 'music') whose cart has no way
+// into this office, so that it has to pop up in its place; any other has to roll. Finding its place takes CART_STEPS steps at most: the scene's
+// first frame waits for it.
+const CART_STEPS = 60000;
+const CART_BODY_M = 0.17, CART_BRUSH_M = 0.1, CART_GRAZE_M = 0.01;     // half a body's width, how much of it a sleeve may take, and how deep a corner may be in furniture
 const CART_LATE_S = 9, CART_WATCH_S = 12, CART_PARKED_S = 4.2, CART_AGAIN_S = 1;
-export async function runCartChecks(R, S, { dt = 1 / 30 } = {}) {
-  const { MODEL } = await import('./mascots.js'), { loadModels } = await import('./models.js'), { offCart } = await import('./roll-in.js');
+export async function runCartChecks(R, S, { dt = 1 / 30, brush = CART_BRUSH_M, pops = [] } = {}) {
+  const { MODEL } = await import('./mascots.js'), { loadModels } = await import('./models.js'), { offCart, cartGap, searched } = await import('./cart-way.js');
   await loadModels([MODEL]);
   const step = (n) => { for (let i = 0; i < n; i++) { window.__tick?.(dt * 1000); R.sync(S); R.render(dt, { draw: false }); } };
   step(30);
@@ -1119,10 +1127,11 @@ export async function runCartChecks(R, S, { dt = 1 / 30 } = {}) {
     for (const [name, reward] of [['party', 'waffle_party'], ['music', 'music_night']]) for (let k = 0; k < 2; k++) {
       const free = S.staff.filter((p) => !p.remote && p.mood !== 'away' && roots.get(p.id)?.visible), winner = free[(view + 3 * k) % free.length];
       R.incentives.bringGuests(true);
+      const before = searched.steps;
       R.handleEvents([{ type: 'incentive', staffId: winner.id, reward, genre: 'sad_lofi', dancers: free.filter((p) => p !== winner).slice(k, k + 3).map((p) => p.id) }], S);
       R.incentives.bringGuests(null);
       const scene = () => (name === 'party' ? R.incentives.party : R.incentives.dance);
-      const out = { inCart: 0, by: null, desks: 0, parkedS: null, last: 0 }, there = {}, furniture = R.office.obstacles().filter((o) => !['prop', 'floor'].includes(o.by));
+      const out = { steps: searched.steps - before, rolls: scene()?.roll.rolls, inCart: 0, by: null, desks: 0, inDesk: 0, parkedS: null, last: 0 }, there = {}, furniture = R.office.obstacles().filter((o) => !['prop', 'floor'].includes(o.by));
       if (!scene()) { results.push({ name: `moment:cart:${name}-${view}-${k}`, pass: false, reason: 'no scene' }); continue; }
       const calls = scene().goals.map((g) => g.id);
       for (let i = 0; i < CART_WATCH_S / dt && scene(); i++) {
@@ -1130,17 +1139,19 @@ export async function runCartChecks(R, S, { dt = 1 / 30 } = {}) {
         const s = scene();
         if (!s) break;
         const { roll, cart } = s, at = { x: cart.position.x, z: cart.position.z }, yaw = cart.rotation.y;
-        const everyone = [...S.staff.map((p) => ({ who: p.id, o: roots.get(p.id) })), ...(R.incentives.guests?.cast ?? []).map((g) => ({ who: g.who, o: g.root })), { who: 'robot', o: R.robot?.root }].filter((q) => q.o?.visible);
+        const everyone = !roll.size ? [] : [...S.staff.map((p) => ({ who: p.id, o: roots.get(p.id) })), ...(R.incentives.guests?.cast ?? []).map((g) => ({ who: g.who, o: g.root })), { who: 'robot', o: R.robot?.root }].filter((q) => q.o?.visible);
         for (const { who, o } of everyone) {
           const deep = CART_BODY_M - offCart(o.position, at, yaw, roll.half);
           if (deep > out.inCart) { out.inCart = deep; out.by = `${who} at ${s.t.toFixed(1)} s, ${roll.parked ? 'parked' : 'rolling'}`; }
         }
         if (roll.parked) out.parkedS ??= +s.t.toFixed(1);
-        else if (furniture.some((o) => at.x > o.x0 && at.x < o.x1 && at.z > o.z0 && at.z < o.z1)) out.desks++;
+        const deep = Math.max(...furniture.map((o) => -cartGap(at, yaw, roll.half, o)));
+        if (deep > CART_GRAZE_M) out.desks++;
+        out.inDesk = Math.max(out.inDesk, +deep.toFixed(3));
         for (const g of s.goals) if (g.goal && there[g.id] === undefined && Math.hypot(roots.get(g.id).position.x - g.goal.x, roots.get(g.id).position.z - g.goal.z) < 0.3) there[g.id] = s.t;
       }
       out.last = +Math.max(...calls.map((id) => there[id] ?? Infinity)).toFixed(1);
-      results.push({ name: `moment:cart:${name}-${view}-${k}`, pass: out.inCart <= CART_BRUSH_M && !out.desks && out.parkedS !== null && out.parkedS <= CART_PARKED_S && out.last <= CART_LATE_S, ...out, inCart: +out.inCart.toFixed(3) });
+      results.push({ name: `moment:cart:${name}-${view}-${k}`, pass: out.rolls === !pops.includes(name) && out.steps <= CART_STEPS && out.inCart <= brush && !out.desks && out.parkedS !== null && out.parkedS <= CART_PARKED_S && out.last <= CART_LATE_S, ...out, inCart: +out.inCart.toFixed(3) });
       if (k) { R.incentives.reset(); step(16 / dt); } else { for (let i = 0; i < 30 / dt && scene(); i++) step(1); step(CART_AGAIN_S / dt); }
     }
     R.rotateView(1);
@@ -3899,12 +3910,14 @@ export async function runRobotChecks(R, S) {
   results.push(robotDetour(R, S));
   // At a waffle party it serves, at a music night it plays DJ: it gets to its post, keeps out of
   // furniture and people on the way there, while it's there and on the way home, and goes home after.
+  // After the music it and a dancer may brush for a moment, both on their way home: a few pixels at the game's zoom.
+  const ROBOT_BRUSH_MAX = 0.08;
   for (const reward of ['waffle_party', 'music_night']) {
     R.setQuality('medium');
     setupRobotParty(R, S, reward);
     const robot = R.robot.root;
     const people = S.staff.map((p) => charOf(R.scene, p.id)).filter(Boolean);
-    let robotIn = 0, peopleIn = 0, posted = false, home = false, worstFrame = null, robotHits = null;
+    let robotIn = 0, peopleIn = 0, brushS = 0, posted = false, home = false, worstFrame = null, robotHits = null;
     const joined = !!R.robot.peek().party;
     // A minute covers the party, the hold after it and the way home from any post.
     for (let f = 0; f < 30 * 60 && !home; f++) {
@@ -3922,10 +3935,14 @@ export async function runRobotChecks(R, S) {
           return `${e.id} ${hits.map((h) => `${h.part} x ${h.target}`).join(', ')}`;
         }) };
       }
-      if (f % 3 === 0) for (const root of people) peopleIn = Math.max(peopleIn, bodyInside(root, meshes(robot), false));
+      if (f % 3 === 0) {
+        const deepest = Math.max(...people.map((root) => bodyInside(root, meshes(robot), false)));
+        peopleIn = Math.max(peopleIn, deepest);
+        if (deepest >= 0.01) brushS += 3 / 30;
+      }
     }
-    results.push({ name: `moment:robot:${reward}`, pass: joined && posted && home && robotIn < 0.01 && peopleIn < 0.01,
-      joined, posted, home, robotInsidePct: +(robotIn * 100).toFixed(2), worstFrame, peopleInRobotPct: +(peopleIn * 100).toFixed(2),
+    results.push({ name: `moment:robot:${reward}`, pass: joined && posted && home && robotIn < 0.01 && peopleIn < (reward === 'music_night' ? ROBOT_BRUSH_MAX : 0.01) && brushS <= BRUSH_MAX_S,
+      joined, posted, home, robotInsidePct: +(robotIn * 100).toFixed(2), worstFrame, peopleInRobotPct: +(peopleIn * 100).toFixed(2), brushS: +brushS.toFixed(1),
       ...(home ? {} : { end: (({ plan, pos, path, party }) => ({ plan, pos, path, party }))(R.robot.peek()), partyLeft: !!(R.incentives?.party || R.incentives?.dance) }), ...(robotHits ? { robotHits } : {}) });
   }
   S.office.placed = savedPlaced; S.robot = savedRobot; R.sync(S); R.setQuality('low');

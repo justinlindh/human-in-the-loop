@@ -568,7 +568,7 @@ export function alarmShot({ stars, yaw, ok = () => true, fly = () => true }) {
 // The closing scene of what the company is for (ambition-beats.js has its times). For the rocket: the two at
 // the button, the press, then low at the rocket's foot, and out until it and everybody round it stand in the
 // upper two thirds of the picture, where the camera stays and drifts.
-const AIMS = [0.05, -0.15, -0.3, -0.45], EDGE = 0.72, STAR_HEAD = 0.29;   // EDGE: of the way from the middle of a wide picture to its side; STAR_HEAD: metres, hair and all
+const AIMS = [0.05, -0.15, -0.3, -0.45], EDGE = 0.72, STAR_HEAD = 0.29, UPRIGHT_AIM = 0.6;   // UPRIGHT_AIM: metres to the prop's side; EDGE: of the way from the middle of a wide picture to its side; STAR_HEAD: metres, hair and all
 // at: the piece's middle; strip: where its cable starts, on the floor; yaw, flip and layout: ambition-scene.js's
 // arrange(); ok(pos, target) as in againShot. -> { keys, tidy } or null; tidy: 2 where nothing tall stands
 // in the side of any picture, 1 where nothing does in the last one, else 0.
@@ -601,7 +601,11 @@ export function rocketShot({ at: c, strip, yaw, flip = 1, layout: { star, prop }
     const wide = at(over, far, 1.5), end = at(over + (over < 0 ? -0.9 : 0.9), far * 0.98, 1.65), all = at(0.15 + over * 0.7, 0, 0.72);
     if (![wide, end].every((p) => ok(p, nose) && ok(p, two)) || (tidy && !(open(wide, all, fov) && open(end, all, fov)))) continue;
     // The drift is tested as if it took a second: it is slow, and nearly straight.
-    const out = `${far} ${over}`, tail = { t: ROCKET.seconds, pos: end, look: all, fov };
+    // A window taller than it is wide has the prop's side in its middle, so what the prop says is not cut off.
+    const upright = at(UPRIGHT_AIM + over * 0.7, 0, 0.72), last = (pos) => ({
+      pos, look: all, fov, view: (aspect) => (aspect < 1 ? { pos, look: upright, fov: (Math.atan(lensHalf(fov, aspect)) * 360) / PI } : null),
+    });
+    const out = `${far} ${over}`, tail = { t: ROCKET.seconds, ...last(end) };
     if (!free(`drift ${out}`, [{ ...tail, t: 0, pos: wide }, { ...tail, t: 1 }], 0, 1)) continue;
     for (const [deep, y] of [[2.2, 1.05], [1.9, 1.25], [1.7, 1.5]]) for (const [side, low] of [[-0.6, 1.9], [-0.9, 1.8], [-0.4, 1.8], [-0.2, 1.8], [-0.1, 2.1]]) {
       const first = at(mid + 0.15, star.deep + deep, y), near = at(mid + 0.05, star.deep + deep - 0.45, y + 0.04), foot = at(side, low, 0.34);
@@ -618,8 +622,8 @@ export function rocketShot({ at: c, strip, yaw, flip = 1, layout: { star, prop }
         { t: ROCKET.look, pos: at(side + 0.02, low + 0.05, 0.36), look: [up[0], 1.35, up[2]], fov: 62 },
         { t: ROCKET.cable, pos: back, look: cord, fov: 46 },
         { t: ROCKET.land, pos: held, look: drop, fov: 46 },
-        { t: ROCKET.wide, pos: wide, look: all, fov },
-        { t: ROCKET.settle, pos: at(over + 0.06, far, 1.51), look: all, fov },
+        { t: ROCKET.wide, ...last(wide) },
+        { t: ROCKET.settle, ...last(at(over + 0.06, far, 1.51)) },
       ];
       const ins = [[OVERHEAD], [OVERHEAD, above(lead, ROCKET.in - ROCKET.over)]];
       const n = ins.findIndex((into, i) => free(`in ${i} ${deep}`, [...into, ...body], 0, ROCKET.press));

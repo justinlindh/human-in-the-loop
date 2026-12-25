@@ -34,6 +34,10 @@ export const GROUPS = {
   'cart-garage': ['garage:moment:cart:'],
   cart: ['moment:cart:'],
   'cart-hq': ['hq:moment:cart:'],
+  'cart-table': ['table:moment:cart:'],
+  'cart-plants': ['plants:moment:cart:'],
+  'cart-doorway': ['doorway:moment:cart:'],
+  'cart-shut': ['shut:moment:cart:'],
   growth_scene: ['moment:growth_scene:'],
   'growth_scene-hq': ['hq:moment:growth_scene:'],
   'growth_scene-dotcom': ['dotcom:moment:growth_scene:'],
@@ -51,7 +55,12 @@ export const GROUPS = {
 // Groups that open their own scene; every other registered group runs on a fresh floor-office page.
 export const OWN_PAGE = Object.keys(OWN_PAGES);
 
-export const mainGroups = (groups) => Object.keys(groups).filter((g) => !OWN_PAGE.includes(g));
+// Groups whose page never takes ?rig=1, so both variants play them identically.
+export const SHARED = OWN_PAGE.filter((g) => !OWN_PAGES[g].rig);
+// The shared groups a --split run of one variant leaves to the other: they alternate between the two.
+export const leftToOther = (rig) => SHARED.filter((_, i) => i % 2 === (rig ? 0 : 1));
+
+export const mainGroups = (groups) =>Object.keys(groups).filter((g) => !OWN_PAGE.includes(g));
 
 // The groups that were wanted but produced no case at all: a group registered without a runner, or a
 // runner that returned nothing. `resultsBy` maps a group to the cases it returned.

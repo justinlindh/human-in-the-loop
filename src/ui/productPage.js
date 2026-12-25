@@ -5,6 +5,7 @@ import { h, fmtMoney } from './dom.js';
 import { B } from '../sim/balance.js';
 import { roleName } from './content.js';
 import { portrait, confirmButton } from './widgets.js';
+import { releaseBlock } from './releaseStats.js';
 import { ownerLine, productMoney, productTrend, weekMoney } from './panels/yourProducts.js';
 import { assignmentText, projectLabel } from './panels/common.js';
 import { STRAIN_WARN, strainOf } from './v2content.js';
@@ -189,8 +190,10 @@ export function createProductPage(ctx) {
           h('span', null, `${p.boxed ? 'Copies out' : 'Customers'}: ${num(p.boxed?.installed ?? p.customers)}, `,
             h(`span.hud-trend${net < 0 ? '.hud-losing' : ''}`, { text: trend(net) })),
           h('span', { text: down[0].toUpperCase() + down.slice(1) })),
-        week(s, p), ...staffed.map((c) => helpers(s, c, redraw)), list]).filter(Boolean),
-      p.scoreReason ? h('p.scorereason', { text: `v${p.version} scored ${p.score.toFixed(1)}. ${p.scoreReason.text}.` }) : null,
+        week(s, p), releaseBlock(p, s), ...staffed.map((c) => helpers(s, c, redraw)), list]).filter(Boolean),
+      // An update's stats carry the reason with its score.
+      p.scoreReason && !p.release?.before ? h('p.scorereason', { text: `v${p.version} scored ${p.score.toFixed(1)}. ${p.scoreReason.text}.` }) : null,
+      o ? releaseBlock(p, s) : null,
       ownerLine(s, p),
       actions(ctx, s, p, leave),
       h('button.btn.hud-pmore',{ type: 'button', text: 'More about this product', onclick: () => leave('reports', { productId: p.id }) }),
