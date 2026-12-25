@@ -170,7 +170,6 @@ export function createQuestion({ root, choose, onPreview, resolutionFor = () => 
     });
     const model = d.eventId === 'mission_statement' ? cardModel(s, d, views.map(rightAway)) : null;
     ambition = model ? createAmbitionChoices(model.ambitions, model) : null;
-    el.classList.toggle('amb-ask', !!ambition);
     if (ambition) { buttons = ambition.buttons; buttons.forEach(listen); }
     look = agreeBtn = null;
     let foot = null;
