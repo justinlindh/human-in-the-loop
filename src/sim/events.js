@@ -22,8 +22,9 @@ import { eraOnlyAllowsText, eraAtLeast, currentEra, eraIndex } from './eras.js';
 import { openEventPrompt, promptSlotFree } from './prompts.js';
 import { deliversAsMail, mailSlotFree, openEventMail, mailEventNotice } from './mail.js';
 import { preinternetChoiceReason } from './boxed.js';
-import { askQueueOn, queueDecision, queuePrompt, queueEventLetter, defaultChoiceOf, isEmergency, mustAsk } from './asks.js';
-import { sensibleValue, founderCall, playedQuietly, takesOffJob, LEAST_BAD } from './value.js';
+import { askQueueOn, queueDecision, queuePrompt, queueEventLetter, defaultChoiceOf, isEmergency, mustAsk, cardWaiting } from './asks.js';
+import { sensibleValue, founderCall, playedQuietly, takesOffJob, costsMoney, LEAST_BAD } from './value.js';
+import { paceOn } from './pace.js';
 import { asksFirst, firstAskWaiting, noteFirstAskSeen } from './first-asks.js';
 import { cashWarning } from './needs.js';
 import { decisionSize } from './sizes.js';
@@ -285,6 +286,7 @@ export function eligibleEvents(state) {
     || (lastPauseWeek(state) !== undefined && state.week - lastPauseWeek(state) < B.decisionGapWeeks);
   return Object.values(EVENTS).filter((ev) => ev.random && !(grace && ev.choices)
     && (state.flags[`cd_${ev.id}`] ?? -1) <= state.week
+    && !(ev.paceWaits && paceOn() && cardWaiting(state, ev.id))
     && eventFitsEra(state, ev)
     && (!ev.funding || ev.funding === (state.founding?.funding ?? 'bootstrapped'))
     && ev.when(state, h)
@@ -482,13 +484,24 @@ export function carefulChoice(state, ev, open, subjectId = null) {
 const officeChoices = (state, ev, subjectId) => ev.choices.map((c, i) => i)
   .filter((i) => !choiceBlocker(state, ev.choices[i], subjectId) && !takesOffJob(state, playedQuietly(ev.choices[i]), subjectId));
 
+// Under B.pace the office pays only when it has to: when its pick costs money, it takes the best of the choices that
+// cost nothing instead. It keeps its pick when there are none, or when they are all the founder's call.
+function withoutPaying(state, ev, choice, open, subjectId) {
+  const pays = (i) => costsMoney(playedQuietly(ev.choices[i]));
+  if (!paceOn() || !Number.isInteger(choice) || !pays(choice)) return choice;
+  const free = open.filter((i) => !pays(i));
+  const best = free.length ? carefulChoice(state, ev, free, subjectId) : choice;
+  return free.includes(best) ? best : choice;
+}
+
 // What happens to a question the player saw and left: `index`, unless that takes someone off a job; then the
 // office picks.
 export function unansweredChoice(state, ev, index, subjectId) {
-  if (!Number.isInteger(index) || !takesOffJob(state, ev.choices[index].effects, subjectId)) return index;
+  if (!Number.isInteger(index)) return index;
   const open = officeChoices(state, ev, subjectId);
+  if (!takesOffJob(state, ev.choices[index].effects, subjectId)) return withoutPaying(state, ev, index, open, subjectId);
   const choice = carefulChoice(state, ev, open, subjectId);
-  return open.includes(choice) ? choice : open[0] ?? null;
+  return withoutPaying(state, ev, open.includes(choice) ? choice : open[0] ?? null, open, subjectId);
 }
 
 // The Yak line an event has for playing out by itself, sent when its question went unseen and it happened anyway.
@@ -511,7 +524,7 @@ function resolveQuietly(ctx, ev, subjectId, own = null) {
   const safeDefault = notice || !founderCall(state, ev.choices[defaultChoiceOf(ev)] ?? {}, subjectId);
   const preferred = ev.quiet === 'pick' && !repeat ? pick(ctx.rng, open)
     : (ev.quiet || repeat) && safeDefault ? defaultChoiceOf(ev) : carefulChoice(state, ev, open, subjectId);
-  const choice = open.includes(preferred) ? preferred : open[0];
+  const choice = withoutPaying(state, ev, open.includes(preferred) ? preferred : open[0], open, subjectId);
   const c = ev.choices[choice];
   if (ev.marks) state.flags[ev.marks] = state.week;
   const vars = own ?? decisionVars(state, ctx.rng, subjectId);

@@ -8,6 +8,7 @@ import { firstAskMissed, waitsUntilSeen } from './first-asks.js';
 import { openEventPrompt, openQueuedStaffPrompt } from './prompts.js';
 import { openEventMail, sendTemplate } from './mail.js';
 import { applyEffects } from './effects.js';
+import { paceOn } from './pace.js';
 
 // The ask queue (#1639): with B.pacing.askQueue on, decisions, Yak prompts and letters wait here as candidates
 // instead of opening, and the attention clock (or a bot) presents them one at a time. Off, nothing reaches it.
@@ -21,16 +22,17 @@ export const isEmergency = (ev) => (EMERGENCY_KINDS.has(ev.kind) && ev.emergency
 const decisionPriority = (ev) => (isEmergency(ev) ? 'emergency' : 'normal');
 const RANK = { emergency: 0, normal: 1, low: 2 };
 
-// A choice only the player can make (`noExpire` or `waits` in its data): it goes ahead of everyday questions and
-// never expires, goes stale or counts toward the cap.
-export const mustAsk = (ev) => !!(ev?.noExpire || ev?.waits);
+// A choice only the player can make (`noExpire` or `waits` in its data, or `paceWaits` under B.pace): it goes ahead of
+// everyday questions and never expires, goes stale or counts toward the cap.
+const noExpire = (ev) => !!(ev?.noExpire || (ev?.paceWaits && paceOn()));
+export const mustAsk = (ev) => noExpire(ev) || !!ev?.waits;
 // The first ask of an `untilSeen` event is one too: it was queued without an expiresWeek, and later ones have it.
 export function needsAnswer(ask) {
   const ev = EVENTS[ask.ref?.eventId];
   return mustAsk(ev) || (ev?.firstAsk === 'untilSeen' && ask.expiresWeek === null);
 }
 // Whether the attention clock may open it early above 1x.
-export const opensEarly = (ask) => !!EVENTS[ask.ref?.eventId]?.noExpire;
+export const opensEarly = (ask) => noExpire(EVENTS[ask.ref?.eventId]);
 // A question only worth asking around the time it is raised (`dated` in its data): it goes ahead of everyday ones and
 // the cap leaves it alone, but it can still run out.
 export const isDated = (ask) => !!EVENTS[ask.ref?.eventId]?.dated;

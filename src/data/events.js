@@ -35,6 +35,7 @@ const QUIET_TEST_CHOICES = [
 // quietLine: { channel, text, important } replaces the usual Yak line of a quiet event; Yak never drops an important one.
 // quiet: 'notice': news, not a question. It always takes its default choice and its quietLine tells the player.
 // noExpire: the question waits until the player answers, and may open early above 1x. waits: it waits too, but never opens early.
+// paceWaits: as noExpire, but only with B.pace on.
 // alwaysCard: a roll always brings it to the player as a question, never settled quietly; it can still run out.
 // firstAsk: 'always' | 'whenQuiet' | 'untilSeen': a question until the player has seen it once in this company (listed in first-asks.js).
 // dated: it goes ahead of everyday questions and a full queue never drops it; it can still run out (listed in dated-asks.js).
@@ -436,7 +437,7 @@ const list = [
     ],
   },
   {
-    id: 'big_customer_threat', kind: 'market', weight: 2, cooldownWeeks: 26, random: true, subject: 'randomProduct',
+    id: 'big_customer_threat', kind: 'market', weight: 2, cooldownWeeks: 26, random: true, subject: 'randomProduct', paceWaits: true,
     when: (s, h) => h.live.some((p) => p.customers > 500),
     title: 'Your biggest customer is unhappy',
     text: 'Your largest {product} account says {incumbent} offered them a 40% discount. They want to "talk".',
