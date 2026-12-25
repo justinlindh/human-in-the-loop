@@ -5,6 +5,7 @@ import { GOALS, goalReward } from '../v2content.js';
 import { goalText } from '../../sim/goals.js';
 import { orderGoals } from '../goalOrder.js';
 import { goalProgress, progressBar, goalsDoneText } from '../goalProgress.js';
+import { endLine, reachedEnd } from '../storyEnd.js';
 
 const listed = (s) => orderGoals(GOALS, s).filter((g) => s.goals?.[g.id]);
 
@@ -28,7 +29,10 @@ export function goalList(s, goals = listed(s)) {
 }
 
 // What the list shows, so it is rebuilt only when that changes.
-const signature = (s) => listed(s).map((g) => { const st = s.goals[g.id], p = st.done ? null : goalProgress(s, g); return `${g.id}${st.done ? 'd' : ''}${st.skipped ? 's' : ''}${p ? p.n : ''}`; }).join('|');
+const signature = (s) => listed(s).map((g) => { const st = s.goals[g.id], p = st.done ? null : goalProgress(s, g); return `${g.id}${st.done ? 'd' : ''}${st.skipped ? 's' : ''}${p ? p.n : ''}`; }).concat(endLine(s)).join('|');
+
+// The list's last line: when the story ends.
+export const endRow = (s) => h(`div.goal.goalend${reachedEnd(s) ? '.done' : ''}`, null, h('span.gbox'), h('div.gwords', null, h('b', { text: endLine(s) })));
 
 // A finished or skipped goal, by name and when.
 function pastRow(s, g) {
@@ -54,7 +58,8 @@ export function goalsPanel() {
     const fold = past.length ? h('button.btn.small.goalfold', { type: 'button', 'aria-expanded': String(unfolded), onclick: () => { unfolded = !unfolded; draw(); el.querySelector('.goalfold').focus(); } },
       `${unfolded ? '▾' : '▸'} ${words}`) : null;
     el.replaceChildren(...[h('b.goalcount', { text: goalsCount(s) }), goalList(s, open), fold,
-      fold && unfolded ? h('div.goallist.goalpast', null, ...past.map((g) => pastRow(s, g))) : null].filter(Boolean));
+      fold && unfolded ? h('div.goallist.goalpast', null, ...past.map((g) => pastRow(s, g))) : null,
+      h('div.goallist', null, endRow(s))].filter(Boolean));
   }
   return {
     el,

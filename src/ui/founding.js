@@ -20,6 +20,7 @@ import { OFFICE_STAGES } from '../data/office.js';
 import { GOALS } from '../data/goals.js';
 import { goalText } from '../sim/goals.js';
 import { B } from '../sim/balance.js';
+import { startEndYear } from './storyEnd.js';
 
 export const TAGLINES = ['Build software. Keep the humans.', 'Small team, big opinions.', 'We read the docs so you do not have to.', 'Software with a pulse.', 'Made by people, mostly.', 'Ship it, then ship it better.'];
 
@@ -181,9 +182,10 @@ export function createFounding({ draft, controls, sfx, preview, onBack, onOpen, 
   }
 
   function intro() {
-    if (takeover()) return `It is ${START_YEARS[draft.startEra]}. You take over a company already running. Your founders and funding built it.`;
+    const ends = `It ends in ${startEndYear(draft.startEra, takeover())}.`;
+    if (takeover()) return `It is ${START_YEARS[draft.startEra]}. You take over a company already running. Your founders and funding built it. ${ends}`;
     const where = OFFICE_STAGES[kit().officeStage].name.toLowerCase();
-    return `It is ${START_YEARS[draft.startEra]}. You have a ${where}, ${count(kit().desks, 'desk', 'desks')} and two people who said yes.`;
+    return `It is ${START_YEARS[draft.startEra]}. You have a ${where}, ${count(kit().desks, 'desk', 'desks')} and two people who said yes. ${ends}`;
   }
 
   // What a year other than 2019 changes: what pays no reward, how long it runs and what is open already.
