@@ -17,6 +17,13 @@ describe('a step in words', () => {
     expect(stepProgress(status(), step({ unit: 'customers', have: 12000, target: 51200 }))).toBe('12,000 of 51,200');
   });
 
+  it('shows a step with no number yet by its rule, and never prints the missing number', () => {
+    const later = step({ target: null, have: 0, rule: 'A quarter more than you have then.' });
+    expect(stepProgress(status(), later)).toBe('');
+    expect(chipModel(status({}, [later])).name).toBe('A quarter more than you have then.');
+    expect(chipModel(status({}, [later])).count).toBe(null);
+  });
+
   it('says why it cannot move, and what it paid once reached', () => {
     expect(stepProgress(status(), step({ waits: 'Opens after step 1' }))).toBe('Opens after step 1');
     expect(stepProgress(status({ waits: 'Starts later' }), step())).toBe('Starts later');

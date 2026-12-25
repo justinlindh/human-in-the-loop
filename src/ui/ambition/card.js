@@ -20,7 +20,7 @@ export function createAmbitionChoices(ambitions, { pay, bonus, waits } = {}) {
     open = open === key ? null : key;
     rule.hidden = !open;
     setText(ruleName, `${a.name}. ${a.purpose}.`);
-    setText(ruleText, `${step.name}: ${step.rule}`);
+    setText(ruleText, step.name === step.rule ? step.rule : `${step.name}: ${step.rule}`);
     if (!open) return;
     under.after(rule);
     rule.scrollIntoView?.({ block: 'nearest' });
