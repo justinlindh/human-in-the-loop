@@ -129,6 +129,11 @@ export const millionPage = async () => {
   return C.runMillionChecks(window.__hitlRender, window.__HITL.state);
 };
 
+export const cartPage = async () => {
+  const C = await import('/src/render/checks.js');
+  return C.runCartChecks(window.__hitlRender, window.__HITL.state);
+};
+
 export const growthScenePage = async () => {
   const C = await import('/src/render/checks.js');
   return C.runGrowthSceneChecks(window.__hitlRender, window.__HITL.state);
@@ -231,6 +236,9 @@ export const OWN_PAGES = {
   launch: { mock: 'floor', rig: true, fn: launchPage },
   million: { mock: 'floor', rig: true, fn: millionPage },
   'million-hq': { mock: 'hq', rig: false, fn: millionPage, prefix: 'hq:' },
+  'cart-garage': { mock: 'garage', rig: false, fn: cartPage, prefix: 'garage:' },
+  cart: { mock: 'floor', rig: false, fn: cartPage },
+  'cart-hq': { mock: 'hq', rig: false, fn: cartPage, prefix: 'hq:' },
   growth_scene: { mock: 'floor', rig: true, fn: growthScenePage },
   'growth_scene-hq': { mock: 'hq', rig: false, fn: growthScenePage, prefix: 'hq:' },
   'growth_scene-dotcom': { mock: 'floor', rig: false, era: 'dotcom', fn: growthScenePage, prefix: 'dotcom:' },

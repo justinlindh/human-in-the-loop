@@ -33,6 +33,8 @@ A model with a part as tall as a wall at its back keeps that part as an object o
 
 `moment:growth` checks the honoree and nearby coworkers through the walk and cheer; `moment:company_party` checks the whole company cheer. Both require actors to finish and stay clear of furniture.
 
+`moment:cart:` follows the carts that roll in for a Waffle Party and a music night, from the door to their place, in all four views in the garage, on the floor and at HQ (`garage:`, `hq:`). On every frame nobody is in the cart (walking, seated, the party's guests and the robot included), it goes round the furniture, and everyone called is in place in time. A new scene with a cart uses `src/render/roll-in.js` and belongs in `runCartChecks`.
+
 `moment:million:` plays the giant check for the first $1M month in all four views, on the floor and at HQ. The two holders stand in no furniture and nobody else, the check is in nothing and nobody, both keep hold of it, the camera sees it, and it hangs on the wall afterwards.
 
 `moment:pet:` samples dog and cat clearance on every frame through approach, turning, head scratching and resumed movement. It includes incoming yaw 2.104, a full circle at 15-degree intervals, near contact, approaching walkers and opposing pet headings. Each case requires a complete scratch and actual resumed travel. Removal of either actor, absence, priority interruption, decisions and Low-quality release are checked in each greeting phase. Collision limits and furniture checks also apply to the first frame. `setupPetPasser(R, S, species, yaw, distance, petYaw)` places an idle pet beside a walker without forcing the greeting; its optional headings are fixture inputs.

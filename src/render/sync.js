@@ -13,6 +13,7 @@ import { createPerks } from './perks.js';
 import { createPets } from './pets.js';
 import { createRobot } from './robot.js';
 import { createIncentives, HOLD_NEAR_M } from './incentives.js';
+import { offCart } from './roll-in.js';
 import { createRadio } from './radio.js';
 import { createMonitorGame } from './monitor-game.js';
 import { gameSwitch } from './debug.js';
@@ -118,6 +119,7 @@ const AISLE_LOOK_M = 4;        // and how far ahead
 const AISLE_MOUTH_M = 0.6;     // a walker waits once this near a narrow stretch someone is coming through
 const AISLE_BEYOND_M = 1.5;    // someone this far past its far end, heading in, counts as coming through
 const AISLE_WAIT_S = 6;        // the longest they wait before going on regardless
+const PARTY_AISLE_S = 0.8;     // and on the way to a party or a music night, which don't wait for them
 const STEP_WAIT_S = 0.4;       // how long someone waits before trying to step out again
 const STEP_WAITS = 6;          // and how many times
 const STEP_IN_NEAR_M = 0.9;    // someone walking in stops this far short of a taken step-in point
@@ -2297,7 +2299,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       return;
     }
     dir.set(target.x - r.pos.x, 0, target.z - r.pos.z);
-    const d = dir.length();
+    const d = dir.length(), was = { x: r.pos.x, z: r.pos.z };
     // Someone on a moment keeps its timing.
     const speed = r.speed * (r.temp?.moment ? 1 : r.slow ?? 1), step = speed * dt;
     if (d <= step) {
@@ -2310,9 +2312,10 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     }
     keepOffRobot(r, target);
     for (const g of incentives.guests?.cast ?? []) if (g.root.visible) keepOffGuest(r, target, g);
+    const passing = incentives.rolling && letCartBy(r, target, was, incentives.rolling);
     followWalkers(r, dt);
-    r.char.setMoveSpeed(speed);
-    r.char.setAnim(anim);
+    r.char.setMoveSpeed(passing ? 0 : speed);
+    r.char.setAnim(passing ? 'idle' : anim);
   }
 
   // The last step of a frame: everyone on the floor, pets included, is drawn clear of everyone else
@@ -2388,8 +2391,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     const end = r.path[r.path.length - 1];
     for (const o of recs.values()) {
       if (o === r || o.hidden || !o.char?.root.visible) continue;
-      // Nobody running to an incident queues behind a stroller.
-      if (r.temp?.respond && !o.temp?.respond) continue;
+      // Nobody running to an incident, or called to a party, queues behind a stroller.
+      if (r.temp?.respond && !o.temp?.respond || r.temp?.party && !o.temp?.party) continue;
       const dx = o.pos.x - r.pos.x, dz = o.pos.z - r.pos.z, d = Math.hypot(dx, dz);
       if (d >= PASS_FOLLOW_M || d < 1e-4 || !o.path.length || o.wait) continue;
       const oEnd = o.path[o.path.length - 1];
@@ -2575,7 +2578,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       const theirs = at.s - pts[i1].s, mine = pts[i0].s;
       if (!inside && (theirs > mine || theirs === mine && o.id > r.id)) continue;
       r.aisleWait = (r.aisleWait ?? 0) + dt;
-      return r.aisleWait < AISLE_WAIT_S;
+      return r.aisleWait < (r.temp?.party ? PARTY_AISLE_S : AISLE_WAIT_S);
     }
     r.aisleWait = 0;
     return false;
@@ -2613,6 +2616,16 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     return Math.hypot(p.x - a.x - t * dx, p.z - a.z - t * dz);
   }
 
+  // A cart on its way in (roll-in.js): someone about to step into its side waits for it to go by (true), and
+  // goes round it once it has stopped for them.
+  const CART_GAP = 0.3, CART_R = 0.7;
+  function letCartBy(r, target, was, cart) {
+    const off = offCart(r.pos, cart, cart.yaw, cart.half);
+    if (off >= CART_GAP) return false;
+    if (cart.slow || off >= offCart(was, cart, cart.yaw, cart.half)) { slideRound(r, target, { x: cart.x, z: cart.z, r: CART_R }); return false; }
+    r.pos.set(was.x, 0, was.z);
+    return true;
+  }
   const GUEST_R = 0.55;      // floor walkers keep out of round the waffle party's guests (mascots.js)
   function keepOffGuest(r, target, g) {
     const b = { x: g.x, z: g.z, r: GUEST_R }, near = (q, d) => Math.hypot(q.x - b.x, q.z - b.z) < d;
