@@ -58,4 +58,13 @@ describe('the long tests of a pull request', () => {
       expect(plan(spec).status, why).toBe(2);
     }
   });
+
+  it('plays a commit that merged, and lost its branch, after the runner checked out main', () => {
+    const merged = commit('merged while the games played');
+    git('push', '-q', 'origin', `${merged}:refs/heads/main`);
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    const r = plan({ b: merged });
+    expect(r.status, r.stderr).toBe(0);
+    expect(plan({ b: fork }).status).toBe(2);
+  });
 });
