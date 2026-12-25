@@ -279,6 +279,10 @@
 .hitl.has-hud .moment-cap { z-index: 6; bottom: calc(var(--hud-cap-up, var(--hud-menu-up, 100px)) + 8px); }
 /* A question holds the clock and takes the screen: the caption waits, so it lies over no choice. */
 .hitl.has-hud.hud-asking .moment-cap { visibility: hidden; }
+/* Below the desktop width the caption stands over the chat, so while Skip is up the news is put away: a line
+   arriving then would move Skip out from under the finger. Lines that are waiting to be read keep waiting. */
+.hitl.has-hud.s-spotcap.s-spotcap .hud[data-size="phone"] .hud-yak:not(.hud-small-open) { display: none; }
+.hitl.has-hud.s-spotcap.s-spotcap .hud[data-size="small"] .hud-yak:not(.hud-small-open) .hud-lines { display: none; }
 /* A tip stands where a scene's caption does, so it steps aside and returns once the caption has faded out. */
 .hitl .hud .hud-tip { transition: visibility 0s 0.4s; }
 .hitl.has-hud.s-capshow .hud .hud-tip { visibility: hidden; transition: none; }
@@ -432,7 +436,7 @@
 .hitl .hud[data-size="small"] .hud-menu { bottom: 8px; left: 8px; transform: none; }
 .hitl .hud[data-size="small"] .hud-yak { left: 8px; bottom: 100px; width: auto; }
 .hitl .hud[data-size="small"] .hud-lines, .hitl .hud[data-size="small"] .hud-mascot { display: none; }
-.hitl .hud[data-size="small"] .hud-yak.hud-fresh .hud-lines { display: flex; width: 300px; min-height: 0; }
+.hitl .hud[data-size="small"] .hud-yak.hud-fresh:not(.hud-small-open) .hud-lines { display: flex; width: 300px; min-height: 0; }
 .hitl .hud[data-size="small"] .hud-yak.hud-fresh .hud-line:not(:last-child) { display: none; }
 .hitl .hud[data-size="small"] .hud-card { right: 8px; bottom: 8px; max-height: calc(100% - 128px); gap: var(--space-2); }
 .hitl .hud[data-size="small"] .hud-asker > :first-child { width: 36px; height: 36px; }
