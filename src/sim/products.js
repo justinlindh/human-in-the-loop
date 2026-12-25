@@ -22,7 +22,7 @@ import { ageInstalls, installedCustomers, sellBoxes } from './boxed.js';
 import { addDeal, flushDeals } from './deals.js';
 import { clearSoldDesks } from './left-behind.js';
 import { fitAppeal } from './audience.js';
-import { ageing, relaunchLeft, upkeepOf } from './pace.js';
+import { ageing, paceOn, relaunchLeft, upkeepOf } from './pace.js';
 
 // Addressable customers in a category right now: the AI market grows toward full size over the early years.
 export function marketSize(state, category) {
@@ -193,6 +193,16 @@ export function brokenTime(state, product, health = product.health) {
   return { days, amount, often, words };
 }
 
+// The health a product loses in a week with this share of its maintenance missing.
+export const upkeepWear = (state, shortfall) => B.healthDecay * Math.max(0, 1 + perk(state, 'healthDecay')) * shortfall;
+
+// What a week does to an online product's health at that share: with B.pace on it recovers by the share that is
+// covered while it wears by the share that is missing, else it recovers only when nothing is missing.
+export function upkeepHealth(state, shortfall) {
+  const recovery = paceOn() ? B.healthRecovery * (1 - shortfall) : shortfall > 0 ? 0 : B.healthRecovery;
+  return recovery - upkeepWear(state, shortfall);
+}
+
 export function productsSystem(ctx) {
   const { state } = ctx;
   const live = liveProducts(state);
@@ -210,7 +220,8 @@ export function productsSystem(ctx) {
   const { sellers, peopleBoost, salesBoost } = force;
   let soldCustomers = 0;
   let soldMrr = 0;
-  const decay = B.healthDecay * Math.max(0, 1 + perk(state, 'healthDecay'));
+  const wear = upkeepWear(state, shortfall);
+  const change = upkeepHealth(state, shortfall);
 
   // Targets use this week's appeal for every product before any customers move.
   const targets = live.map((p) => targetCustomers(state, p));
@@ -236,8 +247,9 @@ export function productsSystem(ctx) {
     if (inOutage && state.outage.cost) state.outage.cost.customers += Math.max(0, Math.floor(p.customers * (1 - churnRate(state, p, force))) - kept);
     p.customers = p.boxed ? 0 : kept;
 
-    if (shortfall > 0) p.health -= decay * shortfall;
-    else if (!p.boxed) p.health = Math.min(p.baseHealth, p.health + B.healthRecovery);
+    if (p.boxed) p.health -= wear;
+    else if (change < 0) p.health += change;
+    else p.health = Math.min(p.baseHealth, p.health + change);
     if (p.migrationDueWeek !== null && state.week > p.migrationDueWeek) p.health -= B.missedMigrationHealth;
     p.health = clamp(p.health, 0, 100);
     p.uptime = inOutage ? 0 : uptimeAt(state, p.health);

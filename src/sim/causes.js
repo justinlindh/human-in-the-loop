@@ -2,10 +2,9 @@
 import { B } from './balance.js';
 import { registerSystem } from './registry.js';
 import { liveProducts, findProduct } from './projects.js';
-import { boxDemand, brokenTime, churnRate, competition, customerPays, joinRate, maintenanceNeed, marketSize, onlineWeek, productAppeal, salesForce, shortOf, supportHours, supportLoad, takenByRival, targetCustomers, uptimeAt } from './products.js';
+import { boxDemand, brokenTime, churnRate, competition, customerPays, joinRate, maintenanceNeed, marketSize, onlineWeek, productAppeal, salesForce, shortOf, supportHours, supportLoad, takenByRival, targetCustomers, upkeepHealth, upkeepWear, uptimeAt } from './products.js';
 import { twoDigits } from './util.js';
 import { boxedWeek, installedCustomers } from './boxed.js';
-import { perk } from './bonus.js';
 import { planWork, projectRates, weeksToShip } from './work.js';
 import { offered } from './advisors.js';
 import { responding } from './responders.js';
@@ -111,8 +110,9 @@ function measured(state, product, revenue = steadyRevenue, minShare = B.causes.m
   const against = (over) => revenue(state, p, force, { ...rivals, ...over }) - base;
 
   const { maintenanceShortfall, supportShortfall } = state.ops;
-  const upkeepDrain = B.healthDecay * Math.max(0, 1 + perk(state, 'healthDecay')) * maintenanceShortfall;
-  const upkeepFix = maintenanceShortfall > 0 ? 'staff' : null;
+  // An online product can recover while some maintenance is missing (upkeepHealth); then it has no drain to fix.
+  const upkeepDrain = p.boxed ? upkeepWear(state, maintenanceShortfall) : Math.max(0, -upkeepHealth(state, maintenanceShortfall));
+  const upkeepFix = (p.boxed ? maintenanceShortfall : upkeepDrain) > 0 ? 'staff' : null;
   const sick = p.health < p.baseHealth ? better({ uptime: uptimeAt(state, p.baseHealth) }) : 0;
   const { words } = brokenTime(state, p);
   const broken = words[0].toUpperCase() + words.slice(1);

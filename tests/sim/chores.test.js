@@ -5,6 +5,7 @@ import { choresSystem } from '../../src/sim/chores.js';
 import { today } from '../../src/sim/causes.js';
 import { maintenanceNeed, supportLoad } from '../../src/sim/products.js';
 import { makeCtx } from '../../src/sim/registry.js';
+import { newInventory } from '../../src/sim/boxed.js';
 import { game, addDesks, addProduct, addStaff } from './helpers.js';
 
 beforeEach(() => { B.pace.enabled = true; });
@@ -127,8 +128,40 @@ describe('issue #3192: one line a week says what the office did', () => {
 });
 
 describe('issue #3192: the maintenance warning', () => {
-  it('comes when maintenance is short and nobody is free, and stays until it has been solved for a while', () => {
+  const weak = (s, over = {}) => Object.assign(s.products[0], { health: B.needsYou.health - 5, ...over });
+
+  it('needs both a weak product and too little maintenance for it to recover', () => {
+    const level = 1 - B.healthRecovery / (B.healthRecovery + B.healthDecay);
+    const warned = (upkeep, over) => {
+      const s = company();
+      weak(s, over);
+      cover(s, { upkeep });
+      chores(s);
+      return needsSignals(s).upkeepShort;
+    };
+    expect(warned(level - 0.03)).toBe(true);
+    expect(warned(level + 0.03)).toBe(false);
+    expect(warned(level - 0.03, { health: B.needsYou.health })).toBe(false);
+    // The same line holds for copies already sold.
+    const boxed = () => ({ boxed: { ...newInventory(), installed: 400 } });
+    expect(warned(level - 0.03, boxed())).toBe(true);
+    expect(warned(level + 0.03, boxed())).toBe(false);
+  });
+
+  it('never comes for a weak side product that earns next to nothing', () => {
     const s = company();
+    const side = addProduct(s, { name: 'Sidecar', customers: 5, mrr: 100, health: B.needsYou.health - 20 });
+    cover(s, { upkeep: 0.5 });
+    chores(s);
+    expect(needsSignals(s).upkeepShort).toBe(false);
+    side.mrr = s.products[0].mrr;
+    chores(s);
+    expect(needsSignals(s).upkeepShort).toBe(true);
+  });
+
+  it('comes when nobody is free, and stays until it has been solved for a while', () => {
+    const s = company();
+    weak(s);
     cover(s, { upkeep: 0.5 });
     chores(s);
     expect(needsSignals(s).upkeepShort).toBe(true);
@@ -145,8 +178,9 @@ describe('issue #3192: the maintenance warning', () => {
 
   it('never comes while free people solve it, or once nothing is on sale', () => {
     const s = company();
+    weak(s);
     s.staff.at(-1).assignment = { ...IDLE };
-    cover(s, { upkeep: 0.9 });
+    cover(s, { upkeep: 0.8 });
     chores(s);
     expect(needsSignals(s).upkeepShort).toBe(false);
     // A designer with nothing to do can't help here.

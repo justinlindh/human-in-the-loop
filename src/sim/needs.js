@@ -1,8 +1,8 @@
 import { B } from './balance.js';
 import { weeklyRevenue, weeklyCosts } from './economy.js';
 import { liveProducts } from './projects.js';
-import { totalMrr } from './products.js';
-import { upkeepShort } from './chores.js';
+import { totalMrr, upkeepHealth } from './products.js';
+import { paceOn } from './pace.js';
 import { boxAnnualSales, boxProductAnnualSales, outOfStock } from './boxed.js';
 
 // What a scheduled cash change is called: its own note, or a plain payment or income.
@@ -50,26 +50,40 @@ export const cashWarning = (state) => state.cash < 0 || lowRunway(runway(state).
 //   product's share is its MRR over total MRR; a boxed product's (its mrr is 0) is its trailing-year net sales
 //   over every live boxed product's. With no revenue of its kind at all, every sick product counts;
 // noMaintenance: live products need upkeep that automation doesn't cover, and nobody present is on maintenance;
-// upkeepShort: with B.pace on, maintenance is short and nobody is free to help, or was until a few weeks ago;
+// upkeepLosing: so much maintenance is missing that online products lose health this week. With B.pace off that is
+//   any shortage;
+// upkeepShort: with B.pace on, there is a weak product while upkeep is losing and nobody is free to help, or there
+//   was until a few weeks ago;
 // outOfStock: ids of live boxed products sold out with buyers still asking and no batch on the way;
 // committed: cash still scheduled to land, [{ week, cash, label }], soonest first.
 export function needsSignals(state) {
-  const T = B.needsYou;
   const runwayWeeks = runway(state).weeks;
   const redWeeksLeft = state.cash < 0 ? Math.max(0, B.runwayLoseWeeks - state.lowCashWeeks) : null;
   const live = liveProducts(state);
+  const someoneOn = state.staff.some((p) => p.mood !== 'away' && p.assignment?.type === 'maintenance');
+  const noMaintenance = live.length > 0 && state.ops.maintenanceShortfall > 0 && !someoneOn;
+  const upkeepLosing = live.length > 0 && upkeepHealth(state, state.ops.maintenanceShortfall) < 0;
+  return {
+    runwayWeeks, lowRunway: lowRunway(runwayWeeks), redWeeksLeft, weakProducts: weakProducts(state),
+    noMaintenance, upkeepLosing, upkeepShort: upkeepShort(state), outOfStock: outOfStock(state), committed: committed(state),
+  };
+}
+
+export function weakProducts(state) {
+  const T = B.needsYou;
   const mrr = totalMrr(state);
   const boxSales = boxAnnualSales(state);
   const share = (p) => {
     const [own, total] = p.boxed ? [boxProductAnnualSales(state, p), boxSales] : [p.mrr, mrr];
     return total > 0 ? own / total : 1;
   };
-  const weakProducts = live
+  return liveProducts(state)
     .filter((p) => p.health < T.health)
     .map((p) => ({ productId: p.id, health: p.health, uptime: p.uptime, share: share(p) }))
     .filter((w) => w.share >= T.revenueShare)
     .sort((a, b) => a.health - b.health);
-  const someoneOn = state.staff.some((p) => p.mood !== 'away' && p.assignment?.type === 'maintenance');
-  const noMaintenance = live.length > 0 && state.ops.maintenanceShortfall > 0 && !someoneOn;
-  return { runwayWeeks, lowRunway: lowRunway(runwayWeeks), redWeeksLeft, weakProducts, noMaintenance, upkeepShort: upkeepShort(state), outOfStock: outOfStock(state), committed: committed(state) };
 }
+
+// Whether the office found upkeep short (choresSystem) within the last B.pace.chores.solvedWeeks.
+const upkeepShort = (state) => paceOn() && liveProducts(state).length > 0
+  && state.week - (state.flags.upkeepShortWeek ?? -Infinity) < B.pace.chores.solvedWeeks;
