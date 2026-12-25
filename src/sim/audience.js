@@ -1,6 +1,6 @@
 // Who a product is for (#3131): how well it fits them, and the campaign that runs for them at every release.
 import { B } from './balance.js';
-import { newId, sum } from './util.js';
+import { clamp, newId, sum } from './util.js';
 import { findProduct, liveProducts, updatedStats } from './projects.js';
 import { totalMrr } from './products.js';
 import { CHANNELS } from '../data/channels.js';
@@ -47,14 +47,31 @@ export function audienceCampaign(state, audience) {
   };
 }
 
+const longest = () => Math.max(B.audience.hypeWeeks, B.audience.brandWeeks);
+
+// A campaign builds the company's name only as far as its product works: the share of its brand it brings, 0 to 1.
+function brandShare(product) {
+  const [none, all] = B.audience.brandHealth;
+  return clamp((product.health - none) / (all - none), 0, 1);
+}
+
 // What a running audience campaign brings this week, before the marketers.
 export function campaignWeek(c) {
   const { hypeWeeks, brandWeeks, hype, brand } = B.audience;
-  const gone = Math.max(hypeWeeks, brandWeeks) - c.weeksLeft;
+  const gone = longest() - c.weeksLeft;
   return {
     hype: gone < hypeWeeks ? c.strength * hype[c.audience] / hypeWeeks : 0,
     brand: gone < brandWeeks ? c.strength * brand[c.audience] / brandWeeks : 0,
   };
+}
+
+// The share of its brand a product's launch campaign is building now, 0 to 1, or null while none is running. An
+// update's campaign isn't one: the launch campaign is the one as old as the product.
+export function campaignBrandShare(state, product) {
+  const gone = state.week - product.launchedWeek + 1;
+  const running = gone < B.audience.brandWeeks
+    && state.campaigns.some((c) => c.audience && c.productId === product.id && longest() - c.weeksLeft === gone);
+  return running ? brandShare(product) : null;
 }
 
 // Counts a released product's fit, saves it and starts its campaign: paid at a first launch, smaller and free at an
