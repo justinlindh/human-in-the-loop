@@ -97,8 +97,7 @@ export function watchLosing(s) {
 const twoDigits = (n) => (n < 100 ? Math.round(n) : Number(n.toPrecision(2)));
 
 // What a month of this loses, rounded for reading: customers, their share and the money. Null while it isn't.
-export function monthLoss(s, p) {
-  const avg = averageNet(s, p);
+export function monthLoss(s, p, avg = averageNet(s, p)) {
   const customers = -4 * avg;
   // Less than one customer a month is not worth a figure.
   if (customers < 0.5) return null;
@@ -115,16 +114,42 @@ export function monthLoss(s, p) {
 const calmFigures = (n) => `About ${n.customers.toLocaleString('en-US')} fewer ${n.customers === 1 ? 'customer' : 'customers'} a month${n.steep ? ` ${share(n)}` : ''}.`;
 const share = (n) => `(${n.percent}%), ${fmtMoney(n.money)} a month less`;
 
+// How the biggest cause of a loss ends "Mostly ...".
+const BECAUSE = {
+  outage: () => 'because it\u2019s down',
+  upkeep: (c) => (c.label === 'Maintenance' ? 'because it\u2019s often broken' : 'because maintenance is thin'),
+  migration: () => 'because it missed a model move',
+  support: () => 'because support goes unanswered',
+  age: () => 'because it feels old',
+  copies: () => 'because of copycats',
+  rival: (c) => `because ${c.label}`,
+  audience: (c) => `because it\u2019s ${c.label.replace(/^N/, 'n')}`,
+  rivals: () => 'because of bigger rivals',
+  compliance: () => 'because its model fails compliance',
+  trust: () => 'because few people trust its model',
+  hype: () => 'because it\u2019s oversold',
+};
+
+function mostly(s, p) {
+  const top = productCauses(s, p.id)[0];
+  const why = top && BECAUSE[top.key]?.(top);
+  return why ? ` Mostly ${why}.` : '';
+}
+
+const lossFigures = (n) => `about ${n.customers.toLocaleString('en-US')} a month ${share(n)}.`;
+
 // The line under a product for its form.
 export function losingLine(s, p, form) {
   if (!form) return '';
-  if (form === 'alarm') return 'Customers are leaving';
+  if (form === 'alarm') {
+    // This week's loss speaks where the weeks before it were good ones.
+    const now = monthLoss(s, p) ?? monthLoss(s, p, customerChange(s, p.id).net);
+    return now ? `Customers are leaving: ${lossFigures(now)}` : 'Customers are leaving';
+  }
   const n = monthLoss(s, p);
   if (!n) return '';
-  const cause = productCauses(s, p.id)[0]?.label;
-  const because = cause ? ` ${cause}` : '';
-  if (form === 'calm') return `${calmFigures(n)}${because}`;
-  return `Losing customers fast: about ${n.customers.toLocaleString('en-US')} a month ${share(n)}.${because}`;
+  if (form === 'calm') return `${calmFigures(n)}${mostly(s, p)}`;
+  return `Losing customers fast: ${lossFigures(n)}${mostly(s, p)}`;
 }
 
 // The weeks until a product being repaired is no longer broken a whole day a week, or back at the health it
@@ -151,11 +176,11 @@ export function repairLine(s, p, form) {
   if (p.health >= p.baseHealth) return 'Often broken. Maintenance can\u2019t get it any better, an update can.';
   const weeks = repairWeeks(s, p, rate);
   const line = `Being repaired, ${weeks > 52 ? 'more than a year' : `about ${weeks} ${weeks === 1 ? 'week' : 'weeks'}`}.`;
-  // A fast loss has its own line with its figures.
-  if (form === 'fast') return line;
+  // An alarm and a fast loss have their own line with the figures, which goes after this one.
+  if (form === 'fast' || form === 'alarm') return line;
   const n = monthLoss(s, p);
   if (n) return `${line} ${calmFigures(n)}`;
-  return form !== 'alarm' && averageNet(s, p) < 0 ? `${line} Customers are still leaving.` : line;
+  return averageNet(s, p) < 0 ? `${line} Customers are still leaving.` : line;
 }
 
 // The order the list opens in: alarms, then fast losses, the most money first, then the rest.

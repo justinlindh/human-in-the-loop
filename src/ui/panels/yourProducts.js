@@ -46,13 +46,14 @@ function troubles(s, p) {
     if (!p.boxed && customerChange(s, p.id).net < 0) out.push(['Customers are leaving', '']);
   }
   const repair = paced ? repairLine(s, p, form) : '';
-  // The repair line carries a calm loss's figures, so that one is not said twice.
+  // A repair goes first, with the loss after it. Its line carries a calm loss's figures, so that one is not
+  // said twice.
+  if (repair) out.push([repair, 'yp-calm']);
   if (paced && form && !(repair && form === 'calm')) {
     const line = losingLine(s, p, form);
     if (line) out.push([form === 'fast' ? `↓ ${line}` : line, LOOK[form]]);
   }
-  if (repair) out.push([repair, 'yp-calm']);
-  else if (!down && brokenTime(s, p).days) {
+  if (!repair && !down && brokenTime(s, p).days) {
     // Amber or red only while it gets worse; a boxed product never mends by itself, so its row stays quiet.
     const look = !paced ? 'yp-amber' : p.boxed ? 'yp-calm' : alarm ? 'bad-t' : gettingWorse(s) ? 'yp-amber' : 'yp-calm';
     out.push(['Often broken', look]);

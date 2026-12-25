@@ -30,7 +30,7 @@ describe('a product losing customers', () => {
     expect(losingLine(s, { ...p, id: p.id }, 'calm')).toMatch(/fewer customers a month/);
     p.health = B.needsYou.health - 1;
     expect(losing(s, p)).toBe('alarm');
-    expect(losingLine(s, p, 'alarm')).toBe('Customers are leaving');
+    expect(losingLine(s, p, 'alarm')).toMatch(/^Customers are leaving: about [\d,]+ a month \(\d+%\), \$[\d.,]+[KMB]? a month less\.$/);
   });
 
   it('says how long a repair takes, and when maintenance cannot help', () => {

@@ -225,9 +225,9 @@ export function createProductPage(ctx) {
             form === 'fast' ? null : h(`span.hud-trend${net < 0 || slight ? trendLook(form) : ''}`,
               { text: slight ? `losing about ${num(slight.customers)} a month` : trend(net) })),
           h('span', { text: down[0].toUpperCase() + down.slice(1) })),
+        repair ? h('p.yp-calm', { text: repair }) : null,
         form === 'fast' ? h('p.yp-fast', { text: `↓ ${losingLine(s, p, form)}` }) : null,
         form === 'alarm' ? h('p.bad-t', { text: losingLine(s, p, form) }) : null,
-        repair ? h('p.yp-calm', { text: repair }) : null,
         // How its people take it sits right under what it brings in. With that card up, the four stats wait
         // under the causes, which are what the player has to act on.
         week(s, p), fit ?? releaseBlock(p, s), ...(paced ? [] : staffed.map((c) => helpers(s, c, redraw))), list, fit ? releaseBlock(p, s) : null]).filter(Boolean),

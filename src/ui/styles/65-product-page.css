@@ -1,5 +1,7 @@
 /* A product's page in the drawer: state, who could help, and what is costing it. */
 .hitl .hud-product { display: flex; flex-direction: column; gap: 0.8em; }
+/* The column's gap spaces its lines, so they add no margins of their own. */
+.hitl .hud-product > p { margin: 0; }
 .hitl .hud-pstate { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25em 1em; font-weight: 700; }
 .hitl .hud-product section { display: flex; flex-direction: column; gap: 0.4em; }
 .hitl .hud-sechead { display: flex; justify-content: space-between; align-items: baseline; gap: 0.6em; }
