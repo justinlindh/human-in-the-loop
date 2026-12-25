@@ -7,7 +7,7 @@ export const WORTH_JOBS = ['sales', 'marketing', 'support', 'maintenance', 'over
 
 const DOES = {
   sales: 'Customers arrive sooner',
-  marketing: 'Builds hype',
+  marketing: 'Brings customers and hype',
   support: 'Keeps customers from leaving',
   maintenance: 'Keeps products working',
   oversight: 'Catches mistakes',
