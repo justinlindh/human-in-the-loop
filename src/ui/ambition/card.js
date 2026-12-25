@@ -15,11 +15,15 @@ export function createAmbitionChoices(ambitions, { pay, bonus, waits } = {}) {
   rule.append(ruleName, ruleText);
   let open = null;
 
-  function showRule(a, step, key) {
+  // The rule opens under the step that was pressed and is scrolled to, so a short screen shows it.
+  function showRule(a, step, key, under) {
     open = open === key ? null : key;
     rule.hidden = !open;
     setText(ruleName, `${a.name}. ${a.purpose}.`);
     setText(ruleText, `${step.name}: ${step.rule}`);
+    if (!open) return;
+    under.after(rule);
+    rule.scrollIntoView?.({ block: 'nearest' });
   }
 
   const body = (a, i) => h('div.amb-body', null,
@@ -27,7 +31,7 @@ export function createAmbitionChoices(ambitions, { pay, bonus, waits } = {}) {
     h('div.amb-today', { text: a.today }),
     a.now ? h('div.amb-now', { text: `Right away: ${a.now}` }) : null,
     a.note ? h('div.amb-note', { text: a.note }) : null,
-    h('div.amb-steps', null, ...a.steps.map((step, j) => h('button.amb-step', { type: 'button', onclick: () => showRule(a, step, `${i}.${j}`) },
+    h('div.amb-steps', null, ...a.steps.map((step, j) => h('button.amb-step', { type: 'button', onclick: (e) => showRule(a, step, `${i}.${j}`, e.currentTarget) },
       h('span.amb-n', { text: String(j + 1) }),
       h('span.amb-what', { text: step.name }),
       step.locked ? h('span.amb-locked', null, icon('lock', { size: 11 }), step.locked) : null))));

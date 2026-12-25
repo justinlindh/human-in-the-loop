@@ -29,10 +29,12 @@ export function createAmbitionReport({ onChange, onRetire }) {
   const yes = h('button.btn.danger', { type: 'button', text: 'Yes, start again from zero', onclick: () => { const to = picked; ask(null); onChange(to); } });
   const keep = h('button.btn', { type: 'button', text: 'Keep this one', onclick: () => ask(null) });
   const note = h('span.small.muted');
-  const cost = h('span.amb-warn', { text: 'All three steps restart at zero. A step already paid never pays again.' });
+  const cost = h('span.amb-warn');
+  let targets = [];
 
-  // Nothing, which one, or are you sure.
+  // Nothing, which one, or are you sure. What it costs is said for the one named, and brought into sight.
   function ask(step, to = null) {
+    setText(cost, targets.find((t) => t.id === to)?.cost ?? 'All three steps restart at zero. Name one to see the whole cost.');
     picked = to;
     setHidden(change, !!step);
     setHidden(note, !!step);
@@ -41,6 +43,7 @@ export function createAmbitionReport({ onChange, onRetire }) {
     setHidden(keep, !step);
     setHidden(cost, !step);
     [...others.children].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === to)));
+    if (step) cost.scrollIntoView?.({ block: 'nearest' });
   }
 
   const el = h('div.card.amb-report', null,
@@ -52,6 +55,7 @@ export function createAmbitionReport({ onChange, onRetire }) {
   return {
     el,
     set(model) {
+      targets = model.others;
       if (model.id !== id) {
         id = model.id;
         list = createChecklist(model.name);
@@ -74,7 +78,7 @@ export function createAmbitionReport({ onChange, onRetire }) {
       setHidden(retireRow, !model.retire);
       retire.disabled = !model.retire?.ok;
       setText(retireNote, model.retire && !model.retire.ok ? model.retire.reason : '');
-      change.disabled = !model.canChange;
+      change.disabled = !model.canChange || !model.others.length;
       setText(note, model.changeNote ?? '');
       if (!model.canChange) ask(null);
     },

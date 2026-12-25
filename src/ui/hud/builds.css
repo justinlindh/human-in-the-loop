@@ -9,6 +9,8 @@
 .hitl .hud .hud-bwork { font-size: var(--text-note); color: var(--ink-soft); line-height: 1.3; }
 .hitl .hud .hud-bwork[hidden], .hitl .hud[data-size="phone"] .hud-bwork { display: none; }
 .hitl .hud .hud-build .hud-wire { --size-bead: 11px; }
+.hitl .hud .hud-blost { font-size: var(--text-note); font-weight: 700; color: var(--danger); line-height: 1.3; }
+.hitl .hud .hud-blost[hidden] { display: none; }
 /* The wire runs the whole row (less its own padding): the gap in the middle takes up the length. */
 .hitl .hud:not([data-size="phone"]) .hud-build { container-type: inline-size; }
 .hitl .hud:not([data-size="phone"]) .hud-build .hud-wire { --run: calc(100cqw - 10px); }

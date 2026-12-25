@@ -4,6 +4,7 @@ import { h, setText, setHidden, toggleClass } from '../dom.js';
 import { createWire } from './beads.js';
 import { projectLabel, automatedProject } from '../panels/common.js';
 import { testWork, testWait } from '../firstTest.js';
+import { pickedStatus, LOST_WORK } from '../ambition/model.js';
 
 const KINDS = new Set(['new', 'update']);
 const SHOWN = { desktop: 3, small: 2, phone: 1 };
@@ -46,12 +47,13 @@ export function createBuilds({ open, watch, now = () => performance.now() }) {
     const name = h('b.hud-bname');
     const note = h('span.hud-bnote');
     const work = h('span.hud-bwork', { hidden: true });
+    const lost = h('span.hud-blost', { hidden: true, text: LOST_WORK });
     const wire = createWire('stamina');
     const b = h('button.hud-build', {
       type: 'button', onclick: () => open(id),
       onpointerenter: () => watch(id), onpointerleave: () => watch(null), onfocus: () => watch(id), onblur: () => watch(null),
-    }, h('span.hud-bhead', null, name, note), work, wire.el);
-    return { el: b, name, note, work, wire, shippedAt: null };
+    }, h('span.hud-bhead', null, name, note), work, lost, wire.el);
+    return { el: b, name, note, work, lost, wire, shippedAt: null };
   }
 
   return {
@@ -101,6 +103,7 @@ export function createBuilds({ open, watch, now = () => performance.now() }) {
       }
       // A stuck one first, so it is never folded away; then the furthest along, the next thing to happen.
       const order = [...list].sort((a, b) => !!stuckWhy(s, b) - !!stuckWhy(s, a) || share(b) - share(a));
+      const lost = new Set(pickedStatus(s)?.wontCount);
       for (const j of order) {
         let r = rows.get(j.id);
         if (!r) { r = row(j.id); rows.set(j.id, r); }
@@ -113,6 +116,7 @@ export function createBuilds({ open, watch, now = () => performance.now() }) {
         const work = testWork(j);
         setText(r.work, work ?? '');
         setHidden(r.work, !work);
+        setHidden(r.lost, !lost.has(j.id));
         setText(r.note, why ?? waiting ?? (left == null ? `${Math.floor(done * 100)}%` : `about ${left} wk`));
         toggleClass(r.el, 'hud-stuck', !!why);
         toggleClass(r.el, 'hud-waiting', !why && !!waiting);

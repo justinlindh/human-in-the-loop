@@ -8,7 +8,7 @@
 .hitl .amb-others [aria-pressed="true"] { outline: 3px solid var(--turn-edge); }
 .amb-ending .hitl > :not(.amb-endwrap), .amb-ending .hitl > :not(.amb-endwrap) *,
 .amb-ending .hitl-lbl, .amb-ending .hitl-lbl *, .amb-ending .hitl-leads { visibility: hidden !important; pointer-events: none !important; }
-.hitl .amb-endwrap {position: absolute; z-index: 30; left: 0; right: 0; bottom: 16px; margin-inline: auto; width: min(560px, calc(100% - 16px)); }
+.hitl .amb-endwrap { position: absolute; z-index: 30; left: 0; right: 0; bottom: 16px; margin-inline: auto; width: min(560px, calc(100% - 16px)); }
 .hitl .hud .hud-calendar .amb-chip span::before { content: none; }
 /* A phone has no calendar strip: it keeps one for the next step alone. */
 .hitl .hud[data-size="phone"] .hud-top .hud-calendar.hud-hasamb { display: flex; }
@@ -65,7 +65,10 @@
 .hitl .hud[data-size="phone"] .amb-big { width: 100%; height: 8.5em; object-fit: contain; align-self: center; }
 .hitl .hud[data-size="phone"] .amb-detail { row-gap: var(--space-1); }
 .hitl .hud[data-size="phone"] .amb-detail .amb-now { grid-column: 1 / -1; }
-.hitl .hud[data-size="phone"] .amb-step { min-height: 2.4em; }
+.hitl .hud[data-size="phone"] .amb-step { min-height: 44px; }
+.hitl .hud[data-size="phone"] .amb-chip { min-height: 44px; }
+/* The pinned foot covers the bottom of the card: what is scrolled to stops above it. */
+.hitl .amb-rule, .hitl .amb-report .amb-warn { scroll-margin-bottom: 6em; }
 .hitl .hud[data-size="phone"] .amb-detail .amb-body { display: contents; }
 .hitl .hud[data-size="phone"] .amb-detail .amb-line { grid-column: 2; grid-row: 1; align-self: center; min-height: 0; }
 .hitl .hud[data-size="phone"] .amb-detail .amb-big { grid-column: 1; grid-row: 1 / span 2; }

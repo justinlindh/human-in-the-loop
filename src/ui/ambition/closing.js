@@ -23,8 +23,9 @@ export function createAmbitionClosing({ layer, act }) {
       if (sig === shown) return;
       drop();
       shown = sig;
+      const status = statusOf(s, c.id);
       el = h('div.amb-endwrap', null, createAmbitionEnding({
-        name: statusOf(s, c.id)?.name ?? '', line: c.line, canRetire: !!retire?.ok, canFail: c.canFail,
+        name: status?.name ?? '', line: c.line, bonus: status?.bonus, canRetire: !!retire?.ok, canFail: c.canFail,
         retireLater: retire && !retire.ok ? `${retire.reason}. You can retire on this in Company, Reports.` : null,
       }, {
         onRetire: () => act({ type: 'retire', via: 'ambition' }),
@@ -32,6 +33,8 @@ export function createAmbitionClosing({ layer, act }) {
       }));
       layer.append(el);
       clear(true);
+      // Enter goes on playing: the focus never starts on the press that ends the run.
+      el.querySelector('.amb-keep').focus({ preventScroll: true });
     },
   };
 }

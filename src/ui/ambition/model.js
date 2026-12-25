@@ -3,12 +3,14 @@
 import * as sim from '../../sim/index.js';
 import { calendarWeek, dateOf } from '../../sim/util.js';
 import { fmtMoney } from '../dom.js';
+import { B } from '../../sim/balance.js';
 import { AMBITION_LINES, STAGES } from './copy.js';
 
 export const ORDER = ['craft', 'people', 'trust', 'growth'];
 export const ambitionIds = () => sim.AMBITIONS ?? ORDER;
 export const statusOf = (s, id) => sim.ambitionStatus?.(s, id) ?? null;
 export const pickedStatus = (s) => (s.ambition ? statusOf(s) : null);
+export const LOST_WORK = 'Won\'t count for your ambition: agents did too much of it';
 
 const n = (v) => v.toLocaleString('en-US');
 const amount = (step, v) => (step.unit === 'score' ? v.toFixed(1) : n(v));
@@ -38,6 +40,17 @@ export function cardModel(s, d, now) {
 
 const nameOf = (s, ids) => ids.map((id) => s.products.find((p) => p.id === id)?.name ?? s.projects.find((p) => p.id === id)?.name).filter(Boolean);
 
+// Everything a change of mind to `to` takes away. Purpose falls to the new answer's starting value if higher.
+export function changeCost(s, status, to) {
+  const now = Math.round(s.purpose?.value ?? 0);
+  const start = B.purposeStart?.[to] ?? now;
+  return [
+    'All three steps restart at zero. A step already paid never pays again.',
+    status.stage > 0 ? 'The thing in the office goes.' : null,
+    start < now ? `Purpose drops from ${now} to ${start}.` : null,
+  ].filter(Boolean).join(' ');
+}
+
 export function reportModel(s, status, retire) {
   const next = status.next == null ? null : status.steps[status.next];
   const lost = nameOf(s, status.wontCount);
@@ -56,8 +69,10 @@ export function reportModel(s, status, retire) {
       lost.length ? `Won't count, agents did too much of it: ${lost.join(', ')}.` : null,
     ].filter(Boolean).join(' '),
     canChange: status.change.ok,
-    changeNote: status.change.ok ? 'Once a year.' : d ? `From ${d.year} Q${d.quarter} Wk ${d.week}.` : status.change.reason,
-    others: ambitionIds().filter((id) => id !== status.id).map((id) => ({ id, name: statusOf(s, id)?.name ?? id })),
+    changeNote: status.change.ok ? 'Then not again for a year.' : d ? `You can change this from ${d.year} Q${d.quarter} Wk ${d.week}.` : status.change.reason,
+    // One already reached can't be gone for again.
+    others: ambitionIds().filter((id) => id !== status.id && !s.ambition?.finished?.some((f) => f.id === id))
+      .map((id) => ({ id, name: statusOf(s, id)?.name ?? id, cost: changeCost(s, status, id) })),
     // Offered once an ambition has been finished, and until then not at all.
     retire: retire?.id ? retire : null,
   };
