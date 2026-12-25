@@ -8,4 +8,4 @@ export const AMBITION_LINES = {
 };
 
 export const STAGES = 3;
-export const stageArt = (id, stage) => `./icons/ambition/${id}-${stage}.webp`;
+export const stageArt = (id, stage) => `./icons/topics/ambition.${id}.${stage}.webp`;

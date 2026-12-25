@@ -33,7 +33,7 @@ describe('the ambition card', () => {
     card().select(2);
     expect(q('.amb-on')).toHaveLength(1);
     expect(document.querySelector('.amb-detail').textContent).toContain('Today: growth');
-    expect(document.querySelector('.amb-big').getAttribute('src')).toBe('./icons/ambition/growth-3.webp');
+    expect(document.querySelector('.amb-big').getAttribute('src')).toBe('./icons/topics/ambition.growth.3.webp');
   });
 
   it('opens a step\'s rule with a press and closes it with the next', () => {
