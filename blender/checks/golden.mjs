@@ -27,6 +27,8 @@ import { startHarness, wantGpu } from './harness.mjs';
 import { sceneBase, sceneUpToDate, recordScene, clearScene, requestedFiles } from './cache.mjs';
 import { REF_DIR as REF, sync, publish } from './golden-refs.mjs';
 import { logTiming } from '../../scripts/lib/timing.js';
+import { holdRenderLock } from '../../scripts/lib/gl.js';
+import { guardCrash } from '../../scripts/studio/crash-retry.mjs';
 import { mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -109,6 +111,10 @@ if (!todo.length && identityFresh) {
   process.exit(0);
 }
 
+// The slot is taken only once there is something to draw, and before the guard, so that a crash of the
+// run that holds it is seen by the guard around that run.
+holdRenderLock(GPU ? 'gpu' : 'software');
+await guardCrash('golden');
 const H = await startHarness({ gpu: GPU, browsers: Math.max(1, Math.min(JOBS, todo.length)) });
 mkdirSync(REF, { recursive: true });
 mkdirSync(OUT, { recursive: true });

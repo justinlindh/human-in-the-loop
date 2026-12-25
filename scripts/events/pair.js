@@ -29,6 +29,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { rmSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { makeTemp } from '../tools/tmp.mjs';
+import { guardCrash } from '../studio/crash-retry.mjs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createWorktree } from '../tools/worktree.mjs';
@@ -107,6 +108,7 @@ if (!isMainThread) {
   })();
 } else if (process.argv.includes('--side')) {
   // One side: plays every (bot, seed) over worker threads and writes its records to a file.
+  await guardCrash('pair-side');
   const [root, outFile] = [process.argv[process.argv.indexOf('--side') + 1], process.argv[process.argv.indexOf('--out') + 1]];
   const spec = JSON.parse(process.env.PAIR_SPEC);
   try { process.setPriority(10); } catch { /* keep the default */ }
@@ -126,6 +128,7 @@ if (!isMainThread) {
   writeFileSync(outFile, JSON.stringify(Object.fromEntries(parts.flat())));
   process.exit(0);
 } else {
+  await guardCrash('pair');
   const argv = process.argv.slice(2);
   const USAGE = 'usage: node scripts/events/pair.js [--a <root>] [--b <root>] [--bots x,y] [--seeds 300] [--screen N [--expect same|change]] [--start-era <era>] [--fields \'<js>\'] [--jobs N] [--json out.json] [--timeout 3600]';
   if (argv.includes('--help') || argv.includes('-h')) { console.log(USAGE); process.exit(0); }

@@ -90,8 +90,10 @@ export function platePlace(obj) {
     }
   }
   if (!at) {
-    // Beside the place kept for a tired person's cups.
-    const x = cupSpot(obj) ? ASIDE : 0;
+    // Beside the place kept for a tired person's cups, where it would stand on that. Cups in a corner leave it
+    // the middle: on a deep monitor that is the top of its case.
+    const cups = cupSpot(obj), under = cups && cups.foot + FOOT[0] / 2 > Math.abs(cups.x) && cups.foot + FOOT[2] / 2 > Math.abs(cups.z - BEHIND);
+    const x = under ? ASIDE : 0;
     at = { x, y: top(x, BEHIND) - obj.position.y, z: BEHIND };
   }
   places.set(obj, at);

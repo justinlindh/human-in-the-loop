@@ -271,12 +271,14 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
           r.tone !== 'danger' && !r.stays ? h('button.hud-btn', { type: 'button', text: 'Leave it', onclick: () => { left.leave(r.leave, r.level); dealt(); } }) : null)));
   }
 
-  function renderNeeds(s, rows, folded) {
-    setHidden(needs, !rows.length);
+  // `said`: a row an open card is already saying, so the folded line leads with something else, or goes.
+  function renderNeeds(s, rows, folded, said = null) {
+    const lead = folded ? rows.find((r) => r.key !== said) : rows[0];
+    setHidden(needs, !lead);
     toggleClass(needs, 'hud-folded', folded);
-    if (!rows.length) return needs.replaceChildren();
+    if (!lead) return needs.replaceChildren();
     const head = h('button.hud-needhead', { type: 'button', onclick: () => { unfolded = !unfolded; needsSig = ''; } },
-      h('span.hud-count', { text: String(rows.length) }), h('b', { text: folded ? rows[0].title : `${rows.length === 1 ? 'thing needs' : 'things need'} you` }),
+      h('span.hud-count', { text: String(rows.length) }), h('b', { text: folded ? lead.title : `${rows.length === 1 ? 'thing needs' : 'things need'} you` }),
       root.dataset.size === 'desktop' ? null : h('span.hud-fold', { 'aria-hidden': 'true', text: folded ? '▾' : '▴' }));
     head.setAttribute('aria-expanded', String(!folded));
     const shown = allRows ? rows : rows.slice(0, SHOWN);
@@ -287,9 +289,11 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
 
   let partyUntil = 0;
   let measured = -Infinity;
+  let inScene = false;
   let barUnder = 0, barFoot = 0;
   let phoneClear = 0, turnUnder = 0;
   let keysUnder = 0;
+  let underKeys = 0;
   let keysWide = 0;
   let notedTop = 0;
   let menuUp = 0;
@@ -379,6 +383,9 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     seedChat(s);
     readNews(now);
     frameOffice(s, now);
+    // A scene starting or ending changes what stands under its caption, so it is measured at once.
+    const scene = layer.classList.contains('s-spotcap');
+    if (scene !== inScene) { inScene = scene; measured = -Infinity; }
     if (now - measured > 250) {
       measured = now;
       // Today's notices hang below `--topbar-h`, so it follows this screen's bar. A phone's notices sit at the
@@ -397,7 +404,9 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
       // Below the desktop width the news line stands over the menu in the caption's way, so it goes above that too.
       // Upright, a row of keys stands over the menu, and the news over that.
       const over = calm.on ? up + 52 : up;
-      const cap = size !== 'desktop' && chatList.offsetHeight ? Math.max(over, Math.round(layer.clientHeight - yak.offsetTop)) : over;
+      // Folded, the chat is a key alone, which still stands there.
+      const chat = size === 'desktop' ? [] : [yak, yakKey].filter((el) => el.offsetHeight).map((el) => el.offsetTop);
+      const cap = chat.length ? Math.max(over, Math.round(layer.clientHeight - Math.min(...chat))) : over;
       if (menu.offsetHeight && cap > 0 && cap !== capUp) { capUp = cap; layer.style.setProperty('--hud-cap-up', `${cap}px`); }
       // The top bar stops short of the keys, however many there are.
       const wide = time.firstElementChild.offsetWidth;
@@ -406,6 +415,8 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
       const stands = builds.el.hidden ? time : builds.el;
       const clearOf = Math.round(stands.offsetTop + stands.offsetHeight + 6);
       if (size === 'phone' && !launchNote.el.hidden && clearOf !== notedTop) { notedTop = clearOf; layer.style.setProperty('--hud-needs-top', `${clearOf}px`); }
+      // An upright tablet's outage card hangs under the keys and what is being built.
+      if (root.classList.contains('hud-narrow') && clearOf !== underKeys) { underKeys = clearOf; layer.style.setProperty('--hud-under-keys', `${clearOf}px`); }
       // A phone's sheet starts under the speed keys.
       const keys = Math.round(time.offsetTop + time.offsetHeight);
       if (size === 'phone' && keys !== keysUnder) { keysUnder = keys; layer.style.setProperty('--hud-keys', `${keys}px`); }
@@ -560,10 +571,12 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
           alarmed = new Set(alarms);
         }
       }
-      toggleClass(needs, 'hud-alarm', rows.some((r) => r.tone === 'danger'));
       const folded = question.open || !!drawerClose() || (size !== 'desktop' && !unfolded);
-      const nsig = `${folded}|${!!ui.incidentHidden?.()}|${rows.map((r) => `${r.key}${r.title}${r.note}${r.verb}`).join(',')}`;
-      if (nsig !== needsSig) { needsSig = nsig; renderNeeds(s, rows, folded); officeSig = ''; }
+      // On an upright tablet the outage card stands near the line, which would only repeat it.
+      const said = folded && root.classList.contains('hud-narrow') && layer.classList.contains('incident-open') && !ui.incidentHidden?.() ? 'outage' : null;
+      toggleClass(needs, 'hud-alarm', rows.some((r) => r.tone === 'danger' && r.key !== said));
+      const nsig = `${folded}|${said}|${!!ui.incidentHidden?.()}|${rows.map((r) => `${r.key}${r.title}${r.note}${r.verb}`).join(',')}`;
+      if (nsig !== needsSig) { needsSig = nsig; renderNeeds(s, rows, folded, said); officeSig = ''; }
 
       numbers.update(rows);
       const absent = !!s.unlocks && s.unlocks.models == null;
@@ -659,8 +672,11 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
   // A kept line's time runs only while it can be read: not under a question, a card or a drawer.
   // Asking whether a line shows makes the page lay out, so it is asked a few times a second, not every frame.
   const READ_EVERY_MS = 400;
-  let readAt = 0, reading = null;
+  let readAt = 0, reading = null, newsAt = 0;
   function readNews(now) {
+    // A scene puts the lines away, so a fresh one's time stands still until it ends.
+    if (inScene && now - newsAt < 1000 && newsAt < freshUntil) freshUntil += now - newsAt;
+    newsAt = now;
     const el = newsLines.holding;
     toggleClass(yak, 'hud-fresh', !!el || now < freshUntil);
     if (!el || el !== reading || !running() || question.open) {
