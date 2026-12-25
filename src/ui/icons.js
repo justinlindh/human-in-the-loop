@@ -219,6 +219,7 @@ for (const c of CATEGORIES) ICONS[`cat.${c.id}`] = I(c.icon ?? '📦', 'Build ca
 // Approaches and model vendors, for the new product's pictures.
 for (const a of ANGLES) ICONS[`angle.${a.id}`] = I(a.name[0], 'New product: approach picture', 44);
 for (const m of MODELS) ICONS[`model.${m.id}`] = I(m.name[0], 'New product: model picture', 44);
+for (const [id, emo] of [['everybody', '👥'], ['fans', '💗'], ['companies', '🏢']]) ICONS[`audience.${id}`] = I(emo, 'New product: who it is for', 56);
 
 const warned = new Set();
 

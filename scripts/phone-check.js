@@ -1848,6 +1848,60 @@ const CHECKS = {
       await tap(page.locator('.hud-riskkey'));
       await wait(page, 300);
     }
+    // The smallest phone on its side, with "who is it for" asked: every answer reads and Start can be had.
+    await page.setViewportSize({ width: 568, height: 320 });
+    await page.evaluate(async () => { (await import('/src/sim/balance.js')).B.audience.enabled = true; });
+    await wait(page, 500);
+    try {
+      // A picked picture redraws the form, which brings the slot the rule adds.
+      await tap(page.locator('.hud-pictures .hud-tile:visible:not(:disabled)').first());
+      await wait(page, 300);
+      await tap(page.locator('.hud-slot:visible', { hasText: 'For whom' }).first());
+      await wait(page, 400);
+      const names = await page.evaluate(() => [...document.querySelectorAll('.whotiles .hud-tile > b')]
+        .map((b) => ({ name: b.textContent, lines: Math.round(b.getBoundingClientRect().height / parseFloat(getComputedStyle(b).lineHeight || '16')) })));
+      if (names.length !== 3) fails.push('568x320: the three answers to who it is for are not offered');
+      for (const n of names) if (n.lines > 1) fails.push(`568x320: "${n.name}" breaks over ${n.lines} lines`);
+      // A project nobody is on puts its line over the form too, and the clock's note stands beside the drawer.
+      await page.evaluate(() => {
+        const s = window.__HITL.state;
+        for (const p of s.staff) if (p.assignment.type === 'project') p.assignment = { type: 'idle', targetId: null };
+        if (s.automation.engineering) s.automation.engineering.level = 0;
+        if (!s.projects.some((j) => j.kind === 'new')) s.projects.push({ id: 'pj_nobody', kind: 'new', name: 'Mailwise', category: 'email', angle: 'summarizer', size: 'small', progress: 0, pointsNeeded: 100, stats: { features: 0, polish: 0, reliability: 0, novelty: 0 } });
+      });
+      for (const [width, height] of [[568, 320], [640, 360]]) {
+        const where = `${width}x${height}`;
+        await page.setViewportSize({ width, height });
+        await wait(page, 700);
+        const answer = page.locator('.whotiles .hud-tile:visible', { hasText: 'Companies' }).first();
+        const bring = async (loc) => { await loc.evaluate((el) => el.scrollIntoView({ block: 'center' })); await wait(page, 300); };
+        if (!await answer.count()) {
+          const slot = page.locator('.hud-slot:visible', { hasText: /For whom|Companies/ }).first();
+          await bring(slot);
+          await tap(slot);
+          await wait(page, 400);
+        }
+        await bring(answer);
+        await tap(answer);
+        await wait(page, 500);
+        const warn = page.locator('.hud-riskkey:visible').first();
+        if (await warn.count()) {
+          await bring(warn);
+          if (!await shown('.hud-riskkey')) fails.push(`${where}: the warning line cannot be brought into view`);
+        } else fails.push(`${where}: no warning line`);
+        const go = page.locator('.hud-figures .btn.go:visible').first();
+        await bring(go);
+        await shot(`startbar-who-${width}`);
+        if (!await shown('.hud-figures .btn.go')) fails.push(`${where}: Start building cannot be brought into view`);
+        else if (await go.isDisabled()) fails.push(`${where}: Start building stays grey with everything picked`);
+        const over = await page.evaluate(() => {
+          const note = document.querySelector('.hud-stopped:not([hidden])')?.getBoundingClientRect();
+          const drawer = document.querySelector('.panel-wrap > .panel')?.getBoundingClientRect();
+          return !!(note?.height && drawer && note.right > drawer.left + 1);
+        });
+        if (over) fails.push(`${where}: the note that the clock is stopped lies over the drawer`);
+      }
+    } catch (e) { fails.push(`the smallest sideways phones: who it is for cannot be picked (${String(e.message).split('\n')[0]})`); await shot('startbar-568'); }
     return { fails };
   },
 
