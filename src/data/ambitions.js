@@ -62,6 +62,7 @@ export const AMBITION_DATA = {
   },
 };
 
+// goal: the words for each goal that B.ambition.starts names.
 export const WAITS = {
-  million: 'Starts with your first $1M month', step1: 'Opens after step 1', agentsEra: 'Opens in the Agents era', agents: 'Starts when the agents arrive',
+  goal: { mrr_1m: 'Starts with your first $1M month' }, step1: 'Opens after step 1', agentsEra: 'Opens in the Agents era', agents: 'Starts when the agents arrive',
 };

@@ -5,7 +5,7 @@ import { fillText, raiseDecision } from './events.js';
 import { cardWaiting } from './asks.js';
 import { eraAtLeast } from './eras.js';
 import { sideRng } from './rng.js';
-import { pickAmbition } from './ambition.js';
+import { hasCome, pickAmbition } from './ambition.js';
 
 // How far Purpose sits from neutral, -1..1 (0 when there is no mission yet).
 export const purposeLift = (state) => (state.purpose ? clamp((state.purpose.value - 50) / 50, -1, 1) : 0);
@@ -31,8 +31,8 @@ export function testPurpose(state, deltas, text) {
 }
 
 // Whether it is time to ask what the company is for: a couple of months into the Agents era, or with ambitions on
-// after the first $1M month if that is earlier.
-const missionDue = (state) => (B.ambition.enabled && !!state.goals.mrr_1m?.done)
+// at B.ambition.asked if that is earlier.
+const missionDue = (state) => (B.ambition.enabled && hasCome(state, B.ambition.asked))
   || (eraAtLeast(state, 'agents') && (state.era.id !== 'agents' || state.week >= state.era.since + B.missionAfterWeeks));
 
 // Raises the mission decision when it is due, and again if it was asked, never answered and no card is left (a save

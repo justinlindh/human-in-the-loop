@@ -478,11 +478,17 @@ export const B = {
   // than at the start; trust: customers, at least customersMore times those at the start; growth: every dial at
   // growthDial, with perPerson dollars of monthly income each. A step pays payWeeks of income once, a reached ambition
   // multiplies the final score, and a change of mind waits changeWeeks. Starts with a lower bar for going public have
-  // perPerson and customers lowered by the same share.
+  // perPerson and customers lowered by the same share. asked: when the card comes, unless the Agents era brings it first;
+  // starts: when each step begins to count. Both are the id of a goal to meet, a week, or null for at once.
   ambition: {
     enabled: false, weeks: 52, payWeeks: 8, scoreMult: 1.1, changeWeeks: 52, riskyStarts: ['agents', 'consolidation', 'plateau'],
     craftDial: 0.5, craftScore: 9, craftGood: 8, craftProducts: [3, 6], grown: 10, grownMore: 5, meaning: 75,
     growthDial: 0.8, perPerson: 60000, customers: 25000, customersMore: 1.25, trustWeeks: 208, badSeverity: 3,
+    asked: 'mrr_1m',
+    starts: {
+      craft: ['mrr_1m', 'mrr_1m', 'mrr_1m'], people: ['mrr_1m', 'mrr_1m', 'mrr_1m'], trust: ['mrr_1m', 'mrr_1m', 'mrr_1m'],
+      growth: ['mrr_1m', 'mrr_1m', 'mrr_1m'],
+    },
     botPause: 52, botResume: 104, botFit: 0.9,   // for the bots that go for one
   },
   plateauPolishAppeal: 1.5, plateauBrandAppeal: 0.5,
