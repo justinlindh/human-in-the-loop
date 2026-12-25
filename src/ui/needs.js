@@ -49,12 +49,15 @@ export { upkeepShort, upkeepBeyond };
 const moreHands = (s, short) => (short === Infinity || upkeepBeyond(s, short) ? null : `${short === 1 ? '1 more person' : `${short} more people`}`);
 
 // Why a failing product keeps failing: 'box' (copies already sold only mend with a patch), 'move' (its move to
-// a new model is overdue), 'maint' (maintenance is short), or null while it is mending by itself.
-function failingCause(s, p) {
+// a new model is overdue), 'maint' (maintenance is so short that online products lose health), or null while it is
+// mending by itself. A sim without `upkeepLosing` loses health at any shortage.
+function failingCause(s, p, sig) {
   if (p.boxed) return 'box';
   if (overdue(s, p) && !moving(s, p)) return 'move';
-  return (s.ops?.maintenanceShortfall ?? 0) > 0 ? 'maint' : null;
+  return (s.ops?.maintenanceShortfall ?? 0) > 0 && sig.upkeepLosing !== false ? 'maint' : null;
 }
+
+const smallLine = (n) => `${n} small ${n === 1 ? 'product is' : 'products are'} breaking down`;
 
 // A failing product's note where maintenance is why, with the head count where one would help.
 function leaving(s, needs) {
@@ -136,15 +139,25 @@ export function needList(s, { extra = [], left = () => false } = {}) {
   }
   // Failing products, one row for all of them. A product in an outage has the outage's row.
   const sick = sig.weakProducts.filter((w) => w.productId !== o?.productId)
-    .map((w) => { const p = s.products.find((x) => x.id === w.productId); return { p, cause: failingCause(s, p) }; })
+    .map((w) => { const p = s.products.find((x) => x.id === w.productId); return { p, cause: failingCause(s, p, sig) }; })
     .filter((w) => w.cause);
   const weak = sick.filter((w) => !left(`weak:${w.p.id}`));
 
   const count = live(s).length;
   const one = count === 1 ? live(s)[0].name : null;
   const short = upkeepShort(s);
-  // A product already failing for lack of maintenance says so on its own row.
-  if ((sig.noMaintenance || short) && !sick.some((w) => w.cause === 'maint') && !left('upkeep')) {
+  // A product already failing for lack of maintenance says so on its own row. With the office doing the chores a
+  // little short is nothing to act on, so the sim's one warning takes the place of the head count.
+  const onItsRow = sick.some((w) => w.cause === 'maint');
+  if (sig.upkeepShort) {
+    if (!onItsRow && !left('upkeepShort')) {
+      out.push({
+        key: 'upkeepShort', icon: 'refresh', verb: 'Pick someone', go: ['pick', 'maintenance'], leave: ['upkeepShort'],
+        text: sig.smallWeak ? smallLine(sig.smallWeak) : 'Your products are breaking down',
+        note: "Maintenance can't keep up, and nobody is free to help.",
+      });
+    }
+  } else if ((sig.noMaintenance || (short && !B.pace?.enabled)) && !onItsRow && !left('upkeep')) {
     const row = { icon: 'refresh', verb: 'Pick someone', go: ['pick', 'maintenance'], leave: ['upkeep'] };
     if (sig.noMaintenance) {
       out.push({ ...row, key: 'upkeep', text: `Nobody is looking after ${one ?? 'your products'}`,
@@ -160,7 +173,11 @@ export function needList(s, { extra = [], left = () => false } = {}) {
             : `${wearing} An update, or a stronger engineer on it, would help.` });
     }
   }
-  if (weak.length) out.push(failingRow(s, weak));
+  if (weak.length) {
+    const row = failingRow(s, weak);
+    const small = sig.upkeepShort && sig.smallWeak && weak.some((w) => w.cause === 'maint');
+    out.push(small ? { ...row, note: `${row.note} ${smallLine(sig.smallWeak)} too.` } : row);
+  }
   if (!checked(s) && agentRisk(s) >= B.needsYou.oversightRisk && !left('oversight')) {
     out.push({
       key: 'oversight', icon: 'oversight', verb: 'Pick someone', go: ['pick', 'oversight'], leave: ['oversight'],
@@ -286,6 +303,7 @@ export function standing(s) {
   const keys = new Set();
   const sig = needsSignals(s);
   for (const p of s.chatPrompts ?? []) if (!p.resolved) keys.add(`prompt:${p.id}`);
+  if (sig.upkeepShort) keys.add('upkeepShort');
   for (const p of s.staff) if (p.pathPending) keys.add(`path:${p.id}`);
   for (const p of live(s)) {
     if (p.health < B.needsYou.health + SOLVED_MARGIN) keys.add(`weak:${p.id}`);
@@ -300,7 +318,7 @@ export function standing(s) {
 
 // Which left problems are forgotten once solved, so the same trouble starting again is a new row. A quiet one
 // waits out its weeks instead, and anything else stays left for good.
-export const comesBack = (key) => /^(weak:|mig:|proj:|strain:|prompt:|path:|burnout:|coasting:|deskless:|oversight$)/.test(key);
+export const comesBack = (key) => /^(weak:|mig:|proj:|strain:|prompt:|path:|burnout:|coasting:|deskless:|oversight$|upkeepShort$)/.test(key);
 
 // Opens what a row's button points at.
 export function goNeed(ui, go) {
