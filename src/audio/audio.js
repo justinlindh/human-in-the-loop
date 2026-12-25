@@ -11,7 +11,7 @@ import { createLoader, shortSounds, ALERTS } from './loader.js';
 const LATE_S = { effect: 0.6, voice: 1, alert: 3 };
 import { createLoops } from './loops.js';
 import { createDucked } from './ducked.js';
-import { createFrameClock } from './frameclock.js';
+import { createFrameClock, lateOffset } from './frameclock.js';
 import { voiceDetail } from './voiceevent.js';
 import { isPhone, deviceTraits } from '../quality.js';
 
@@ -188,6 +188,12 @@ export function createAudio({ quality = 'high' } = {}) {
         if (c.op === 'play') {
           if (c.cue === 'voice.bark') {
             soon(c.file, c.tag, LATE_S.voice, () => bark(c));
+          } else if (c.sync) {
+            // It keeps its place in the picture: one that decodes late joins that far into itself.
+            soon(c.file, c.tag, Infinity, () => {
+              const buf = loader.get(c.file), offset = lateOffset(c.at, ctx.currentTime, buf.duration);
+              if (offset !== null) keepTagged(playBuffer(buf, c.bus, c.gain, c.at, { offset, rate: c.rate }), c.tag);
+            });
           } else if (c.duck) {
             ducked.play(c, { wait: true });
           } else {
