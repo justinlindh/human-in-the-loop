@@ -9,7 +9,7 @@ afterEach(() => document.body.replaceChildren());
 
 const ambitions = ['craft', 'people', 'growth', 'trust'].map((id) => ({
   id, name: `${id} name`, purpose: `Purpose of ${id}`, today: `Today: ${id}`,
-  steps: [{ name: 'one', rule: 'first rule' }, { name: 'two', rule: 'second rule' }, { name: 'three', rule: 'third rule', locked: id === 'people' ? 'Opens after step 1' : null }],
+  steps: [{ name: 'one', rule: 'first rule' }, { name: 'two', rule: 'second rule' }, { name: 'three', rule: 'third rule', locked: id === 'people' ? 'From the Agents era on' : null }],
 }));
 const steps = (met) => ['a', 'b', 'c'].map((id, i) => ({ id, name: id, now: id, met: met[i] }));
 const q = (sel) => [...document.querySelectorAll(sel)];

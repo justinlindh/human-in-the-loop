@@ -7,6 +7,8 @@ import { icon } from '../icons.js';
 import { AMBITION_LINES, AMBITION_TAGS, STAGES, stageArt } from './copy.js';
 import './ambition.css';
 
+const ORDER_ONLY = /^Opens after step \d+$/;
+
 export function createAmbitionChoices(ambitions, { pay, bonus, waits } = {}) {
   const picture = (a, cls) => h(`img.${cls}`, { src: stageArt(a.id, STAGES), alt: '' });
   const rule = h('div.amb-rule', { hidden: true, 'aria-live': 'polite' });
@@ -36,8 +38,8 @@ export function createAmbitionChoices(ambitions, { pay, bonus, waits } = {}) {
     h('div.amb-steps', null, ...a.steps.map((step, j) => h('button.amb-step', { type: 'button', onclick: (e) => showRule(a, step, `${i}.${j}`, e.currentTarget) },
       h('span.amb-n', { text: String(j + 1) }),
       h('span.amb-what', { text: step.name }),
-      // The numbers give the order of the later steps, so only the first one's wait is said here.
-      step.locked && j === 0 ? h('span.amb-locked', null, icon('lock', { size: 11 }), step.locked) : null))));
+      // The numbers give the order, so a wait that only names the step before is left out here.
+      step.locked && !ORDER_ONLY.test(step.locked) ? h('span.amb-locked', null, icon('lock', { size: 11 }), step.locked) : null))));
 
   const buttons = ambitions.map((a, i) => h('button.amb-head', { type: 'button', 'aria-pressed': 'false' },
     h('span.amb-key', { text: String(i + 1) }), picture(a, 'amb-pic'), h('b', { text: a.name })));
