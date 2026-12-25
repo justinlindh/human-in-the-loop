@@ -5,6 +5,7 @@ import { footprintCells, frontCells } from '../sim/office.js';
 import { crowdMeasure } from './crowd-measure.js';
 import { emoteMaterial } from './emotes.js';
 import { besideHinge } from './fridge.js';
+import { ROCKET_BEATS } from './ambition-beats.js';
 import { solidHits } from './solid-hits.js';
 import { ROUND_S, cupFooting } from './tired.js';
 import { CARD_GAP_S } from './training-beats.js';
@@ -2840,6 +2841,112 @@ export async function runMillionChecks(R, S, { dt = 1 / 30 } = {}) {
     const hung = !!R.million.debug.hung;
     const pass = out.frames > 120 && out.inside < 0.01 && out.pair < 0.01 && out.prop < 0.01 && out.grip < 0.1 && out.seen >= 0.8 && hung;
     results.push({ name: `moment:million:${view}`, pass, seconds: +(out.frames / 30).toFixed(2), insidePct: +(100 * out.inside).toFixed(1), pairPct: +(100 * out.pair).toFixed(1), checkInsidePct: +(100 * out.prop).toFixed(1), by: out.by, gripM: +out.grip.toFixed(3), checkSeen: +out.seen.toFixed(2), hides: out.hides, hung });
+    R.rotateView(1);
+    for (let i = 0; i < 150; i++) frame();
+  }
+  return results;
+}
+
+// The tiles the piece of what the company is for goes on, by the contract's rule: the free 2 x 2 nearest the
+// back corner whose tiles along the two sides facing the starting camera are free too, else the nearest free
+// one. { x, y }, or null in an office without room.
+export function pieceTiles(R) {
+  const { W, D } = R.office.current.L, nav = R.office.nav(), spots = [];
+  const free = (x, y) => x < W && y < D && [0.3, 0.7].every((dx) => [0.3, 0.7].every((dy) => !nav.isBlocked(x + dx - W / 2, y + dy - D / 2, 0.25)));
+  for (let x = 0; x < W - 1; x++) for (let y = 0; y < D - 1; y++) {
+    if (![0, 1].every((i) => [0, 1].every((k) => free(x + i, y + k)))) continue;
+    spots.push({ x, y, open: [0, 1].every((i) => free(x + 2, y + i) && free(x + i, y + 2)) });
+  }
+  const [best] = spots.sort((a, b) => b.open - a.open || a.x + a.y - b.x - b.y);
+  return best ? { x: best.x, y: best.y } : null;
+}
+
+// The last step of what the company is for (ambition-scene.js), as if it had just been reached, with its piece
+// in the office; close: whether the close camera films it.
+export async function setupAmbition(R, S, { id = 'growth', close = true } = {}) {
+  const { loadModels } = await import('./models.js'), { PIECE, ambitionModels } = await import('./ambition.js');
+  if (!S.office.placed.some((p) => p.itemId === PIECE)) {
+    const tiles = pieceTiles(R);
+    if (tiles) S.office.placed = [...S.office.placed, { id: 'ambition', itemId: PIECE, level: 1, rot: 0, ...tiles }];
+  }
+  await loadModels(ambitionModels({ ambition: { id } }));
+  R.perks.hold = true;
+  S.pendingDecision = null;
+  dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: close } }));
+  R.ambition.reset();
+  const closing = { id, line: '', staffIds: [], productId: null, canFail: false };
+  S.ambition = { id, stage: 3, steps: [], finished: [], paidSteps: [], closing };
+  R.sync(S);
+  R.handleEvents([{ type: 'ambitionDone', id, step: 2, name: '', paid: 0, closing }], S);
+}
+
+// The rocket in each of the four views, with the close camera and without. Nobody in the scene, the agent
+// included, stands in furniture, in the piece or in each other; the star's hand comes down on the button;
+// the rocket goes up and is back on its pad with its lights out; the agent's screen is turned to whoever
+// watches the last picture; the close camera goes through nothing; and once the ending is answered nothing of
+// it is left and the piece is the office's again.
+export async function runAmbitionChecks(R, S, { dt = 1 / 30 } = {}) {
+  const { RISE } = await import('./ambition-rocket.js');
+  const results = [], pos = new THREE.Vector3(), was = new THREE.Vector3(), way = new THREE.Vector3(), cast = new THREE.Raycaster();
+  const frame = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
+  for (let i = 0; i < 240; i++) frame();
+  for (let view = 0; view < 4; view++) for (const close of [true, false]) {
+    await setupAmbition(R, S, { close });
+    const out = { frames: 0, inside: 0, pair: 0, piece: 0, hand: Infinity, high: 0, through: null, screen: 180, by: null }, { targets, drawn } = inTheWay(R);
+    const worst = (key, value, who) => { if (value > out[key]) { out[key] = value; if (value >= 0.01) out.by = who; } };
+    let people = [];
+    for (let i = 0; i < 30 * 110 && R.ambition.debug.phase !== 'settled' && R.ambition.wanted; i++) {
+      frame();
+      const d = R.ambition.debug, scene = R.ambition.scene;
+      if (d.phase !== 'play' && d.phase !== 'settled') continue;
+      out.frames++;
+      const { piece, agent } = scene.parts;
+      out.high = Math.max(out.high, scene.ship.position.y);
+      people = R.ambition.cast;
+      if (Math.abs(d.t - ROCKET_BEATS.press) < 0.1) for (const h of people.find((c) => c.role === 'star').hands) out.hand = Math.min(out.hand, scene.button.distanceTo(way.set(h.x, h.y, h.z)));
+      if (R.swoop.active) {
+        R.swoop.camera.getWorldPosition(pos);
+        if (out.frames > 1 && pos.y < 4) {
+          way.subVectors(pos, was);
+          cast.set(was, way.clone().normalize());
+          cast.far = way.length() + 0.05;
+          const hit = way.length() > 1e-4 && solidHits(cast, targets).find((h) => drawn(h.object));
+          if (hit) out.through ??= `${hit.object.material?.name || hit.object.name || 'mesh'} at ${d.t.toFixed(2)} s`;
+        }
+        was.copy(pos);
+      }
+      if (out.frames % 6) continue;
+      // A mat under a desk is there to be stood on.
+      const box = new THREE.Box3(), stand = piece.parent, near = (e) => e.obj !== stand && Math.hypot(e.obj.position.x - stand.position.x, e.obj.position.z - stand.position.z) < 5;
+      const furniture = [...R.office.placed.values()].filter(near).flatMap((e) => meshes(e.obj)).filter((m) => box.setFromObject(m).max.y > 0.03);
+      const bodies = people.map((c) => [c.id, charOf(R.scene, c.id)]);
+      if (agent.scale.x > 0.99) bodies.push(['the agent', agent]);
+      // Not the ring on the floor under them, which is no part of a body.
+      const solid = (b) => meshes(b).filter((m) => !isArm(m) && (b === agent || m.userData.part));
+      for (const [who, body] of bodies) {
+        worst('inside', bodyInside(body, furniture, false), `${who} in furniture`);
+        worst('piece', bodyInside(body, meshes(piece), false), `${who} in the piece`);
+        for (const [other, b] of bodies) if (other !== who && b !== agent) worst('pair', bodyInside(body, solid(b), false), `${who} in ${other}`);
+      }
+    }
+    const { phase, filmed } = R.ambition.debug, scene = R.ambition.scene;
+    if (phase === 'settled') {
+      const { agent } = scene.parts, cam = filmed && R.swoop.active ? R.swoop.camera : R.camera;
+      cam.getWorldPosition(pos).sub(agent.position);
+      if (cam === R.camera) R.camera.getWorldDirection(pos).negate();
+      const off = Math.atan2(pos.x, pos.z) - agent.rotation.y;
+      out.screen = Math.round((Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) * 180) / Math.PI);
+    }
+    const back = scene?.ship.position.y < 0.01, lamps = scene ? meshes(scene.ship).filter((m) => m.name === 'ship_light') : [];
+    const dark = lamps.length > 0 && lamps.every((m) => m.material.emissiveIntensity === 0);
+    S.ambition = { ...S.ambition, closing: null };
+    for (let i = 0; i < 90; i++) frame();
+    const left = !!R.scene.getObjectByName('ambition_agent') || !!R.scene.getObjectByName('ambition_smoke') || S.staff.some((p) => R.walkOf(p.id)?.temp?.moment === 'ambition') || !!R.spotlight() || !!R.office.current.ambition?.parts;
+    const pass = phase === 'settled' && filmed === close && dark && people.length >= 3 && out.inside < 0.01 && out.piece < 0.01 && out.pair < 0.01 && out.hand < 0.09
+      && Math.abs(out.high - RISE) < 0.01 && back && out.screen <= 60 && !out.through && !left;
+    results.push({ name: `moment:ambition:growth-${close ? 'close' : 'overhead'}-${view}`, pass, phase, filmed, seconds: +(out.frames / 30).toFixed(2), people: people.length, insidePct: +(100 * out.inside).toFixed(1), piecePct: +(100 * out.piece).toFixed(1), pairPct: +(100 * out.pair).toFixed(1), by: out.by,
+      handToButtonM: +out.hand.toFixed(3), rocketM: +out.high.toFixed(2), back, dark, screenDeg: out.screen, cameraThrough: out.through, left });
+    if (close) continue;
     R.rotateView(1);
     for (let i = 0; i < 150; i++) frame();
   }
