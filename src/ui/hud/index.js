@@ -665,8 +665,11 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
   // A kept line's time runs only while it can be read: not under a question, a card or a drawer.
   // Asking whether a line shows makes the page lay out, so it is asked a few times a second, not every frame.
   const READ_EVERY_MS = 400;
-  let readAt = 0, reading = null;
+  let readAt = 0, reading = null, newsAt = 0;
   function readNews(now) {
+    // A scene puts the lines away, so a fresh one's time stands still until it ends.
+    if (inScene && now - newsAt < 1000 && newsAt < freshUntil) freshUntil += now - newsAt;
+    newsAt = now;
     const el = newsLines.holding;
     toggleClass(yak, 'hud-fresh', !!el || now < freshUntil);
     if (!el || el !== reading || !running() || question.open) {
