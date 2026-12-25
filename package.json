@@ -34,7 +34,7 @@
   },
   "type": "module",
   "dependencies": {
-    "three": "0.187.0"
+    "three": "0.188.0"
   },
   "devDependencies": {
     "@semantic-release/commit-analyzer": "13.0.1",
@@ -43,10 +43,10 @@
     "@semantic-release/release-notes-generator": "14.1.1",
     "conventional-changelog-conventionalcommits": "9.3.1",
     "happy-dom": "21.0.4",
-    "playwright": "^1.66.0",
+    "playwright": "^1.66.1",
     "semantic-release": "26.0.3",
     "three-mesh-bvh": "0.10.1",
-    "vite": "^8.4.4",
+    "vite": "^8.4.5",
     "vitest": "^5.1.2"
   },
   "private": true,
