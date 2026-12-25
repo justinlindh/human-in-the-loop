@@ -59,8 +59,10 @@ export function mentoringText(state, p) {
 // Engineering automation moves new, update and migration projects along with nobody assigned.
 const AUTOMATED_KINDS = new Set(['new', 'update', 'migration']);
 export const automatedProject = (state, j) => (state.automation?.engineering?.level ?? 0) > 0 && AUTOMATED_KINDS.has(j.kind);
-// A project with nobody on it that automation does not carry either.
-export const stalledProject = (state, j) => !automatedProject(state, j)
+// With the calmer pace on, the office sends somebody to an update by itself.
+export const officeStaffs = (j) => !!B.pace?.enabled && j.kind === 'update';
+// A project with nobody on it that neither automation nor the office will carry.
+export const stalledProject = (state, j) => !automatedProject(state, j) && !officeStaffs(j)
   && !state.staff.some((p) => p.assignment?.type === 'project' && p.assignment.targetId === j.id);
 
 export function assignmentText(state, p) {

@@ -2,7 +2,7 @@
 // why one isn't moving.
 import { h, setText, setHidden, toggleClass } from '../dom.js';
 import { createWire } from './beads.js';
-import { projectLabel, automatedProject } from '../panels/common.js';
+import { projectLabel, automatedProject, officeStaffs } from '../panels/common.js';
 import { testWork, testWait } from '../firstTest.js';
 import { renewalOutlook } from './renewal.js';
 
@@ -20,7 +20,7 @@ export const crewOf = (s, j) => s.staff.filter((p) => p.assignment?.type === 'pr
 export function stuckWhy(s, j) {
   if (automatedProject(s, j)) return null;
   const crew = crewOf(s, j);
-  if (!crew.length) return 'Nobody is on it';
+  if (!crew.length) return officeStaffs(j) ? null : 'Nobody is on it';
   const fighting = new Set(s.outage?.responderIds ?? []);
   if (crew.every((p) => p.mood === 'away' || p.training || fighting.has(p.id))) {
     return crew.every((p) => fighting.has(p.id)) ? 'Its team is on the outage' : 'Its people are away';

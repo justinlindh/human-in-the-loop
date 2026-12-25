@@ -3,6 +3,8 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { createGame } from '../../sim/index.js';
 import { createQuestion } from './question.js';
 import { renewalSection } from './renewal.js';
+import { stalledProject } from '../panels/common.js';
+import { B } from '../../sim/balance.js';
 
 vi.hoisted(() => vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({}) }))));
 afterAll(() => vi.unstubAllGlobals());
@@ -75,6 +77,16 @@ describe('a new version that would score lower', () => {
     c.buttons()[2].click();
     expect(c.choose).toHaveBeenCalledWith(2);
   });
+});
+
+it('owes nothing for an update nobody is on while the office staffs it by itself', () => {
+  const s = game();
+  s.projects = [{ id: 'j2', kind: 'update', name: 'Inboxer v2', productId: 'pr1' }];
+  expect(stalledProject(s, s.projects[0])).toBe(true);
+  const was = B.pace;
+  B.pace = { ...B.pace, enabled: true };
+  expect(stalledProject(s, s.projects[0])).toBe(false);
+  B.pace = was;
 });
 
 it('adds nothing to a product page while the calmer pace is off', () => {
