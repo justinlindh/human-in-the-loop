@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createGame, dispatch, audienceFit } from '../sim/index.js';
+import { createGame, dispatch, audienceFit, tick } from '../sim/index.js';
 import { B } from '../sim/balance.js';
 import { buildPanel } from './panels/build.js';
 import { marketingPanel } from './panels/marketing.js';
@@ -84,11 +84,21 @@ describe('the words', () => {
 });
 
 describe('a launch campaign for a product that keeps breaking', () => {
+  // A real launch, a week into its campaign: the form's own starter pick, then the game's weeks.
   const running = (health) => {
     const s = game();
-    const product = { id: 'p1', name: 'Inboxer', launchedWeek: s.week, health, killed: false };
-    s.products.push(product);
-    s.campaigns.push({ id: 'c1', channel: null, audience: 'fans', name: 'Message Board', productId: 'p1', projectId: null, weeksLeft: Math.max(B.audience.hypeWeeks, B.audience.brandWeeks) - 1, strength: 1 });
+    s.products.length = 0;
+    const el = open(buildPanel, ctxFor(s));
+    [...el.querySelectorAll('.whotiles button')].find((b) => /Fans/.test(b.textContent)).click();
+    [...el.querySelectorAll('button')].find((b) => /Start building/.test(b.textContent)).click();
+    for (let week = 0; week < 60 && !s.products.length; week++) {
+      if (s.pendingDecision) dispatch(s, { type: 'resolveDecision', choice: 0 });
+      tick(s);
+    }
+    tick(s);
+    const product = s.products[0];
+    product.health = health;
+    document.body.replaceChildren();
     return { s, product };
   };
   it('says so only while it holds the name back', () => {
