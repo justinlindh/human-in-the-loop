@@ -1,13 +1,14 @@
-// The chosen ambition in Reports: the thing it builds, stage by stage, its three steps, and changing your
-// mind behind a second press.
+// The chosen ambition in Reports: the thing it builds, stage by stage, its three steps, retiring on a
+// finished one, and changing your mind (which one, then a second press).
 //
-// set({ id, name, steps: [{ id, name, now, met, beads? }], canChange, changeNote })
+// set(reportModel(...)), see model.js
 import { h, setText, setHidden, toggleClass } from '../dom.js';
+import { confirmButton } from '../widgets.js';
 import { createChecklist } from '../hud/checklist.js';
 import { STAGES, stageArt } from './copy.js';
 import './ambition.css';
 
-export function createAmbitionReport({ onChange }) {
+export function createAmbitionReport({ onChange, onRetire }) {
   const stages = Array.from({ length: STAGES }, () => {
     const img = h('img', { alt: '' });
     const caption = h('figcaption');
@@ -15,26 +16,37 @@ export function createAmbitionReport({ onChange }) {
   });
   let list = null;
   let id = null;
+  let picked = null;
   const listSlot = h('div');
-  const change = h('button.btn', { type: 'button', text: 'Change your mind', onclick: () => confirm(true) });
-  const yes = h('button.btn.danger', { type: 'button', text: 'Yes, start again from zero', onclick: () => { confirm(false); onChange(); } });
-  const keep = h('button.btn', { type: 'button', text: 'Keep this one', onclick: () => confirm(false) });
+  const rule = h('div.small.muted');
+  const warn = h('div.amb-warn');
+  const retire = confirmButton('Retire here', 'Press again: the run ends', 'go', () => onRetire());
+  const retireNote = h('span.small.muted');
+  const retireRow = h('div.amb-change', null, retire, retireNote);
+  const change = h('button.btn', { type: 'button', text: 'Change your mind', onclick: () => ask('which') });
+  const others = h('div.amb-others');
+  const yes = h('button.btn.danger', { type: 'button', text: 'Yes, start again from zero', onclick: () => { const to = picked; ask(null); onChange(to); } });
+  const keep = h('button.btn', { type: 'button', text: 'Keep this one', onclick: () => ask(null) });
   const note = h('span.small.muted');
-  const warn = h('span.amb-warn', { text: 'All three steps restart at zero. A step already paid never pays again.' });
+  const cost = h('span.amb-warn', { text: 'All three steps restart at zero. A step already paid never pays again.' });
 
-  function confirm(on) {
-    setHidden(change, on);
-    setHidden(note, on);
-    setHidden(yes, !on);
-    setHidden(keep, !on);
-    setHidden(warn, !on);
+  // Nothing, which one, or are you sure.
+  function ask(step, to = null) {
+    picked = to;
+    setHidden(change, !!step);
+    setHidden(note, !!step);
+    setHidden(others, !step);
+    setHidden(yes, step !== 'sure');
+    setHidden(keep, !step);
+    setHidden(cost, !step);
+    [...others.children].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === to)));
   }
-  confirm(false);
 
   const el = h('div.card.amb-report', null,
     h('div.amb-stages', null, ...stages.map((s) => s.el)),
-    listSlot,
-    h('div.amb-change', null, change, yes, keep, note, warn));
+    listSlot, rule, warn, retireRow,
+    h('div.amb-change', null, change, others, yes, keep, note, cost));
+  ask(null);
 
   return {
     el,
@@ -44,7 +56,8 @@ export function createAmbitionReport({ onChange }) {
         list = createChecklist(model.name);
         listSlot.replaceChildren(list.el);
         stages.forEach((s, i) => s.img.setAttribute('src', stageArt(id, i + 1)));
-        confirm(false);
+        others.replaceChildren(...model.others.map((o) => h('button.btn.small', { type: 'button', 'data-id': o.id, text: o.name, onclick: () => ask('sure', o.id) })));
+        ask(null);
       }
       // The thing grows with each step reached, whichever step that was.
       const reached = model.steps.filter((s) => s.met).length;
@@ -52,10 +65,16 @@ export function createAmbitionReport({ onChange }) {
         toggleClass(s.el, 'amb-ahead', i >= reached);
         setText(s.caption, i < reached ? `Stage ${i + 1}: in the office` : `Stage ${i + 1}`);
       });
-      list.set(model.steps.map((s) => ({ id: s.id, label: s.name, now: s.now, met: s.met, beads: s.beads })));
+      list.set(model.steps.map((s) => ({ id: s.id, label: s.name, now: s.now, met: s.met })));
+      setText(rule, model.rule ? `Next: ${model.rule}` : '');
+      setText(warn, model.warn);
+      setHidden(warn, !model.warn);
+      setHidden(retireRow, !model.retire);
+      retire.disabled = !model.retire?.ok;
+      setText(retireNote, model.retire && !model.retire.ok ? model.retire.reason : '');
       change.disabled = !model.canChange;
       setText(note, model.changeNote ?? '');
-      if (!model.canChange) confirm(false);
+      if (!model.canChange) ask(null);
     },
   };
 }

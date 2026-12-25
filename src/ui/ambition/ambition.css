@@ -1,3 +1,13 @@
+/* The card asks about the whole company: the column of builds waits, and on a phone the card starts under
+   "Stopped for your answer". */
+.hitl.hud-ambcard .hud .hud-builds { display: none; }
+.hitl.hud-ambcard .hud[data-size="phone"] .hud-card.hud-band { max-height: calc(100% - var(--topbar-h, 7em) - 56px); }
+.hitl .amb-now { font-size: 0.78em; line-height: 1.25; text-align: center; }
+.hitl .amb-waits { font-weight: 700; color: var(--ink-soft); }
+.hitl .amb-others { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.hitl .amb-others [aria-pressed="true"] { outline: 3px solid var(--turn-edge); }
+.hitl .amb-endwrap { position: absolute; z-index: 30; left: 0; right: 0; bottom: 16px; margin-inline: auto; width: min(560px, calc(100% - 16px)); }
+.hitl .hud-calendar .amb-chip { margin-right: var(--space-2); }
 .hitl .amb-card { position: relative; display: flex; flex-direction: column; gap: var(--space-2); }
 .hitl .amb-pays { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); font-weight: 700; }
 .hitl .amb-pays span { display: inline-flex; gap: var(--space-1); align-items: center; }

@@ -61,6 +61,7 @@ import { createTrainingCard } from './trainingCard.js';
 import { createGrowthCard } from './growthCard.js';
 import { createStopWatch } from './stopWatch.js';
 import { retireOptions } from './retire.js';
+import { createAmbitionClosing } from './ambition/closing.js';
 import { dealBeats } from './deals.js';
 import { letterArrived, mailOn } from './mail.js';
 import { pressesControl, letGoIn, tabWithin } from './switch.js';
@@ -375,6 +376,7 @@ export function createUI({ root, getState, dispatch, controls }) {
 
   const resolutions = createResolutions();
   const incidentCard = createIncidentCard({ layer, ctx });
+  const ambitionEnd = createAmbitionClosing({ layer, act: (a) => ctx.act(a) });
   // The tray's outage card brings a hidden incident card back, else opens Ops.
   ui.showIncident = () => { if (incidentCard.hidden) incidentCard.reveal(); else menu.open('ops'); };
   ui.incidentHidden = () => incidentCard.hidden;
@@ -584,6 +586,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     buildMode.update(state);
     const covered = !!(menu.current || ctx.modal || announcer.open || popups.open || settings.isOpen || chat.maximized);
     incidentCard.update(state, covered || buildMode.on || gameover.open);
+    ambitionEnd.update(state, covered || buildMode.on || gameover.open || holdForMoment());
     // On a narrow upright phone the pad stands below the card, so it stays.
     camRot.update(covered || (incidentCard.open && PHONE.matches && innerWidth > 480));
     firstPerson.update(covered || buildMode.on || gameover.open || firstPerson.active, popups.open || announcer.open || gameover.open);
@@ -760,6 +763,11 @@ export function createUI({ root, getState, dispatch, controls }) {
           break;
         }
         case 'advice': advisors.onEvent(e); break;
+        case 'ambitionStep':
+        case 'ambitionDone':
+          toasts.push(`${e.name}: done.${e.paid ? ` Paid ${fmtMoney(e.paid)}.` : ''}`, 'good', { action: () => menu.open('reports') });
+          sfx('coin');
+          break;
         case 'officeUpgrade':
           // The move is a big moment: clear the screen so it plays in view.
           menu.close(); ctx.modal?.close(); settings.close(); buildMode.exit(); if (chat.maximized) chat.setMax(false);

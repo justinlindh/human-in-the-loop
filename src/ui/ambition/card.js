@@ -7,7 +7,7 @@ import { icon } from '../icons.js';
 import { AMBITION_LINES, STAGES, stageArt } from './copy.js';
 import './ambition.css';
 
-export function createAmbitionChoices(ambitions, { pay, bonus } = {}) {
+export function createAmbitionChoices(ambitions, { pay, bonus, waits } = {}) {
   const picture = (a, cls) => h(`img.${cls}`, { src: stageArt(a.id, STAGES), alt: '' });
   const rule = h('div.amb-rule', { hidden: true, 'aria-live': 'polite' });
   const ruleName = h('b');
@@ -25,6 +25,7 @@ export function createAmbitionChoices(ambitions, { pay, bonus } = {}) {
   const body = (a, i) => h('div.amb-body', null,
     h('div.amb-line', { text: AMBITION_LINES[a.id] ?? '' }),
     h('div.amb-today', { text: a.today }),
+    a.now ? h('div.amb-now', { text: `Right away: ${a.now}` }) : null,
     a.note ? h('div.amb-note', { text: a.note }) : null,
     h('div.amb-steps', null, ...a.steps.map((step, j) => h('button.amb-step', { type: 'button', onclick: () => showRule(a, step, `${i}.${j}`) },
       h('span.amb-n', { text: String(j + 1) }),
@@ -52,7 +53,8 @@ export function createAmbitionChoices(ambitions, { pay, bonus } = {}) {
   const el = h('div.amb-card', null,
     pay || bonus ? h('div.amb-pays', null,
       pay ? h('span', null, icon('check', { size: 14 }), `Each step pays ${pay}`) : null,
-      bonus ? h('span', null, icon('award', { size: 14 }), `All three: a win, ${bonus}`) : null) : null,
+      bonus ? h('span', null, icon('award', { size: 14 }), `All three: a win, ${bonus}`) : null,
+      waits ? h('span.amb-waits', { text: waits }) : null) : null,
     h('div.amb-cols', null, ...columns),
     detail,
     rule);

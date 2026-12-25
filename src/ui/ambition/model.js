@@ -1,0 +1,73 @@
+// What the ambition screens show, made from the sim's ambitionStatus. The sim names the steps, their
+// targets and pay; this only puts them into words.
+import * as sim from '../../sim/index.js';
+import { calendarWeek, dateOf } from '../../sim/util.js';
+import { fmtMoney } from '../dom.js';
+
+export const ORDER = ['craft', 'people', 'trust', 'growth'];
+export const ambitionIds = () => sim.AMBITIONS ?? ORDER;
+export const statusOf = (s, id) => sim.ambitionStatus?.(s, id) ?? null;
+export const pickedStatus = (s) => (s.ambition ? statusOf(s) : null);
+
+const n = (v) => v.toLocaleString('en-US');
+const amount = (step, v) => (step.unit === 'score' ? v.toFixed(1) : n(v));
+
+export function stepProgress(status, step) {
+  if (step.week != null) return step.paid > 0 ? `Done. Paid ${fmtMoney(step.paid)}` : 'Done';
+  const waits = step.waits ?? status.waits;
+  if (waits) return waits;
+  return `${amount(step, step.have)} of ${amount(step, step.target)}${step.unit === 'weeks' ? ' weeks' : ''}`;
+}
+
+// The card's answers, one for each choice of the question. `now` is what agreeing does at once.
+export function cardModel(s, d, now) {
+  const all = ambitionIds().map((id) => statusOf(s, id));
+  if (all.length !== d.choices.length || all.some((x) => !x)) return null;
+  const [first] = all;
+  return {
+    pay: `about ${fmtMoney(first.pays)}`,
+    bonus: `score +${first.bonus}%`,
+    waits: first.waits,
+    ambitions: all.map((st, i) => ({
+      id: st.id, name: st.name, purpose: d.choices[i].hint, today: st.today, note: st.note, now: now[i],
+      steps: st.steps.map((x) => ({ name: x.name, rule: x.rule, locked: x.waits })),
+    })),
+  };
+}
+
+const nameOf = (s, ids) => ids.map((id) => s.products.find((p) => p.id === id)?.name ?? s.projects.find((p) => p.id === id)?.name).filter(Boolean);
+
+export function reportModel(s, status, retire) {
+  const next = status.next == null ? null : status.steps[status.next];
+  const lost = nameOf(s, status.wontCount);
+  const d = status.change.week == null ? null : dateOf(calendarWeek(s, status.change.week));
+  return {
+    id: status.id,
+    name: status.name,
+    steps: status.steps.map((step) => ({
+      id: step.key, name: step.name, met: step.week != null,
+      now: `${stepProgress(status, step)}${step.week == null && !step.pays ? ' · already paid' : ''}`,
+    })),
+    rule: next?.rule ?? null,
+    warn: [
+      status.dialTooHigh ? 'Your engineering dial is above 50%, so new work won\'t count.' : null,
+      lost.length ? `Won't count, agents did too much of it: ${lost.join(', ')}.` : null,
+    ].filter(Boolean).join(' '),
+    canChange: status.change.ok,
+    changeNote: status.change.ok ? 'Once a year.' : d ? `From ${d.year} Q${d.quarter} Wk ${d.week}.` : status.change.reason,
+    others: ambitionIds().filter((id) => id !== status.id).map((id) => ({ id, name: statusOf(s, id)?.name ?? id })),
+    // Offered once an ambition has been finished, and until then not at all.
+    retire: retire?.id ? retire : null,
+  };
+}
+
+export function chipModel(status) {
+  if (!status || status.next == null) return null;
+  const step = status.steps[status.next];
+  const counted = !(step.waits ?? status.waits) && step.have > 0;
+  return {
+    id: status.id, name: step.name, stage: status.stage + 1,
+    count: counted ? stepProgress(status, step) : null,
+    part: counted && step.target > 0 ? Math.min(1, step.have / step.target) : 0,
+  };
+}

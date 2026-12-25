@@ -52,23 +52,24 @@ describe('the ambition in Reports', () => {
   it('colours one stage for each step reached, whichever step it was', () => {
     const r = createAmbitionReport({ onChange: () => {} });
     document.body.append(r.el);
-    r.set({ id: 'people', name: 'A place', steps: steps([false, true, false]), canChange: true });
+    r.set({ id: 'people', name: 'A place', steps: steps([false, true, false]), canChange: true, others: [] });
     expect(q('figure:not(.amb-ahead)')).toHaveLength(1);
     expect(q('figure.amb-ahead')).toHaveLength(2);
     expect(document.querySelector('.hud-needs-title').textContent).toBe('A place: 1 of 3');
   });
 
-  it('changes your mind only on the second press', () => {
+  it('changes your mind only after naming the new one and pressing again', () => {
     const onChange = vi.fn();
     const r = createAmbitionReport({ onChange });
     document.body.append(r.el);
-    r.set({ id: 'people', name: 'A place', steps: steps([false, false, false]), canChange: true, changeNote: 'Once a year.' });
+    r.set({ id: 'people', name: 'A place', steps: steps([false, false, false]), canChange: true, changeNote: 'Once a year.', others: [{ id: 'trust', name: 'Trusted' }] });
     const by = (text) => q('button').find((b) => b.textContent === text);
     by('Change your mind').click();
+    expect(by('Yes, start again from zero').hidden).toBe(true);
+    by('Trusted').click();
     expect(onChange).not.toHaveBeenCalled();
-    expect(document.querySelector('.amb-warn').hidden).toBe(false);
     by('Yes, start again from zero').click();
-    expect(onChange).toHaveBeenCalledOnce();
+    expect(onChange).toHaveBeenCalledWith('trust');
   });
 });
 
@@ -83,9 +84,9 @@ describe('the ending and the next step', () => {
   it('draws a bar only once something counts', () => {
     const chip = createAmbitionChip({ onOpen: () => {} });
     document.body.append(chip.el);
-    chip.set({ id: 'people', name: 'seniors', have: 0, need: 10, stage: 1 });
+    chip.set({ id: 'people', name: 'seniors', count: null, part: 0, stage: 1 });
     expect(document.querySelector('.amb-chip-bar').hidden).toBe(true);
-    chip.set({ id: 'people', name: 'seniors', have: 7, need: 10, stage: 1 });
+    chip.set({ id: 'people', name: 'seniors', count: '7 of 10', part: 0.7, stage: 1 });
     expect(document.querySelector('.amb-chip-count').textContent).toBe('7 of 10');
     chip.set(null);
     expect(chip.el.hidden).toBe(true);

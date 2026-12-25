@@ -1,6 +1,6 @@
 // The next step of the ambition, on the main screen.
 //
-// set({ id, name, have, need, stage }) or set(null)
+// set({ id, name, stage, count, part }) or set(null); count is null where nothing is counted yet.
 import { h, setText, setHidden } from '../dom.js';
 import { STAGES, stageArt } from './copy.js';
 import './ambition.css';
@@ -11,7 +11,7 @@ export function createAmbitionChip({ onOpen }) {
   const count = h('span.amb-chip-count');
   const fill = h('i');
   const bar = h('span.amb-chip-bar', null, fill);
-  const el = h('button.amb-chip', { type: 'button', hidden: true, onclick: onOpen }, img, name, bar, count);
+  const el = h('button.amb-chip', { type: 'button', onclick: onOpen }, img, name, bar, count);
   let src = null;
   return {
     el,
@@ -21,13 +21,11 @@ export function createAmbitionChip({ onOpen }) {
       const next = stageArt(step.id, Math.min(STAGES, Math.max(1, step.stage)));
       if (next !== src) img.setAttribute('src', src = next);
       setText(name, step.name);
-      // A bar only where something is counted.
-      const counted = step.need > 0 && step.have > 0;
-      setHidden(bar, !counted);
-      setHidden(count, !counted);
-      if (!counted) return;
-      setText(count, `${step.have} of ${step.need}`);
-      const width = `${Math.round(Math.min(1, step.have / step.need) * 100)}%`;
+      setHidden(bar, !step.count);
+      setHidden(count, !step.count);
+      if (!step.count) return;
+      setText(count, step.count);
+      const width = `${Math.round(step.part * 100)}%`;
       if (fill.style.width !== width) fill.style.width = width;
     },
   };
