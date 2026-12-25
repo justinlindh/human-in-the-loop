@@ -1,0 +1,34 @@
+/* The four stats of a launch or an update, on the launch card and the product's page. */
+.hitl .relblock { display: flex; flex-direction: column; gap: 0.3em; min-width: 0; padding: 0.4em 0.3em; background: var(--row); border: 0.13em solid var(--line); border-radius: 0.8em; }
+.hitl .relscore { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.6em; padding: 0 0.3em; }
+.hitl .relscore b { font-size: 1.15em; font-variant-numeric: tabular-nums; }
+.hitl .relstats { display: flex; flex-direction: column; gap: 0.1em; min-width: 0; }
+.hitl .relrow { display: grid; grid-template-columns: 16px 6.4em minmax(2em, 1fr) auto; align-items: center; gap: 0.45em; min-height: 1.7em; padding: 0 0.3em; font: inherit; font-size: 0.9em; text-align: left; color: var(--ink); background: none; border: 0; box-shadow: none; cursor: pointer; }
+.hitl .relstats.changed .relrow { grid-template-columns: 16px 6.4em minmax(2em, 1fr) 6.6em 4em; }
+.hitl .relname { display: inline-flex; align-items: center; gap: 0.2em; white-space: nowrap; font-weight: 600; }
+.hitl .relbar { height: 0.6em; border-radius: 0.4em; background: var(--line); overflow: hidden; }
+.hitl .relbar i { display: block; height: 100%; border-radius: 0.4em; }
+.hitl .relpoints, .hitl .reldiff { text-align: right; white-space: nowrap; font-weight: 600; }
+.hitl .reldiff.up { color: var(--good); }
+.hitl .reldiff.down { color: var(--danger-ink); }
+.hitl .relrow.biggest { font-weight: 800; }
+.hitl .relrow.biggest .relname, .hitl .relrow.biggest .relpoints, .hitl .relrow.biggest .reldiff { font-weight: 900; font-size: 1.08em; }
+.hitl .relhelp { color: var(--ink-soft); padding: 0 0.3em; }
+/* A wide launch card has room for the four in two columns. */
+@media (min-width: 900px) {
+  .hitl .modal.launch:not(.batch) .relstats { display: grid; grid-template-columns: 1fr 1fr; gap: 0.1em 1.5em; }
+  .hitl .modal.launch:not(.batch) .relhelp { grid-column: 1 / -1; }
+}
+/* A short screen keeps the card whole: two by two, the bars left out. */
+@media (max-height: 700px) {
+  .hitl .modal.launch .relstats { display: grid; grid-template-columns: 1fr 1fr; gap: 0 0.5em; }
+  .hitl .modal.launch .relstats .relrow { grid-template-columns: 16px minmax(0, 1fr) auto; min-height: 1.4em; gap: 0.25em; padding: 0; font-size: 0.8em; }
+  .hitl .modal.launch .relstats.changed .relrow { grid-template-columns: 16px minmax(0, 1fr) auto auto; }
+  .hitl .modal.launch .relstats .relbar { display: none; }
+  .hitl .modal.launch .relhelp { grid-column: 1 / -1; }
+  .hitl .modal.launch .relblock { padding: 0.2em 0.3em; }
+}
+@media (max-width: 480px) {
+  .hitl .relrow {gap: 0.3em; grid-template-columns: 16px 6em minmax(1em, 1fr) auto; }
+  .hitl .relstats.changed .relrow { grid-template-columns: 16px 6em minmax(0.5em, 1fr) 5.8em 3.6em; }
+}

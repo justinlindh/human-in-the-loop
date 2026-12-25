@@ -6,6 +6,7 @@ import { EVENTS } from '../data/events.js';
 import { icon } from './icons.js';
 import { moreBelow } from './moreBelow.js';
 import { pressOutlet } from './press.js';
+import { releaseBlock } from './releaseStats.js';
 import { portrait, portraitLive, roleChip } from './widgets.js';
 import { resolutionBlock, backUpTitle, recoveryText } from './incident.js';
 import { B } from '../sim/balance.js';
@@ -237,6 +238,7 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     const dock = h('div.modal-dock');
     backdrop.classList.remove('docked');
     const body = h('div.mbody', null, h('div.revs', null, ...cards), final,
+      releaseBlock(p, s),
       master ? h('div.small.masterline', { text: master }) : null,
       orders ? h('div.ordercard', null, h('b', { text: 'Order your first batch' }), h('span.small.muted', { text: 'Boxes only sell once copies are in stock.' }), orders.el) : null,
       h('div.row.lfoot', null, nextSteps(s, p), h('span.spacer'), ok));
@@ -260,7 +262,11 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     const s = ctx.getState();
     const p = s?.products.find((x) => x.id === productId && !x.killed);
     if (!p || launch || letter || s.gameOver || (shown && !elsewhere(shown))) return false;
-    if (p.version > 1) { ctx.open?.('reports', { productId }); return true; }
+    if (p.version > 1) {
+      // The product's page shows what the update changed.
+      if (ctx.productPage) ctx.productPage.open(productId); else ctx.open?.('reports', { productId });
+      return true;
+    }
     const i = queue.indexOf(productId);
     if (i >= 0) queue.splice(i, 1);
     // The card that was asked for stays that launch's own: the others waiting keep their turn, and the gap
@@ -286,6 +292,7 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
           h('span.small.muted', { text: p.version > 1 ? 'update' : 'new' }), h('span.spacer'),
           h(`span.lbscore.num.${tier(p.score)}`, { text: p.score.toFixed(1) }), h('span.verdict.small', { text: verdict })),
         p.scoreReason ? h('div.small.scorereason', { text: p.scoreReason.text }) : null,
+        releaseBlock(p, s),
         best ? h('div.batch-review', null, pressOutlet(best.outlet, { compact: true }), h('div.rquote.small', { text: `"${best.quote}"` })) : null,
         (() => {
           if (!awaitingFirstOrder(p)) return null;
