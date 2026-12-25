@@ -54,6 +54,8 @@ The summary counts decisions, the asks the attention clock put forward (decision
 
 From code, `simulatePacing({ startEra })` founds the modeled company in another era; the command line plays Classic.
 
+`--updates hints` makes the modelled player act on update offers: the launch card's next version, and a product page whose "It feels old" cause offers "Update it". `--updates all` acts on every cause that offers it, an upper bound. Without the flag only the bot's own updates happen. The summary and `updates` in JSON give updates started by source, the weeks from a release to the first offer, and updates, menu openings and presses per hour by the number of live products; menu time and presses are estimates. `choices` gives questions asked and questions the office settled per hour by era, and the longest stretches with none.
+
 Tagged `say.moment` lines leave the weekly pacer immediately. Their reading order and scene timing belong to the renderer, which keeps them moving while a decision or spotlight holds the sim clock; use a real-game capture to judge those bubbles.
 
 Yak chats go through `src/yak-pacing.js` as in `main.js`: chats from the player's own actions and open prompts show at once (logged `urgent: true`), the rest wait out the Yak reading gap, and `chat.omitted` counts the lines the Yak pacer dropped. Chats the weekly pacer drops are never shown, as in the game.

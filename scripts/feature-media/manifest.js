@@ -119,7 +119,8 @@ const MOMENTS = [
   ['bridge-loan', 'bridge_loan --choice 0', 'screens_red', 0],
   ['ransomware', 'ransomware --stage garage --choice 0', 'screens_skull', 0],
   ['printer', 'printer_jam --stage floor --choice 0', 'printer_jammed', 0, 2.6, 27],
-  ['user-test', 'first_user_test --choice 1', 'visitor_chair', 1, 2.6],
+  // The card opens about 8 s into the visit, so this one is answered when it is up.
+  ['user-test', 'first_user_test --choice 1', 'visitor_chair', 1, 2.6, 34],
   ['banner', 'banner_company --choice 1', 'banner_company', 0, 3.2],
   ['the-box', 'the_box --choice 1', 'box_poster', 0, 3.2],
   ['incubator', 'incubator_house --choice 0', 'house_sign', 0, 2.6],
@@ -698,11 +699,31 @@ export const ITEMS = [
     actions: [{ at: 0, js: NO_SAY }, ...OPEN(), ...(zoom ? FOLLOW(prop.startsWith('(') ? prop : [prop], zoom, 0, length) : []),
       // Fumes: the card opens about 8 s in (the tick that raises it), so it is answered when it is up, not at a fixed time.
       // Any other decision that comes first (the pre-tick week can raise one) gets its first answer.
-      ...(name === 'fumes' ? [...Array.from({ length: 2 * length }, (_, i) => ({ at: i / 2, js: `(() => { const H = window.__HITL, d = H.state.pendingDecision; if (d && d.eventId !== 'coffee_machine_broke') H.dispatch({ type: 'resolveDecision', choice: 0 }); })()` })), ...CHOOSE_WHEN('coffee_machine_broke', choice, 1, length, 1.5)] : PINNED_MOMENTS[name] ? [...SEEN_GUARD(PINNED_EVENT[name], length), ...CHOOSE_WHEN(null, choice, 1, length, 1.5)] : [{ at: 6.5, js: KEY(String(choice + 1), `Digit${choice + 1}`) }]),
-      ...DISMISS_AT([7, 7.5, 9, 12], { escape: false }), ...CAMLOG(length)],
+      ...(name === 'fumes' ? [...Array.from({ length: 2 * length }, (_, i) => ({ at: i / 2, js: `(() => { const H = window.__HITL, d = H.state.pendingDecision; if (d && d.eventId !== 'coffee_machine_broke') H.dispatch({ type: 'resolveDecision', choice: 0 }); })()` })), ...CHOOSE_WHEN('coffee_machine_broke', choice, 1, length, 1.5)] : PINNED_MOMENTS[name] ? [...SEEN_GUARD(PINNED_EVENT[name], length), ...CHOOSE_WHEN(null, choice, 1, length, 1.5)] : name === 'user-test' ? CHOOSE_WHEN('first_user_test', choice, 2, length - 2, 13) : [{ at: 6.5, js: KEY(String(choice + 1), `Digit${choice + 1}`) }]),
+      ...(name === 'user-test' ? [] : DISMISS_AT([7, 7.5, 9, 12], { escape: false })), ...CAMLOG(length)],
     screenshots: [5],
     // The fumes clip ends before the next week's incident card raises its red alarm.
-    out: [{ path: `moments/${name}.mp4`, size: '1280x720', from: name === 'fumes' ? 0.5 : 1.5, seconds: name === 'fumes' ? 9.8 : length - 4, loop: 'none' }],
+    out: [{ path: `moments/${name}.mp4`, size: '1280x720', from: name === 'fumes' ? 0.5 : 1.5, seconds: name === 'fumes' ? 9.8 : name === 'user-test' ? 25 : length - 4, loop: 'none' }],
+    publish: true,
+  })),
+
+  // Scenes the game raises and films by itself: a stored game the week before, played on by the real loop.
+  // [name, seconds recorded, where the clip starts, clip length]
+  ...[
+    ['million', 26, 12, 10],
+    // Its question is read for longer than the others': a key press ends the scene while it plays.
+    ['first-alarm', 21, 5, 14],
+    ['goodbye', 26, 12, 12],
+    ['ending', 30, 3, 17],
+  ].map(([name, length, from, clip]) => ({
+    id: `moment-${name}`, title: `Staged moment: ${name}`, query: 'seed=1&speed=1', seconds: length, warmup: 2, audio: true,
+    // The home-working call panel is a side panel, so the shot leaves it out.
+    setup: `(async () => { ${PIN_PACING} await ${PIN_LOAD(name)}; ${CLEAN}; ${NO_SAY}; document.head.append(Object.assign(document.createElement('style'), { textContent: '#ui .callgrid { display: none !important; }' })); })()`,
+    // A departure that arrives as a recruiter's offer is answered by letting them go (choice 1),
+    // dispatched, not keyed: a key press counts as the player's hand and holds the moment's camera off.
+    actions: [...CLEAR_EARLY, ...(name === 'goodbye' ? Array.from({ length: 2 * length - 6 }, (_, i) => ({ at: 3 + i / 2, js: `(() => { const H = window.__HITL, d = H.state.pendingDecision; if (!d) { window.__held = 0; return; } if (++window.__held === 8) H.dispatch({ type: 'resolveDecision', choice: d.eventId === 'poached_by_bigco' ? 1 : 0 }); })()` })) : CHOOSE_WHEN(null, 0, 3, length - 2, name === 'first-alarm' ? 7 : 2)), ...CAMLOG(length)],
+    screenshots: [5],
+    out: [{ path: `moments/${name}.mp4`, size: '1280x720', from, seconds: clip, loop: 'none' }],
     publish: true,
   })),
 
@@ -1137,11 +1158,13 @@ export const ITEMS = [
         const gap = (p) => Math.min(...[...at].filter(([id]) => id !== p.id).map(([, q]) => q.distanceTo(at.get(p.id))));
         const who = eng.reduce((a, b) => (gap(b) > gap(a) ? b : a), eng[0]); if (!who) { console.error('capture: no engineer to promote'); return; }
         who.pathPending = true; window.__winner = who.id; })()` },
-      ...FOLLOW(WINNER, 3.4, 0.5, 20),
-      { at: 2, js: `(() => { const r = window.__HITL.dispatch({ type: 'choosePath', staffId: window.__winner, pathId: 'architect' }); if (r && r.ok === false) console.error('capture: choosePath refused: ' + r.reason); })()` },
-      { at: 16, js: `(() => { const p = window.__HITL.state.staff.find((x) => x.id === window.__winner); if (p?.path !== 'architect') console.error('capture: the career path was never chosen'); })()` },
+      // The pick as the interface makes it: the action, then the events the scene listens for (stopWatch.js).
+      // The game's own camera frames the scene, so nothing is followed.
+      { at: 2, js: `(() => { const r = window.__HITL.dispatch({ type: 'choosePath', staffId: window.__winner, pathId: 'architect' }); if (r && r.ok === false) console.error('capture: choosePath refused: ' + r.reason);
+        dispatchEvent(new CustomEvent('hitl:pathPicked', { detail: { staffId: window.__winner, pathId: 'architect' } })); dispatchEvent(new CustomEvent('hitl:stopOver', { detail: {} })); })()` },
+      { at: 3, js: `(() => { const a = window.__hitlRender.growthScenes?.asked; if (!a?.played || a.size !== 'full') console.error('capture: not the full path scene: ' + JSON.stringify(a)); })()` },
       ...CAMLOG(20)], screenshots: [3, 5, 7, 9],
-    out: [{ path: 'moments/growth.mp4', size: '1280x720', from: 1, seconds: 12, loop: 'none', crop: { x: 0.25, y: 0.2, w: 0.5, h: 0.56 } }],
+    out: [{ path: 'moments/growth.mp4', size: '1280x720', from: 1, seconds: 8, loop: 'none' }],
     publish: true,
   },
 
@@ -1230,6 +1253,36 @@ export const ITEMS = [
       { at: 13.5, js: `(() => { if (!window.__hitlRender.props.current().some((p) => p.prop === '${prop}')) console.error('capture: the ${prop} is not up'); })()` }],
     screenshots: [14],
     out: [{ path: `decisions/${name}.webp`, size: '1280x720', from: 14 }],
+    publish: true,
+  })),
+
+  // docs/features/nods.md, Earned theme packs, and the sabbatical sign of company.md: one pinned HQ whose
+  // rival is stalled, shut down here, with a trophy case and a server rack placed and all three packs on.
+  // [name, camera zoom, the object to follow, the crop's top left corner in a half-size window]
+  ...[
+    // Halfway between the framed skull and the cot, in a wider crop that holds both.
+    ['incident-room', 4.2, `() => { const all = window.__hitlRender.props.current(), at = (prop) => { const o = all.find((x) => x.prop === prop)?.obj; return o ? o.getWorldPosition(new o.position.constructor()) : null; }; const a = at('war_skull'), b = at('war_corner'); return a && b ? a.lerp(b, 0.5) : null; }`, [0.09, 0.045], 0.82],
+    ['rival-trophies', 4.6, `() => { let o; window.__hitlRender.scene.traverse((x) => { if (x.userData.movesOver && x.userData.span) o = x; }); return o ? o.getWorldPosition(new o.position.constructor()) : null; }`, [0.25, 0.1]],
+    ['pack-medallions', 5, `() => { let o; window.__hitlRender.scene.traverse((x) => { if (x.userData.itemId === 'trophy_case') o = x; }); return o ? o.getWorldPosition(new o.position.constructor()) : null; }`, [0.25, 0.14]],
+    ['throwback', 2.6, `() => { let n = 0, x = 0, z = 0; window.__hitlRender.scene.traverse((o) => { if (o.userData.staffId !== undefined) { const v = o.parent.getWorldPosition(new o.parent.position.constructor()); x += v.x; z += v.z; n++; } }); return window.__people ??= (n ? { x: x / n, z: z / n } : null); }`, [0.25, 0.22]],
+    ['sabbatical-sign', 5.5, `() => { let o; window.__hitlRender.scene.traverse((x) => { if (x.userData.sign && x.visible) o = x; }); return o ? o.getWorldPosition(new o.position.constructor()) : null; }`, [0.25, 0.22]],
+  ].map(([name, zoom, find, [x, y], size = 0.5]) => ({
+    id: `still-${name}`, title: `Feature media: ${name}`, query: `seed=1&speed=1${name === 'sabbatical-sign' ? '' : '&packs=incident_room,rival_trophies,throwback'}`, still: true, warmup: 0.5, seconds: 15,
+    setup: `(async () => { await ${PIN_LOAD('nods')}; ${CLEAN}; ${NO_CARD}; ${NO_SAY};
+      // Staff growth cards come up over the office on their own.
+      const st = document.createElement('style'); st.textContent = '#ui .trc-card, #ui .trc-tail { display: none !important; }'; document.head.append(st);
+      const H = window.__HITL, s = H.state;
+      const { suggestPlacement } = await import('/src/sim/office.js');
+      ${name === 'sabbatical-sign'
+        ? "const p = s.staff.find((q) => !q.founder && !q.remote && q.mood !== 'away' && q.assignment?.type !== 'sabbatical'); p.assignment = { type: 'sabbatical', targetId: null };"
+        : `s.rival.status = 'dead';
+      for (const itemId of ['trophy_case', 'server_rack']) {
+        const spot = suggestPlacement(s, itemId);
+        if (!spot || !H.dispatch({ type: 'placeItem', itemId, x: spot.x, y: spot.y, rot: spot.rot }).ok) throw new Error('capture: no spot for ' + itemId);
+      }`} })()`,
+    actions: [...Array.from({ length: 15 }, (_, i) => ({ at: i + 0.2, js: CLEAR_CARDS })), ...CHOOSE_WHEN(null, 0, 1, 14, 3), ...FOLLOW(find, zoom, 2, 15)],
+    screenshots: [14],
+    out: [{ path: `packs/${name}.webp`, size: '1280x720', from: 14, crop: { x, y, w: size, h: size }, publishAs: `still-${name}` }],
     publish: true,
   })),
 
