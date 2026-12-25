@@ -7,5 +7,11 @@ export const AMBITION_LINES = {
   trust: 'So reliable, customers forget you exist.',
 };
 
+// Said on the card before the choice, for the answers that cost the player something.
+export const AMBITION_TAGS = {
+  craft: 'The hardest one',
+  growth: 'Easier, but a lower final score',
+};
+
 export const STAGES = 3;
 export const stageArt = (id, stage) => `./icons/topics/ambition.${id}.${stage}.webp`;

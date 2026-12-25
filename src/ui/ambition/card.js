@@ -4,7 +4,7 @@
 // An ambition: { id, name, purpose, today, note?, steps: [{ name, rule, locked? }] }
 import { h, setText, toggleClass } from '../dom.js';
 import { icon } from '../icons.js';
-import { AMBITION_LINES, STAGES, stageArt } from './copy.js';
+import { AMBITION_LINES, AMBITION_TAGS, STAGES, stageArt } from './copy.js';
 import './ambition.css';
 
 export function createAmbitionChoices(ambitions, { pay, bonus, waits } = {}) {
@@ -27,7 +27,9 @@ export function createAmbitionChoices(ambitions, { pay, bonus, waits } = {}) {
   }
 
   const body = (a, i) => h('div.amb-body', null,
-    h('div.amb-line', { text: AMBITION_LINES[a.id] ?? '' }),
+    h('div.amb-say', null,
+      h('div.amb-line', { text: AMBITION_LINES[a.id] ?? '' }),
+      AMBITION_TAGS[a.id] ? h('span.amb-tag', { text: AMBITION_TAGS[a.id] }) : null),
     h('div.amb-today', { text: a.today }),
     a.now ? h('div.amb-now', { text: `Right away: ${a.now}` }) : null,
     a.note ? h('div.amb-note', { text: a.note }) : null,
