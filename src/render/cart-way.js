@@ -5,7 +5,7 @@ const { abs, atan2, cos, floor, hypot, max, min, round, sin, PI } = Math;
 const CELL = 0.2, TURNS = 8, TURN = PI / TURNS;   // the steps it is planned in: metres, and turns within half a circle (a box looks the same after that)
 const AIR_M = 0.04, EASY_M = 0.2;             // it keeps this far from furniture, and this far where it can
 const BODY_M = 0.25, WIDE_M = 0.45;           // and the same for people standing: half a body with a little air, and a step more
-const THROUGH = 400, ONTO = 30, NEAR = 1.5;   // what a metre through furniture, over somebody or close by costs, in metres of open floor
+const ONTO = 30, NEAR = 1.5;                  // what a metre over somebody or close by something costs, in metres of open floor
 const SIDEWAYS = 0.8, TURN_M = 0.4;           // what rolling broadside costs on top, and a turn, in metres a radian
 const EAGER = 1.3;                            // how much it heads for the door: above 1 the search is quicker and the way a little longer
 const ASIDE_M = 1.5, ASIDE = 5;               // how far from the door it may come in where it can't stand there, and what a metre of that costs
@@ -39,18 +39,64 @@ const walls = ({ W, D }) => [
 // Whether a cart can stand at `at` with this much air between it and any furniture or wall.
 export const cartFits = (at, yaw, half, L, solid, air = AIR_M) => [...solid, ...walls(L)].every((r) => cartGap(at, yaw, half, r) > air);
 
+// The steps of all searches so far, for the checks: a scene must not search so much that its first frame stalls.
+export const searched = { steps: 0 };
+
+// How far aside of the door a point is: 0 for the nearest of a grid.
+const asideOf = (x, z, from) => max(0, hypot(x - from.x, z - from.z) - CELL * 0.75);
+
+// Everywhere a cart gets to from the door with nothing in its way, found in one go: a planned way (below) answers
+// for one place only, and where there is none it goes over the whole floor before it says so. yaw: how it will
+// stand. Returns (place) -> whether it gets there.
+export function cartReach({ from, yaw, half, L, solid }) {
+  const rects = [...solid, ...walls(L)], reach = hypot(half.x, half.z) + AIR_M + CELL;
+  const i0 = floor((-L.W / 2 - from.x) / CELL), k0 = floor((-L.D / 2 - from.z) / CELL);
+  const nx = floor((L.W / 2 - from.x) / CELL) - i0 + 1, nz = floor((L.D / 2 - from.z) / CELL) - k0 + 1;
+  const X = (i) => from.x + (i + i0) * CELL, Z = (k) => from.z + (k + k0) * CELL;
+  const nearby = new Array(nx * nz), room = new Int8Array(nx * nz * TURNS), seen = new Uint8Array(nx * nz * TURNS), next = [];
+  const near = (cell, x, z) => nearby[cell] ??= rects.filter((r) => x > r.x0 - reach && x < r.x1 + reach && z > r.z0 - reach && z < r.z1 + reach);
+  const clearAt = (cell, x, z, h) => { const at = { x, z }; return near(cell, x, z).every((r) => cartGap(at, yaw + h * TURN, half, r) > AIR_M); };
+  // Whether it can stand at a point of the grid, turned by h: 1 or -1, 0 until somebody asks.
+  const stands = (i, k, h) => { const cell = i + k * nx, n = cell * TURNS + h; return (room[n] ||= clearAt(cell, X(i), Z(k), h) ? 1 : -1) > 0; };
+  const go = (i, k, h) => { const n = (i + k * nx) * TURNS + h; if (seen[n] || !stands(i, k, h)) return; seen[n] = 1; next.push(n); };
+  for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) if (asideOf(X(i), Z(k), from) < ASIDE_M) for (let h = 0; h < TURNS; h++) go(i, k, h);
+  // One step from a state it gets to: straight on or aside, a turn on the spot, or, with `both`, the two at once and
+  // slantwise. Halfway there it has to be clear too: a corner swings out furthest between two steps.
+  const step = (n, both) => {
+    const h = n % TURNS, cell = (n - h) / TURNS, i = cell % nx, k = (cell - i) / nx;
+    for (let di = -1; di <= 1; di++) for (let dk = -1; dk <= 1; dk++) for (let dh = -1; dh <= 1; dh++) {
+      const a = i + di, b = k + dk, g = (h + dh + TURNS) % TURNS, moves = abs(di) + abs(dk) + abs(dh);
+      if (!moves || moves > 1 !== both || a < 0 || b < 0 || a >= nx || b >= nz || seen[(a + b * nx) * TURNS + g] || !stands(a, b, g)) continue;
+      if (clearAt(cell, X(i) + di * CELL / 2, Z(k) + dk * CELL / 2, h + dh / 2)) go(a, b, g);
+    }
+  };
+  // The simple steps cover nearly all of the floor; the others only have to find what is left.
+  const got = [];
+  for (let at = 0; ;) {
+    while (next.length) { const n = next.pop(); got.push(n); step(n, false); }
+    while (at < got.length && !next.length) step(got[at++], true);
+    if (!next.length) break;
+  }
+  searched.steps += got.length;
+  return (to) => {
+    const i = floor((to.x - from.x) / CELL) - i0, k = floor((to.z - from.z) / CELL) - k0;
+    for (let a = i; a <= i + 1; a++) for (let b = k; b <= k + 1; b++) if (a >= 0 && b >= 0 && a < nx && b < nz && seen[(a + b * nx) * TURNS]) return true;
+    return false;
+  };
+}
+
 //   from, to  { x, z }: the door and its place; yaw: how it stands there; half { x, z }: its half sizes, x along its long side
 //   L         the office's { W, D }; solid: the furniture's rectangles, { x0, x1, z0, z1 }
 //   standing  [{ x, z }]: where anyone stands or will stand; it keeps off them where it can
-// { points: [{ x, z, yaw }], clear }: clear is false when there is no way but through furniture, and the
-// points then go through as little of it as they can.
-export function planCartWay({ from, to, yaw, half, L, solid, standing = [] }) {
+//   steps     how far it may look before it gives up, in steps of the search
+// Its points, [{ x, z, yaw }], or null when there is no way clear of furniture, or it gave up.
+export function planCartWay({ from, to, yaw, half, L, solid, standing = [], steps: left = Infinity }) {
   const rects = [...solid, ...walls(L)], reach = hypot(half.x, half.z) + EASY_M;
   // The grid lies with one of its points on the cart's place, and is as large as the office.
   const i0 = floor((-L.W / 2 - to.x) / CELL), k0 = floor((-L.D / 2 - to.z) / CELL);
   const nx = floor((L.W / 2 - to.x) / CELL) - i0 + 1, nz = floor((L.D / 2 - to.z) / CELL) - k0 + 1, N = nx * nz;
   const nearby = new Array(N);
-  // What a metre costs with the cart standing like this.
+  // What a metre costs with the cart standing like this; Infinity in furniture.
   function rate(x, z, a, cell) {
     const [boxes, people] = nearby[cell] ??= [
       rects.filter((r) => x > r.x0 - reach - CELL && x < r.x1 + reach + CELL && z > r.z0 - reach - CELL && z < r.z1 + reach + CELL),
@@ -58,9 +104,9 @@ export function planCartWay({ from, to, yaw, half, L, solid, standing = [] }) {
     ];
     const at = { x, z };
     let gap = EASY_M, off = WIDE_M;
-    for (const r of boxes) gap = min(gap, cartGap(at, a, half, r));
+    for (const r of boxes) if ((gap = min(gap, cartGap(at, a, half, r))) < AIR_M) return Infinity;
     for (const p of people) off = min(off, offCart(p, at, a, half));
-    return (gap < AIR_M ? THROUGH : NEAR * (1 - gap / EASY_M)) + (off < BODY_M ? ONTO : NEAR * (WIDE_M - off) / (WIDE_M - BODY_M));
+    return NEAR * (1 - gap / EASY_M) + (off < BODY_M ? ONTO : NEAR * (WIDE_M - off) / (WIDE_M - BODY_M));
   }
 
   // From its place out to the door, cheapest first. A state is a point of the grid and one of the turns.
@@ -92,12 +138,14 @@ export function planCartWay({ from, to, yaw, half, L, solid, standing = [] }) {
     const { n, f } = pop();
     if (f >= least) break;
     if (done[n]) continue;
-    done[n] = 1;
+    if (!left--) return null;
+    done[n] = 1; searched.steps++;
     const h = n % TURNS, cell = (n - h) / TURNS, i = cell % nx, k = (cell - i) / nx, x = X(i), z = Z(k);
     const here = rateAt(i, k, h);
-    // It may come in a step aside of the door, where it can stand.
-    const aside = max(0, hypot(x - from.x, z - from.z) - CELL * 0.75);
-    if (aside < ASIDE_M && (here < THROUGH || !aside) && cost[n] + aside * ASIDE < least) { least = cost[n] + aside * ASIDE; end = n; }
+    if (here === Infinity) return null;   // only its own place can be: it can't stand there
+    // It may come in a step aside of the door.
+    const aside = asideOf(x, z, from);
+    if (aside < ASIDE_M && cost[n] + aside * ASIDE < least) { least = cost[n] + aside * ASIDE; end = n; }
     for (let di = -1; di <= 1; di++) for (let dk = -1; dk <= 1; dk++) for (let dh = -1; dh <= 1; dh++) {
       const a = i + di, b = k + dk;
       if (!(di || dk || dh) || a < 0 || b < 0 || a >= nx || b >= nz) continue;
@@ -113,7 +161,7 @@ export function planCartWay({ from, to, yaw, half, L, solid, standing = [] }) {
       if (c < cost[m]) { cost[m] = c; came[m] = n; push(m, c + EAGER * hypot(X(a) - from.x, Z(b) - from.z)); }
     }
   }
-  if (end < 0) return { points: [{ ...from, yaw }, { x: to.x, z: to.z, yaw }], clear: false };
+  if (end < 0) return null;
 
   // The states back from its place, the turn followed from step to step so that it never jumps by half a circle.
   const states = [];
@@ -134,7 +182,7 @@ export function planCartWay({ from, to, yaw, half, L, solid, standing = [] }) {
       return Array.from({ length: n }, (_, q) => ({ x: mix(a.x, b.x, (q + 1) / n), z: mix(a.z, b.z, (q + 1) / n), yaw: mix(a.yaw, b.yaw, (q + 1) / n) }));
     }));
     const priceAt = (p) => rate(p.x, p.z, p.yaw, max(0, min(nx - 1, round((p.x - to.x) / CELL) - i0)) + max(0, min(nz - 1, round((p.z - to.z) / CELL) - k0)) * nx);
-    const searched = fine(way), pts = [...searched], price = pts.map(priceAt), last = pts.length - 1;
+    const planned = fine(way), pts = [...planned], price = pts.map(priceAt), last = pts.length - 1;
     for (const span of SPANS) for (let pass = 0; pass < PASSES; pass++) for (let j = 0; j < last; j++) {
       const reach = min(span, j, last - j), a = pts[max(0, j - max(1, reach))], b = pts[j + max(1, reach)], p = pts[j];
       // Along its way, whichever end goes first; near its place, on toward how it stands there.
@@ -144,7 +192,7 @@ export function planCartWay({ from, to, yaw, half, L, solid, standing = [] }) {
       if (c <= max(price[j], EASY)) { pts[j] = q; price[j] = c; }
     }
     // Checked again as it will be rolled, between the points too.
-    const pulled = fine(pts), most = (list) => list.reduce((n, p) => max(n, priceAt(p)), 0), best = most(pulled) <= max(EASY, most(searched)) ? pulled : searched;
-    return { points: best, clear: most(best) < THROUGH };
+    const pulled = fine(pts), most = (list) => list.reduce((n, p) => max(n, priceAt(p)), 0), best = most(pulled) <= max(EASY, most(planned)) ? pulled : planned;
+    return most(best) < Infinity ? best : null;
   }
 }

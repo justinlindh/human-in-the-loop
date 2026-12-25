@@ -1057,11 +1057,14 @@ export async function runPartyCheck(R, S, { dt = 1 / 30 } = {}) {
 // the four views, for two winners a view. On every frame nobody is in the cart, on foot, on a chair, a
 // guest or the office robot, while it rolls and once it stands. No corner of it is in any furniture, it is
 // in its place soon, and everyone called reaches theirs in time. The second of a view starts right after the
-// first ends, while everyone is on their way back.
+// first ends, while everyone is on their way back. pops: the scenes ('party', 'music') whose cart has no way
+// into this office, so that it has to pop up in its place; any other has to roll. Finding its place takes CART_STEPS steps at most: the scene's
+// first frame waits for it.
+const CART_STEPS = 60000;
 const CART_BODY_M = 0.17, CART_BRUSH_M = 0.1, CART_GRAZE_M = 0.01;     // half a body's width, how much of it a sleeve may take, and how deep a corner may be in furniture
 const CART_LATE_S = 9, CART_WATCH_S = 12, CART_PARKED_S = 4.2, CART_AGAIN_S = 1;
-export async function runCartChecks(R, S, { dt = 1 / 30, brush = CART_BRUSH_M } = {}) {
-  const { MODEL } = await import('./mascots.js'), { loadModels } = await import('./models.js'), { offCart, cartGap } = await import('./cart-way.js');
+export async function runCartChecks(R, S, { dt = 1 / 30, brush = CART_BRUSH_M, pops = [] } = {}) {
+  const { MODEL } = await import('./mascots.js'), { loadModels } = await import('./models.js'), { offCart, cartGap, searched } = await import('./cart-way.js');
   await loadModels([MODEL]);
   const step = (n) => { for (let i = 0; i < n; i++) { window.__tick?.(dt * 1000); R.sync(S); R.render(dt, { draw: false }); } };
   step(30);
@@ -1070,10 +1073,11 @@ export async function runCartChecks(R, S, { dt = 1 / 30, brush = CART_BRUSH_M } 
     for (const [name, reward] of [['party', 'waffle_party'], ['music', 'music_night']]) for (let k = 0; k < 2; k++) {
       const free = S.staff.filter((p) => !p.remote && p.mood !== 'away' && roots.get(p.id)?.visible), winner = free[(view + 3 * k) % free.length];
       R.incentives.bringGuests(true);
+      const before = searched.steps;
       R.handleEvents([{ type: 'incentive', staffId: winner.id, reward, genre: 'sad_lofi', dancers: free.filter((p) => p !== winner).slice(k, k + 3).map((p) => p.id) }], S);
       R.incentives.bringGuests(null);
       const scene = () => (name === 'party' ? R.incentives.party : R.incentives.dance);
-      const out = { inCart: 0, by: null, desks: 0, inDesk: 0, parkedS: null, last: 0 }, there = {}, furniture = R.office.obstacles().filter((o) => !['prop', 'floor'].includes(o.by));
+      const out = { steps: searched.steps - before, rolls: scene()?.roll.rolls, inCart: 0, by: null, desks: 0, inDesk: 0, parkedS: null, last: 0 }, there = {}, furniture = R.office.obstacles().filter((o) => !['prop', 'floor'].includes(o.by));
       if (!scene()) { results.push({ name: `moment:cart:${name}-${view}-${k}`, pass: false, reason: 'no scene' }); continue; }
       const calls = scene().goals.map((g) => g.id);
       for (let i = 0; i < CART_WATCH_S / dt && scene(); i++) {
@@ -1081,7 +1085,7 @@ export async function runCartChecks(R, S, { dt = 1 / 30, brush = CART_BRUSH_M } 
         const s = scene();
         if (!s) break;
         const { roll, cart } = s, at = { x: cart.position.x, z: cart.position.z }, yaw = cart.rotation.y;
-        const everyone = [...S.staff.map((p) => ({ who: p.id, o: roots.get(p.id) })), ...(R.incentives.guests?.cast ?? []).map((g) => ({ who: g.who, o: g.root })), { who: 'robot', o: R.robot?.root }].filter((q) => q.o?.visible);
+        const everyone = !roll.size ? [] : [...S.staff.map((p) => ({ who: p.id, o: roots.get(p.id) })), ...(R.incentives.guests?.cast ?? []).map((g) => ({ who: g.who, o: g.root })), { who: 'robot', o: R.robot?.root }].filter((q) => q.o?.visible);
         for (const { who, o } of everyone) {
           const deep = CART_BODY_M - offCart(o.position, at, yaw, roll.half);
           if (deep > out.inCart) { out.inCart = deep; out.by = `${who} at ${s.t.toFixed(1)} s, ${roll.parked ? 'parked' : 'rolling'}`; }
@@ -1093,7 +1097,7 @@ export async function runCartChecks(R, S, { dt = 1 / 30, brush = CART_BRUSH_M } 
         for (const g of s.goals) if (g.goal && there[g.id] === undefined && Math.hypot(roots.get(g.id).position.x - g.goal.x, roots.get(g.id).position.z - g.goal.z) < 0.3) there[g.id] = s.t;
       }
       out.last = +Math.max(...calls.map((id) => there[id] ?? Infinity)).toFixed(1);
-      results.push({ name: `moment:cart:${name}-${view}-${k}`, pass: out.inCart <= brush && !out.desks && out.parkedS !== null && out.parkedS <= CART_PARKED_S && out.last <= CART_LATE_S, ...out, inCart: +out.inCart.toFixed(3) });
+      results.push({ name: `moment:cart:${name}-${view}-${k}`, pass: out.rolls === !pops.includes(name) && out.steps <= CART_STEPS && out.inCart <= brush && !out.desks && out.parkedS !== null && out.parkedS <= CART_PARKED_S && out.last <= CART_LATE_S, ...out, inCart: +out.inCart.toFixed(3) });
       if (k) { R.incentives.reset(); step(16 / dt); } else { for (let i = 0; i < 30 / dt && scene(); i++) step(1); step(CART_AGAIN_S / dt); }
     }
     R.rotateView(1);

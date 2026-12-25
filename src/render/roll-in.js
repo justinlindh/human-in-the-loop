@@ -1,5 +1,5 @@
 // A cart that rolls in from the door for a scene (the waffles, the music night's speakers). It comes by a
-// way clear of furniture (cart-way.js), sets off when it will meet nobody, and turns into its place at the end.
+// way clear of furniture (cart-way.js), or pops up in its place where there is none, sets off when it will meet nobody, and turns into its place at the end.
 import { offCart, planCartWay } from './cart-way.js';
 
 const { abs, cos, hypot, max, min, sin } = Math;
@@ -11,7 +11,8 @@ const BRAKE = 45, SLOWEST = 0.5;
 const WAIT_MAX_S = 1.2, WAIT_STEP_S = 0.2;    // how long it may wait at the door for people to pass
 const DELAY_MAX_S = 1.4;                     // and how long people hold it up in all, the door included
 const CLEAR_S = 1, STEP_M = 0.25;             // walkers keep off the floor it rolls over next, this long ahead
-const TILE_M = 0.25;                         // half a square of the floor it stands on
+const POP_S = 0.25, POP_TOP = 0.6, POP_OVER = 1.15;   // how long it takes to pop up, and how far over its size it goes on the way
+const TILE_M = 0.25;                        // half a square of the floor it stands on
 
 // The floor a parked cart covers, as squares along its long side, for the walk grid. half: its half sizes.
 export function cartFloor(at, yaw, half) {
@@ -42,11 +43,13 @@ function line(pts) {
 //   standing   [{ x, z }]: where anyone stands or will stand
 //   walkers    [{ x, z, path, speed }]: whoever is on their way somewhere
 //   seconds    how long it takes with nobody in its way
+//   reached    false when it is known that it can't get there (cart-way.js cartReach)
 // x, z and yaw are where it is now, wait how long it stays at the door first, and parked is true once it is
-// there. clear is false when its way has to go through furniture.
-export function rollIn({ from, to, yaw, half, L, solid = [], standing = [], walkers = [], seconds }) {
-  const { points, clear } = planCartWay({ from, to, yaw, half, L, solid, standing });
-  const { long, point: pose } = line(points), cruise = long / max(0.5, seconds - SETTLE_S);
+// there. rolls is false when there is no way but through furniture: it then pops up in its place, and size, its
+// share of its full size, goes from 0 to 1.
+export function rollIn({ from, to, yaw, half, L, solid = [], standing = [], walkers = [], seconds, reached = true }) {
+  const way = reached ? planCartWay({ from, to, yaw, half, L, solid, standing }) : null, rolls = !!way;
+  const { long, point: pose } = line(way ?? [{ x: to.x, z: to.z, yaw }]), cruise = long / max(0.5, seconds - SETTLE_S);
   const start = () => ({ ...pose(0), s: 0, v: 0, parked: false });
 
   // One step of its way; want: the speed it may have, when something holds it back.
@@ -77,7 +80,7 @@ export function rollIn({ from, to, yaw, half, L, solid = [], standing = [], walk
     if (n < least) { least = n; wait = t; }
   }
 
-  const cart = { ...start(), clear, half, wait, held: 0, holding: false, floor: cartFloor(to, yaw, half), update };
+  const cart = { ...start(), rolls, size: rolls ? 1 : 0, half, wait, held: 0, holding: false, floor: cartFloor(to, yaw, half), update };
   let age = 0;
   // How far a point is from the floor it will roll over in the next CLEAR_S.
   cart.off = (q) => {
@@ -93,6 +96,12 @@ export function rollIn({ from, to, yaw, half, L, solid = [], standing = [], walk
   // has been held up for DELAY_MAX_S in all. Whoever stands still would only keep it there.
   function update(dt, passing = []) {
     if (cart.parked || (age += dt) <= wait) return;
+    if (!rolls) {
+      const q = min(1, (age - wait) / POP_S);
+      cart.size = q < POP_TOP ? q / POP_TOP * POP_OVER : POP_OVER + (1 - POP_OVER) * (q - POP_TOP) / (1 - POP_TOP);
+      cart.parked = q === 1;
+      return;
+    }
     const look = min(long, cart.s + LOOK_M + half.x + cruise * LOOK_S);
     let ahead = false;
     if (wait + cart.held < DELAY_MAX_S) {

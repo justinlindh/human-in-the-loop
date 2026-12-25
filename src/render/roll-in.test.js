@@ -25,6 +25,16 @@ describe('a cart rolling in', () => {
     for (const p of play(plan({ rects: [desks] }))) expect(cartGap(p, p.yaw, half, desks)).toBeGreaterThan(0);
   });
 
+  it.each([['finds none', { rects: [{ x0: 0.6, x1: 2.4, z0: -5, z1: 5 }] }], ['is told so', { reached: false }]])('pops up in its place where there is no way, when it %s', (_, o) => {
+    const cart = plan(o);
+    expect(cart).toMatchObject({ rolls: false, size: 0, parked: false, x: to.x, z: to.z, yaw });
+    let most = 0;
+    for (const p of play(cart, (t, c) => { most = Math.max(most, c.size); return []; })) expect(p).toMatchObject({ x: to.x, z: to.z, yaw });
+    expect(most).toBeGreaterThan(1);
+    expect(cart).toMatchObject({ parked: true, size: 1 });
+    expect(plan()).toMatchObject({ rolls: true, size: 1 });
+  });
+
   it('goes round anyone standing in its way', () => {
     const who = { x: 1.5, z: 1.5 };
     for (const p of play(plan({ standing: [who] }))) expect(offCart(who, p, p.yaw, half)).toBeGreaterThan(0.05);
