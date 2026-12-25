@@ -48,13 +48,13 @@ const cased = (o) => isOf(o, 'wood_walnut', 'case_teal', 'glass_frame', 'lamp_wa
 const third = (x) => (x < -0.2 ? 0 : x > 0.2 ? 2 : 1);
 const nocSteps = (chairs) => ({
   floor: { at: 0, s: 0.3, from: [0, 0, 0], spreads: true, rolls: true },
-  wall: drop(0, 1, 0.28, { wall: true }),
+  wall: drop(0, 1, 0.28),
   desk: drop(0.18, 0.7, 0.26),
-  screens0: slide(0.4, [-0.3, 0.1, 0.5], 0.22, { wall: true }),
-  screens1: slide(0.5, [0, 0.1, 0.5], 0.22, { wall: true }),
-  screens2: slide(0.6, [0.3, 0.1, 0.5], 0.22, { wall: true }),
+  screens0: slide(0.4, [-0.3, 0.1, 0.5], 0.22),
+  screens1: slide(0.5, [0, 0.1, 0.5], 0.22),
+  screens2: slide(0.6, [0.3, 0.1, 0.5], 0.22),
   sets: drop(0.62, 0.5, 0.22),
-  sign: drop(0.86, 0.6, 0.24, { wall: true }),
+  sign: drop(0.86, 0.6, 0.24),
   ...Object.fromEntries(chairs.map((c, i) => [`chair${c}`, roll(0.66 + i * 0.09, 0.8, i % 2 ? -2 : 2)])),
 });
 // top: metres, the underside of what stands on the front desk.
