@@ -43,7 +43,7 @@ export function screenAt(t) {
 }
 
 export function createRocketScene({ parent, agent, low = () => false }) {
-  let piece = null, bot = null, smoke = null;
+  let piece = null, made = null, bot = null, smoke = null;
   const m = new THREE.Matrix4(), spot = new THREE.Vector3(), size = new THREE.Vector3(), flat = new THREE.Quaternion();
 
   // What takes a while to build and to draw for the first time, while they walk over: the agent is already in its
@@ -66,10 +66,17 @@ export function createRocketScene({ parent, agent, low = () => false }) {
     }
     smoke.count = 0;
     parent.add(smoke);
+    if (run.parts.rocket) rocket(run.parts);
+  }
+  // Its cable, flame and lights, on this opened model: another one when the furniture was put up again meanwhile.
+  function rocket(parts) {
+    if (piece && made === parts) return;
+    piece?.dispose();
+    piece = createRocket(parts);
+    made = parts;
   }
   function start(run) {
     prepare(run);
-    piece = createRocket(run.parts);
   }
 
   // Puffs roll out over the floor from under the engine, swell, and are gone.

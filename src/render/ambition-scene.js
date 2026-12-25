@@ -3,7 +3,8 @@
 // player has answered the ending.
 //
 // createAmbitionScenes({ office, recs, walkTo, parent, spotlights, scenes, clear, makeWay, busy, sinceStaged, getYaw, burst })
-//   office       its current.ambition is the piece, and stagePiece opens it for the scene
+//   office       its current.ambition is the piece; readyPiece gets it ready for the scene as they walk over, and
+//                stagePiece opens it
 //   scenes       ambition id -> its scene (createRocketScene in ambition-rocket.js); its prepare(run), if it has
 //                one, builds what takes a while, unseen, as they walk over
 //   clear, makeWay, busy, sinceStaged: as in million.js
@@ -273,7 +274,10 @@ export function createAmbitionScenes({ office, recs, walkTo, parent, spotlights,
       if (s.phase === 'play') tell('settled', s.id);
       tell('end', s.id);
       askSwoop(KIND, { ended: true });
-    } else if (s.prepared && s.scene.prepare) s.scene.end(s);
+    } else {
+      if (s.prepared && s.scene.prepare) s.scene.end(s);
+      if (s.parts) office.stagePiece(false);
+    }
     spotlights.end(s.key);
     for (const r of [s.star, ...s.watchers]) {
       if (r.temp?.moment !== KIND) continue;
@@ -307,6 +311,7 @@ export function createAmbitionScenes({ office, recs, walkTo, parent, spotlights,
         run.scene.step(run, dt);
         if (run.t >= run.scene.beats.settled) settle();
       } else if (run.calls.length) run.calls.shift().go();
+      else if (!run.parts) run.parts = office.readyPiece() ?? {};
       else if (!run.prepared) { run.prepared = true; run.scene.prepare?.(run); }
       else if (cast().every((r) => !r.path.length) && clear()) {
         run.ready += dt;
