@@ -1,15 +1,14 @@
-// What the closing scenes of an ambition move: the pieces' models with the parts that come alive, and an agent
-// that holds out a button.
+// What the closing scenes of an ambition move: the piece in the office with the parts that come alive, and an
+// agent that holds out a button.
 //
-// createRocket() -> { root, ship, show(stage), cable(t), lights(k), flame(k), rest(), dispose }   for 'growth'
-//   root     stands on y = 0 and faces +z
+// createRocket(parts) -> { root, ship, cable(t), lights(k), flame(k), dispose }   for 'growth'
+//   parts    the opened piece's, by name (office.js stagePiece); they are thrown away after the scene
+//   root     what they are all in: stands on y = 0 and faces +z
 //   ship     what lifts off; the pad, its tower and the power strip stay
-//   show     the piece as it is at that stage
 //   cable    draws the cable from the strip to the ship wherever that is, `out` seconds after its plug came
 //            out (0 or less: still in)
 //   lights   1: on, 0: dark
 //   flame    0..1, how much fire comes out
-//   rest     back as it stood, plugged in
 // createButtonAgent({ body, trim }) -> { root, button, say(text), press(k), reach(k), dispose }
 //   a station that holds out a button: body and trim are an agent's own shapes (agents.js), button
 //   where a hand has to land (a point in root's space), press 0..1 how far the button is down, reach
@@ -18,10 +17,8 @@
 import * as THREE from 'three';
 import { PALETTE as P } from './palette.js';
 import { mat, glow } from './materials.js';
-import { getModel } from './models.js';
 import { mesh, roundedBox, roundedCylinder } from './prims.js';
 
-export const ROCKET_MODEL = 'ambition_rocket';
 const { min, max, sqrt, PI } = Math;
 
 // A flat display with big type on it, that is only drawn again when the words change.
@@ -50,16 +47,17 @@ function display(w, h, { px = 256, size = 0.62, ink = P.screen_amber } = {}) {
 const CABLE = { long: 1.02, r: 0.014, bits: 16, thick: 6 };
 const FLING = { s: 0.55, up: 0.42, to: [0.5, 0.02, 0.62] };   // where the plug lands, and how it gets there
 
-export function createRocket() {
-  const root = getModel(ROCKET_MODEL), part = (name) => root.getObjectByName(name);
-  const ship = part('rocket') ?? new THREE.Group(), strip = part('cable_strip')?.position ?? new THREE.Vector3(), socket = part('cable_rocket')?.position ?? new THREE.Vector3();
-  const fixed = part('stage1_cable'), nozzle = part('nozzle')?.position.y ?? 0.11, own = [];
+export function createRocket(parts) {
+  const { rocket: ship, cable_strip: { position: strip }, cable_rocket: { position: socket }, stage1_cable: fixed } = parts;
+  const root = ship.parent, nozzle = parts.nozzle.position.y, own = [];
 
-  // Lights of its own, so the office's don't go out with them.
+  // Lights of its own, so the office's don't go out with them; and under a name that keeps them out of the
+  // office's blinking (office.js leds).
   const lamps = [];
-  for (const name of ['stage1_leds', 'stage2_leds', 'stage3_window']) part(name)?.traverse((o) => {
+  for (const name of ['stage1_leds', 'stage2_leds', 'stage3_window']) parts[name].traverse((o) => {
     if (!o.isMesh) return;
     const shared = o.material, m = shared.clone();
+    o.name = 'ship_light';
     o.material = m; own.push(m); lamps.push({ m, shared });
   });
   const lights = (k) => { for (const { m, shared } of lamps) m.emissiveIntensity = shared.emissiveIntensity * k; };
@@ -79,11 +77,9 @@ export function createRocket() {
   const curve = new THREE.CatmullRomCurve3(line), a = new THREE.Vector3(), b = new THREE.Vector3();
   wire.castShadow = true;
   plug.add(mesh(roundedBox(0.05, 0.05, 0.06, 0.014), mat('plastic_white')), mesh(roundedBox(0.03, 0.008, 0.03, 0.002), mat('metal_soft'), 0, 0, 0.04));
-  wire.visible = plug.visible = false;
   root.add(wire, plug);
+  fixed.visible = false;
   function cable(out) {
-    if (fixed) fixed.visible = false;
-    wire.visible = plug.visible = true;
     const k = min(1, max(0, out / FLING.s));
     a.copy(strip).lerp(b.set(...FLING.to), k);
     a.y = max(0.02, a.y + FLING.up * 4 * k * (1 - k));
@@ -104,20 +100,8 @@ export function createRocket() {
     plug.position.copy(a);
     plug.rotation.set(k ? k * 7 : -PI / 2, k * 2.2, 0);
   }
-  function rest() {
-    ship.position.set(0, 0, 0); ship.rotation.set(0, 0, 0); ship.scale.setScalar(1);
-    wire.visible = plug.visible = false;
-    if (fixed) fixed.visible = true;
-    lights(1); flame(0);
-  }
-  function show(stage) {
-    root.traverse((o) => {
-      const from = /^stage(\d)/.exec(o.name);
-      if (from) o.visible = +from[1] <= stage && !(stage >= +(/_until(\d)$/.exec(o.name)?.[1] ?? 9));
-    });
-  }
-  rest();
-  return { root, ship, show, cable, lights, flame, rest, dispose() { wire.geometry.dispose(); for (const o of own) o.dispose(); } };
+  cable(0);
+  return { root, ship, cable, lights, flame, dispose() { wire.geometry.dispose(); for (const o of own) o.dispose(); } };
 }
 
 export const REACH = 0.5;            // metres from the agent's middle to the button it holds out

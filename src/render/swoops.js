@@ -197,9 +197,9 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // clear(p, q, extra, rough): nothing in the office stands between two points, or within `extra` metres
   // past q. rough: a quick guess, for rating many places (solidTester).
   // near: only the furniture round that point, without the walls, for a search that asks often.
-  // pillars: false looks through the pillars.
-  function sight(near = null, pillars = true) {
-    const { targets: all, drawn } = getOffice().sightBlockers({ shell: !near, pillars, plates: true });
+  // pillars: false looks through the pillars. without: a piece of furniture that doesn't count.
+  function sight(near = null, pillars = true, without = null) {
+    const { targets: every, drawn } = getOffice().sightBlockers({ shell: !near, pillars, plates: true }), all = without ? every.filter((o) => o !== without) : every;
     // The signs on people's desks are one mesh, wherever the desks are.
     const targets = near ? all.filter((o) => o.name === 'nameplates' || Math.hypot(o.position.x - near.x, o.position.z - near.z) < ROUND) : all;
     const ray = new THREE.Raycaster(), from = new THREE.Vector3(), way = new THREE.Vector3(), meets = solidTester(targets, drawn);
@@ -298,14 +298,15 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // menu closes, which doesn't hold them off; with `plan` they, and a goodbye, only ask whether the
   // camera is free, the last seconds of 1999 whether it may come seconds later, and with `ended` they say
   // it is over. The last seconds of 1999 have everybody lined up for the camera, which comes however lately
-  // the player turned the view. 'sight' is for finding a spot the camera will see, and 'filming' is
-  // whether some other moment has the camera. The closing scene of an ambition asks with `plan` whether
-  // it may be filmed at all, and with a `layout` too, how well that one can be: { well, keys }, well from 1
-  // to 3, the best, or null for not at all; `strict` asks for a way that doesn't pass through a pillar
-  // either. It hands the keys back when it starts, and they are flown if the way is still clear.
+  // the player turned the view. 'sight' is for finding a spot the camera will see (`without`: past that
+  // piece of furniture), and 'filming' is whether some other moment has the camera. The closing scene of an
+  // ambition asks with `plan` whether it may be filmed at all, and with a `layout` too, how well that one
+  // can be: { well, keys }, well from 1 to 3, the best, or null for not at all; `strict` asks for a way that
+  // doesn't pass through a pillar either. `at` is where the piece stands: { group, x, z, yaw }. It hands the
+  // keys back when it starts, and they are flown if the way is still clear.
   // For the first of the worst incidents it is { who }: which of `stars` it films.
-  setSwoopAsk((kind, { c, bat, hits = [], seat, screen, head, facing, heads = [], marks = [], thing = null, stars = [], clock, rotY, row, plan = false, strict = false, keys: given, ended = false, at = null, yaw = 0, flip = 1, turned = 0, layout } = {}) => {
-    if (kind === 'sight') return sight();
+  setSwoopAsk((kind, { c, bat, hits = [], seat, screen, head, facing, heads = [], marks = [], thing = null, stars = [], clock, rotY, row, plan = false, strict = false, keys: given, ended = false, at = null, yaw = 0, flip = 1, layout, without = null } = {}) => {
+    if (kind === 'sight') return sight(null, true, without);
     if (kind === 'filming') return swoop.active && swoop.kind !== 'training';
     const own = kind === 'training' || kind === 'growth_scene';
     if (own && ended) return swoop.kind === kind ? swoop.cancel() : false;
@@ -313,8 +314,9 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
       if (ended) return swoop.kind === kind && (swoop.home(ROCKET.home) || swoop.cancel());
       if (!(plan ? swoopsOn() : free(false, false, false)) || !rules.want(kind)) return null;
       if (plan && !layout) return true;
-      const clear = sight(), ok = remember((p, q) => clear(p, q, -0.25));
-      const strip = { x: at.x + Math.cos(turned) * STRIP.x + Math.sin(turned) * STRIP.z, z: at.z + Math.cos(turned) * STRIP.z - Math.sin(turned) * STRIP.x };
+      // The piece is what it looks at, so it is only in the way of the flight.
+      const clear = sight(), past = sight(null, true, at.group), ok = remember((p, q) => past(p, q, -0.25));
+      const [sin, cos] = [Math.sin(at.yaw), Math.cos(at.yaw)], strip = { x: at.x + cos * STRIP.x + sin * STRIP.z, z: at.z + cos * STRIP.z - sin * STRIP.x };
       const film = (fly) => rocketShot({ at, strip, yaw, flip, layout, ok, fly });
       if (plan) {
         const s = strict ? film(flight(clear)) : clearest(film, clear);

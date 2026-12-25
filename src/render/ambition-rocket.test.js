@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { ROCKET_BEATS as B, ROCKET_SHOT as SHOT } from './ambition-beats.js';
 import { heightAt, screenAt, RISE } from './ambition-rocket.js';
-import { arrange, spotAt } from './ambition-scene.js';
+import { arrange, layoutOf, regroup, spotAt } from './ambition-scene.js';
 import { rocketShot } from './swoop.js';
 import { MOMENT_KINDS } from './spotlight-kinds.js';
 
@@ -51,6 +51,22 @@ describe('who stands where round the piece', () => {
     const [other] = arrange(AT, YAW, (p, r) => open(p, r) && Math.hypot(p.x - first.star.x, p.z - first.star.z) > 0.4);
     expect(Math.hypot(other.star.x - first.star.x, other.star.z - first.star.z)).toBeGreaterThan(0.4);
     expect(arrange(AT, YAW, () => false)).toEqual([]);
+  });
+
+  it('puts the others where the close camera sees them past the star, wherever it stands and drifts to', () => {
+    const [way] = arrange(AT, YAW, open);
+    for (const flip of [1, -1]) for (const [from, to] of [[0, 0.9], [0.9, 1.8], [-0.5, -1.4]]) {
+      const keys = [from, to].map((side) => { const p = spotAt(AT, way.yaw, flip, { side, deep: 5.2 }); return { pos: [p.x, 1.5, p.z] }; });
+      const back = layoutOf(AT, way.yaw, flip, keys[1].pos);
+      expect([back.side, back.deep]).toEqual([expect.closeTo(to, 6), expect.closeTo(5.2, 6)]);
+      const others = regroup(AT, { ...way, flip, keys }, open), star = spotAt(AT, way.yaw, flip, way.layout.star);
+      expect(others.length).toBeGreaterThanOrEqual(2);
+      for (const { pos: [x, , z] } of keys) for (const o of others) {
+        const far = Math.hypot(o.x - x, o.z - z), near = Math.hypot(star.x - x, star.z - z);
+        const off = Math.abs((o.x - x) * (star.z - z) - (o.z - z) * (star.x - x)) / Math.max(far, near);
+        expect(off).toBeGreaterThan(0.3);
+      }
+    }
   });
 });
 
