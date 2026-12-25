@@ -7,7 +7,28 @@
 .hitl .amb-others { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .hitl .amb-others [aria-pressed="true"] { outline: 3px solid var(--turn-edge); }
 .hitl .amb-endwrap { position: absolute; z-index: 30; left: 0; right: 0; bottom: 16px; margin-inline: auto; width: min(560px, calc(100% - 16px)); }
-.hitl .hud-calendar .amb-chip { margin-right: var(--space-2); }
+.hitl .hud .hud-calendar .amb-chip span::before { content: none; }
+/* A phone has no calendar strip: it keeps one for the next step alone. */
+.hitl .hud[data-size="phone"] .hud-top .hud-calendar.hud-hasamb { display: flex; }
+.hitl .hud[data-size="phone"] .hud-calendar.hud-hasamb > :not(.amb-chip) { display: none; }
+.hitl .hud[data-size="phone"] .amb-chip { flex: 1; min-width: 0; }
+.hitl .hud[data-size="phone"] .amb-chip-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+/* The title asks the question already, so a short screen or a phone gives the room to the answers. */
+.hitl.hud-ambcard .hud[data-size="phone"] .hud-band .hud-asker,
+.hitl.hud-ambcard .hud[data-size="phone"] .hud-bandbody > p { display: none; }
+.hitl.hud-ambcard .hud .hud-band .hud-asker { display: none; }
+@media (max-height: 760px) {
+  .hitl .hud:not([data-size="phone"]) .amb-card { font-size: 0.86em; gap: var(--space-1); }
+  .hitl .hud:not([data-size="phone"]) .amb-pick { padding: var(--space-1); }
+  .hitl .hud:not([data-size="phone"]) .amb-head { display: grid; grid-template-columns: 4.2em minmax(0, 1fr); align-items: center; }
+  .hitl .hud:not([data-size="phone"]) .amb-pic { height: 4.2em; }
+  .hitl .hud:not([data-size="phone"]) .amb-key { left: -2px; top: -2px; width: 1.4em; height: 1.4em; }
+  .hitl .hud:not([data-size="phone"]) .amb-body { gap: 2px; }
+  .hitl .hud:not([data-size="phone"]) .amb-steps { gap: 2px; }
+  .hitl .hud:not([data-size="phone"]) .amb-step { min-height: 2.4em; padding-block: 0; }
+  .hitl .amb-head b, .hitl .amb-line, .hitl .amb-today { min-height: 0; }
+  .hitl.hud-ambcard .hud .hud-bandbody > p { display: none; }
+}
 .hitl .amb-card { position: relative; display: flex; flex-direction: column; gap: var(--space-2); }
 .hitl .amb-pays { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); font-weight: 700; }
 .hitl .amb-pays span { display: inline-flex; gap: var(--space-1); align-items: center; }
@@ -39,7 +60,10 @@
 .hitl .hud[data-size="phone"] .amb-pic { height: 4.2em; }
 .hitl .hud[data-size="phone"] .amb-cols { gap: var(--space-1); }
 .hitl .hud[data-size="phone"] .amb-detail { display: grid; grid-template-columns: 42% minmax(0, 1fr); gap: var(--space-2); align-items: start; }
-.hitl .hud[data-size="phone"] .amb-big { width: 100%; height: 11em; object-fit: contain; align-self: center; }
+.hitl .hud[data-size="phone"] .amb-big { width: 100%; height: 8.5em; object-fit: contain; align-self: center; }
+.hitl .hud[data-size="phone"] .amb-detail { row-gap: var(--space-1); }
+.hitl .hud[data-size="phone"] .amb-detail .amb-now { grid-column: 1 / -1; }
+.hitl .hud[data-size="phone"] .amb-step { min-height: 2.4em; }
 .hitl .hud[data-size="phone"] .amb-detail .amb-body { display: contents; }
 .hitl .hud[data-size="phone"] .amb-detail .amb-line { grid-column: 2; grid-row: 1; align-self: center; min-height: 0; }
 .hitl .hud[data-size="phone"] .amb-detail .amb-big { grid-column: 1; grid-row: 1 / span 2; }

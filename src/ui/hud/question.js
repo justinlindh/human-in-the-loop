@@ -67,7 +67,8 @@ export function createQuestion({ root, choose, onPreview, resolutionFor = () => 
   }
 
   // What agreeing does at once, in the card's own words.
-  const rightAway = (v) => [...HEADS.map(([key, name]) => v.cells[key] && `${name} ${shortAmount(v.cells[key])}`), ...v.notes].filter(Boolean).join(' · ');
+  // That it sets the mission is what the whole card says.
+  const rightAway = (v) => [...HEADS.map(([key, name]) => v.cells[key] && `${name} ${shortAmount(v.cells[key])}`), ...v.notes.filter((t) => t !== 'Your mission is set')].filter(Boolean).join(' · ');
 
   function pick(i) {
     const d = latest.pendingDecision ?? shown;

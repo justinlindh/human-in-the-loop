@@ -520,6 +520,7 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
         ambShown = !!step;
       }
       setHidden(calendar, !waiting && !list.length && !waits && !ambShown);
+      toggleClass(calendar, 'hud-hasamb', ambShown);
       setText(about, effects ? 'Effects' : signals.committed.length ? 'Payments' : extra ?? 'Payments');
       // A new company has nothing to put behind the phone's key.
       setHidden(more, !(waits || ['income', 'brand', 'ik'].some((k) => seen.has(k))));
