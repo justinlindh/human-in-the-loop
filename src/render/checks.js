@@ -8,7 +8,7 @@ import { besideHinge } from './fridge.js';
 import { solidHits } from './solid-hits.js';
 import { ROUND_S, cupFooting } from './tired.js';
 import { CARD_GAP_S } from './training-beats.js';
-import { ALARM, GOODBYE, RESTS_S, Y2K } from './swoop.js';
+import { ALARM, GOODBYE, RESTS_S, Y2K, askSwoop } from './swoop.js';
 
 // Clipping checks run against the live renderer (dev builds and snaps): people are put in each
 // seated or lying pose on real furniture, stepped through the animation, and measured.
@@ -2511,9 +2511,57 @@ export async function runGoodbyeChecks(R, S, { dt = 1 / 30 } = {}) {
   return results;
 }
 
+// The camera's whole flight for a close-up at every desk somebody sits at, from the view as it is, without
+// the scene itself: what it goes through, and any pillar near the lens, in the picture, that hasn't
+// cleared away while it flies. Which desks have a shot at all is counted too.
+const PILLAR_NEAR_M = 0.6, PILLAR_LEFT = 0.35, FLYING = 0.99;   // metres; how much of it may show; the pace it is on its way at
+function flyPast(R, S, kind) {
+  const out = { asked: 0, flew: 0, through: [], pillars: [], passed: 0 };
+  const people = S.staff.map((p) => ({ id: p.id, w: R.walkOf(p.id) })).filter(({ w }) => w && !w.hidden);
+  const eyes = people.map(({ id }) => ({ id, at: new THREE.Vector3(...R.eyesOf(id)) }));
+  const pos = new THREE.Vector3(), was = new THREE.Vector3(), way = new THREE.Vector3(), to = new THREE.Vector3(), cast = new THREE.Raycaster(), box = new THREE.Box3();
+  const { targets, drawn } = R.office.sightBlockers({ shell: true, pillars: false }), columns = R.office.current.columns ?? [];
+  for (const { id, w } of people) {
+    const desk = R.office.current.desks.find((d) => d.screen && Math.hypot(d.seat.x - w.at.x, d.seat.z - w.at.z) < 0.4);
+    if (!desk) continue;
+    const seat = { x: w.at.x, z: w.at.z }, screen = box.setFromObject(desk.screen).getCenter(new THREE.Vector3());
+    const star = { seat, screen, head: 1.02, facing: Math.atan2(screen.x - seat.x, screen.z - seat.z), heads: eyes.filter((e) => e.id !== id).map((e) => e.at) };
+    R.swoop.setGame(`fly${Math.random()}`);
+    R.swoop.step(0, 700);
+    out.asked++;
+    if (!askSwoop(kind, kind === 'first_alarm' ? { stars: [star] } : star)) continue;
+    out.flew++;
+    let hit = null, pillar = null;
+    for (let i = 0; R.swoop.step(1 / 60) && R.swoop.active; i++) {
+      const camera = R.swoop.camera;
+      camera.getWorldPosition(pos);
+      R.office.fadeColumns(camera, [], 1 / 60, R.swoop.pace);
+      if (i && Math.min(pos.y, was.y) < 4 && !hit) {
+        way.subVectors(pos, was);
+        cast.far = way.length();
+        cast.set(was, way.normalize());
+        const h = cast.far > 1e-4 && solidHits(cast, targets).find((q) => drawn(q.object));
+        if (h) hit = `${id} at ${R.swoop.debug.t} s: ${h.object.material?.name || h.object.name || 'mesh'}`;
+      }
+      for (const c of columns) {
+        const gap = Math.hypot(pos.x - c.x, Math.max(0, pos.y - c.h), pos.z - c.z);
+        if (gap > PILLAR_NEAR_M || R.swoop.pace < FLYING) continue;
+        out.passed++;
+        to.set(c.x, Math.min(pos.y, c.h), c.z).sub(pos);
+        if (c.fade > PILLAR_LEFT && to.angleTo(camera.getWorldDirection(way)) < 1) pillar ??= `${id} at ${R.swoop.debug.t} s: ${c.fade.toFixed(2)}`;
+      }
+      was.copy(pos);
+    }
+    if (hit) out.through.push(hit);
+    if (pillar) out.pillars.push(pillar);
+  }
+  return out;
+}
+
 // The launch scenes from all four views, a first launch and a later one in each. The hand lands on
 // the button as the screen goes live, with the button well inside the picture; nobody in it stands in
 // furniture; the camera never goes through anything on its way in or out; and it sees the face for the cheer, and nobody's head fills the picture.
+// Then the flights alone, at every desk, for both launches and for the first of the worst incidents.
 export async function runLaunchChecks(R, S, { dt = 1 / 30 } = {}) {
   const results = [];
   const frame = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
@@ -2568,6 +2616,10 @@ export async function runLaunchChecks(R, S, { dt = 1 / 30 } = {}) {
         && out.face <= 60 && out.seen >= 0.6 && !left;
       results.push({ name: `moment:launch:${first ? 'first' : 'again'}-${view}`, pass, who: id, seconds: +(out.frames / 30).toFixed(2), handToButtonM: +out.hand.toFixed(3), buttonEdge: +out.edge.toFixed(2), insidePct: +(100 * out.worst).toFixed(2), worstWho: out.who,
         cameraThrough: out.through, nearestHeadM: +out.headNear.toFixed(2), faceDeg: out.face, seen: out.seen, framed: out.framed, left });
+    }
+    for (const kind of ['launch', 'launch_again', 'first_alarm']) {
+      const f = flyPast(R, S, kind);
+      results.push({ name: `moment:launch:flights-${kind}-${view}`, pass: f.flew > 0 && !f.through.length && !f.pillars.length, asked: f.asked, flew: f.flew, cameraThrough: f.through, pillarsInPicture: f.pillars, framesByPillars: f.passed });
     }
     // Turning the view counts as steering the camera, which keeps swoops away for four seconds.
     R.rotateView(1);

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as THREE from 'three';
-import { createSwoop, askSwoop, curve, slopes, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, y2kShot, endShot, MOVE, SMASH, LAUNCH, AGAIN, GOODBYE, RESTS_S, ALARM, Y2K, ENDING, buttonAt } from './swoop.js';
+import { createSwoop, askSwoop, route, curve, slopes, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, y2kShot, endShot, MOVE, SMASH, LAUNCH, AGAIN, GOODBYE, RESTS_S, ALARM, Y2K, ENDING, buttonAt } from './swoop.js';
 import { createSwoops } from './swoops.js';
 import { createCameraRig } from './camera.js';
 import { createMomentCamera } from './momentcam.js';
@@ -55,6 +55,53 @@ describe('the camera path', () => {
       expect(s.camera.getWorldDirection(dir).dot(rig.camera.getWorldDirection(new THREE.Vector3()))).toBeGreaterThan(0.9999);
     }
     s.cancel();
+  });
+});
+
+// A flight's test that something stands in the way of: true for a stretch that never comes within `r` of
+// p below `top`, as swoops.js tests it against the office.
+const flying = (yaw = Math.PI / 4) => {
+  const rig = fakeRig();
+  rig.camera.position.set(28 * Math.sin(yaw), 22, 28 * Math.cos(yaw)); rig.camera.lookAt(0, 0, 0); rig.camera.updateMatrixWorld();
+  const s = createSwoop({ rig });
+  return { s, past: (p, r, top) => (keys, from = 0, to = keys.at(-1).t) => {
+    const n = Math.ceil((to - from) * 600);
+    return s.along(keys, Array.from({ length: n + 1 }, (_, i) => from + ((to - from) * i) / n)).every(({ pos }) => pos[1] > top || Math.hypot(pos[0] - p[0], pos[2] - p[2]) > r);
+  } };
+};
+
+describe('a way in and out', () => {
+  const O = { t: 0, overhead: true }, key = (t, x = 0) => ({ t, pos: [x, 1, 0], look: [0, 1, 2], fov: 40 }), home = { t: 4, overhead: true };
+  const body = [key(1), key(3)], ins = [[O], [O, key(0.5, 5)]], outs = [[home], [key(3.5, 6), home]];
+  const has = (keys, x) => keys.some((k) => k.pos?.[0] === x);
+
+  it('is the first of each that is clear, each tested over its own stretch', () => {
+    const asked = [];
+    const all = route({ body, ins, outs, fly: (keys, from, to) => { asked.push([from, to]); return true; } });
+    expect(all).toEqual([O, ...body, home]);
+    expect(asked).toEqual([[0, 1], [3, 4], [1, 3]]);
+    expect(route({ body, ins, outs, fly: (keys, from) => from !== 0 || has(keys, 5) })).toEqual([O, key(0.5, 5), ...body, home]);
+    expect(route({ body, ins, outs, fly: (keys, from) => from !== 3 || has(keys, 6) })).toEqual([O, ...body, key(3.5, 6), home]);
+  });
+
+  it('is none when no way in, no way out or the middle itself is not clear', () => {
+    for (const stretch of [0, 1, 3]) expect(route({ body, ins, outs, fly: (keys, from) => from !== stretch })).toBe(null);
+  });
+});
+
+describe('how fast the camera flies', () => {
+  it('is nothing before and after a shot and while it stands by somebody, and full on its way there and back', () => {
+    const rig = fakeRig(), s = createSwoop({ rig });
+    expect(s.pace).toBe(0);
+    s.play('first_alarm', alarmShot({ stars: [{ seat: { x: 2, z: 1 }, screen: { x: 2, y: 0.95, z: 1.75 }, head: 1.02 }], yaw: rig.yaw }).keys);
+    const at = {};
+    for (let i = 0; s.step(1 / 60); i++) at[Math.round(s.t * 60)] = s.pace;
+    const during = (from, to) => Object.entries(at).filter(([k]) => k / 60 > from && k / 60 < to).map(([, v]) => v);
+    expect(Math.min(...during(0.1, ALARM.in - 0.2))).toBe(1);
+    expect(Math.max(...during(ALARM.in + 0.1, ALARM.dread - 0.1))).toBeLessThan(0.05);
+    expect(Math.max(...during(ALARM.close + 0.1, ALARM.leave - 0.05))).toBeLessThan(0.05);
+    expect(Math.min(...during(ALARM.leave + 0.4, ALARM.seconds - 0.05))).toBe(1);
+    expect(s.pace).toBe(0);
   });
 });
 
@@ -156,8 +203,23 @@ describe('the launches', () => {
     }
   });
 
-  it('gives up with no clear spot', () => {
+  it('leaves another way when something stands in the straight one', () => {
+    each((shot, d, yaw) => {
+      const { s, past } = flying(yaw), usual = shot({ ...d, yaw }), end = usual.keys.at(-1).t, { t: last, pos: from } = usual.keys.filter((k) => k.pos?.[1] < 2).at(-1);
+      // Half a metre along the way out.
+      const p = s.along(usual.keys, Array.from({ length: 600 }, (_, i) => last + ((end - last) * i) / 600)).find((f) => Math.hypot(...f.pos.map((v, j) => v - from[j])) > 0.5).pos, fly = past(p, 0.1, p[1] + 0.1);
+      expect(fly(usual.keys, last, end)).toBe(false);
+      const other = shot({ ...d, yaw, fly });
+      expect(other).toBeTruthy();
+      expect(fly(other.keys)).toBe(true);
+      expect(other.keys.at(-1).t).toBe(end);
+      other.keys.slice(1).forEach((k, i) => expect(k.t).toBeGreaterThan(other.keys[i].t));
+    });
+  });
+
+  it('gives up with no clear spot, or with no clear way to one', () => {
     each((shot, d, yaw) => expect(shot({ ...d, yaw, ok: () => false })).toBe(null));
+    each((shot, d, yaw) => expect(shot({ ...d, yaw, fly: () => false })).toBe(null));
   });
 });
 
@@ -287,6 +349,19 @@ describe('the first of the worst incidents', () => {
       const path = createSwoop({ rig }).along(keys, LEAVING).map((k) => k.pos);
       const desk = { x: (seat.x + screen.x) / 2, z: (seat.z + screen.z) / 2 }, away = (p) => Math.hypot(p[0] - desk.x, p[2] - desk.z);
       for (const p of path) if (p[1] < TOP) expect(away(p), `side ${side}`).toBeLessThan(away(path[0]) + 0.35);
+    });
+  });
+
+  it('comes less close, with their face as big, where something stands on the way in to it', () => {
+    each((d) => {
+      const key = (keys, t) => keys.find((k) => k.t === t), usual = alarmShot(d).keys, near = key(usual, ALARM.close), held = key(usual, ALARM.dread);
+      const { who, keys } = alarmShot({ ...d, fly: flying(d.yaw).past(near.pos, 0.12, 1.3) }), close = key(keys, ALARM.close);
+      expect(who).toBe(0);
+      expect(key(keys, ALARM.dread).pos).toEqual(held.pos);
+      const size = (k) => 1 / (Math.tan((k.fov * Math.PI) / 360) * Math.hypot(...k.pos.map((v, i) => v - k.look[i])));
+      expect(Math.hypot(...close.pos.map((v, i) => v - near.pos[i]))).toBeGreaterThan(0.12);
+      expect(size(close)).toBeCloseTo(size(near), 5);
+      expect(close.look).toEqual(near.look);
     });
   });
 
@@ -552,11 +627,11 @@ describe('waiting in the middle of a shot', () => {
 
 describe('when one plays', () => {
   const PRINTER = { c: { x: 0, z: 0 }, bat: { x: 0.9, z: 0 }, hits: [1, 2] };
-  let rig, busy, live, swoops, cam, dropNow, announced, faceCamera, founder, walk, reach, inTheWay;
+  let rig, busy, live, swoops, cam, dropNow, announced, faceCamera, founder, walk, reach, inTheWay, lid;   // lid: a pillar, as far as the camera knows
   const heard = (e) => announced.push(e.detail);
   const settings = (detail) => window.dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail }));
   beforeEach(() => {
-    rig = fakeRig(); busy = false; live = []; announced = []; inTheWay = []; dropNow = vi.fn();
+    rig = fakeRig(); busy = false; live = []; announced = []; inTheWay = []; lid = null; dropNow = vi.fn();
     cam = createMomentCamera(rig);
     const spotlights = {
       begin: (kind, cut) => { const key = `${kind}-${live.length + 1}`; live.push({ kind, key, cut }); return key; },
@@ -569,7 +644,7 @@ describe('when one plays', () => {
     walk = { path: [], temp: null, at: { x: 0, z: 0 } };
     const screen = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.3, 0.05));
     screen.position.set(0, 0.95, 0.75);
-    const office = { current: { L: { W: 14, D: 10 }, columns: [], desks: [{ seat: { x: 0, z: 0 }, screen }] }, placed: new Map([['d', { desk: { seat: { x: 0, z: 0 } } }]]), dropNow, sightBlockers: () => ({ targets: inTheWay, drawn: () => true }) };
+    const office = { current: { L: { W: 14, D: 10 }, columns: [], desks: [{ seat: { x: 0, z: 0 }, screen }] }, placed: new Map([['d', { desk: { seat: { x: 0, z: 0 } } }]]), dropNow, sightBlockers: ({ pillars = true }) => ({ targets: pillars && lid ? [...inTheWay, lid] : inTheWay, drawn: () => true }) };
     swoops = createSwoops({
       rig, busy: () => busy, getOffice: () => office,
       getStaff: () => ({ spotlights, giveViewBack: cam.giveBack, endSpotlight: () => cam.release('p-1'), faceCamera, charOf: () => founder, walkOf: () => walk, launches: { finish() {} } }),
@@ -599,6 +674,30 @@ describe('when one plays', () => {
       swoops.setGame(shot === smash ? 4 : 5);
       expect(shot()).toBeFalsy();
     }
+  });
+
+  it('goes round something in its way, else through a pillar, else through the thing rather than not at all', () => {
+    const post = (x, y, z, w, h) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), new THREE.MeshBasicMaterial()); m.position.set(x, y, z); m.updateMatrixWorld(true); return m; };
+    const flown = (things) => {
+      inTheWay = things; swoops.setGame(Math.random());
+      expect(launch()).toBeTruthy();
+      const path = [], { way } = swoops.debug;
+      while (swoops.step(1 / 60)) path.push(swoops.camera.position.toArray());
+      return { way, path };
+    };
+    const usual = flown([]);
+    expect(usual.way).toBe('clear');
+    // A shelf's top where it leaves, at the height it has there.
+    const p = usual.path.slice(-55).find(([, y]) => y > 1.35), shelf = post(p[0], p[1], p[2], 0.15, 0.2), box = new THREE.Box3().setFromObject(shelf);
+    const inside = (path) => path.some((q) => box.containsPoint(new THREE.Vector3(...q)));
+    expect(inside(usual.path)).toBe(true);
+    const round = flown([shelf]);
+    expect(round.way).toBe('clear');
+    expect(inside(round.path)).toBe(false);
+    // A lid over all of it: no way in or out misses that.
+    lid = post(0, 2.6, 0, 12, 0.1);
+    expect(flown([]).way).toBe('pillars');
+    expect(flown([lid]).way).toBe('through');
   });
 
   const over = (won) => swoops.ending({ staff: [{ id: 'a', founder: true }], gameOver: { won, reason: 'ipo' } });

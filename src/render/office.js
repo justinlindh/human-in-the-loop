@@ -1817,11 +1817,12 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
   // triangle in one mesh), and with shell the walls, floor and columns too. A mesh blocks when it
   // is drawn, or when the batch draws it for it, or when it is a board that has turned see-through
   // (it is whole again as soon as a shot begins). The raycaster ignores visibility, so the caller asks.
-  function sightBlockers({ shell = false } = {}) {
+  // pillars: false leaves the columns out.
+  function sightBlockers({ shell = false, pillars = true } = {}) {
     const hidden = new Set(batch ? [...batch.members, ...batch.swaps] : []);
     for (const e of placed.values()) if (e.panel && !e.panel.whole) for (const m of e.panel.meshes) hidden.add(m);
     const targets = [...placed.values()].filter((e) => e.obj.visible).map((e) => e.obj);
-    if (shell && cur) for (const c of cur.root.children) if (c !== cur.furniture) targets.push(c);
+    if (shell && cur) for (const c of cur.root.children) if (c !== cur.furniture && (pillars || c !== cur.columnSet?.group)) targets.push(c);
     const drawn = (m) => { if (hidden.has(m)) return true; for (let o = m; o; o = o.parent) if (!o.visible) return false; return true; };
     return { targets, drawn };
   }
@@ -1956,8 +1957,8 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       cur.sheets.show(thin);
     },
     // Columns standing in front of anyone (on screen, nearer the camera) fade to SEEN_THROUGH. `passing`:
-    // the camera is flying by, and one close to it clears away altogether.
-    fadeColumns(camera, people, dt, passing = false) {
+    // how much the camera is flying by, 0 to 1; at 1 a column close to it clears away altogether.
+    fadeColumns(camera, people, dt, passing = 0) {
       if (!cur?.columns?.length) return;
       const k = 1 - Math.exp(-dt * 10);
       const a = new THREE.Vector3(), b = new THREE.Vector3(), p = new THREE.Vector3(), q = new THREE.Vector3();
@@ -1980,7 +1981,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
         if (!hide && col.fade > 0.99) col.fade = 1;
         if (passing) {
           const { x, y, z } = camera.position, gap = Math.hypot(x - col.x, Math.max(0, y - col.h), z - col.z);
-          col.fade = Math.min(col.fade, THREE.MathUtils.smoothstep(gap, ...PASS_BY));
+          col.fade = Math.min(col.fade, 1 - passing * (1 - THREE.MathUtils.smoothstep(gap, ...PASS_BY)));
         }
       }
       cur.columnSet?.refresh();

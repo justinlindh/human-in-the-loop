@@ -641,12 +641,12 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       surroundings?.update(dt, lighting.env);
       screens.setWindowView(surroundings?.windowView ?? null);
       // In first person and in a swoop nobody is hidden behind a column the way the overhead view hides
-      // them (a swoop's shots keep clear of columns), and a faded one reads as a ghost: all solid, but
-      // for any that the camera flies close by on its way.
+      // them (a swoop stops clear of columns), and a faded one reads as a ghost: all solid, but for any
+      // that the camera flies close by on its way.
       // The same goes for a board and whoever stands at the far side of it.
       if (staff && office && (!flying || fly.path.fade)) {
         const whole = inside || swooping;
-        office.fadeColumns(cam, whole ? [] : staff.positions(), dt, swoops.overColumns);
+        office.fadeColumns(cam, whole ? [] : staff.positions(), dt, swoops.pace);
         office.fadeBoards(cam, whole ? { standing: [], still: [] } : { standing: staff.standing(), still: staff.still() }, dt);
       }
       // A screen takeover is a staged moment: it plays on behind a decision card.
