@@ -647,7 +647,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       if (staff && office && (!flying || fly.path.fade)) {
         const whole = inside || swooping;
         office.fadeColumns(cam, whole ? [] : staff.positions(), dt, swoops.overColumns);
-        office.fadeBoards(cam, whole ? [] : staff.standing(), dt);
+        office.fadeBoards(cam, whole ? { standing: [], still: [] } : { standing: staff.standing(), still: staff.still() }, dt);
       }
       // A screen takeover is a staged moment: it plays on behind a decision card.
       screens.update(screens.overlay && !speedZero ? dt : simDt, lighting.env);

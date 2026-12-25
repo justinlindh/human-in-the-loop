@@ -3,7 +3,7 @@ curved desk, l3 a full operations wall with a two-tier desk and a beacon.
 
 Screens the game draws: noc_wallN_screen (the dashboards), noc_deskN_screen (desk monitors) and noc_sign_screen
 (the days-since sign). The beacon is noc_beacon_led. At levels 2 and 3 the wall of screens is an object of its
-own (noc_lN_tall), which the office takes down when its back is to the camera. Sitters and chairs are placed by the renderer."""
+own (noc_lN_tall), which turns see-through while it stands in front of somebody. Sitters and chairs are placed by the renderer."""
 import os, sys, math
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'lib'))
 from common import *
@@ -108,13 +108,31 @@ def curved_desk(R, y0, a, ribs):
 
 
 def panel(W, H, y):
-    """The dark ribbed wall behind the screens, with a strip of light down each side."""
-    parts = [front('panel', W, H, 0.08, 0.15, 0, y, H / 2, 'noc_panel', bevel=0.02, n=5)]
+    """The dark ribbed wall behind the screens, its front at depth y, with a strip of light down each side."""
+    parts = [front('panel', W, H, 0.05, 0.15, 0, y + 0.025, H / 2, 'noc_panel', bevel=0.02, n=5)]
     n = 13
     for i in range(n):
-        parts.append(box(f'rib{i}', (0.03, 0.02, H - 0.16), ((W - 0.5) * (i / (n - 1) - 0.5), y - 0.046, H / 2), 'plastic_charcoal', bevel=0))
+        parts.append(box(f'rib{i}', (0.03, 0.02, H - 0.16), ((W - 0.5) * (i / (n - 1) - 0.5), y - 0.006, H / 2), 'plastic_charcoal', bevel=0))
     for sx in (-1, 1):
-        parts.append(front(f'glow{sx}', 0.036, H - 0.45, 0.03, 0.016, sx * (W / 2 - 0.09), y - 0.05, H / 2, 'neon_cyan', n=1))
+        parts.append(front(f'glow{sx}', 0.036, H - 0.45, 0.03, 0.016, sx * (W / 2 - 0.09), y - 0.01, H / 2, 'neon_cyan', n=1))
+    return parts + panel_back(W, H, y + 0.05)
+
+
+def panel_back(W, H, back):
+    """What shows from behind: a frame of metal rails, and a vented box with its cables running down. It
+    reaches 0.03 past the panel, whose back is at depth back: the game fits the item to its tiles by its
+    size, so a deeper one is drawn smaller."""
+    parts = []
+    for sx in (-1, 1):
+        parts.append(front(f'panel_strut{sx}', 0.1, H - 0.24, 0.02, 0.02, sx * W * 0.32, back + 0.009, H / 2, 'metal_soft', n=1))
+    for k, z in enumerate((H * 0.24, H * 0.84)):
+        parts.append(front(f'panel_rail{k}', W - 0.3, 0.08, 0.014, 0.02, 0, back + 0.006, z, 'metal_soft', n=1))
+    z, h = H * 0.56, 0.5
+    parts.append(front('panel_box', 0.86, h, 0.026, 0.05, 0, back + 0.012, z, 'plastic_grey', n=3))
+    for k in range(4):
+        parts.append(front(f'panel_vent{k}', 0.62, 0.035, 0.006, 0.01, 0, back + 0.027, z + 0.135 - k * 0.09, 'plastic_charcoal', n=1))
+    for k, x in enumerate((-0.2, -0.12, 0.16)):
+        parts.append(front(f'panel_cable{k}', 0.036, z - h / 2 + 0.02, 0.02, 0.01, x, back + 0.016, (z - h / 2) / 2 + 0.01, 'laminate', n=1))
     return parts
 
 
@@ -131,7 +149,7 @@ def keyboards(R, angles, y0):
 
 
 def l2():
-    parts = panel(2.8, 2.1, 0.43)
+    parts = panel(2.8, 2.1, 0.39)
     for i in range(6):
         parts += display(f'noc_wall{i}', 0.85, 0.51, (i % 3 - 1) * 0.875, 0.345, 1.5 if i < 3 else 0.975)
     parts += sign(0.94, 0.2, 0.0, 0.36, 1.915)
@@ -142,7 +160,7 @@ def l2():
 
 
 def l3():
-    parts = panel(2.8, 2.4, 0.45)
+    parts = panel(2.8, 2.4, 0.41)
     # A big centre screen with two by two tiles each side, and a ticker strip under it.
     parts += display('noc_wall0', 1.1, 0.76, 0.0, 0.36, 1.55, r=0.06)
     for i in range(8):

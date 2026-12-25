@@ -28,8 +28,21 @@ def l1():
     return parts
 
 
+def rear(W, H, Z):
+    """What shows from behind: two metal arms from post to post, and a vented box with its cables hanging down.
+    None of it is deeper than the posts: the game fits the item to its tiles by its size."""
+    parts = [soft.front(f'rear_arm{k}', W * 0.7, 0.09, 0.03, 0.02, 0, 0.407, Z + dz * H, 'metal_soft', n=1) for k, dz in enumerate((-0.22, 0.22))]
+    h = H * 0.36
+    parts.append(soft.front('rear_box', W * 0.32, h, 0.04, 0.05, 0, 0.4035, Z, 'plastic_grey', n=3))
+    for k in range(3):
+        parts.append(soft.front(f'rear_vent{k}', W * 0.23, 0.035, 0.006, 0.01, 0, 0.4242, Z + (1 - k) * h * 0.24, 'plastic_charcoal', n=1))
+    for k, x in enumerate((-0.16, -0.08, 0.14)):
+        parts.append(soft.front(f'rear_cable{k}', 0.034, Z - h / 2 + 0.02, 0.022, 0.01, x, 0.416, (Z - h / 2) / 2 + 0.01, 'laminate', n=1))
+    return parts
+
+
 def l2():
-    parts = soft.monitor_wall('mw_', 0.25)
+    parts = soft.monitor_wall('mw_', 0.25) + rear(2.3, 1.2, 1.38)
     for i, x in enumerate((-0.6, 0.0, 0.6)):
         parts.append(slab(f'kbd{i}', 0.36, 0.14, 0.022, 0.03, (x, -0.06, 0.641), 'metal_soft', bevel=0.005))
         parts.append(slab(f'mouse{i}', 0.055, 0.085, 0.026, 0.026, (x + 0.25, -0.06, 0.643), 'metal_soft', bevel=0.007))
@@ -37,7 +50,7 @@ def l2():
 
 
 def l3():
-    parts = soft.monitor_wall('mw_', 0.25, W=2.6, H=1.5, Z=1.3, tiles=(3, 2), leds=5, depth=0.62)
+    parts = soft.monitor_wall('mw_', 0.25, W=2.6, H=1.5, Z=1.3, tiles=(3, 2), leds=5, depth=0.62) + rear(2.6, 1.5, 1.3)
     for sx in (-1, 1):
         parts += soft.monitor('m%d' % sx, sx * 0.62, -0.08, 0.63, rz=sx * math.radians(-12), W=0.48, H=0.3, screen=f'wall_side{(sx + 1) // 2}_screen')
         parts.append(slab(f'kbd{sx}', 0.32, 0.11, 0.022, 0.025, (sx * 0.6, -0.225, 0.641), 'metal_soft', bevel=0.005, rot=(0, 0, sx * math.radians(-12))))
@@ -47,8 +60,8 @@ def l3():
 
 
 def is_wall(name):
-    """The big screen and the posts it stands on: the office takes them down when their back is to the camera."""
-    return name.startswith(('wall_frame', 'mw_back', 'mw_post', 'mw_seam', 'beacon_'))
+    """The big screen, its back and the posts it stands on: they turn see-through while they hide somebody."""
+    return name.startswith(('wall_frame', 'mw_back', 'mw_post', 'mw_seam', 'beacon_', 'rear_'))
 
 
 WALL_SCREENS = ('wall_screen', 'wall_beacon')

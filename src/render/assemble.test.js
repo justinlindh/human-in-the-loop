@@ -133,8 +133,7 @@ function play() {
   for (const [id, tall] of [['my_noc', /wall|screens0/], ['my_monitoring_wall', /posts|tv/]]) for (let turn = 0; turn < 4; turn++) {
     const big = S.office.placed.find((p) => p.id === id);
     big.level = 2; run(S, 2); big.level = 3; run(S, 0.6);
-    const down = !!real(id).userData.wallDown;
-    out.views.push({ id, down, shown: kits()[0].children.filter((p) => p.visible && tall.test(p.name)).length });
+    out.views.push({ id, shown: kits()[0].children.filter((p) => p.visible && tall.test(p.name)).length });
     const alarm = real(id).userData.alarm;
     let before = alarm?.material;      // the real one changes after the stand-in has been placed, so it is a frame ahead
     if (alarm) run(S, 0.5, () => {
@@ -245,12 +244,8 @@ describe('a bought desk', () => {
     }
   });
 
-  it('leaves out what is as tall as a wall in the views where the real piece does', () => {
-    for (const id of ['my_noc', 'my_monitoring_wall']) {
-      const views = out.views.filter((v) => v.id === id);
-      expect(new Set(views.map((v) => v.down)).size, id).toBe(2);
-      for (const v of views) expect(v.shown, id).toBe(v.down ? 0 : 2);
-    }
+  it('puts up the big screens in every view', () => {
+    for (const id of ['my_noc', 'my_monitoring_wall']) expect(out.views.filter((v) => v.id === id).map((v) => v.shown), id).toEqual([2, 2, 2, 2]);
   });
 
   it('blinks the alarm light of the monitoring wall as the real one does', () => {
