@@ -453,6 +453,25 @@ describe('productCauses', () => {
     expect(productCauses(s, p.id).map((c) => [c.key, c.fix])).toEqual([['rivals', null], ['age', null], ['support', 'staff']]);
   });
 
+  it('keeps a weak fit in the last place when no update can make it better', () => {
+    const { enabled } = B.audience;
+    B.audience.enabled = true;
+    try {
+      const listed = (strength, updating = false) => {
+        const { s, p } = crowded(0.85);
+        s.market.categories[p.category].clones = 0;
+        p.audience = 'companies';
+        p.audienceFit = { met: 1, asks: [{ key: 'kind', met: false }, { key: 'approach', met: !strength }, { key: 'strength', met: strength }] };
+        if (updating) s.projects.push({ id: 'j1', kind: 'update', productId: p.id });
+        return productCauses(s, p.id).map((c) => [c.key, c.fix]);
+      };
+      expect(listed(true)).toEqual([['rivals', 'update'], ['age', 'update'], ['audience', null]]);
+      expect(listed(true, true)).toEqual([['rivals', null], ['age', null], ['audience', null]]);
+      expect(listed(false)).toEqual([['rivals', 'update'], ['age', 'update'], ['support', 'staff']]);
+      expect(listed(false, true)).toEqual([['rivals', null], ['age', null], ['support', 'staff']]);
+    } finally { B.audience.enabled = enabled; }
+  });
+
   it('keeps all three when nothing else is wrong, or nothing can be done about it', () => {
     const { s, p } = crowded(1.01);
     expect(keys(s, p)).toEqual(['rivals', 'age', 'copies']);

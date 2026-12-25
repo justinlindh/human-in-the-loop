@@ -208,6 +208,79 @@ describe('the campaign', () => {
   });
 });
 
+describe('the agreed price', () => {
+  // Starts a product with the company earning one amount and launches it with the company earning another.
+  const agreed = (before, after, cash = 1e6) => {
+    const s = game();
+    s.cash = 1e6;
+    const other = addProduct(s, { category: 'email', mrr: before });
+    const price = audienceCampaign(s, 'everybody').cost;
+    expect(start(s, { audience: 'everybody' }).ok).toBe(true);
+    const project = s.projects[0];
+    expect(project.audienceCost).toBe(price);
+    other.mrr = after;
+    expect(audienceCampaign(s, 'everybody').cost).not.toBe(price);
+    s.cash = cash;
+    return { s, price, product: finish(s, project).product };
+  };
+
+  it('is what the launch charges, however much the company earns by then', () => {
+    for (const [before, after, price] of [[0, 520000, 5000], [520000, 0, 120000]]) {
+      const run = agreed(before, after);
+      expect(run.price).toBe(price);
+      expect(run.product.audienceFit).toMatchObject({ campaign: 'ran', cost: price });
+      expect(run.s.cash).toBe(1e6 - price);
+    }
+  });
+
+  it('decides whether the cash is there, and stands on the product when it is not', () => {
+    expect(agreed(0, 520000, 5000).product.audienceFit).toMatchObject({ campaign: 'ran', cost: 5000 });
+    const short = agreed(520000, 0, 119999);
+    expect(short.product.audienceFit).toMatchObject({ campaign: 'noCash', cost: 120000 });
+    expect(short.s.cash).toBe(119999);
+  });
+
+  it('is null without an audience, on other kinds of project and while the switch is off', () => {
+    const s = game();
+    s.cash = 1e6;
+    const p = addProduct(s, { audience: 'fans' });
+    start(s);
+    for (const a of [{ kind: 'update', productId: p.id }, { kind: 'refactor' }]) expect(dispatch(s, { type: 'startProject', ...a }).ok).toBe(true);
+    A.enabled = false;
+    start(s, { audience: 'fans' });
+    expect(s.projects.map((j) => j.audienceCost)).toEqual([null, null, null, null]);
+  });
+
+  it('survives a save, and is null, so free, in a save without it', () => {
+    const s = game();
+    s.cash = 1e6;
+    start(s, { audience: 'fans' });
+    const loaded = () => { const storage = memory(); saveGame(s, storage); return loadGame(storage).state; };
+    expect(loaded().projects[0].audienceCost).toBe(5000);
+    delete s.projects[0].audienceCost;
+    const old = loaded();
+    expect(old.projects[0].audienceCost).toBe(null);
+    const { cash } = old;
+    expect(finish(old, old.projects[0]).product.audienceFit).toMatchObject({ campaign: 'ran', cost: 0 });
+    expect(old.cash).toBe(cash);
+  });
+});
+
+describe('the launch event', () => {
+  it('carries the fit from before an update, and null when no release had counted one', () => {
+    const s = game();
+    s.cash = 1e6;
+    const first = launch(s, { audience: 'everybody' }, { features: 90, polish: 0, reliability: 10, novelty: 0 });
+    expect(first.event.prevAudienceFit).toBe(null);
+    const before = structuredClone(first.product.audienceFit);
+    const { event, product } = update(s, first.product, { features: 0, polish: 90, reliability: 0, novelty: 0 });
+    expect(event.prevAudienceFit).toEqual(before);
+    expect([event.prevAudienceFit.met, product.audienceFit.met]).toEqual([2, 3]);
+    const uncounted = addProduct(s, { category: 'crm' });
+    expect(update(s, uncounted).event.prevAudienceFit).toBe(null);
+  });
+});
+
 describe('starting a product and the big campaigns', () => {
   it('takes one of the three audiences, stores null without one, and refuses any other', () => {
     const s = game();

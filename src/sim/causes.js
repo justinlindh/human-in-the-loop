@@ -98,7 +98,10 @@ function measured(state, product, revenue = steadyRevenue, minShare = B.causes.m
   const rivals = competition(state, p);
   const base = revenue(state, p, force, rivals);
   const out = [];
-  const add = (key, label, detail, fix, worth) => { if (worth > 0 && worth >= base * minShare)out.push({ key, label, detail, urgent: false, fix, worth }); };
+  // byUpdate: an update puts it right, whether or not one is under way.
+  const add = (key, label, detail, fix, worth, byUpdate = UPDATE_CAUSES.has(key)) => {
+    if (worth > 0 && worth >= base * minShare) out.push({ key, label, detail, urgent: false, fix, worth, byUpdate });
+  };
   // The product with some of its own numbers put right.
   const better = (over) => {
     const fixed = { ...p, ...over };
@@ -152,7 +155,7 @@ function measured(state, product, revenue = steadyRevenue, minShare = B.causes.m
     const kindNow = audienceFit(state, p, p.audience).asks[0].met;
     const canGain = asks.some((a) => a.met === false && (a.key === 'strength' || (a.key === 'kind' && kindNow)));
     add('audience', `Not what ${AUDIENCE_DATA[p.audience].who} ${p.audience === 'everybody' ? 'wants' : 'want'}`, `Meets ${met} of their ${asks.length} asks`,
-      canGain ? update : null, better(canGain ? { audienceFit: { met: met + 1 } } : fair));
+      canGain ? update : null, better(canGain ? { audienceFit: { met: met + 1 } } : fair), canGain);
   }
   // The big company counts as bigger only beside this product at its best, so its own faults are never blamed on it.
   const best = productAppeal(state, { ...p, ...fair, uptime: uptimeAt(state, Math.max(p.health, p.baseHealth)), novelty: released, model: trusted });
@@ -192,8 +195,8 @@ function settled(found, order) {
   return out;
 }
 
-// The causes an update puts right, whether or not one is under way.
-const UPDATE_CAUSES = new Set(['age', 'copies', 'rival', 'rivals', 'hype', 'audience']);
+// The causes an update always puts right. A weak fit is one only while the update could meet one more ask.
+const UPDATE_CAUSES = new Set(['age', 'copies', 'rival', 'rivals', 'hype']);
 
 // The causes to show. When an update is the answer to all of them, the last place goes to the biggest other cause
 // that can be fixed now. state is the company as today() has it.
@@ -201,8 +204,8 @@ function ranked(state, p) {
   const urgent = [outageCause(state, p), stockCause(state, p)].filter(Boolean);
   const all = [...urgent, ...settled(measured(state, p), p.causeOrder ?? [])];
   const shown = all.slice(0, B.causes.shown);
-  if (!shown.every((c) => UPDATE_CAUSES.has(c.key))) return shown;
-  const other = all.slice(B.causes.shown).find((c) => c.fix && !UPDATE_CAUSES.has(c.key));
+  if (!shown.every((c) => c.byUpdate)) return shown;
+  const other = all.slice(B.causes.shown).find((c) => c.fix && !c.byUpdate);
   return other ? [...shown.slice(0, -1), other] : shown;
 }
 
@@ -267,7 +270,7 @@ export function productCauses(state, productId) {
   const now = today(state);
   const year = p.boxed ? new Map(measured(now, p, yearRevenue, 0).map((c) => [c.key, c.worth])) : null;
   let above = Infinity;
-  return ranked(now, p).map(({ worth, ...c }) => {
+  return ranked(now, p).map(({ worth, byUpdate, ...c }) => {
     const costs = c.urgent || !year ? worth : year.get(c.key) ?? 0;
     if (!c.urgent && costs > 0) above = Math.min(above, costs);
     const cost = c.urgent ? shownCost(p, costs, 'missed') : shownCost(p, costs > 0 ? above : 0, 'upTo');
