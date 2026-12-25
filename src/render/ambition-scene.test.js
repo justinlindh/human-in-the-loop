@@ -16,9 +16,9 @@ function play() {
   const told = [];
   window.addEventListener('hitl:ambitionScene', (e) => told.push(e.detail.phase + ' ' + e.detail.id));
   const run = (seconds, note) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.swoop.step(1 / 30); R.advance(1 / 30); note?.(); } };
-  const closing = (id) => ({ id, line: 'x', staffIds: [], productId: null, canFail: false });
-  const reach = (id) => {
-    S.ambition = { id, stage: 3, steps: [], finished: [], paidSteps: [], closing: closing(id) };
+  const closing = (id, staffIds = []) => ({ id, line: 'x', staffIds, productId: null, canFail: false });
+  const reach = (id, staffIds) => {
+    S.ambition = { id, stage: 3, steps: [], finished: [], paidSteps: [], closing: closing(id, staffIds) };
     R.sync(S);
     R.handleEvents([{ type: 'ambitionDone', id, step: 2, name: 'x', paid: 0, closing: S.ambition.closing }], S);
   };
@@ -76,6 +76,20 @@ function play() {
   run(5);
   out.early = { phase: A.debug.phase, told: told.splice(0) };
 
+  // A scene that shows three people somewhere else, first of all the two it is about.
+  run(25);
+  const { ROCKET_PLACES } = await at('src/render/ambition-rocket.js'), about = S.staff.filter((p) => !p.founder && p.mood === 'ok' && !p.remote).slice(-2).map((p) => p.id).reverse();
+  ROCKET_PLACES.extras = 3;
+  reach('growth', about);
+  let off = null;
+  const seen = (list) => list.map((r) => r.char.root.visible);
+  run(40, () => { if (!off && A.debug.phase === 'play' && A.debug.t > 1) off = { list: A.extras, during: seen(A.extras), cast: A.cast.map((c) => c.id) }; });
+  answer();
+  run(1);
+  out.extras = { about, ids: off?.list.map((r) => r.id), during: off?.during, after: seen(off?.list ?? []), watching: off?.cast.filter((id) => off.list.some((r) => r.id === id)) };
+  ROCKET_PLACES.extras = 0;
+  told.length = 0;
+
   // The piece is sent away while the scene plays: the ending opens, and everybody is free again.
   run(25);
   reach('growth');
@@ -113,6 +127,14 @@ describe('the marks over heads and the closing scene', () => {
   it("opens the office's piece for the scene, puts it back, and ends when the piece goes away", () => {
     expect([out.open, out.closed]).toEqual([true, true]);
     expect(out.gone).toEqual({ gone: true, phase: null, cast: 0, clock: true, told: ['start growth', 'settled growth', 'end growth'] });
+  });
+  it('has the people it is about first among its extras, out of sight while it plays, and back after it', () => {
+    const { about, ids, during, after, watching } = out.extras;
+    expect(about.length).toBe(2);
+    expect(ids.length).toBe(3);
+    expect(ids.slice(0, 2)).toEqual(about);
+    expect(watching).toEqual([]);
+    expect([during, after]).toEqual([[false, false, false], [true, true, true]]);
   });
   it('goes to the last picture when it is pressed away, and frees everybody and the clock once it is answered', () => {
     expect(out.cut).toEqual({ phase: 'settled', up: 0, phaseLater: 'settled', holds: true });

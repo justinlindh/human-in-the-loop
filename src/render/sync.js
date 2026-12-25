@@ -2867,7 +2867,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     // While a new office lowers in, its people come with it (and are hidden before it appears).
     const sy = office.shellY;
     if (sy === null) c.root.visible = false;
-    else if (!r.hidden) { c.root.visible = true; c.root.position.y += sy; }
+    else if (!r.hidden) { c.root.visible = !r.offstage; c.root.position.y += sy; }   // offstage: out of sight for a closing scene (ambition-scene.js)
     c.setHeadSteady(r.temp?.moment);
     c.update(dt);
   }
