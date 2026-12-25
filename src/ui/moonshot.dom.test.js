@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, it, vi } from 'vitest';
 import { figures, halves, moonshotCard, moonshotSection } from './moonshot.js';
-import { createGame } from '../../sim/state.js';
+import { createGame } from '../sim/state.js';
 
 const moonshot = (more = {}) => ({
   name: 'Lantern', spent: 1300000, weekly: 50000, halfYear: 1300000, total: 5200000,

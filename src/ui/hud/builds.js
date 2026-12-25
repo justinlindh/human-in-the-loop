@@ -33,6 +33,16 @@ export function weeksLeft(j, pace) {
   return pace > 0 ? Math.max(1, Math.ceil((j.pointsNeeded - j.progress) / pace)) : null;
 }
 
+// The product or update nearest to coming out, by the pace seen so far, or null before there is one.
+export function soonest(projects, paces) {
+  let best = null;
+  for (const j of projects) {
+    const left = KINDS.has(j.kind) ? weeksLeft(j, paces.get(j.id)?.pace) : null;
+    if (left != null && (!best || left < best.weeks)) best = { project: j, weeks: left };
+  }
+  return best;
+}
+
 export function createBuilds({ open, watch, now = () => performance.now() }) {
   const el = h('div.hud-builds', { 'data-occludes': '', hidden: true });
   // A phone has no room to unfold the list over the office, so "+N" opens the projects in Products instead.
@@ -57,6 +67,7 @@ export function createBuilds({ open, watch, now = () => performance.now() }) {
 
   return {
     el,
+    soonest: (s) => soonest(s.projects, seen),
     update(s, size) {
       // Another company's projects (a new game, a loaded save) are not these ones finishing.
       if (s !== company) {

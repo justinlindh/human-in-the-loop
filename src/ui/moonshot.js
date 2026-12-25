@@ -1,8 +1,8 @@
 // The moonshot's figures: on its three cards, and in Reports, where the check-in can be opened at any time.
 // Read from the sim's moonshot object; nothing here shows while the calmer pace is off.
-import * as sim from '../../sim/index.js';
-import { calendarWeek, dateOf } from '../../sim/util.js';
-import { h, fmtMoney } from '../dom.js';
+import * as sim from '../sim/index.js';
+import { calendarWeek, dateOf } from '../sim/util.js';
+import { h, fmtMoney } from './dom.js';
 import './moonshot.css';
 
 export const moonshotStatus = (s) => sim.moonshotStatus?.(s) ?? null;

@@ -6,7 +6,7 @@ import { portrait, roleChip } from '../widgets.js';
 import { choiceView, totals, shortAmount, hintBeyond } from './model.js';
 import { meaningShown } from '../v2content.js';
 import { isRenewalQuestion, renewalCard } from './renewal.js';
-import { isMoonshot, moonshotCard } from './moonshot.js';
+import { isMoonshot, moonshotCard } from '../moonshot.js';
 import { backUpTitle, recoveryText, tookText } from '../incident.js';
 
 // What the incident behind a postmortem question was: the product, how long, and what it took.

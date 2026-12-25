@@ -3,6 +3,10 @@ import { needList } from '../needs.js';
 import { B } from '../content.js';
 import { fmtMoney } from '../dom.js';
 import { strainOf } from '../v2content.js';
+import { projectLabel } from '../panels/common.js';
+import { calendarDate } from '../../sim/util.js';
+import { officeGateReason, officeStage, totalMrr } from '../../sim/products.js';
+import { OFFICE_STAGES } from '../../data/office.js';
 
 export { idleStaff as idlePeople, upkeepShort } from '../needs.js';
 
@@ -123,6 +127,23 @@ export function dates(s, committed = []) {
   }
   for (const p of s.products ?? []) if (!p.killed && p.migrationDueWeek > s.week) out.push({ week: p.migrationDueWeek, tone: 'news', text: `${p.name} migration due` });
   return out.map((d) => ({ ...d, in: Math.max(0, d.week - s.week) })).sort((a, b) => a.in - b.in).slice(0, 4);
+}
+
+// The calmer pace names what is coming: the next release, and what the next office still needs.
+export function comingUp(s, soonest) {
+  const out = [];
+  if (soonest) {
+    const { project, weeks } = soonest;
+    const d = calendarDate(s, s.week + weeks);
+    out.push(`${projectLabel(s, project)} comes out in about ${weeks} ${weeks === 1 ? 'week' : 'weeks'} (Q${d.quarter} week ${d.week})`);
+  }
+  const next = s.officeStage + 1;
+  const need = next < OFFICE_STAGES.length ? officeGateReason(s, next) : null;
+  if (need) {
+    const short = (officeStage(s, next)?.gate?.mrr ?? 0) - totalMrr(s);
+    out.push(need.includes('monthly income') && short > 0 ? `a bigger office, ${fmtMoney(short)} a month to go` : `a bigger office, ${need.charAt(0).toLowerCase()}${need.slice(1)}`);
+  }
+  return out.map((text, i) => `${i ? 'Then' : 'Next'}: ${text}`);
 }
 
 // A choice's hint can restate what the card works out beside it. The parts of it that one of `figures` already

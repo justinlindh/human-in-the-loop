@@ -20,7 +20,7 @@ import { debtReadout, fmtRate } from '../debtFlow.js';
 import { inventoryView, hasInventory } from './inventory.js';
 import { stockLine } from './boxedOrder.js';
 import { createWire } from '../hud/beads.js';
-import { moonshotSection, moonshotStatus } from '../hud/moonshot.js';
+import { moonshotSection, moonshotStatus } from '../moonshot.js';
 
 const money = (v) => fmtMoney(v);
 const num = (v) => fmtNum(v);
