@@ -137,15 +137,27 @@ function strengthWords(met) {
 // Whether the campaign this product's last release started is still running.
 export const campaignOn = (s, product) => !!s?.campaigns?.some((c) => c.audience && c.productId === product.id);
 
+// A name this high has so little room left that a campaign's brand rounds to nothing.
+const BRAND_FULL = 90;
+
+// What a finished campaign added. Without the room for more brand, that is said instead of "no brand".
+function broughtWords(brought, brandNow) {
+  if (brought?.brand === undefined) return '';
+  const brand = Math.round(brought.brand);
+  if (brand > 0) return ` It brought +${brand} brand.`;
+  if (!(brandNow >= BRAND_FULL)) return ' It brought no brand.';
+  const hype = Math.round(brought.hype ?? 0);
+  return hype > 0 ? ` It brought +${hype} hype. Your brand was already full.` : ' Your brand was already full.';
+}
+
 // What became of the campaign at the last release, from the product's saved fit and whether it still runs.
-export function campaignLine(fit, running = true) {
+export function campaignLine(fit, running = true, brandNow = 0) {
   if (!fit?.name) return '';
   if (fit.campaign === 'noCash') return adsMissedLine(fit.name, fit.cost);
   if (fit.campaign === 'update') return running ? `${fit.name} runs again, smaller and free.` : `${fit.name} ran again after the update, smaller and free.`;
   const strength = strengthWords(fit.met);
   const did = running ? `is running${strength}` : `ran${strength || ' at launch'}`;
-  const brand = !running && fit.brought?.brand !== undefined ? Math.round(fit.brought.brand) : null;
-  const brought = brand === null ? '' : ` It brought ${brand > 0 ? `+${brand}` : 'no'} brand.`;
+  const brought = running ? '' : broughtWords(fit.brought, brandNow);
   return `${fit.name} ${did}${fit.cost > 0 ? `. Paid ${fmtMoney(fit.cost)}` : ', free'}.${brought}`;
 }
 
@@ -161,7 +173,7 @@ export function fitCard(product, s) {
       h('b.fitverdict', { text: verdictLine(product.audience, fit.met) }),
       askList(fit.asks, product.angle))),
     next ? h('div.small.fitnext', { text: next }) : null,
-    fit.name ? h(`div.small.fitcampaign${fit.campaign === 'noCash' ? '.bad-t' : ''}`, { text: campaignLine(fit, campaignOn(s, product)) }) : null,
+    fit.name ? h(`div.small.fitcampaign${fit.campaign === 'noCash' ? '.bad-t' : ''}`, { text: campaignLine(fit, campaignOn(s, product), s?.brand) }) : null,
     held ? h('div.small.bad-t.fitheld', { text: held }) : null);
 }
 
