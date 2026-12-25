@@ -95,9 +95,9 @@ export function assignmentOptions(state, p) {
   const byRole = ROLE_JOBS[p.role] ?? ROLE_JOBS_FALLBACK;
   for (const t of byRole) {
     add(t, null, jobLabel(state, t), 'Jobs');
-    // What the job does, what it has and needs, and what one more would bring.
+    // What counts for this person, what the job does, and what it has and needs.
     const worth = worthOf(state, t);
-    if (worth) out.at(-1).sub = `${jobDoes(t)} · ${worthText(worth)}`;
+    if (worth) out.at(-1).sub = [countingSkill(p, t), jobDoes(t), worthText(worth, { brief: true })].filter(Boolean).join(' · ');
   }
   if (p.seniority === 'senior') add('hardProblem', null, 'Hard Problem', 'Growth');
   // Someone away for another reason shows that reason (the current option below), not "Sabbatical".

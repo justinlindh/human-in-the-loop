@@ -66,7 +66,7 @@ export function createPickPeople(ctx) {
       const s = ctx.getState();
       const people = def.people(s);
       const worth = worthOf(s, kind);
-      body.replaceChildren(...(worth ? [h('p', null, h('span.jw-does', { text: `${jobDoes(kind)} ` }), worthLine(worth))] : []),...(people.length ? people.map((p) => h('div.pk-row', null,
+      body.replaceChildren(...(worth ? [h('p', null, h('span.jw-does', { text: `${jobDoes(kind)} ` }), worthLine(worth))] : []), ...(people.length ? people.map((p) => h('div.pk-row', null,
         portrait(p, 44),
         h('div.pk-who', null, h('b', { text: p.name }), h('span', { text: `${roleName(p.role)}. ${doingText(s, p)}${def.adds?.(s, p) ?? ''}` })),
         def.button(ctx, s, p, redraw, close)))

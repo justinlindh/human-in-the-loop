@@ -16,9 +16,11 @@ const DOES = {
 export const jobDoes = (type) => DOES[type] ?? '';
 
 const cache = new WeakMap();
-// Everything that can move an answer between two weeks. All six are worked out together and kept, so a redraw
-// check costs a string.
-const keyOf = (s) => [s.week, s.products?.length, s.projects?.length, ...Object.values(s.automation ?? {}).map((a) => a.level),
+// Each job is worked out when asked for and kept until the week or the team changes, or the player does
+// something: a campaign, an audit or a policy moves the answers with the clock stopped.
+let actions = 0;
+export const worthChanged = () => { actions++; };
+const keyOf = (s) => [actions, s.week, s.products?.length, s.projects?.length, ...Object.values(s.automation ?? {}).map((a) => a.level),
   ...s.staff.map((p) => `${p.id}${p.assignment?.type}${p.assignment?.targetId ?? ''}${p.mood}`)].join();
 
 // null for any other job, and where there is no work of that kind yet.
@@ -27,12 +29,12 @@ export function worthOf(s, type) {
   const key = keyOf(s);
   let entry = cache.get(s);
   if (entry?.key !== key) {
-    // A mock game (?mock=) keeps no pets list.
-    const read = { pets: [], ...s };
-    entry = { key, all: Object.fromEntries(WORTH_JOBS.map((t) => [t, jobWorth(read, t)])) };
+    entry = { key, jobs: new Map() };
     cache.set(s, entry);
   }
-  return entry.all[type];
+  // A mock game (?mock=) keeps no pets list.
+  if (!entry.jobs.has(type)) entry.jobs.set(type, jobWorth({ pets: [], ...s }, type));
+  return entry.jobs.get(type);
 }
 
 const amount = (v) => (v >= 10 ? Math.round(v) : v);
@@ -51,30 +53,32 @@ function words(w) {
   return { count, tail: w.need ? '' : 'Not enough' };
 }
 
-export function worthText(w) {
+// Beside one particular person, `brief` leaves out the figure for whoever would be best.
+export function worthText(w, { brief = false } = {}) {
   if (!w) return '';
   const { count, tail } = words(w);
-  return tail ? `${count} · ${tail}` : count;
+  return tail && (w.enough || !brief) ? `${count} · ${tail}` : count;
 }
 
 // One mark for each person up to this many; a bar beyond it.
 const PIPS = 8;
 
-// A person for each one needed, filled for those on it. Where nobody can say how many are needed, those on it and
-// one more in outline. Enough is a tick.
+const pips = (n, on) => Array.from({ length: n }, (_, i) => h(`i.jw-pip${i < on ? '.on' : ''}`));
+
+// A person for each one needed, filled for those on it. Where nobody can say how many are needed there is no
+// target to draw: those on it and a plus, or nothing once the count says it better. Enough is a tick.
 function marks(w) {
   if (w.enough) return h('span.jw-tick', { text: '✓' });
-  const need = w.need ?? w.have + 1;
-  if (need > PIPS) {
+  if (w.need == null) return w.have < PIPS ? h('span.jw-pips', null, ...pips(w.have, w.have), h('i.jw-plus', { text: '+' })) : null;
+  if (w.need > PIPS) {
     const fill = h('i');
-    fill.style.width = `${Math.round((100 * w.have) / need)}%`;
+    fill.style.width = `${Math.round((100 * w.have) / w.need)}%`;
     return h('span.jw-bar', null, fill);
   }
-  return h('span.jw-pips', null, ...Array.from({ length: need }, (_, i) => h(`i.jw-pip${i < w.have ? '.on' : ''}${w.need ? '' : '.open'}`)));
+  return h('span.jw-pips', null, ...pips(w.need, w.have));
 }
 
-// The line: marks, the count, and what one more would bring. null when there is nothing to say. Beside a figure
-// for one particular person, `brief` leaves out the figure for whoever would be best.
+// The line: marks, the count, and what one more would bring. null when there is nothing to say.
 export function worthLine(w, { brief = false } = {}) {
   if (!w) return null;
   const { count, tail } = words(w);

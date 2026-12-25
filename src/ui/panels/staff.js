@@ -4,7 +4,7 @@ import { h, setText, setWidth, fmtMoney } from '../dom.js';
 import { B, MOOD_INFO, traitInfo, roleName } from '../content.js';
 import { portrait, liveView, tabs, confirmButton, sparkline, moodColor } from '../widgets.js';
 import { worthLine, worthOf } from '../jobWorth.js';
-import { assignmentOptions,mentorOf, menteeOf, isAvailable, countingSkill } from './common.js';
+import { assignmentOptions, mentorOf, menteeOf, isAvailable, countingSkill } from './common.js';
 import { icon } from '../icons.js';
 import { STATS } from '../stats.js';
 import { hireView } from './hire.js';
@@ -290,7 +290,7 @@ export function staffPanel(ctx, arg) {
         h('button.btn.small', { disabled: away || p.assignment.type === 'hardProblem', onclick: () => assign('hardProblem') }, p.assignment.type === 'hardProblem' ? 'On it' : 'Assign')));
     }
     acts.append(h('div.act', null, h('b', null, icon('oversight'), agentsHere(s) ? ' Checking the agents' : ' Checking the work'),
-      worthLine(worthOf(s, 'oversight')) ?? h('span.small.muted', { text: agentsHere(s) ? 'Watches the agents. Catching incidents feels great.' : "Reviews the team's work. Catching problems early feels great." }),
+      worthLine(worthOf(s, 'oversight'), { brief: true }) ??h('span.small.muted', { text: agentsHere(s) ? 'Watches the agents. Catching incidents feels great.' : "Reviews the team's work. Catching problems early feels great." }),
       h('button.btn.small', { disabled: away || p.assignment.type === 'oversight', onclick: () => assign('oversight') }, p.assignment.type === 'oversight' ? 'On duty' : 'Assign')));
     acts.append(h('div.act', null, h('b', null, icon('sabbatical'), ' Sabbatical'), h('span.small.muted', { text: s.policies?.sabbatical ? `${B.sabbaticalWeeks ?? 4} weeks off. Comes back refreshed.` : 'Needs the Sabbatical Program policy.' }),
       h('button.btn.small', { disabled: away || booked, onclick: () => assign('sabbatical') }, away ? 'Away' : booked ? 'Leave booked' : 'Send')));

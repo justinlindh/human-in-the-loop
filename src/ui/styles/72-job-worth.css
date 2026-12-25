@@ -8,7 +8,7 @@
 .hitl .jw-pip { display: block; width: 0.95em; height: 1.25em; background: var(--line);
   mask: radial-gradient(circle at 50% 24%, #000 24%, transparent 26%), radial-gradient(ellipse 50% 46% at 50% 100%, #000 96%, transparent 100%); }
 .hitl .jw-pip.on { background: var(--frame); }
-.hitl .jw-pip.open:not(.on) { background: var(--line); opacity: 0.8; }
+.hitl .jw-plus { display: inline-flex; align-items: center; justify-content: center; width: 1.1em; height: 1.1em; border: 1px dashed var(--frame); border-radius: 50%; font-style: normal; font-weight: 700; line-height: 1; align-self: center; }
 .hitl .jw-bar { display: inline-block; width: 5em; height: 0.6em; border: 2px solid var(--frame); border-radius: 1em; overflow: hidden; flex: none; }
 .hitl .jw-bar i { display: block; height: 100%; background: var(--frame); }
 .hitl .jw-does { color: var(--ink-soft); font-weight: 400; font-size: 0.92em; }

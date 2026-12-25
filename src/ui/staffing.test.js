@@ -1,6 +1,7 @@
+// @vitest-environment happy-dom
 import { describe, it, expect } from 'vitest';
 import { createGame } from '../sim/index.js';
-import { worthOf, worthText } from './jobWorth.js';
+import { worthChanged, worthLine, worthOf, worthText } from './jobWorth.js';
 import { needList } from './needs.js';
 import { assignmentOptions } from './panels/common.js';
 
@@ -24,6 +25,26 @@ describe('how many are on a job and what one more would bring', () => {
     expect(worthOf(createGame({ seed: 3 }), 'support')).toBeNull();
     expect(worthOf(company('engineer', 1000), 'idle')).toBeNull();
     expect(worthText(null)).toBe('');
+  });
+  it('reads again after the player does something with the clock stopped', () => {
+    const s = company('engineer', 400000);
+    const before = worthOf(s, 'maintenance');
+    s.products[0].customers = 0;
+    expect(worthOf(s, 'maintenance')).toBe(before);
+    worthChanged();
+    expect(worthOf(s, 'maintenance').enough).toBe(true);
+  });
+  it('draws no target where nobody can say how many are needed', () => {
+    const marks = (have) => worthLine({ type: 'sales', have, need: null, enough: false, gain: { value: 9, unit: 'customers' } });
+    expect([...marks(2).querySelectorAll('.jw-pips > *')].map((e) => e.className)).toEqual(['jw-pip on', 'jw-pip on', 'jw-plus']);
+    expect(marks(10).querySelector('.jw-bar, .jw-pips')).toBeNull();
+  });
+  it('tells one person the skill that counts, and no figure for somebody else', () => {
+    const s = company('engineer', 400000, 'idle');
+    const p = s.staff.find((x) => x.role === 'engineer');
+    const sub = assignmentOptions(s, p).find((o) => o.type === 'support').sub;
+    expect(sub).toContain('counts most');
+    expect(sub).not.toContain('1 more');
   });
   it('reads again once somebody is moved', () => {
     const s = company('engineer', 400000);

@@ -8,7 +8,8 @@ import { strainOf, energyOf, STRAIN_WARN } from '../v2content.js';
 import { idleStaff, cantAnswerTickets, TICKETS_NOTE } from '../needs.js';
 import { WORTH_JOBS, jobDoes, worthLine, worthOf, worthText } from '../jobWorth.js';
 import { jobSuggestions } from '../../sim/jobs.js';
-import { mentorOf, mentoringText,stalledProject, projectLabel, doingText, jobLabel, countingSkill } from './common.js';
+import { supportLoad } from '../../sim/products.js';
+import { mentorOf, mentoringText, stalledProject, projectLabel, doingText, jobLabel, countingSkill } from './common.js';
 
 export const wornOut = (p) => p.mood !== 'away' && (p.mood === 'burnout' || strainOf(p) >= STRAIN_WARN);
 // Which face someone wears: a worn-out person's own mood can still be the happy one.
@@ -24,7 +25,13 @@ export function jobTitle(p) {
 const amount = (v, unit) => (unit === 'pct' ? `${v}%` : `${v}`);
 export const changeText = (c) => `${c.label} ${amount(c.from, c.unit)} → ${amount(c.to, c.unit)}`;
 
-// Everyone in the order the list shows them: [{ key, title, note, job, worth, people }]. A job's group says what
+// Support that covers less than the customers need says so, and what it costs.
+function supportWarning(s) {
+  const { have, need } = supportLoad(s);
+  return need > 0 && have / need < 0.995 ? `${Math.round((100 * have) / need)}% covered, customers are leaving` : '';
+}
+
+// Everyone in the order the list shows them:[{ key, title, note, job, worth, people }]. A job's group says what
 // it has and needs, and stays with nobody in it while one more would help.
 export function groupsOf(s) {
   const groups = new Map();
@@ -34,7 +41,7 @@ export function groupsOf(s) {
   group('responding', 'On the outage');
   group('idle', 'Nothing to do');
   for (const j of s.projects) group(`project:${j.id}`, projectLabel(s, j), stalledProject(s, j) ? 'nobody on it' : '');
-  for (const type of WORTH_JOBS) group(type, jobLabel(s, type), '', worthOf(s, type));
+  for (const type of WORTH_JOBS) group(type, jobLabel(s, type), type === 'support' ? supportWarning(s) : '', worthOf(s, type));
   const responders = s.outage?.responderIds ?? [];
   for (const p of s.staff) {
     const type = p.assignment?.type ?? 'idle';
@@ -58,7 +65,7 @@ export function peopleList(ctx, { openCard, compare }) {
   // On a small screen the banner offers "Give work", and the jobs open under it.
   let openFor = null;
   const view = liveView(
-    (s) => [s.week, ctx.leftNeeds?.signature(s), openFor, s.outage?.responderIds?.join(), s.projects.map((j) => j.id).join(), ...WORTH_JOBS.map((t) => worthText(worthOf(s, t))), s.staff.length, capacityOf(s),
+    (s) => [s.week, ctx.leftNeeds?.signature(s), openFor, s.outage?.responderIds?.join(), s.projects.map((j) => j.id).join(), ...WORTH_JOBS.map((t) => worthText(worthOf(s, t))), supportWarning(s), s.staff.length, capacityOf(s),
       s.staff.map((p) => `${p.id}${p.assignment.type}${p.assignment.targetId}${p.menteeId ?? ''}${p.mood}${p.remote ? 'r' : ''}${p.pathPending ? 'p' : ''}${wornOut(p) ? 'w' : ''}${ctx.growth?.hasUnseen(p.id) ? 'g' : ''}${p.salary}`).join()].join('|'),
     (s, bind) => render(s, bind));
   const redraw = () => view.update(ctx.getState(), true);
