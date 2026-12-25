@@ -25,7 +25,7 @@ import { Quaternion, Vector3 } from 'three';
 import { askSwoop, lensHalf } from './swoop.js';
 import { swoopsOn } from './swoops.js';
 import { nameplate, plateAt } from './nameplates.js';
-import { LAST_CALL_S, LEGEND, PUSH, SMALL, TOGETHER_S, pathBeats, pathFrames, pathScene } from './growth-beats.js';
+import { LAST_CALL_S, LEGEND, PUSH, SMALL, TOGETHER_S, pathBeats, pathFrames, pathScene, widerFrames } from './growth-beats.js';
 
 const { sin, cos, hypot, atan2, max, min, PI } = Math;
 const wrap = (a) => atan2(sin(a), cos(a));
@@ -150,9 +150,10 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
   // Where the camera stands: near the overhead view's side, high enough to see over the screen, with
   // them, the plate in their hands and its place on the desk in sight, and nobody in between.
   // A legend's is the one that shows the most faces: people beyond them, once they have turned round.
-  // A path's goes as far round as a legend's only when no nearer side will do (`turns`).
-  function shot(kind, r, desk, turns = kind === 'path' ? TURNS : [...TURNS, ...ROUND]) {
-    const sees = askSwoop('sight');
+  // A path's goes as far round as a legend's only when no nearer side will do, and stands further off, from
+  // any side, only when that fails too (`go`).
+  function shot(kind, r, desk, go = 0) {
+    const sees = askSwoop('sight'), all = [...TURNS, ...ROUND], turns = kind === 'path' ? [TURNS, ROUND, all][go] : all;
     if (!sees) return null;
     // Where they will stand: a step back from the seat.
     const { rotY } = desk.seat, x = r.pos.x - sin(rotY) * STEP_BACK, z = r.pos.z - cos(rotY) * STEP_BACK, stand = { x, z };
@@ -164,7 +165,7 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
       const behind = d[0] * sin(at.turn) + d[1] * cos(at.turn);
       // The frames that have the plate on the desk in the picture.
       const dx = at.x - x, dz = at.z - z, usual = { side: upright ? 0 : ASIDE, near: NEAR, cut: 0 };
-      const frames = kind !== 'path' ? [usual]
+      const frames = kind !== 'path' ? [usual] : go === 2 ? widerFrames({ upright, near: NEAR })
         : pathFrames({ ...usual, across: dx * rt[0] + dz * rt[1], toward: dx * d[0] + dz * d[1], turn: at.turn - yaw, aspect: aspect(), high: lensHalf(LENS, aspect()) });
       for (const { side, near, cut } of frames) {
         const pos = (k, rise = Math.tan(pitch)) => [x + d[0] * k + rt[0] * side, 0.8 + k * rise, z + d[1] * k + rt[1] * side];
@@ -253,7 +254,7 @@ export function createGrowthScenes({ recs, office, walkTo, parent, spotlights, t
         return { yaw, d, rt, pos, near, lens, at, behind, stand, faces: kind === 'path' ? 0 : min(v.faces.length, room(v).faces), look, square, cover };
       }
     }
-    return turns === TURNS ? shot(kind, r, desk, ROUND) : null;
+    return kind === 'path' && go < 2 ? shot(kind, r, desk, go + 1) : null;
   }
   // The share of the picture from `lens` toward `look` that something fills nearer than `deep` metres. Once
   // it is more than `most` it counts as all of it, and nothing more is looked at. Of a picture taller than the

@@ -97,7 +97,7 @@ describe.concurrent('studio clip', () => {
     const line = readFileSync(resolve(__dirname, '../../scripts/tools/render-parts.sh'), 'utf8').split('\n').find((l) => l.startsWith('render_parts="'));
     const parts = [...line.matchAll(/'([^']*)'/g)].map((m) => m[1]);
     expect(line.slice(14, -1)).toBe(parts.map((p) => `'${p}'`).join(' '));
-    expect(parts.filter((p) => p.startsWith('clip'))).toEqual(['clip=node blender/checks/clip.mjs --plain', 'clip-rig=node blender/checks/clip.mjs --rig']);
+    expect(parts.filter((p) => p.startsWith('clip'))).toEqual(['clip=node blender/checks/clip.mjs --plain --split', 'clip-rig=node blender/checks/clip.mjs --rig --split']);
   });
 
   it('blender/checks/clip.mjs running both variants stops the one under way when interrupted', async () => {
@@ -130,7 +130,7 @@ describe.concurrent('studio clip', () => {
         const p = new EventEmitter();
         p.stderr = new EventEmitter();
         p.kill = () => {};
-        queueMicrotask(() => { if (end.reply) p.emit('message', end.reply); p.emit('exit', end.signal ? null : 0, end.signal ?? null); });
+        queueMicrotask(() => { if (end.reply) p.emit('message', end.reply); p.emit('close', end.signal ? null : 0, end.signal ?? null); });
         return p;
       };
       const got = await runGroups({ groups: ['seats'], jobs: 1, start, warn: (l) => warned.push(l) });

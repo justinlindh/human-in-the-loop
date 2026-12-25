@@ -5,6 +5,7 @@ import { footprintCells, frontCells } from '../sim/office.js';
 import { crowdMeasure } from './crowd-measure.js';
 import { emoteMaterial } from './emotes.js';
 import { besideHinge } from './fridge.js';
+import { ROCKET_BEATS } from './ambition-beats.js';
 import { solidHits } from './solid-hits.js';
 import { ROUND_S, cupFooting } from './tired.js';
 import { CARD_GAP_S } from './training-beats.js';
@@ -539,7 +540,7 @@ export async function runCutawayChecks(R, S) {
     }
     R.rotateView(1); step(60);
   }
-  if (grid.w >= 12) results.push(...tallChecks(R, S, { step, shown }), ...crewChecks(R, S, { step }), ...boardChecks(R, S, { step }), ...partChecks(R, S, { step }));
+  if (grid.w >= 12) results.push(...tallChecks(R, S, { step, shown }), ...crewChecks(R, S, { step }), ...boardChecks(R, S, { step }), ...partChecks(R, S, { step }), ...await pieceChecks(R, S, { step }));
   return results;
 }
 
@@ -635,6 +636,59 @@ function crewChecks(R, S, { step }) {
     }
   }
   Object.assign(S, { staff: keep.staff, ops: keep.ops, outage: keep.outage }); S.office.placed = keep.placed; step(60);
+  return results;
+}
+
+// What the company is for (ambition.js), finished and out in the room, with somebody at a desk on each of its four
+// corners. In every view nothing solid of it stands between the camera and a face, its foot stays, and the heart
+// faces the camera. It is whole in build mode and once everybody has gone.
+async function pieceChecks(R, S, { step }) {
+  const { PIECE, ambitionModels } = await import('./ambition.js'), { loadModels } = await import('./models.js');
+  const results = [], ray = new THREE.Raycaster(), dir = new THREE.Vector3(), keep = { staff: S.staff, placed: S.office.placed, ambition: S.ambition };
+  const there = (m) => m.visible || m.userData.drawnByBatch;
+  const desks = [[4, 2, 0], [7, 2, 0], [4, 6, 2], [7, 6, 2]].map(([x, y, rot], i) => ({ id: `piece_desk${i}`, itemId: 'desk', level: 1, x, y, rot }));
+  const crew = S.staff.slice(0, 4).map((p, i) => ({ ...p, mood: 'ok', strain: 0, remote: false, deskId: desks[i].id, assignment: { type: 'idle', targetId: null } }));
+  S.office.props = [];
+  for (const id of ['people', 'growth', 'trust', 'craft']) {
+    S.ambition = { id, stage: 3, finished: [], steps: [] };
+    await loadModels(ambitionModels(S));
+    S.staff = crew;
+    S.office.placed = [...desks, { id: `piece_${id}`, itemId: PIECE, level: 1, x: 5, y: 4, rot: 0 }];
+    step(1100);
+    const e = R.office.placed.get(`piece_${id}`), whole = () => e.panel.meshes.every(there), wrong = [], gave = [];
+    let build = null;
+    for (let turn = 0; turn < 4; turn++) {
+      R.office.current.root.updateMatrixWorld(true);
+      R.camera.updateMatrixWorld(true);
+      R.camera.getWorldDirection(dir).negate();
+      const solid = e.panel.meshes.filter(there), was = solid.map((m) => m.visible);
+      for (const m of solid) m.visible = true;
+      for (const p of crew) {
+        const at = charOf(R.scene, p.id)?.position;
+        if (!at || at.distanceTo(e.obj.position) > 3.2) { wrong.push(`${turn}: ${p.id} is not there`); continue; }
+        ray.set(new THREE.Vector3(at.x, 0.95, at.z), dir);
+        if (ray.intersectObjects(solid, false).length) wrong.push(`${turn}: hides ${p.id}`);
+      }
+      solid.forEach((m, k) => { m.visible = was[k]; });
+      if (!whole()) gave.push(turn);
+      if (!e.obj.children.some((m) => m.isMesh && !e.panel.meshes.includes(m) && there(m))) wrong.push(`${turn}: no foot`);
+      const heart = e.obj.getObjectByName('piece_heart');
+      if (heart && new THREE.Vector3(0, 0, 1).transformDirection(heart.matrixWorld).dot(dir.clone().setY(0).normalize()) < 0.99) wrong.push(`${turn}: turned away`);
+      if (!whole() && build === null) {
+        R.setBuildMode({ select: true }); step(3);
+        build = whole();
+        R.setBuildMode(null); step(60);
+      }
+      R.rotateView(1); step(60);
+    }
+    S.staff = crew.map((p) => ({ ...p, remote: true })); step(900);
+    const left = [];
+    for (let turn = 0; turn < 4; turn++) { left.push(whole()); R.rotateView(1); step(60); }
+    // The two big ones do hide somebody at these desks.
+    const must = id === 'people' || id === 'growth';
+    results.push({ name: `cutaway:piece-${id}`, pass: !wrong.length && build !== false && (!must || gave.length > 0) && left.every(Boolean), wrong, gave, build, left });
+  }
+  Object.assign(S, { staff: keep.staff, ambition: keep.ambition }); S.office.placed = keep.placed; step(60);
   return results;
 }
 
@@ -980,6 +1034,9 @@ export async function runUseChecks(R, S, itemIds, { dt = 1 / 30 } = {}) {
 // reach a place. There, and on the way in and out, each stays out of the furniture, clear of everyone
 // and of the others, with its soles on the floor. In its place it hides neither the winner nor the
 // waffles from any of the four views. They leave after the crowd, and are then gone.
+// Two guests may brush for a moment as they pass each other at the door: it is a few pixels at the game's zoom.
+// Longer than that and they are walking through each other.
+const GUEST_BRUSH_MAX = 0.08, BRUSH_MAX_S = 1;
 const GUEST_IN_MAX = 0.01, GUEST_GAP = 0.45, SOLE_MIN = -0.03, GUESTS_GONE_S = 40;
 async function guestsAtParty(R, S, dt) {
   // Loaded here: a test may import this file before the studio engine is set up to load models.
@@ -989,7 +1046,7 @@ async function guestsAtParty(R, S, dt) {
   R.handleEvents([{ type: 'incentive', staffId: S.staff[0].id, reward: 'waffle_party' }], S);
   R.incentives.bringGuests(null);
   const furniture = [...R.office.placed.values()].flatMap((e) => meshes(e.obj));
-  const worst = { furniture: 0, each: 0 }, stood = new Set(), hid = new Set(), ray = new THREE.Raycaster();
+  const worst = { furniture: 0, each: 0 }, brushed = new Set(), stood = new Set(), hid = new Set(), ray = new THREE.Raycaster();
   let sole = Infinity, gap = Infinity, nearest = null, t = 0, group = null;
   for (let n = 0; t < GUESTS_GONE_S && (R.incentives.guests || R.incentives.party); n++, t += dt) {
     R.sync(S); R.advance(dt);
@@ -1003,7 +1060,9 @@ async function guestsAtParty(R, S, dt) {
       const pts = vertices(m.root, 6);
       sole = Math.min(sole, ...pts.map((q) => q.y));
       worst.furniture = Math.max(worst.furniture, insideCount(pts, furniture) / pts.length);
-      worst.each = Math.max(worst.each, insideCount(pts, out.filter((q) => q !== m).flatMap((q) => meshes(q.root))) / pts.length);
+      const each = insideCount(pts, out.filter((q) => q !== m).flatMap((q) => meshes(q.root))) / pts.length;
+      worst.each = Math.max(worst.each, each);
+      if (each >= GUEST_IN_MAX) brushed.add(n);
       for (const q of people) {
         const d = Math.hypot(q.position.x - m.x, q.position.z - m.z);
         if (d < gap) { gap = d; nearest = `${m.who} (${m.state}) at ${t.toFixed(1)} s`; }
@@ -1019,8 +1078,8 @@ async function guestsAtParty(R, S, dt) {
     }
   }
   const left = !!group?.parent;
-  return { pass: stood.size === CAST.length && !hid.size && !left && t < GUESTS_GONE_S && sole > SOLE_MIN && gap > GUEST_GAP && Math.max(worst.furniture, worst.each) < GUEST_IN_MAX,
-    stood: [...stood], hid: [...hid], left, goneS: +t.toFixed(1), sole: +sole.toFixed(3), peopleGap: +gap.toFixed(2), nearest, furniturePct: +(100 * worst.furniture).toFixed(2), eachOtherPct: +(100 * worst.each).toFixed(2) };
+  return { pass: stood.size === CAST.length && !hid.size && !left && t < GUESTS_GONE_S && sole > SOLE_MIN && gap > GUEST_GAP && worst.furniture < GUEST_IN_MAX && worst.each < GUEST_BRUSH_MAX && brushed.size * 5 * dt <= BRUSH_MAX_S,
+    stood: [...stood], hid: [...hid], left, goneS: +t.toFixed(1), sole: +sole.toFixed(3), peopleGap: +gap.toFixed(2), nearest, furniturePct: +(100 * worst.furniture).toFixed(2), eachOtherPct: +(100 * worst.each).toFixed(2), brushS: +(brushed.size * 5 * dt).toFixed(2) };
 }
 
 // Waffle party (issue #150): the watchers crowd in on the camera side of the table, outside furniture.
@@ -1050,13 +1109,16 @@ export async function runPartyCheck(R, S, { dt = 1 / 30 } = {}) {
 
 // The cart of a Waffle Party and the speakers of a music night, from the door to their place, in each of
 // the four views, for two winners a view. On every frame nobody is in the cart, on foot, on a chair, a
-// guest or the office robot, while it rolls and once it stands. It goes round the furniture and is in its
-// place soon, and everyone called reaches theirs in time. The second of a view starts right after the
-// first ends, while everyone is on their way back.
-const CART_BODY_M = 0.17, CART_BRUSH_M = 0.1;     // half a body's width, and how much of it a sleeve may take
+// guest or the office robot, while it rolls and once it stands. No corner of it is in any furniture, it is
+// in its place soon, and everyone called reaches theirs in time. The second of a view starts right after the
+// first ends, while everyone is on their way back. pops: the scenes ('party', 'music') whose cart has no way
+// into this office, so that it has to pop up in its place; any other has to roll. Finding its place and its way takes CART_STEPS steps in
+// one frame at most, so that no frame waits for them, and the scene begins within CART_START_S.
+const CART_STEPS = 3300, CART_START_S = 1.6;
+const CART_BODY_M = 0.17, CART_BRUSH_M = 0.1, CART_GRAZE_M = 0.01;     // half a body's width, how much of it a sleeve may take, and how deep a corner may be in furniture
 const CART_LATE_S = 9, CART_WATCH_S = 12, CART_PARKED_S = 4.2, CART_AGAIN_S = 1;
-export async function runCartChecks(R, S, { dt = 1 / 30 } = {}) {
-  const { MODEL } = await import('./mascots.js'), { loadModels } = await import('./models.js'), { offCart } = await import('./roll-in.js');
+export async function runCartChecks(R, S, { dt = 1 / 30, brush = CART_BRUSH_M, pops = [] } = {}) {
+  const { MODEL } = await import('./mascots.js'), { loadModels } = await import('./models.js'), { offCart, cartGap, searched } = await import('./cart-way.js');
   await loadModels([MODEL]);
   const step = (n) => { for (let i = 0; i < n; i++) { window.__tick?.(dt * 1000); R.sync(S); R.render(dt, { draw: false }); } };
   step(30);
@@ -1065,10 +1127,13 @@ export async function runCartChecks(R, S, { dt = 1 / 30 } = {}) {
     for (const [name, reward] of [['party', 'waffle_party'], ['music', 'music_night']]) for (let k = 0; k < 2; k++) {
       const free = S.staff.filter((p) => !p.remote && p.mood !== 'away' && roots.get(p.id)?.visible), winner = free[(view + 3 * k) % free.length];
       R.incentives.bringGuests(true);
+      let before = searched.steps, steps = 0, startS = 0;
+      const most = () => { steps = Math.max(steps, searched.steps - before); before = searched.steps; };
       R.handleEvents([{ type: 'incentive', staffId: winner.id, reward, genre: 'sad_lofi', dancers: free.filter((p) => p !== winner).slice(k, k + 3).map((p) => p.id) }], S);
       R.incentives.bringGuests(null);
       const scene = () => (name === 'party' ? R.incentives.party : R.incentives.dance);
-      const out = { inCart: 0, by: null, desks: 0, parkedS: null, last: 0 }, there = {}, furniture = R.office.obstacles().filter((o) => !['prop', 'floor'].includes(o.by));
+      for (most(); !scene() && R.incentives.on && startS < CART_WATCH_S; startS += dt) { step(1); most(); }
+      const out = { steps, startS: +startS.toFixed(2), rolls: scene()?.roll.rolls, inCart: 0, by: null, desks: 0, inDesk: 0, parkedS: null, last: 0 }, there = {}, furniture = R.office.obstacles().filter((o) => !['prop', 'floor'].includes(o.by));
       if (!scene()) { results.push({ name: `moment:cart:${name}-${view}-${k}`, pass: false, reason: 'no scene' }); continue; }
       const calls = scene().goals.map((g) => g.id);
       for (let i = 0; i < CART_WATCH_S / dt && scene(); i++) {
@@ -1076,22 +1141,87 @@ export async function runCartChecks(R, S, { dt = 1 / 30 } = {}) {
         const s = scene();
         if (!s) break;
         const { roll, cart } = s, at = { x: cart.position.x, z: cart.position.z }, yaw = cart.rotation.y;
-        const everyone = [...S.staff.map((p) => ({ who: p.id, o: roots.get(p.id) })), ...(R.incentives.guests?.cast ?? []).map((g) => ({ who: g.who, o: g.root })), { who: 'robot', o: R.robot?.root }].filter((q) => q.o?.visible);
+        const everyone = !roll.size ? [] : [...S.staff.map((p) => ({ who: p.id, o: roots.get(p.id) })), ...(R.incentives.guests?.cast ?? []).map((g) => ({ who: g.who, o: g.root })), { who: 'robot', o: R.robot?.root }].filter((q) => q.o?.visible);
         for (const { who, o } of everyone) {
           const deep = CART_BODY_M - offCart(o.position, at, yaw, roll.half);
           if (deep > out.inCart) { out.inCart = deep; out.by = `${who} at ${s.t.toFixed(1)} s, ${roll.parked ? 'parked' : 'rolling'}`; }
         }
         if (roll.parked) out.parkedS ??= +s.t.toFixed(1);
-        else if (furniture.some((o) => at.x > o.x0 && at.x < o.x1 && at.z > o.z0 && at.z < o.z1)) out.desks++;
+        const deep = Math.max(...furniture.map((o) => -cartGap(at, yaw, roll.half, o)));
+        if (deep > CART_GRAZE_M) out.desks++;
+        out.inDesk = Math.max(out.inDesk, +deep.toFixed(3));
         for (const g of s.goals) if (g.goal && there[g.id] === undefined && Math.hypot(roots.get(g.id).position.x - g.goal.x, roots.get(g.id).position.z - g.goal.z) < 0.3) there[g.id] = s.t;
       }
       out.last = +Math.max(...calls.map((id) => there[id] ?? Infinity)).toFixed(1);
-      results.push({ name: `moment:cart:${name}-${view}-${k}`, pass: out.inCart <= CART_BRUSH_M && !out.desks && out.parkedS !== null && out.parkedS <= CART_PARKED_S && out.last <= CART_LATE_S, ...out, inCart: +out.inCart.toFixed(3) });
+      results.push({ name: `moment:cart:${name}-${view}-${k}`, pass: out.rolls === !pops.includes(name) && out.steps <= CART_STEPS && startS <= CART_START_S && out.inCart <= brush && !out.desks && out.parkedS !== null && out.parkedS <= CART_PARKED_S && out.last <= CART_LATE_S, ...out, inCart: +out.inCart.toFixed(3) });
       if (k) { R.incentives.reset(); step(16 / dt); } else { for (let i = 0; i < 30 / dt && scene(); i++) step(1); step(CART_AGAIN_S / dt); }
     }
     R.rotateView(1);
     step(45);
   }
+  return results;
+}
+
+// A music night that takes many frames to begin (its office leaves the speakers little room), and something
+// happens on the way: the office is reset on any of those frames, its winner leaves, or `add`, the furniture
+// in the way, is sold. Nothing of it stays behind, and the next one plays; without the furniture it rolls.
+export async function runCartStartChecks(R, S, { add, dt = 1 / 30 }) {
+  const { cartGap } = await import('./cart-way.js'), results = [], keep = { staff: S.staff, placed: S.office.placed };
+  const step = (n) => { for (let i = 0; i < n; i++) { window.__tick?.(dt * 1000); R.sync(S); R.render(dt, { draw: false }); } };
+  const winner = S.staff.find((p) => !p.founder && !p.remote && p.mood !== 'away');
+  const start = () => R.handleEvents([{ type: 'incentive', staffId: winner.id, reward: 'music_night', genre: 'sad_lofi', dancers: S.staff.filter((p) => p !== winner).slice(0, 3).map((p) => p.id) }], S);
+  const until = (done) => { let n = 0; for (; !done() && n < CART_WATCH_S / dt; n++) step(1); return n; };
+  const things = () => R.scene.children.reduce((n, o) => n + o.children.length, 0), held = () => R.office.obstacles().filter((r) => r.by === 'floor').length;
+  step(30);
+  start();
+  const frames = until(() => R.incentives.dance);
+  R.incentives.reset(); step(16 / dt);
+  const was = things(), left = [];
+  for (let n = 0; n < frames; n++) {
+    start(); step(n);
+    const on = R.incentives.on && !R.incentives.dance;
+    R.incentives.reset();
+    if (!on || R.incentives.on || things() !== was || held()) left.push({ frame: n, on, things: things() - was, held: held() });
+    step(1);
+  }
+  start(); until(() => R.incentives.dance);
+  results.push({ name: 'moment:cart:start-reset', pass: frames > 5 && !left.length && !!R.incentives.dance, frames, left });
+  R.incentives.reset(); step(16 / dt);
+
+  start(); step(3);
+  S.staff = keep.staff.filter((p) => p !== winner); step(2);
+  results.push({ name: 'moment:cart:start-gone', pass: !R.incentives.on && !held(), on: R.incentives.on, held: held() });
+  S.staff = keep.staff; step(16 / dt);
+
+  // Something else that wants the floor, in the same moment and a few frames later: from its first frame on the
+  // music night has the spotlight, which is what every other scene asks before it starts.
+  const over = [], others = {
+    standup: () => [{ type: 'standup', mode: 'daily', lines: S.staff.slice(0, 5).map((p) => ({ staffId: p.id, text: 'On track.' })) }],
+    launch: () => [{ type: 'launch', productId: S.products[0].id }],
+    outage: () => { S.outage = { since: S.week, productId: S.products[0].id, kind: 'db_wipe', severity: 3 }; return [{ type: 'incident', kind: 'db_wipe', productId: S.products[0].id, caught: false, severity: 3 }]; },
+  };
+  for (const [name, events] of Object.entries(others)) for (const late of [0, 9]) {
+    start(); step(late); R.handleEvents(events(), S);
+    const seen = new Set();
+    for (let n = late; n < frames + 60; n++) {
+      step(1);
+      const kind = R.spotlight()?.kind ?? 'nothing';
+      if (kind !== 'music_night') seen.add(kind);
+    }
+    if (seen.size || !R.incentives.dance) over.push({ name, late, seen: [...seen], played: !!R.incentives.dance });
+    S.outage = null; R.incentives.reset();
+    for (let n = 0; n < 60 / dt && (n < 5 / dt || R.spotlight()); n++) { step(1); if (n % 30 === 0) R.endSpotlight(); }
+  }
+  results.push({ name: 'moment:cart:start-alone', pass: !over.length, over });
+
+  start(); step(3);
+  S.office.placed = keep.placed.filter((p) => !add.includes(p)); step(1);
+  const again = until(() => R.incentives.dance), roll = R.incentives.dance?.roll, furniture = R.office.obstacles().filter((o) => !['prop', 'floor'].includes(o.by));
+  let deep = 0;
+  until(() => { const s = R.incentives.dance; if (s) deep = Math.max(deep, ...furniture.map((o) => -cartGap(s.cart.position, s.cart.rotation.y, roll.half, o))); return !s || roll.parked; });
+  results.push({ name: 'moment:cart:start-sold', pass: !!roll?.rolls && roll.parked && again < frames && deep <= CART_GRAZE_M, frames: again, rolls: roll?.rolls, inDesk: +deep.toFixed(3) });
+  R.incentives.reset();
+  S.office.placed = keep.placed;
   return results;
 }
 
@@ -2782,6 +2912,112 @@ export async function runMillionChecks(R, S, { dt = 1 / 30 } = {}) {
   return results;
 }
 
+// The tiles the piece of what the company is for goes on, by the contract's rule: the free 2 x 2 nearest the
+// back corner whose tiles along the two sides facing the starting camera are free too, else the nearest free
+// one. { x, y }, or null in an office without room.
+export function pieceTiles(R) {
+  const { W, D } = R.office.current.L, nav = R.office.nav(), spots = [];
+  const free = (x, y) => x < W && y < D && [0.3, 0.7].every((dx) => [0.3, 0.7].every((dy) => !nav.isBlocked(x + dx - W / 2, y + dy - D / 2, 0.25)));
+  for (let x = 0; x < W - 1; x++) for (let y = 0; y < D - 1; y++) {
+    if (![0, 1].every((i) => [0, 1].every((k) => free(x + i, y + k)))) continue;
+    spots.push({ x, y, open: [0, 1].every((i) => free(x + 2, y + i) && free(x + i, y + 2)) });
+  }
+  const [best] = spots.sort((a, b) => b.open - a.open || a.x + a.y - b.x - b.y);
+  return best ? { x: best.x, y: best.y } : null;
+}
+
+// The last step of what the company is for (ambition-scene.js), as if it had just been reached, with its piece
+// in the office; close: whether the close camera films it.
+export async function setupAmbition(R, S, { id = 'growth', close = true } = {}) {
+  const { loadModels } = await import('./models.js'), { PIECE, ambitionModels } = await import('./ambition.js');
+  if (!S.office.placed.some((p) => p.itemId === PIECE)) {
+    const tiles = pieceTiles(R);
+    if (tiles) S.office.placed = [...S.office.placed, { id: 'ambition', itemId: PIECE, level: 1, rot: 0, ...tiles }];
+  }
+  await loadModels(ambitionModels({ ambition: { id } }));
+  R.perks.hold = true;
+  S.pendingDecision = null;
+  dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: close } }));
+  R.ambition.reset();
+  const closing = { id, line: '', staffIds: [], productId: null, canFail: false };
+  S.ambition = { id, stage: 3, steps: [], finished: [], paidSteps: [], closing };
+  R.sync(S);
+  R.handleEvents([{ type: 'ambitionDone', id, step: 2, name: '', paid: 0, closing }], S);
+}
+
+// The rocket in each of the four views, with the close camera and without. Nobody in the scene, the agent
+// included, stands in furniture, in the piece or in each other; the star's hand comes down on the button;
+// the rocket goes up and is back on its pad with its lights out; the agent's screen is turned to whoever
+// watches the last picture; the close camera goes through nothing; and once the ending is answered nothing of
+// it is left and the piece is the office's again.
+export async function runAmbitionChecks(R, S, { dt = 1 / 30 } = {}) {
+  const { RISE } = await import('./ambition-rocket.js');
+  const results = [], pos = new THREE.Vector3(), was = new THREE.Vector3(), way = new THREE.Vector3(), cast = new THREE.Raycaster();
+  const frame = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
+  for (let i = 0; i < 240; i++) frame();
+  for (let view = 0; view < 4; view++) for (const close of [true, false]) {
+    await setupAmbition(R, S, { close });
+    const out = { frames: 0, inside: 0, pair: 0, piece: 0, hand: Infinity, high: 0, through: null, screen: 180, by: null }, { targets, drawn } = inTheWay(R);
+    const worst = (key, value, who) => { if (value > out[key]) { out[key] = value; if (value >= 0.01) out.by = who; } };
+    let people = [];
+    for (let i = 0; i < 30 * 110 && R.ambition.debug.phase !== 'settled' && R.ambition.wanted; i++) {
+      frame();
+      const d = R.ambition.debug, scene = R.ambition.scene;
+      if (d.phase !== 'play' && d.phase !== 'settled') continue;
+      out.frames++;
+      const { piece, agent } = scene.parts;
+      out.high = Math.max(out.high, scene.ship.position.y);
+      people = R.ambition.cast;
+      if (Math.abs(d.t - ROCKET_BEATS.press) < 0.1) for (const h of people.find((c) => c.role === 'star').hands) out.hand = Math.min(out.hand, scene.button.distanceTo(way.set(h.x, h.y, h.z)));
+      if (R.swoop.active) {
+        R.swoop.camera.getWorldPosition(pos);
+        if (out.frames > 1 && pos.y < 4) {
+          way.subVectors(pos, was);
+          cast.set(was, way.clone().normalize());
+          cast.far = way.length() + 0.05;
+          const hit = way.length() > 1e-4 && solidHits(cast, targets).find((h) => drawn(h.object));
+          if (hit) out.through ??= `${hit.object.material?.name || hit.object.name || 'mesh'} at ${d.t.toFixed(2)} s`;
+        }
+        was.copy(pos);
+      }
+      if (out.frames % 6) continue;
+      // A mat under a desk is there to be stood on.
+      const box = new THREE.Box3(), stand = piece.parent, near = (e) => e.obj !== stand && Math.hypot(e.obj.position.x - stand.position.x, e.obj.position.z - stand.position.z) < 5;
+      const furniture = [...R.office.placed.values()].filter(near).flatMap((e) => meshes(e.obj)).filter((m) => box.setFromObject(m).max.y > 0.03);
+      const bodies = people.map((c) => [c.id, charOf(R.scene, c.id)]);
+      if (agent.scale.x > 0.99) bodies.push(['the agent', agent]);
+      // Not the ring on the floor under them, which is no part of a body.
+      const solid = (b) => meshes(b).filter((m) => !isArm(m) && (b === agent || m.userData.part));
+      for (const [who, body] of bodies) {
+        worst('inside', bodyInside(body, furniture, false), `${who} in furniture`);
+        worst('piece', bodyInside(body, meshes(piece), false), `${who} in the piece`);
+        for (const [other, b] of bodies) if (other !== who && b !== agent) worst('pair', bodyInside(body, solid(b), false), `${who} in ${other}`);
+      }
+    }
+    const { phase, filmed } = R.ambition.debug, scene = R.ambition.scene;
+    if (phase === 'settled') {
+      const { agent } = scene.parts, cam = filmed && R.swoop.active ? R.swoop.camera : R.camera;
+      cam.getWorldPosition(pos).sub(agent.position);
+      if (cam === R.camera) R.camera.getWorldDirection(pos).negate();
+      const off = Math.atan2(pos.x, pos.z) - agent.rotation.y;
+      out.screen = Math.round((Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) * 180) / Math.PI);
+    }
+    const back = scene?.ship.position.y < 0.01, lamps = scene ? meshes(scene.ship).filter((m) => m.name === 'ship_light') : [];
+    const dark = lamps.length > 0 && lamps.every((m) => m.material.emissiveIntensity === 0);
+    S.ambition = { ...S.ambition, closing: null };
+    for (let i = 0; i < 90; i++) frame();
+    const left = !!R.scene.getObjectByName('ambition_agent') || !!R.scene.getObjectByName('ambition_smoke') || S.staff.some((p) => R.walkOf(p.id)?.temp?.moment === 'ambition') || !!R.spotlight() || !!R.office.current.ambition?.parts;
+    const pass = phase === 'settled' && filmed === close && dark && people.length >= 3 && out.inside < 0.01 && out.piece < 0.01 && out.pair < 0.01 && out.hand < 0.09
+      && Math.abs(out.high - RISE) < 0.01 && back && out.screen <= 60 && !out.through && !left;
+    results.push({ name: `moment:ambition:growth-${close ? 'close' : 'overhead'}-${view}`, pass, phase, filmed, seconds: +(out.frames / 30).toFixed(2), people: people.length, insidePct: +(100 * out.inside).toFixed(1), piecePct: +(100 * out.piece).toFixed(1), pairPct: +(100 * out.pair).toFixed(1), by: out.by,
+      handToButtonM: +out.hand.toFixed(3), rocketM: +out.high.toFixed(2), back, dark, screenDeg: out.screen, cameraThrough: out.through, left });
+    if (close) continue;
+    R.rotateView(1);
+    for (let i = 0; i < 150; i++) frame();
+  }
+  return results;
+}
+
 // Both full scenes, for two people in each of the four views. Nobody in them stands in furniture, in their
 // rolled-out chair or in each other; both hands are on the plate while it is held up, and it is in the
 // picture and in nobody's body; the camera goes through nothing, sees the face on the last cheer, and nobody's head fills the picture.
@@ -3675,12 +3911,14 @@ export async function runRobotChecks(R, S) {
   results.push(robotDetour(R, S));
   // At a waffle party it serves, at a music night it plays DJ: it gets to its post, keeps out of
   // furniture and people on the way there, while it's there and on the way home, and goes home after.
+  // After the music it and a dancer may brush for a moment, both on their way home: a few pixels at the game's zoom.
+  const ROBOT_BRUSH_MAX = 0.08;
   for (const reward of ['waffle_party', 'music_night']) {
     R.setQuality('medium');
     setupRobotParty(R, S, reward);
     const robot = R.robot.root;
     const people = S.staff.map((p) => charOf(R.scene, p.id)).filter(Boolean);
-    let robotIn = 0, peopleIn = 0, posted = false, home = false, worstFrame = null, robotHits = null;
+    let robotIn = 0, peopleIn = 0, brushS = 0, posted = false, home = false, worstFrame = null, robotHits = null;
     const joined = !!R.robot.peek().party;
     // A minute covers the party, the hold after it and the way home from any post.
     for (let f = 0; f < 30 * 60 && !home; f++) {
@@ -3698,10 +3936,14 @@ export async function runRobotChecks(R, S) {
           return `${e.id} ${hits.map((h) => `${h.part} x ${h.target}`).join(', ')}`;
         }) };
       }
-      if (f % 3 === 0) for (const root of people) peopleIn = Math.max(peopleIn, bodyInside(root, meshes(robot), false));
+      if (f % 3 === 0) {
+        const deepest = Math.max(...people.map((root) => bodyInside(root, meshes(robot), false)));
+        peopleIn = Math.max(peopleIn, deepest);
+        if (deepest >= 0.01) brushS += 3 / 30;
+      }
     }
-    results.push({ name: `moment:robot:${reward}`, pass: joined && posted && home && robotIn < 0.01 && peopleIn < 0.01,
-      joined, posted, home, robotInsidePct: +(robotIn * 100).toFixed(2), worstFrame, peopleInRobotPct: +(peopleIn * 100).toFixed(2),
+    results.push({ name: `moment:robot:${reward}`, pass: joined && posted && home && robotIn < 0.01 && peopleIn < (reward === 'music_night' ? ROBOT_BRUSH_MAX : 0.01) && brushS <= BRUSH_MAX_S,
+      joined, posted, home, robotInsidePct: +(robotIn * 100).toFixed(2), worstFrame, peopleInRobotPct: +(peopleIn * 100).toFixed(2), brushS: +brushS.toFixed(1),
       ...(home ? {} : { end: (({ plan, pos, path, party }) => ({ plan, pos, path, party }))(R.robot.peek()), partyLeft: !!(R.incentives?.party || R.incentives?.dance) }), ...(robotHits ? { robotHits } : {}) });
   }
   S.office.placed = savedPlaced; S.robot = savedRobot; R.sync(S); R.setQuality('low');

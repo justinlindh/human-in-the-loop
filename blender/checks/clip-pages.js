@@ -129,9 +129,19 @@ export const millionPage = async () => {
   return C.runMillionChecks(window.__hitlRender, window.__HITL.state);
 };
 
-export const cartPage = async () => {
+export const ambitionPage = async () => {
   const C = await import('/src/render/checks.js');
-  return C.runCartChecks(window.__hitlRender, window.__HITL.state);
+  return C.runAmbitionChecks(window.__hitlRender, window.__HITL.state);
+};
+
+// add: furniture put in the office first, [[itemId, x, y]]; brush: how much of a person the cart may touch, in
+// metres, where a cramped office leaves them no room to go round it; starts: check what may happen while a
+// scene is still looking for its cart's place too.
+export const cartPage = async ({ add = [], brush, pops, starts = false } = {}) => {
+  const C = await import('/src/render/checks.js'), S = window.__HITL.state, R = window.__hitlRender;
+  const more = add.map(([itemId, x, y], i) => ({ id: `cart${i}`, itemId, level: 1, x, y, rot: 0 }));
+  S.office.placed.push(...more);
+  return [...await C.runCartChecks(R, S, { brush, pops }), ...(starts ? await C.runCartStartChecks(R, S, { add: more }) : [])];
 };
 
 export const growthScenePage = async () => {
@@ -236,9 +246,18 @@ export const OWN_PAGES = {
   launch: { mock: 'floor', rig: true, fn: launchPage },
   million: { mock: 'floor', rig: true, fn: millionPage },
   'million-hq': { mock: 'hq', rig: false, fn: millionPage, prefix: 'hq:' },
+  ambition: { mock: 'floor', rig: true, fn: ambitionPage },
+  'ambition-hq': { mock: 'hq', rig: false, fn: ambitionPage, prefix: 'hq:' },
   'cart-garage': { mock: 'garage', rig: false, fn: cartPage, prefix: 'garage:' },
   cart: { mock: 'floor', rig: false, fn: cartPage },
   'cart-hq': { mock: 'hq', rig: false, fn: cartPage, prefix: 'hq:' },
+  'cart-table': { mock: 'floor', rig: false, fn: cartPage, arg: { add: [['meeting_table', 6, 8]] }, prefix: 'table:' },
+  'cart-plants': { mock: 'garage', rig: false, fn: cartPage, arg: { add: [['plant', 5, 4], ['plant', 6, 5], ['plant', 6, 2], ['plant', 1, 4]] }, prefix: 'plants:' },
+  'cart-doorway': { mock: 'garage', rig: false, fn: cartPage, arg: { add: [['plant', 4, 5], ['plant', 3, 5]], brush: 0.11 }, prefix: 'doorway:' },
+  // People get in past these, one tile wide and round a corner, and so do the speakers, but not the waffle cart.
+  'cart-shut': { mock: 'floor', rig: false, fn: cartPage, arg: { pops: ['party'], add: [['foosball', 6, 10], ['foosball', 6, 9], ['foosball', 6, 11], ['foosball', 8, 11], ['desk', 8, 9], ['desk', 10, 10], ['desk', 11, 10], ['desk', 6, 7], ['desk', 5, 10], ['desk', 4, 9], ['desk', 4, 7], ['desk', 11, 8]] }, prefix: 'shut:' },
+  // The same at HQ, where the search goes over a far larger floor.
+  'cart-shut-hq': { mock: 'hq', rig: false, fn: cartPage, arg: { pops: ['party'], starts: true, add: [['meeting_table', 13, 12], ['foosball', 9, 15], ['foosball', 11, 15], ['foosball', 9, 14], ['foosball', 9, 12], ['desk', 11, 13], ['desk', 10, 11]] }, prefix: 'hq-shut:' },
   growth_scene: { mock: 'floor', rig: true, fn: growthScenePage },
   'growth_scene-hq': { mock: 'hq', rig: false, fn: growthScenePage, prefix: 'hq:' },
   'growth_scene-dotcom': { mock: 'floor', rig: false, era: 'dotcom', fn: growthScenePage, prefix: 'dotcom:' },

@@ -6,8 +6,8 @@ import { availableItems } from './panels/office.js';
 import.meta.glob('./styles/*.css', { eager: true });
 import { h, calendarDate, fmtMoney } from './dom.js';
 import { lineChart, sample } from './charts.js';
-import { calendarWeek, earlyWeeks, WEEKS_PER_YEAR } from '../sim/util.js';
-import { B } from '../sim/balance.js';
+import { calendarWeek } from '../sim/util.js';
+import { endYear } from './storyEnd.js';
 import { clockHeld } from '../sim/clock.js';
 import { createToasts, toastCondition } from './toasts.js';
 import { createChat } from './chat.js';
@@ -21,7 +21,7 @@ import { launchHasNoCard } from './launchCard.js';
 import { splitUnlocks, pipToast, officePipText } from './unlockPips.js';
 import { bringAsk } from './askPresent.js';
 import { createSpacing } from './spacing.js';
-import { goalList, goalsCount } from './panels/goals.js';
+import { goalList, goalsCount, endRow } from './panels/goals.js';
 import { createGrowth, growthToast, growthToastCarded } from './growth.js';
 import { createAdvisors } from './advisor.js';
 import { createOfficePrompt } from './officePrompt.js';
@@ -29,6 +29,7 @@ import { createNewMarks, openedMarks } from './newMarks.js';
 import { newNotes } from './newNotes.js';
 import { createLeftNeeds } from './leftNeeds.js';
 import { createPickPeople } from './pickPeople.js';
+import { worthChanged } from './jobWorth.js';
 import { createProductPage } from './productPage.js';
 import { createRunwaySlow, runwaySlowText } from './runwaySlow.js';
 import { roleName } from './content.js';
@@ -138,6 +139,7 @@ export function createUI({ root, getState, dispatch, controls }) {
       console.warn('dispatch threw', e);
       res = { ok: false, reason: 'Something went wrong' };
     }
+    if (res?.ok) worthChanged();
     if ((!res || !res.ok) && quiet) return res ?? { ok: false };
     if (!res || !res.ok) {
       toasts.push(res?.reason ?? 'That did not work', 'warn', { player: true });
@@ -217,9 +219,17 @@ export function createUI({ root, getState, dispatch, controls }) {
   };
   // The first time a reply prompt is actually on screen its expiry may start (shownExpiry, with or without the queue).
   ui.promptShown = (promptId) => { if (pacingOn('shownExpiry')) act({ type: 'promptShown', promptId }); };
+  // Going somewhere from the chat or a notice: whatever covers the screen is put away, so the place shows.
+  // A question or letter card stays until it is answered, and the place opens after it.
+  let goLater = null;
+  const uncover = (go) => {
+    if (popups.asking) { goLater = go; return; }
+    popups.dismiss(); chat.setMax(false); ctx.modal?.close(); go();
+  };
+  const goTo = (panel, arg) => uncover(() => menu.open(panel, arg));
   const chat = createChat(bottom, {
     getState,
-    onName: (id) => { controls.focusStaff?.(id); menu.open('staff', { staffId: id }); },
+    onName: (id) => { controls.focusStaff?.(id); goTo('staff', { staffId: id }); },
     onAnswer: ui.answerPrompt,
     onPost: (id) => { const r = act({ type: 'postMessage', id }); if (r.ok) sfx('confirm'); return r; },
     onShown: ui.promptShown,
@@ -306,7 +316,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     const quiet = toastUnlocks(state, keys, era);
     for (const key of quiet) {
       markNew('policies', unlockNote(key));
-      toasts.push(`${unlockInfo(key).title}. It's in Policies.`, 'good', { important: true, action: () => menu.open('policies') });
+      toasts.push(`${unlockInfo(key).title}. It's in Policies.`, 'good', { important: true, action: () => goTo('policies') });
     }
     keys = keys.filter((k) => !quiet.includes(k));
     let items = keys.map((key) => {
@@ -319,7 +329,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     // the rest wait behind the menu's New pip and one toast.
     const split = splitUnlocks(items, era);
     const pipped = pipToast(split.pip, (k) => unlockInfo(k).title);
-    if (pipped) toasts.push(pipped.text, 'good', { important: true, action: pipped.menuId ? () => menu.open(pipped.menuId) : undefined });
+    if (pipped) toasts.push(pipped.text, 'good', { important: true, action: pipped.menuId ? () => goTo(pipped.menuId) : undefined });
     items = split.card;
     keys = keys.filter((k) => items.some((it) => it.key === k));
     // Meaning is always told on its own, after the era card when they arrive together.
@@ -339,7 +349,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     // Some titles already begin with "New".
     const lead = /^New\b/.test(names) ? '' : 'New: ';
     const text = `${lead}${names}. ${told.length === 1 ? u.why ?? '' : ''}`.trim();
-    hud.news(text, state, first.menuId ? () => menu.open(first.menuId) : null, { important: true });
+    hud.news(text, state, first.menuId ? () => goTo(first.menuId) : null, { important: true });
   }
 
   const REWARD_TEXT = {
@@ -355,7 +365,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     // Goals are a tab in Company, once that menu is there; until then, the box.
     const s = getState();
     if (!menuHidden(s, 'reports')) { menu.open('goals'); return; }
-    ctx.openModal({ title: `Goals: ${goalsCount(s)}`, iconName: 'star', body: goalList(s), cls: 'small' });
+    ctx.openModal({ title: `Goals: ${goalsCount(s)}`, iconName: 'star', body: h('div', null, goalList(s), endRow(s)), cls: 'small' });
   }
   ui.openGoals = goalsModal;
   // The cash chip opens the full money chart: all the history there is, sampled to fit.
@@ -395,6 +405,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   const popups = createPopups({ layer, ctx, toasts, resolutionFor: (d, s) => resolutions.forDecision(d, s), restoreDock: () => toasts.setDock(menu.current ? menu.dockEl : null), elsewhere: (d) => !!hud.handles(d), decisionKey: (e) => !!hud.onKey(e) });
   decisionOpen = () => popups.open;
   ui.openLaunch = (productId) => popups.openLaunch(productId);
+  ui.missedLaunches = popups.missed;
   const testHold = createCardHold(() => controls.renderer ?? controls.getRenderer?.() ?? null);
   let testResult = false; // the next toast is the user test's result, shown by the caption instead
   const gameover = createGameOver({ layer, controls, sfx, act, onHold: () => swoopFade.hide(), parts: () => true, putAway: () => toasts.clear() });
@@ -478,7 +489,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     // A new or loaded game is a new state object whose staff ids restart, so drop old samples.
     if (state !== loggedState) {
       loggedState = state; ctx.meaningLog.clear(); loggedWeek = -1; chat.reset(state);
-      announcer.reset(); spacing.reset(); growth.reset(); trainingCard.clear(); growthCard.clear(); stopWatch.reset(); forgetOverseers(); advisors.reset(); officePrompt.reset(); runwaySlow.reset(); buildMode.exit(); menuSig = null;
+      announcer.reset(); spacing.reset(); growth.reset(); trainingCard.clear(); growthCard.clear(); stopWatch.reset(); forgetOverseers(); advisors.reset(); officePrompt.reset(); runwaySlow.reset(); buildMode.exit(); menuSig = null; goLater = null;
       newMenus.clear();
       for (const id of marks.load(state)) newMenus.add(id);
     }
@@ -517,7 +528,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     const text = officePipText(fresh.map((id) => CATALOG[id]?.name).filter(Boolean));
     if (!text) return;
     if (menu.current !== 'office') newMenus.add('office');
-    toasts.push(text, 'good', { action: () => menu.open('office', { focus: fresh[0] }) });
+    toasts.push(text, 'good', { action: () => goTo('office', { focus: fresh[0] }) });
   }
 
   let lastPanelAt = -Infinity;
@@ -577,6 +588,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     // The first user test's card waits while the player watches the stranger.
     const asked = testHold.holds(state) || alarmHold() ? { ...state, pendingDecision: null } : state;
     if (!gameover.holding) popups.update(asked, { holdLaunch: holdForMoment() || settings.isOpen });
+    if (goLater && !popups.open) { const go = goLater; goLater = null; uncover(go); }
     // A phone's card gets the room between the top bar and the bottom row, so Yak folds while one is up.
     chat.hold(PHONE.matches && !!(popups.open || announcer.open));
     swoopFade.update();
@@ -610,7 +622,7 @@ export function createUI({ root, getState, dispatch, controls }) {
       const p = state.staff.find((x) => x.id === b.staffId);
       if (!p) continue;
       const text = growthToast(p.name, b, roleName(p.role));
-      if (text) toasts.push(text, 'good', { person: p, action: () => menu.open('staff', { staffId: p.id }) });
+      if (text) toasts.push(text, 'good', { person: p, action: () => goTo('staff', { staffId: p.id }) });
     }
     // News the growth card tells raises no "new" mark either.
     if (evs.every((e) => told.has(e.staffId))) return;
@@ -621,7 +633,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   function onDeals(events, state) {
     if (!events.some((e) => e.type === 'deal')) return;
     const beats = dealBeats(events, state);
-    for (const t of beats.toasts) toasts.push(t.text, 'good', { person: t.person ?? undefined, glyph: t.person ? undefined : 'launch', action: () => menu.open('reports', { productId: t.productId }) });
+    for (const t of beats.toasts) toasts.push(t.text, 'good', { person: t.person ?? undefined, glyph: t.person ? undefined : 'launch', action: () => goTo('reports', { productId: t.productId }) });
     beats.quiet.forEach((text, i) => chat.add({ channel: 'wins', from: '@sales', text, id: `deal${state.week}-${i}` }, state.week));
   }
 
@@ -637,7 +649,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     // The sim records the squads unlock without an event; the week it lands gets one toast.
     if (state.unlocks?.squads === state.week && squadsToldWeek !== state.week && state.week > 0) {
       squadsToldWeek = state.week;
-      toasts.push('Squads are here: group people into teams that work as a unit. They are in Staff.', 'good', { action: () => menu.open('staff', { tab: 'squads' }) });
+      toasts.push('Squads are here: group people into teams that work as a unit. They are in Staff.', 'good', { action: () => goTo('staff', { tab: 'squads' }) });
       if (menu.current !== 'staff') newMenus.add('staff');
     }
     // The launch card carries the news, so the sim's "<name> launched!" toast is dropped
@@ -650,12 +662,12 @@ export function createUI({ root, getState, dispatch, controls }) {
           if (!sq) break;
           const crew = (e.crewIds ?? []).map((id) => state.staff.find((p) => p.id === id)?.name.split(' ')[0]).filter(Boolean);
           toasts.push(`${sq.name} is free: start something.${crew.length ? ` ${crew.join(', ')} ${crew.length === 1 ? 'stays' : 'stay'} on maintenance.` : ''}`, 'good',
-            { action: () => menu.open('staff', { tab: 'squads', squadId: sq.id }) });
+            { action: () => goTo('staff', { tab: 'squads', squadId: sq.id }) });
           break;
         }
         case 'squadBenchEnded': {
           const sq = state.squads?.find((x) => x.id === e.squadId);
-          if (sq) toasts.push(`${sq.name}'s break is over: back to their usual work.`, 'info', { action: () => menu.open('staff', { tab: 'squads', squadId: sq.id }) });
+          if (sq) toasts.push(`${sq.name}'s break is over: back to their usual work.`, 'info', { action: () => goTo('staff', { tab: 'squads', squadId: sq.id }) });
           break;
         }
         case 'decisionResolved': testResult = isFirstTest(e) && e.choice === 0; break;
@@ -739,14 +751,12 @@ export function createUI({ root, getState, dispatch, controls }) {
           const g = GOAL[e.goalId];
           if (e.goalId === 'ten_years') {
             const open = retireOptions(state).ipo?.ok ? ' An IPO is available right now.' : '';
-            // A start before the Classic era adds its earlier chapters to the career, so its finish is later.
-            const last = (B.anniversaryWeek + earlyWeeks(state)) / WEEKS_PER_YEAR;
-            const news = `Ten years in! You can now retire: go public or sell, from Company reports.${open} Or keep building: the finish line is year ${last}.`;
+            const news = `Ten years in! You can now retire: go public or sell, from Company reports.${open} Or keep building: the story ends in ${endYear(state)}.`;
             markNew('reports', news);
-            hud.news(news, state, () => menu.open('reports'), { soon: true });
+            hud.news(news, state, () => goTo('reports'), { soon: true });
           }
           const reward = goalReward(g);
-          toasts.push(`Goal complete: ${g ? goalText(state, g).name : e.goalId}${reward ? ` (${reward})` : ''}`, 'good', { action: () => goalsModal() });
+          toasts.push(`Goal complete: ${g ? goalText(state, g).name : e.goalId}${reward ? ` (${reward})` : ''}`, 'good', { action: () => uncover(goalsModal) });
           sfx('coin');
           break;
         }
@@ -755,7 +765,7 @@ export function createUI({ root, getState, dispatch, controls }) {
           const who = state.staff.find((p) => p.id === e.staffId);
           const text = REWARD_TEXT[e.reward]?.(who?.name?.split(' ')[0] ?? 'Someone', state.companyName) ?? 'A little reward went out.';
           // The sim toasts each reward itself; only the top rung is news here.
-          if (e.reward === 'waffle_party') { markNew('policies', text); hud.news(text, state, () => menu.open('policies'), { soon: true }); }
+          if (e.reward === 'waffle_party') { markNew('policies', text); hud.news(text, state, () => goTo('policies'), { soon: true }); }
           sfx('coin');
           break;
         }
@@ -790,7 +800,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     isBusy: () => { const busy = isBusy(); if (!layer.classList.contains('title-mode')) stopWatch.check(busy); return busy; },
     update,
     handleEvents,
-    showTitle() { menu.close(); ctx.modal?.close(); popups.reset(); announcer.reset(); toasts.clear(); title.show(); },
+    showTitle() { menu.close(); ctx.modal?.close(); popups.reset(); announcer.reset(); toasts.clear(); goLater = null; title.show(); },
     hideTitle() { title.hide(); },
     openStaff: (id) => menu.open('staff', { staffId: id }),
     openSettings: () => settings.open(),

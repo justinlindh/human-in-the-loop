@@ -3,6 +3,7 @@ import { spotDebug } from './spots.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { createSceneGraph } from './scene.js';
 import { createCameraRig } from './camera.js';
+import { createGoTo } from './go-to.js';
 import { createLighting, createBackdrop } from './lighting.js';
 import { createReflections } from './reflections.js';
 import { loadSurfaces } from './surfaces.js';
@@ -17,6 +18,7 @@ import { createFirstPerson } from './firstperson.js';
 import { setRingsShown, setFaceMorphs } from './character.js';
 import { buildKitBoard, buildPropLineup, buildItemLineup, buildCharLineup, buildCharTurnaround, buildWardrobeLineup, buildIconBoard, buildFaceBoard, buildCastBoard, buildCrowdBoard } from './debug.js';
 import { setGlowScale, mat } from './materials.js';
+import { ambitionModels, pieceOf } from './ambition.js';
 import { loadModels, hasModel, useLightKit, ERA_MODELS, BOOMBOX_MODELS } from './models.js';
 import { setRigEnabled } from './rig.js';
 import { createScreens } from './screens.js';
@@ -119,6 +121,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
 
   const { scene, office: debugRoot } = createSceneGraph();
   const rig = createCameraRig(canvas);
+  const goTo = createGoTo(rig, (id) => staff?.positionOf(id));
   const lighting = createLighting(scene, { shadowSize: q === 'low' ? 1024 : 2048 });
   const reflections = createReflections(renderer, scene, lighting.env);
   reflections.setQuality(q);
@@ -339,6 +342,27 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     boomboxHeld = state;
     return false;
   }
+  // The models of what the company is for load once it has been picked. A piece that already stands there, or a
+  // trophy, holds the sync until they arrive.
+  const ambitionLoads = new Set(), ambitionIn = new Set();   // asked for; there, or failed to load
+  let ambitionHeld = null;
+  function ambitionReady(state) {
+    const missing = ambitionModels(state).filter((name) => !hasModel(name) && !ambitionIn.has(name));
+    if (!missing.length) return true;
+    for (const name of missing) {
+      if (ambitionLoads.has(name)) continue;
+      ambitionLoads.add(name);
+      loadModels([name]).then(() => {
+        ambitionIn.add(name);
+        const s = ambitionHeld;
+        ambitionHeld = null;
+        if (s) sync(s);
+      });
+    }
+    if (!pieceOf(state) && !state.ambition.finished?.length) return true;
+    ambitionHeld = state;
+    return false;
+  }
   // Once for every office move or expansion, as the new office is down (audio's landing sound):
   // window event hitl:officeLanded.
   function announceLanded() {
@@ -348,6 +372,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     decisionOpen = !!state?.pendingDecision;
     if (state && !eraModelsReady(state)) return;
     if (state && !boomboxReady(state)) return;
+    if (state && !ambitionReady(state)) return;
     currentWardrobe = state ? wardrobeEra(state) : null;
     if (!office || !ready || !state) return;
     // Before any build: it also decides whether era art is on for this company.
@@ -383,6 +408,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     firstSync = false;
     noc = nocLook(state);
     screens.setNoc(noc, q === 'low');
+    office.setAmbition(state);
     const changed = office.setPlaced(state.office?.placed ?? []);
     // Furniture with steps of its own (assemble.js KITS) puts itself together when it is bought or
     // upgraded; everything else drops in whole, as all of it does on Low or with reduced motion.
@@ -459,6 +485,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     get growthScenes() { return staff?.growthScenes ?? null; },
     // Checks: the giant check for the first $1M month (million.js), its debug.
     get million() { return staff?.million ?? null; },
+    // Checks: the closing scene of what the company is for (ambition-scene.js), its debug.
+    get ambition() { return staff?.ambition ?? null; },
     get flying() { return fly.active ? { t: +fly.t.toFixed(2), warnings: fly.warnings.slice() } : null; },
     setRig(on) { setRigEnabled(on); },
     // Speed 0 or a menu pause freezes the diorama (camera and build mode keep working).
@@ -586,15 +614,14 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     get goodbyes() { return staff?.goodbyes ?? null; },
     // Checks: the first worst incident being filmed (first-alarm.js), and why the last one was not.
     get firstAlarm() { return staff?.firstAlarm ?? null; },
-    endSpotlight() { const cut = staff?.endSpotlight() ?? false; if (cut && swoops.kind !== 'ending') swoops.cancel(); return cut; },
+    endSpotlight() { const cut = staff?.endSpotlight() ?? false; if (cut && swoops.kind !== 'ending' && swoops.kind !== 'ambition') swoops.cancel(); return cut; },
     // Where the camera looks now, and its zoom.
     // officeScale: how much wider a zoom-1 view is than the Office Floor's, so a close shot asks for
     // zoom * officeScale (capped at zoomMax), as the moment camera does.
     // frame: what else moves the picture (see the rig's `drawn`).
     view() { const t = rig.target; return { x: t.x, y: t.y, z: t.z, zoom: rig.zoom, officeScale: rig.officeScale, zoomMax: rig.zoomMax, frame: rig.drawn }; },
     focusStaff(id) {
-      const p = staff?.positionOf(id);
-      if (p) rig.focus({ x: p.x, y: 0.6, z: p.z }, 1.9);
+      goTo.go(id);
     },
     resize,
     // draw: false runs every update of a frame without drawing it (stepping a check to a pose).
@@ -602,6 +629,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       const t0 = performance.now();
       renderer.info.reset();
       rig.update(dt);
+      goTo.step(dt);
       const inside = fp.step(dt);
       const flying = !inside && fly.step(dt);
       const swooping = swoops.step(dt, speedZero || menuPaused ? 0 : dt);
@@ -630,7 +658,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       debugRoot.userData.update?.(dt);
       // A run can end with the game paused: whoever the camera goes to still turns to it.
       // And a question that waits for a close-up doesn't hold the office still yet.
-      const paused = (speedZero || (menuPaused && !alarmHold())) && swoops.kind !== 'ending';
+      // An ambition's ending opens over its closing scene, which goes on behind it.
+      const paused = (speedZero || (menuPaused && !alarmHold())) && swoops.kind !== 'ending' && !staff?.ambition.showing;
       const simDt = paused ? 0 : dt;
       held.tick(dt, paused);
       moveWave.update(dt);
