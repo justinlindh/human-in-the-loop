@@ -34,7 +34,7 @@ The screens are described first, one heading per screen or part.
 
 ## Work in progress
 
-- Every product or update in the works has a row under the speed keys with its name, a bead meter and roughly how many weeks are left, the reason when nobody is moving it, a glow near the end and a "Shipped!" when it finishes. Pressing one opens it; pointing at it rings its people in the office. A phone shows one slim line. On a phone on its side, news still being held takes that line's room until it has been read. Where the screen is under 370px high, ordinary chat lines stay behind the chat's key while something is being built.
+- Every product or update in the works has a row under the speed keys with its name, a bead meter and roughly how many weeks are left, the reason when nobody is moving it, a glow near the end and a "Shipped!" when it finishes. Pressing one opens it; pointing at it rings its people in the office. With a panel open on a desktop the rows move beside it, below the top bar. A phone shows one slim line. On a phone on its side, news still being held takes that line's room until it has been read. Where the screen is under 370px high, ordinary chat lines stay behind the chat's key while something is being built.
 
 ## Launch notes
 
