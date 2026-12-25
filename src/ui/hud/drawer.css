@@ -88,7 +88,7 @@
   /* The sheet covers the office, so it ends above the Skip while a scene plays. */
   .hitl.has-hud.s-drawer.s-drawer .moment-cap { left: 50%; max-width: calc(100% - 1em); }
   .hitl.has-hud.s-spotcap.s-spotcap.s-spotcap > .panel-wrap,
-  .hitl.has-hud.s-spotcap.s-spotcap.s-spotcap > .modal-back.generic { bottom: calc(var(--hud-menu-up, 88px) + 72px); }
+  .hitl.has-hud.s-spotcap.s-spotcap.s-spotcap > .modal-back.generic { bottom: calc(var(--hud-cap-up, var(--hud-menu-up, 88px)) + 72px); }
 }
 @keyframes hud-sheet-in { from { opacity: 0; transform: translateY(32px); } to { opacity: 1; transform: none; } }
 
@@ -115,6 +115,8 @@
      clear of the red line under an open drawer. */
   .hitl.has-hud .moment-cap { left: 182px; max-width: 354px; }
   .hitl.has-hud.s-drawer.s-drawer.s-redline.s-redline .moment-cap { bottom: 144px; }
+  /* There's no height for both over the news line: what is being built waits out the scene. */
+  .hitl.has-hud.s-capshow .hud[data-size="phone"] .hud-builds { visibility: hidden; }
 }
 
 /* The smallest sideways phones have a few lines of page under the tabs: the line that needs the player is one row

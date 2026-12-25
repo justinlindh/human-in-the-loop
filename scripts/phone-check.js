@@ -56,6 +56,7 @@ import { chromium, devices } from 'playwright';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { glMode, holdRenderLock, launchChromium } from './lib/gl.js';
+import { guardCrash } from './studio/crash-retry.mjs';
 import { graphBase, graphPassedAt, recordGraphPass, requestedFiles } from '../blender/checks/cache.mjs';
 
 function parseArgs(argv) {
@@ -166,6 +167,7 @@ if (passedAt) {
 }
 const requested = new Set();
 holdRenderLock(GL);
+await guardCrash('phone-check');
 
 // With __strictAudio set, the page's AudioContext acts like iOS Safari's: it starts or resumes only
 // inside a pointerup, touchend, click or keydown.
@@ -1427,7 +1429,7 @@ const CHECKS = {
       const H = window.__HITL;
       if (H.state.pendingDecision) H.dispatch({ type: 'resolveDecision', choice: 0 });
     });
-    const sizes = touchy ? [{ width: 390, height: 844 }, { width: 844, height: 390 }]
+    const sizes = touchy ? [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 320, height: 568 }, { width: 667, height: 375 }, { width: 768, height: 1024 }, { width: 1024, height: 768 }]
       : [{ width: 1920, height: 1080 }, { width: 1280, height: 800 }, { width: 1024, height: 640 }];
     for (const size of sizes) {
       await page.setViewportSize(size);
@@ -1454,32 +1456,48 @@ const CHECKS = {
       for (const drawer of [false, true]) {
         await page.evaluate((open) => { if (open) window.__HITL_UI.openStaff(window.__HITL.state.staff[0].id); else window.__HITL_UI.closeAll?.(); }, drawer);
         if (!drawer) await page.keyboard.press('Escape');
-        for (const kind of ['launch', 'outage', 'training']) {
+        // The last has no line, so Skip stands alone.
+        for (const kind of ['launch', 'outage', 'training', 'visitor']) {
           const where = `${size.width}x${size.height} ${kind}${drawer ? ' with the drawer' : ''}`;
           await page.evaluate((k) => {
             const r = window.__HITL.controls.renderer;
-            const spot = { kind: k, key: `check-${k}-${Math.random()}`, caption: 'A scene is playing, with a line long enough to wrap', holds: false };
+            const spot = { kind: k, key: `check-${k}-${Math.random()}`, caption: k === 'visitor' ? '' : 'A scene is playing, with a line long enough to wrap', holds: false };
             window.__spot = spot;
             r.spotlight = () => window.__spot;
             r.endSpotlight = () => { window.__spot = null; dispatchEvent(new CustomEvent('hitl:spotlight')); };
             dispatchEvent(new CustomEvent('hitl:spotlight'));
           }, kind);
           await wait(page, 700);
-          const bad = await page.evaluate(() => {
+          const bad = await page.evaluate((bare) => {
+            const atFoot = bare && innerWidth >= 900 && innerHeight > 500 && document.querySelector('.hud')?.dataset.size === 'small';
             const b = document.querySelector('.moment-cap.spot.show .mcap-skip');
             if (!b) return 'no Skip';
             const r = b.getBoundingClientRect();
             if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) return 'Skip is off the screen';
             const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
             if (!hit || !b.contains(hit)) return `Skip is under .${String(hit?.className).split(' ')[0]}`;
+            // In a small desktop window a Skip with no line stays at the foot, under the shot and its cards.
+            if (atFoot && r.top < innerHeight - 80) return `Skip stands ${Math.round(innerHeight - r.top)}px up the scene`;
             const cap = b.closest('.moment-cap').getBoundingClientRect();
             for (const sel of ['.inccard', '.hud-needs', '.hud-redline']) {
               const w = document.querySelector(sel);
               const q = w && getComputedStyle(w).display !== 'none' && !w.hidden ? w.getBoundingClientRect() : null;
               if (q?.width && cap.left < q.right && cap.right > q.left && cap.top < q.bottom && cap.bottom > q.top) return `the caption covers ${sel}`;
             }
+            // Nor any button or name in sight. The office's own tags move with the scene and are left out.
+            const own = b.closest('.moment-cap');
+            for (const el of document.querySelectorAll('.hitl button, .hitl .hud-name, .hitl .toast')) {
+              if (own.contains(el) || el.closest('.hud-office') || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+              const q = el.getBoundingClientRect();
+              const w = Math.min(q.right, cap.right) - Math.max(q.left, cap.left), t = Math.min(q.bottom, cap.bottom) - Math.max(q.top, cap.top);
+              if (w <= 1 || t <= 1) continue;
+              // Listed only if it is painted there: not scrolled out of its list, nor under a drawer.
+              const stack = document.elementsFromPoint(Math.max(q.left, cap.left) + w / 2, Math.max(q.top, cap.top) + t / 2);
+              const top = stack.find((x) => !own.contains(x));
+              if (top && el.contains(top)) return `the caption covers .${String(el.className).split(' ').join('.')} "${el.textContent.trim().slice(0, 30)}"`;
+            }
             return '';
-          });
+          }, !drawer && kind === 'visitor');
           if (bad) { fails.push(`${where}: ${bad}`); await shot(`nextskip-${size.width}-${kind}-${drawer ? 'drawer' : 'bare'}`); continue; }
           if (kind === 'outage') await shot(`nextskip-${size.width}-${drawer ? 'drawer' : 'bare'}`);
           try { await tap(page.locator('.moment-cap .mcap-skip')); } catch { fails.push(`${where}: Skip cannot be pressed`); continue; }
@@ -1994,6 +2012,27 @@ const CHECKS = {
     try { await tap(page.locator('.chat.max .ysz.ymax').first()); } catch { fails.push('the big Yak view has no tappable close'); await page.keyboard.press('Escape'); }
     await wait(page, 500);
     if (await yakMaxShown(page)) fails.push('closing the big Yak view left its backdrop over the game');
+    // A name pressed in the big view goes to that person, so the view gets out of their way.
+    await page.evaluate(() => {
+      const who = window.__HITL.state.staff[0];
+      window.__HITL.emit([{ type: 'chat', id: 'phone-check-name', channel: 'general', from: who.name, fromId: who.id, text: 'Anyone seen my mug?' }]);
+      for (let i = 0; i < 20; i++) window.__HITL.yakStep(1);
+    });
+    await wait(page, 500);
+    try {
+      // A wider screen keeps its docked chat open after the big view closes.
+      if (!(await page.locator('.chat .ysz.ymax:visible').count())) await openYak(page, tap);
+      if (!(await yakMaxShown(page))) await tap(page.locator('.chat .ysz.ymax:visible').first());
+      await page.locator('.chat.max .ctab').first().click();
+      await tap(page.locator('.chat.max .who.link').last());
+      await wait(page, 600);
+      await shot('yak-name');
+      if (await yakMaxShown(page)) fails.push('a name pressed in the chat leaves the chat over the person');
+      if (!(await page.locator('.hitl .panel:visible').count())) fails.push('a name pressed in the chat opens no panel');
+      await tap(page.locator('.hitl .panel-head .btn.x:visible').first());
+      await wait(page, 400);
+      if (await yakMaxShown(page)) fails.push('closing the person\'s panel goes back to the chat');
+    } catch { fails.push('no name to press in the big Yak view'); }
     return { fails };
   },
 

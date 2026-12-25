@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { ERA_STARTS } from '../src/data/era-modes.js';
 import { EARLY_ORDER } from '../src/data/early-eras.js';
 import { ERA_IDS } from '../src/data/eras.js';
+import { guardCrash } from './studio/crash-retry.mjs';
 
 // Bots run in parallel worker threads by default, a few at a time so a run stays polite on a shared machine.
 const DEFAULT_JOBS = 3;
@@ -53,6 +54,7 @@ if (!isMainThread) {
   applySets(workerData.sets);
   parentPort.postMessage(runSeeds(workerData.name, workerData.seeds, workerData.startEra, workerData.startMode));
 } else {
+  await guardCrash('balance');
   await main();
 }
 
