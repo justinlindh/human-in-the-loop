@@ -28,11 +28,12 @@ const cover = (goal, done) => ({
   goal: (s) => goal(s) * (1 - B.jobs.worth.pct / 100), done, unit: 'pct', gain: (now, then) => 100 * (Math.min(1, done(then) / goal(then)) - Math.min(1, done(now) / goal(now))),
 });
 
-// New customers a week once this week's marketing has worked: the brand its campaigns bring, and the hype it adds, up
-// to what each product can carry.
+// New customers a week once this week's marketing has worked: the brand its campaigns bring, and the hype it adds. As
+// in the week itself, hype fades first, and what is left goes up to what each product can carry.
 function joinsAfterMarketing(state) {
   const add = weeklyHype(state, state.campaigns.filter((c) => c.weeksLeft > 1));
-  const promoted = (p) => ({ ...p, hype: Math.min(p.hype + add[p.id], Math.max(p.hype, mostHype(p))) * (1 - B.hypeDecay) });
+  const faded = (hype) => hype * (1 - B.hypeDecay);
+  const promoted = (p) => ({ ...p, hype: Math.min(faded(p.hype + add[p.id]), Math.max(faded(p.hype), mostHype(p))) });
   const brand = Math.min(100, state.brand + campaignBrand(state));
   return weeklyJoins({ ...state, brand, products: state.products.map((p) => (p.id in add ? promoted(p) : p)) });
 }

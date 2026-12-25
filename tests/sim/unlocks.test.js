@@ -28,7 +28,7 @@ describe('a fresh company starts with the basics only', () => {
   it('locked systems refuse with a reason and leave state alone', () => {
     const s = classicGame();
     addProduct(s, { model: null, angle: 'web' });
-    expectFail(expect, dispatch, s, { type: 'runCampaign', channel: 'launch', productId: s.products[0].id }, 'Unlocks with your first launch');
+    expectFail(expect, dispatch, s, { type: 'runCampaign', channel: 'documentary', productId: s.products[0].id }, 'Unlocks with your first launch');
     expectFail(expect, dispatch, s, { type: 'buyAudit' }, 'Unlocks after your first incident');
     expectFail(expect, dispatch, s, { type: 'setTooling', on: true }, 'Unlocks after your first incident');
     expectFail(expect, dispatch, s, { type: 'startProject', kind: 'research', researchId: 'ci_cd' }, 'Unlocks with your third launch');

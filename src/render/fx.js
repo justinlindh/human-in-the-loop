@@ -40,6 +40,15 @@ export function createFx({ scene, overlayEl, loose = null }) {
     return { mesh, t: 0, life: 0, p: new Float32Array(PIECES * 3), v: new Float32Array(PIECES * 3), r: new Float32Array(PIECES * 3), rest: new Uint8Array(PIECES), down: 0, room: null, active: false };
   }
 
+  // The first is drawn once at no size while the office loads, so the first cheer compiles no shader.
+  {
+    const s = makeSystem(), { mesh } = s;
+    systems.push(s);
+    mesh.instanceMatrix.array.fill(0);
+    mesh.visible = true;
+    mesh.onAfterRender = () => { mesh.onAfterRender = () => {}; mesh.visible = s.active; };
+  }
+
   // Paper falls slowly, swaying, and lies flat on the first thing under it: a desk, a sofa, the floor.
   function flutter(s, dt, size) {
     for (let i = 0; i < PIECES; i++) {

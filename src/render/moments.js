@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { matchSpots, pickSpot, spotDebug, spotRing } from './spots.js';
 import { pathLength } from './layout.js';
-import { solidHits } from './solid-hits.js';
+import { solidHits, solidTester } from './solid-hits.js';
 import { PALETTE as P } from './palette.js';
 import { createCharacter } from './character.js';
 import { SET_LOOK } from './look.js';
@@ -880,14 +880,14 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
   // column between a standing person there (legs, chest, head) and the camera.
   const ray = new THREE.Raycaster(), rayFrom = new THREE.Vector3();
   // With `body`, the whole standing body: shoulders and head too, and both sides of it.
-  function inView(at, { body = false, turn = 0, walls = false } = {}) {
-    const covered = coverTest({ turn, walls });
+  // `covered`: a coverTest already made, for many places in one search.
+  function inView(at, { body = false, turn = 0, walls = false, covered = coverTest({ turn, walls }) } = {}) {
     if (covered) for (const y of body ? [0.25, 0.5, 0.85, 1.1] : [0.25, 0.5, 0.85]) for (const a of body ? [-0.13, 0, 0.13] : [0]) if (covered(at, a, y)) return false;
     if (covered && body && personInFront(at, getYaw() + turn)) return false;
     return !columnInFront(at, getYaw() + turn);
   }
   // Whether something hides a point from the camera: `across` metres to the camera's right of `at`, at
-  // height `y`. Null while there is no camera to ask.
+  // height `y`. Null while there is no camera to ask. Good for as long as nothing moves.
   function coverTest({ turn = 0, walls = false } = {}) {
     const cam = getCamera?.();
     if (!cam || !office.current) return null;
@@ -897,11 +897,11 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     if (turn) dir.applyAxisAngle(new THREE.Vector3(0, 1, 0), turn);
     const sx = dir.z, sz = -dir.x, sl = Math.hypot(sx, sz) || 1;
     const { targets, drawn } = office.sightBlockers({ shell: walls });
-    ray.far = 12;
+    const meets = solidTester(targets, (mesh) => drawn(mesh) && ![].concat(mesh.material).every((m) => m?.transparent && m.opacity < 0.5));
     return (at, across, y) => {
+      ray.far = 12;
       ray.set(rayFrom.set(at.x + (sx / sl) * across, y, at.z + (sz / sl) * across), dir);
-      return solidHits(ray, targets).some((hit) => drawn(hit.object)
-        && ![].concat(hit.object.material).every((m) => m?.transparent && m.opacity < 0.5));
+      return meets(ray);
     };
   }
   // Someone standing or sitting between `at` and the camera, close enough to hide a body there: within
@@ -2292,11 +2292,12 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
   // Open floor near someone to celebrate on, in the camera's view. `alone` keeps it clear of colleagues
   // too, beside them and on the line to the camera.
   function growthSpot(r, { alone = false } = {}) {
+    let covered;
     return choose(r.pos, 'growth', 'honoree', {
       ring: { radii: [0.7, 1.1, 1.5, 2, 2.5], count: 16 },
       needs: ['clear', 'chairClear', 'inView', ...(alone ? ['alone'] : [])],
       checks: {
-        inView: (q) => inView(q, { body: true, walls: true }),
+        inView: (q) => inView(q, { body: true, covered: covered === undefined ? covered = coverTest({ walls: true }) : covered }),
         alone: (q) => apartFrom(r, q) && !office.nav().isBlocked(q.x, q.z, CHEER_R) && !personInFront(q, getYaw(), { wide: WAVE_WIDE, but: r, ends: true }),
       },
     });

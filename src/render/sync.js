@@ -23,6 +23,8 @@ import { createGrowthScenes } from './growth-scene.js';
 import { createMillion } from './million.js';
 import { createAmbitionScenes } from './ambition-scene.js';
 import { createRocketScene } from './ambition-rocket.js';
+import { createHeartScene } from './ambition-heart.js';
+import { createTreeScene } from './ambition-tree.js';
 import { createAmbitionSteps } from './ambition-step.js';
 import { bodyGeometry, trimGeometry } from './agents.js';
 import { askSwoop } from './swoop.js';
@@ -151,7 +153,8 @@ const EYES_Y = 0.8;            // the height of a standing person's eyes, for a 
 // A standing person's bounds (metres) for screen tests, with room for a lean or a reaching arm:
 // half-width and height.
 const BODY_BOX = { r: 0.45, h: 1.3 };
-// Incident responders stand at least `apart` metres from each other, off every chair by `seatClear`,
+// Incident responders stand at least `apart` metres from each other, off every chair by `seatClear`, out of
+// the way of anyone getting up from a desk,
 // never within `hideAcross` of the line to the camera from a seated lead or another responder closer
 // than `hideAlong`, nearest the hub and then (weighted by `sideWeight`) nearest where they come from, a
 // place behind a column costing `columnCost` metres more and one with their back to the camera up to
@@ -262,8 +265,9 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     traceLine(r.id, what, { from: tempLabel(old), to: tempLabel(v), by });
   }
 
+  const characterOf = (s) => createCharacter(s.appearance, ROLE_COLORS[s.role], { role: s.role, seed: s.id, voice: s.voice?.set, wardrobe: wardrobeEra(lastState) });
   function makeRec(s) {
-    const char = createCharacter(s.appearance, ROLE_COLORS[s.role], { role: s.role, seed: s.id, voice: s.voice?.set, wardrobe: wardrobeEra(lastState) });
+    const char = characterOf(s);
     if (!charShadows) char.setShadows(false);
     char.pickProxy.userData.staffId = s.id;
     group.add(char.root);
@@ -1597,7 +1601,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     if (!e.notable) return;
     const seller = e.boxed ? boxSeller(e) : e.sellerId && recs.get(e.sellerId);
     if (!dealReady(seller)) return;
-    if (spotlights.current() || standup || incentives.party || incentives.dance) return;
+    if (spotlights.current() || standup || incentives.on) return;
     const turn = (r, yaw) => {
       const d = Math.atan2(Math.sin(yaw - r.goal.yaw), Math.cos(yaw - r.goal.yaw));
       return r.goal.yaw + Math.max(-DEAL.turnLimit, Math.min(DEAL.turnLimit, d));
@@ -1635,7 +1639,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   }
 
   const officeGrowth = createOfficeGrowth({ recs, labels, parent: group, low,
-    blocked: () => !!(spotlights.current() || standup || incentives.party || incentives.dance || lastState?.pendingDecision || lastState?.chatPrompts?.some(c => !c.resolved && c.stage)),
+    blocked: () => !!(spotlights.current() || standup || incentives.on || lastState?.pendingDecision || lastState?.chatPrompts?.some(c => !c.resolved && c.stage)),
     ready: (r, medium) => !growth.has(r.id) && !r.hidden && !r.goal?.hidden && r.char.root.visible && r.mode === 'placed' && !r.temp && !r.path.length && r.staff.mood !== 'away' && r.staff.mood !== 'burnout' && onScreen(r) && (!medium || roomToCelebrate(r)),
     faceToward: (r, star, seconds) => {
       let yaw = star ? Math.atan2(star.pos.x - r.pos.x, star.pos.z - r.pos.z) : (rig?.yaw ?? Math.PI / 4);
@@ -1650,7 +1654,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   // A free meeting chair for the ai_interview moment, or null when there is none or another moment,
   // a standup or a decision has the office (the beat is then dropped and the hire walks in as usual).
   function interviewSeat() {
-    if (spotlights.current() || standup || incentives.party || incentives.dance || lastState?.pendingDecision || interview.active) return null;
+    if (spotlights.current() || standup || incentives.on || lastState?.pendingDecision || interview.active) return null;
     // Free chairs, three-quarter away from the camera first: the laptop ahead of the sitter then
     // shows its screen to the camera, and the sitter turns to it in profile.
     const cam = rig?.yaw ?? Math.PI / 4;
@@ -1661,12 +1665,17 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   const growth = createGrowthMoments();
   let growthGlow = null;
   let growthCast = [];
+  // Seconds until someone with no open floor in view near them looks again.
+  const GROWTH_RETRY_S = 1;
   function startGrowth() {
-    if (spotlights.current() || standup || incentives.party || incentives.dance) return;
+    if (spotlights.current() || standup || incentives.on) return;
     let spot;
     const beat = growth.take((id) => {
       const r = recs.get(id);
-      return r && !r.hidden && !r.goal?.hidden && !r.temp && !r.path.length && !!(spot = moments.growthSpot(r));
+      if (!r || r.hidden || r.goal?.hidden || r.temp || r.path.length || (r.growthRetry ?? 0) > playTime) return false;
+      spot = moments.growthSpot(r);
+      if (!spot) r.growthRetry = playTime + GROWTH_RETRY_S;
+      return !!spot;
     });
     if (!beat) return;
     if (!growthGlow) {
@@ -2019,9 +2028,11 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     });
   }
   // The tests a standing place passes, by name (for the spot search's diagnostics): clear of
-  // furniture, `apart` from `places`, off every chair, and hiding nobody gathered (the seated lead, if
-  // any, or anyone at `places`) nor hidden by them.
-  function spotTests(lead, places) {
+  // furniture, `apart` from `places`, off every chair, out of the way of anyone else getting up from their
+  // desk, and hiding nobody gathered (the seated lead, if any, or anyone at `places`) nor hidden by them.
+  // `r` is who the place is for, when that is known.
+  function spotTests(lead, places, r = null) {
+    let exits = null;
     const yaw = rig?.yaw ?? Math.PI / 4, cx = Math.sin(yaw), cz = Math.cos(yaw);
     const hides = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z, along = dx * cx + dz * cz; return along > 0 && along < RESPOND.hideAlong && Math.abs(dx * cz - dz * cx) < RESPOND.hideAcross; };
     return {
@@ -2030,10 +2041,26 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       roomy: (q) => office.nav().room(q.x, q.z) >= HEAD_LEAN_M,
       apart: (q) => !places.some((p) => Math.hypot(p.x - q.x, p.z - q.z) < RESPOND.apart),
       seats: (q) => !office.current.desks.some((d) => Math.hypot(d.seat.x - q.x, d.seat.z - q.z) < RESPOND.seatClear),
+      wayOut: (q) => !(exits ??= waysOut(lead, r)).some(([a, b]) => segDist(q, a, b) < PERSON_GAP),
       unhidden: (q) => !(lead && hides(q, lead)) && !places.some((p) => hides(q, p) || hides(p, q)),
     };
   }
-  const SPOT_NEEDS = ['clear', 'roomy', 'apart', 'seats', 'unhidden'];
+  // The way from each desk chair to the floor behind it, for those who sit there and aren't at the incident:
+  // from the chair there is no way round somebody standing in it.
+  let exitCache = null;
+  function waysOut(lead, except) {
+    if (exitCache?.cur !== office.current || exitCache.v !== office.navVersion) exitCache = { cur: office.current, v: office.navVersion, at: new Map() };
+    const out = [];
+    for (const r of recs.values()) {
+      const g = r.goal;
+      if (r === except || !g?.seated || g.hidden || r.hidden || r.temp?.respond || lead && g.x === lead.x && g.z === lead.z) continue;
+      const key = `${g.x},${g.z},${g.yaw}`;
+      if (!exitCache.at.has(key)) exitCache.at.set(key, [{ x: g.x, z: g.z }, seatApproach(g)]);
+      out.push(exitCache.at.get(key));
+    }
+    return out;
+  }
+  const SPOT_NEEDS = ['clear', 'roomy', 'apart', 'seats', 'wayOut', 'unhidden'];
   function spotFree(q, lead, places) {
     const t = spotTests(lead, places);
     return SPOT_NEEDS.every((k) => t[k](q));
@@ -2049,7 +2076,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     const spot = pickSpot(c, {
       ring: { radii: SPOT_RADII[h.kind], count: 16 },
       needs: [...SPOT_NEEDS, 'inView'],
-      checks: { ...spotTests(h.kind === 'desk' ? c : null, places), inView: (q) => moments.inView(q, { body: true, walls: true }) },
+      checks: { ...spotTests(h.kind === 'desk' ? c : null, places, r), inView: (q) => moments.inView(q, { body: true, walls: true }) },
       score: (q) => Math.hypot(q.x - c.x, q.z - c.z) + RESPOND.sideWeight * Math.hypot(q.x - r.pos.x, q.z - r.pos.z) + (columnFront(q) ? RESPOND.columnCost : 0)
         // Side on to the camera rather than with their back to it.
         + RESPOND.backCost * Math.max(0, -Math.cos(Math.atan2(aim.x - q.x, aim.z - q.z) - (rig?.yaw ?? Math.PI / 4))),
@@ -2105,8 +2132,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       paceRetry = playTime + RESPOND.retry;
       const free = nearestFew(Infinity).filter((x) => !x.temp && !named.includes(x.id) && !crew.includes(x.id));
       r = free.find((x) => x.staff.founder) ?? free[0];
-      const c = hubAt(), places = r ? rackPlaces(r) : [], tests = spotTests(null, places);
-      const ends = r ? [...spotRing(c, { radii: RESPOND.paceRadii, count: 20 })].filter((q) => ['clear', 'roomy', 'apart', 'seats'].every((k) => tests[k](q)) && moments.inView(q, { body: true, walls: true })) : [];
+      const c = hubAt(), places = r ? rackPlaces(r) : [], tests = spotTests(null, places, r);
+      const ends = r ? [...spotRing(c, { radii: RESPOND.paceRadii, count: 20 })].filter((q) => ['clear', 'roomy', 'apart', 'seats', 'wayOut'].every((k) => tests[k](q)) && moments.inView(q, { body: true, walls: true })) : [];
       const open = (a, b) => { for (let i = 1; i < 6; i++) { const q = { x: a.x + (b.x - a.x) * i / 6, z: a.z + (b.z - a.z) * i / 6 }; if (!tests.clear(q) || !tests.apart(q)) return false; } return true; };
       // As long a stretch as fits, near the others and not in front of them, nor behind a column.
       const cost = new Map(ends.map((q) => [q, Math.hypot(q.x - c.x, q.z - c.z) * 0.3 + (tests.unhidden(q) ? 0 : 0.8) + (columnFront(q) ? RESPOND.columnCost : 0)]));
@@ -2279,7 +2306,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   });
   const checkAt = new THREE.Object3D();
   // Whether nothing but an everyday standup has the floor.
-  const floorFree = () => !(spotlights.current() || incentives.party || incentives.dance || incidents.active || launches.active || training.debug || growthScenes.active || askSwoop('filming')
+  const floorFree = () => !(spotlights.current() || incentives.on || incidents.active || launches.active || training.debug || growthScenes.active || askSwoop('filming')
     || lastState?.pendingDecision || lastState?.gameOver || lastState?.chatPrompts?.some((c) => !c.resolved && c.stage));
   const million = createMillion({
     office, recs, walkTo, parent: group, spotlights, busy: (r) => !!r.temp, sinceStaged: () => playTime - stagedAt,
@@ -2292,7 +2319,11 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   });
   const ambition = createAmbitionScenes({
     office, recs, walkTo, parent: group, spotlights, busy: (r) => !!r.temp, sinceStaged: () => playTime - stagedAt,
-    scenes: { growth: createRocketScene({ parent: group, low, agent: () => ({ body: bodyGeometry(low()), trim: trimGeometry(low()) }) }) },
+    scenes: {
+      craft: createHeartScene({ parent: group }),
+      growth: createRocketScene({ parent: group, low, agent: () => ({ body: bodyGeometry(low()), trim: trimGeometry(low()) }) }),
+      people: createTreeScene({ parent: group, copy: ({ staff: s }) => characterOf(s) }),
+    },
     getYaw: () => rig?.yaw ?? Math.PI / 4,
     clear: () => !standup && floorFree(),
     makeWay: () => { if (floorFree()) cutStandup(); },
@@ -2893,7 +2924,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     // While a new office lowers in, its people come with it (and are hidden before it appears).
     const sy = office.shellY;
     if (sy === null) c.root.visible = false;
-    else if (!r.hidden) { c.root.visible = true; c.root.position.y += sy; }
+    else if (!r.hidden) { c.root.visible = !r.offstage; c.root.position.y += sy; }   // offstage: out of sight for a closing scene (ambition-scene.js)
     c.setHeadSteady(r.temp?.moment);
     c.update(dt);
   }
@@ -3390,7 +3421,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       // visitors and the moment camera. Everything else holds still.
       const staging = momentsToo && !!lastState?.pendingDecision;
       if (staging) {
-        if (incentives.party || incentives.dance) incentives.update(dt);
+        if (incentives.on) incentives.update(dt);
         moments.update(dt, lastState); momentCam.update(dt);
       }
       // Nothing else advances, but everyone is still drawn where they are (new arrivals included).
@@ -3451,6 +3482,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     training.posed();
     growthScenes.posed();
     million.posed();
+    ambition.posed();
     announceFaces();
     for (let i = leavers.length - 1; i >= 0; i--) {
       if (!updateLeaver(leavers[i], dt)) { disposeRec(leavers[i]); leavers.splice(i, 1); }

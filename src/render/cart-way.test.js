@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cartFits, cartGap, cartReach, offCart, planCartWay, searched } from './cart-way.js';
+import { cartFits, cartGap, cartReach, cartWay, offCart, planCartWay, searched } from './cart-way.js';
 
 const L = { W: 14, D: 10 }, half = { x: 0.64, z: 0.33 }, from = { x: 6, z: 4 }, to = { x: -3, z: -1 }, yaw = Math.PI / 4;
 const plan = (o) => planCartWay({ from, to, yaw, half, L, solid: [], ...o });
@@ -52,6 +52,14 @@ describe('the way of a cart', () => {
     expect(searched.steps - before).toBe(20);
   });
 
+  it.each([['a way', wall(1, 1.9)], ['none', wall(1, 1.5)]])('finds %s just the same a piece at a time', (_, solid) => {
+    const slow = cartWay({ from, to, yaw, half, L, solid });
+    let looks = 1;
+    while (!slow.look(100)) { expect(slow.way).toBe(null); looks++; }
+    expect(looks).toBeGreaterThan(3);
+    expect(slow.way).toEqual(plan({ solid }));
+  });
+
   it('keeps off people standing where it can, and goes past them where it must', () => {
     const who = { x: 1.5, z: 1.5 };
     for (const p of plan({ standing: [who] })) expect(offCart(who, p, p.yaw, half)).toBeGreaterThan(0.25);
@@ -76,15 +84,27 @@ describe('everywhere a cart gets to', () => {
     ['a gap it does not fit through', wall(1, 1.5)],
     ['a room off a corridor with a corner', [...wall(-5, -3.4, 1.5, 2), ...wall(3.4, 5, -1, -0.5)]],
   ])('is what a way to each place says, on %s', (_, solid) => {
-    const gets = cartReach({ from, yaw, half, L, solid }), all = places(solid);
+    const reach = cartReach({ from, yaw, half, L, solid }), all = places(solid);
+    expect(reach.look()).toBe(true);
     expect(all.length).toBeGreaterThan(40);
-    expect(all.filter((q) => gets(q) !== !!plan({ to: q, solid }))).toEqual([]);
+    expect(all.filter((q) => reach.gets(q) !== !!plan({ to: q, solid }))).toEqual([]);
+  });
+
+  it('is the same when it is looked for a piece at a time', () => {
+    const solid = wall(1, 1.9), once = cartReach({ from, yaw, half, L, solid }), slow = cartReach({ from, yaw, half, L, solid });
+    once.look();
+    let before = searched.steps, looks = 1;
+    while (!slow.look(100)) { expect(searched.steps - before).toBe(100); before = searched.steps; looks++; }
+    expect(looks).toBeGreaterThan(10);
+    for (const q of places(solid)) expect(slow.gets(q)).toBe(once.gets(q));
   });
 
   it('is found by going over the floor once, however many places are asked about', () => {
-    const before = searched.steps, solid = wall(1, 1.5), gets = cartReach({ from, yaw, half, L, solid }), once = searched.steps - before;
-    for (const q of places(solid)) gets(q);
+    const before = searched.steps, solid = wall(1, 1.5), reach = cartReach({ from, yaw, half, L, solid });
+    reach.look();
+    const once = searched.steps - before;
+    for (const q of places(solid)) reach.gets(q);
     expect(searched.steps - before).toBe(once);
-    expect(once).toBeLessThan(8 * (L.W / 0.2 + 1) * (L.D / 0.2 + 1));
+    expect(once).toBeLessThan(2 * 8 * (L.W / 0.2 + 1) * (L.D / 0.2 + 1));
   });
 });

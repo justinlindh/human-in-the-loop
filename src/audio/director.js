@@ -20,9 +20,11 @@
 import { ASSETS, entryFor } from './loader.js';
 import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, ROTATE_BEDS, ERA_EXTRAS, DEAL_CUES, DEAL_BOX, DEAL_GAP_S, musicKey, radioKey, isRadioKey, CROSSFADE_BARS, PAUSE_LOWPASS, PAUSE_GAIN, MOOD,
   VOICE_VARIANTS, VOICE, GROUP_CUES, isFirstLaunch, resignReason, isWarmExit, WORLD, PROP_CUES,
-  MUSIC_NIGHT, MUSIC_NIGHT_SECONDS, isMusicNightDecision, MUSIC_BARS, PLAYLIST_MIN_S, PLAYLIST_LOOKAHEAD_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, MOMENT_HITS, MOMENT_SCENES, SILENT_MOMENTS, AFTER_STINGERS, FOCUS_KEEP, SPOTLIGHT_KEEP, SPOTLIGHT_DEFAULT, OFFICE_PROP_CUES, OFFICE_PROP_LOOPS, FRIDGE_HUM, AGENTS, TRAINING, OFFICE_LANDING_MAX_S, LAUNCH_END_SLACK_S, LAUNCH_STING_AFTER_S, BEADS, RED, OUTAGE_ALARM_S, ROCKET_CUES } from './manifest.js';
+  MUSIC_NIGHT, MUSIC_NIGHT_SECONDS, isMusicNightDecision, MUSIC_BARS, PLAYLIST_MIN_S, PLAYLIST_LOOKAHEAD_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, MOMENT_HITS, MOMENT_SCENES, SILENT_MOMENTS, AFTER_STINGERS, FOCUS_KEEP, SPOTLIGHT_KEEP, SPOTLIGHT_DEFAULT, OFFICE_PROP_CUES, OFFICE_PROP_LOOPS, FRIDGE_HUM, AGENTS, TRAINING, OFFICE_LANDING_MAX_S, LAUNCH_END_SLACK_S, LAUNCH_STING_AFTER_S, BEADS, RED, OUTAGE_ALARM_S, SCENE_CUES } from './manifest.js';
 import { B } from '../sim/balance.js';
-import { ROCKET_BEATS } from '../render/ambition-beats.js';
+import { ROCKET_BEATS, TREE_BEATS } from '../render/ambition-beats.js';
+
+const SCENE_BEATS = { growth: ROCKET_BEATS, people: TREE_BEATS };
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -106,9 +108,9 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
   // The launch being filmed (hitl:launchScene): what its own launch event would have sounded is held
   // here until the hand lands on the button and the arms go up.
   let launch = null;
-  // The rocket's closing scene while it plays (hitl:ambitionScene): when it began, and how many of its
+  // The closing scene while it plays (hitl:ambitionScene): which, when it began, and how many of its
   // sounds have played. Each waits for its beat on frame time, which the scene runs on too.
-  let rocket = null;
+  let scene = null;
   // The end of a run being filmed (hitl:ending): the score screen waits for the shot and sounds its own
   // fanfare or game over as it opens, so the gameOver event stays quiet.
   let ending = false;
@@ -149,13 +151,14 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
     if (state?.outage && hadOutage === false && since >= CUES['sfx.outage'].cooldown && allowed('sfx.outage')) return 'sfx.outage';
     return 'sfx.incident';
   }
-  function rocketDue(t) {
+  function sceneDue(t) {
     const out = [];
-    for (; rocket && rocket.next < ROCKET_CUES.length; rocket.next++) {
-      const [beat, lead, id] = ROCKET_CUES[rocket.next];
-      if (t < rocket.at + ROCKET_BEATS[beat] + lead) break;
+    const cues = scene ? SCENE_CUES[scene.id] : [];
+    for (; scene && scene.next < cues.length; scene.next++) {
+      const [beat, lead, id] = cues[scene.next];
+      if (t < scene.at + SCENE_BEATS[scene.id][beat] + lead) break;
       // The scene's own sounds, so its spotlight never holds them off.
-      out.push(...playCue(id, t, { inMoment: true }).map((c) => ({ ...c, tag: 'rocket' })));
+      out.push(...playCue(id, t, { inMoment: true }).map((c) => ({ ...c, tag: 'scene' })));
     }
     return out;
   }
@@ -560,12 +563,12 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
 
       // A new or loaded game brings a new state object: no moment from the old one can still be playing.
       if (state?.era?.id) dealEra = state.era.id;
-      if (state && state !== lastStateRef) { if (lastStateRef) { momentsOn.clear(); launch = null; alarm = null; lastDeal = null; out.push(...stopTrainLoop()); trainingPreloaded = false; if (repeat) out.push(...dropRepeat()); if (rocket) { rocket = null; out.push({ op: 'stop', tag: 'rocket' }); } } lastStateRef = state; }
+      if (state && state !== lastStateRef) { if (lastStateRef) { momentsOn.clear(); launch = null; alarm = null; lastDeal = null; out.push(...stopTrainLoop()); trainingPreloaded = false; if (repeat) out.push(...dropRepeat()); scene = null; out.push({ op: 'stop', tag: 'scene' }); } lastStateRef = state; }
       if (ctx.title) out.push(...stopTrainLoop());
       // Someone is away on training: decode the scene's sounds before they are wanted.
       if (!trainingPreloaded && state?.staff?.some((p) => p.training)) { trainingPreloaded = true; out.push({ op: 'preload', ids: trainingFiles() }); }
       if (sceneLoop && !momentsOn.has(sceneLoop.key)) out.push(...stopSceneLoop());
-      out.push(...launchDue(state, t), ...rocketDue(t));
+      out.push(...launchDue(state, t), ...sceneDue(t));
       if (Number.isFinite(ctx.speed)) speedNow = Math.max(1, ctx.speed);
       const hold = !!(ctx.menuPause || ctx.decision);
       // Music: title bed on the title screen, else the era's bed. An era change waits for its card.
@@ -771,18 +774,20 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
 
     // hitl:ambitionScene from the renderer. `settled` comes when the last picture stands: at its own time,
     // or early because the player pressed past the scene, which stops what is sounding and drops the rest.
+    // `end`, the ending answered, stops whatever still rings under it.
     ambitionScene(detail, t) {
       if (detail?.phase === 'start') {
-        if (detail.id !== 'growth') return [];
-        rocket = { at: t, next: 0 };
-        return [{ op: 'preload', ids: ROCKET_CUES.flatMap(([, , id]) => CUES[id].files) }];
+        if (!SCENE_CUES[detail.id]) return [];
+        scene = { id: detail.id, at: t, next: 0 };
+        return [{ op: 'preload', ids: SCENE_CUES[detail.id].flatMap(([, , id]) => CUES[id].files) }];
       }
-      if (!rocket) return [];
-      const skipped = t < rocket.at + ROCKET_BEATS.settled - LAUNCH_END_SLACK_S;
+      if (detail?.phase === 'end') { scene = null; return [{ op: 'stop', tag: 'scene' }]; }
+      if (!scene) return [];
+      const skipped = t < scene.at + SCENE_BEATS[scene.id].settled - LAUNCH_END_SLACK_S;
       // Run through, a sound due with this very frame still plays.
-      const due = skipped ? [] : rocketDue(t);
-      rocket = null;
-      return skipped ? [{ op: 'stop', tag: 'rocket' }] : due;
+      const due = skipped ? [] : sceneDue(t);
+      scene = null;
+      return skipped ? [{ op: 'stop', tag: 'scene' }] : due;
     },
 
     // hitl:spotlight from the renderer: a scene starting or ending, whether or not it holds the clock.

@@ -17,6 +17,7 @@ import { readFileSync, rmSync } from 'node:fs';
 import { makeTemp } from '../../scripts/tools/tmp.mjs';
 import { join } from 'node:path';
 import { COVER_MEASURE } from './pose-rules.js';
+import { retriedHere, retryCrash } from '../../scripts/studio/crash-retry.mjs';
 
 const VALUE_FLAGS = new Set(['sweep', 'across', 'measure', 'rows', 'pick', 'json']);
 
@@ -59,15 +60,15 @@ export function cellValue(json, { measure, rows, pick }) {
 
 // One pose.mjs run; `running` holds it until it closes, so a signal can stop it.
 const running = new Set();
-const runOne = (args) => new Promise((resolve) => {
-  const p = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+const runOne = (args) => retryCrash(() => new Promise((resolve) => {
+  const p = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'], env: retriedHere('pose') });
   running.add(p);
   let stdout = '', stderr = '';
   p.stdout.on('data', (d) => { stdout += d; });
   p.stderr.on('data', (d) => { stderr += d; });
-  p.on('error', (e) => { running.delete(p); resolve({ status: -1, stdout, stderr: String(e) }); });
-  p.on('close', (status) => { running.delete(p); resolve({ status, stdout, stderr }); });
-});
+  p.on('error', (e) => { running.delete(p); resolve({ replied: true, result: { status: -1, stdout, stderr: String(e) } }); });
+  p.on('close', (status, signal) => { running.delete(p); resolve({ replied: !signal, signal, stderr, error: `signal ${signal}`, result: { status, stdout, stderr } }); });
+}), 'pose: sweep value');
 
 export async function runSweep(argv, script) {
   const get = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : d; };

@@ -1094,6 +1094,10 @@
    "file": "sfx/rocket_popper.ogg",
    "duration": 0.546
   },
+  "scene_treehouse": {
+   "file": "sfx/scene_treehouse.ogg",
+   "duration": 5.607
+  },
   "deal_bell_preinternet": {
    "file": "sfx/deal_bell_preinternet.ogg",
    "duration": 0.7

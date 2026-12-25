@@ -9,10 +9,16 @@
 //            out (0 or less: still in)
 //   lights   1: on, 0: dark
 //   flame    0..1, how much fire comes out
-// createButtonAgent({ body, trim }) -> { root, button, say(text), press(k), reach(k), dispose }
+// createButtonAgent({ body, trim }, { low }) -> { root, button, say(text), press(k), reach(k), dispose }
 //   a station that holds out a button: body and trim are an agent's own shapes (agents.js), button
 //   where a hand has to land (a point in root's space), press 0..1 how far the button is down, reach
 //   0..1 how far its arm is out.
+// createHeart(parts) -> { root, heart, pixel, gap, filled, row(k, bright, light), dispose }   for 'craft'
+//   root     the whole piece; heart: what turns and beats in it
+//   pixel    a copy of the last one, by its middle, for somebody to carry
+//   gap      where that belongs, a point in heart's space
+//   filled   whether it is there: set it, and one of the two is hidden
+//   row      line k, 0 (the lowest) to 4: bright 0 dull to 1 its own colour; light 0 dark, 1 lit, more for a flash
 
 import * as THREE from 'three';
 import { PALETTE as P } from './palette.js';
@@ -109,11 +115,20 @@ export const REACH = 0.5;            // metres from the agent's middle to the bu
 const TRAY = { y: 0.355 }, FACE = { y: 0.84 + 0.0155, z: -0.03 + 0.0985, w: 0.45, h: 0.29, tilt: -0.16 };
 const CAP = { r: 0.062, h: 0.05, dip: 0.024 };
 
-export function createButtonAgent({ body, trim }) {
+export function createButtonAgent({ body, trim }, { low = false } = {}) {
   const root = new THREE.Group(), white = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
   const tint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, color: new THREE.Color(P.case_teal) });
   root.name = 'ambition_agent';
-  root.add(mesh(body, white), mesh(trim, tint));
+  // One instance each, as the stations are drawn (agents.js): their shader is there already. Not on Low, where
+  // the stations cast no shadow, so that an instance's shadow would need shaders of its own.
+  const shell = [[body, white], [trim, tint]].map(([shape, material]) => {
+    if (low) return mesh(shape, material);
+    const m = new THREE.InstancedMesh(shape, material, 1);
+    m.setColorAt(0, new THREE.Color(1, 1, 1));
+    m.castShadow = m.receiveShadow = true;
+    return m;
+  });
+  root.add(...shell);
   const face = display(FACE.w, FACE.h, { size: 0.6, ink: P.screen_cyan });
   face.plane.rotation.x = FACE.tilt;
   face.plane.position.set(0, FACE.y, FACE.z);
@@ -128,7 +143,37 @@ export function createButtonAgent({ body, trim }) {
   return {
     root, say: face.write, press, reach,
     button: new THREE.Vector3(0, TRAY.y + 0.028 + CAP.h, REACH),
-    dispose() { face.dispose(); white.dispose(); tint.dispose(); body.dispose(); trim.dispose(); },
+    dispose() { face.dispose(); for (const m of shell) m.dispose?.(); white.dispose(); tint.dispose(); body.dispose(); trim.dispose(); },
+  };
+}
+
+const DULL = 0.5, SHINE = 0.34;     // a pixel's own colour before it is lit, and how much of it glows once it is
+// What a colour glows with: the nearer it is to white, the less, or it would burn out next to the others.
+const glowOf = (c) => c.clone().multiplyScalar(1 - 0.85 * Math.min(c.r, c.g, c.b));
+export function createHeart(parts) {
+  const { heart, stage3_last_pixel: last } = parts, root = heart.parent, lines = [];
+  const add = (o, k) => o.traverse((m) => {
+    if (!m.isMesh) return;
+    const shared = m.material, own = shared.clone();
+    own.emissive = glowOf(shared.color);
+    m.material = own;
+    (lines[k] ??= []).push({ own, shared });
+  });
+  const row = (k, bright, light) => { for (const { own, shared } of lines[k]) { own.color.copy(shared.color).multiplyScalar(DULL + (1 - DULL) * bright); own.emissiveIntensity = SHINE * light; } };
+  // The copy is taken from the shared colours, so it is bright from the start.
+  heart.updateWorldMatrix(true, true);
+  const box = new THREE.Box3().setFromObject(last), gap = heart.worldToLocal(box.getCenter(new THREE.Vector3())), pixel = new THREE.Group(), copy = last.clone();
+  copy.position.sub(gap);
+  pixel.add(copy);
+  const bright = [];
+  copy.traverse((m) => { if (m.isMesh) { m.material = m.material.clone(); m.material.emissive = m.material.color.clone(); m.material.emissiveIntensity = SHINE; bright.push(m.material); } });
+  for (let k = 0; k < 5; k++) add(parts[`stage3_row${k + 1}`], k);
+  add(last, 3);
+  return {
+    root, heart, pixel, gap, row,
+    set filled(on) { last.visible = on; pixel.visible = !on; },
+    get filled() { return last.visible; },
+    dispose() { pixel.removeFromParent(); for (const m of [...bright, ...lines.flat().map((l) => l.own)]) m.dispose(); },
   };
 }
 

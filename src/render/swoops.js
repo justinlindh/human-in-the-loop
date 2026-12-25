@@ -25,8 +25,8 @@
 // busy(closing, cardWaits): with cardWaits an open question doesn't count, since its card waits for the shot.
 
 import * as THREE from 'three';
-import { createSwoop, setSwoopAsk, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, y2kShot, offLine, endShot, rocketShot, MOVE, SMASH, GOODBYE, RESTS_S, ALARM, ENDING, Y2K } from './swoop.js';
-import { ROCKET_SHOT as ROCKET } from './ambition-beats.js';
+import { createSwoop, setSwoopAsk, stretches, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, y2kShot, offLine, endShot, rocketShot, heartShot, treeShot, MOVE, SMASH, GOODBYE, RESTS_S, ALARM, ENDING, Y2K } from './swoop.js';
+import { ROCKET_SHOT as ROCKET, HEART_SHOT as HEART, TREE_SHOT as TREE } from './ambition-beats.js';
 import { createSwoopRules } from './swoop-rules.js';
 import { showMarks } from './emotes.js';
 import { solidTester } from './solid-hits.js';
@@ -50,6 +50,19 @@ const OTHERS = 3;            // how many people it tries for the end of a run wh
 const MARKS = [6, 9];       // metres up: under the first the marks over people's heads are hidden, over the second they show
 const GROUND_S = 0.5;        // seconds the ground past the board takes to come in while the camera is at a desk
 const STRIP = { x: 0.84, z: 0.66 };   // where the rocket's cable starts, from its middle (`cable_strip` in its model)
+// The closing scene of each ambition (ambition-scene.js): when the last picture stands and how long the way
+// home takes, and its shot, from { at, yaw, flip, layout, ok, fly }.
+const CLOSING = {
+  craft: { times: HEART, shot: heartShot },
+  growth: {
+    times: ROCKET,
+    shot: ({ at, ...o }) => {
+      const sin = Math.sin(at.yaw), cos = Math.cos(at.yaw);
+      return rocketShot({ at, strip: { x: at.x + cos * STRIP.x + sin * STRIP.z, z: at.z + cos * STRIP.z - sin * STRIP.x }, ...o });
+    },
+  },
+  people: { times: TREE, shot: treeShot },
+};
 const THUMP = 0.022, BLOW = 0.012, JOLT = 0.01;   // how hard a landing, a bat and an alarm knock the camera
 
 // The player's settings (hitl:cameraSettings): swoops on or off; without that setting, off for anyone
@@ -83,7 +96,10 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   }
 
   // steered: whether the player has just moved the view themselves counts against it.
-  const free = (closing = false, cardWaits = false, steered = true) => swoopsOn() && !swoop.active && !busy(closing, cardWaits) && !rig.dragging && (!steered || performance.now() - rig.lastInput >= HANDS_OFF_MS);
+  const taken = (closing = false, cardWaits = false, steered = true) => (!swoopsOn() ? 'camera off' : swoop.active ? `filming ${swoop.kind}` : busy(closing, cardWaits) ? 'player busy'
+    : rig.dragging || (steered && performance.now() - rig.lastInput < HANDS_OFF_MS) ? 'player steering' : null);
+  const free = (...how) => !taken(...how);
+  const HOW = (kind) => [kind === 'growth_scene', kind === 'first_alarm', kind !== 'y2k'];   // how each kind of shot asks taken()
 
   // skipped: false when it ran its course, 'press' when the player ended it, true when something else did.
   function onEnd(kind, skipped) {
@@ -213,9 +229,14 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   }
   // fly(keys, from, to): the camera touches nothing on that stretch of a shot, in seconds (all of it by
   // default). clear() is a sight(); floor as swoop.play has it. The way is taken as the few straight
-  // lines it is nearly made of, each tested through the middle of the lens and at its edges.
+  // lines it is nearly made of, each tested through the middle of the lens and at its edges. What is
+  // between the two sides of a cut isn't on it.
   function flight(clear, floor = -Infinity) {
-    return (keys, from = 0, to = keys.at(-1).t) => {
+    const flies = leg(clear, floor);
+    return (keys, from = 0, to = keys.at(-1).t) => stretches(keys, from, to).every(([a, b]) => flies(keys, a, b));
+  }
+  function leg(clear, floor) {
+    return (keys, from, to) => {
       const n = Math.max(1, Math.ceil((to - from) * 30));
       const way = swoop.along(keys, Array.from({ length: n + 1 }, (_, i) => from + ((to - from) * i) / n)).map(({ pos: [x, y, z] }) => [x, Math.max(floor, y), z]);
       const straight = (a, b) => {
@@ -300,35 +321,37 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // it is over. The last seconds of 1999 have everybody lined up for the camera, which comes however lately
   // the player turned the view. 'sight' is for finding a spot the camera will see (`without`: past that
   // piece of furniture), and 'filming' is whether some other moment has the camera. The closing scene of an
-  // ambition asks with `plan` whether it may be filmed at all, and with a `layout` too, how well that one
+  // ambition (`id`) asks with `plan` whether it may be filmed at all, and with a `layout` too, how well that one
   // can be: { well, keys }, well from 1 to 3, the best, or null for not at all; `strict` asks for a way that
   // doesn't pass through a pillar either. `at` is where the piece stands: { group, x, z, yaw }. It hands the
   // keys back when it starts, and they are flown if the way is still clear.
-  // For the first of the worst incidents it is { who }: which of `stars` it films.
-  setSwoopAsk((kind, { c, bat, hits = [], seat, screen, head, facing, heads = [], marks = [], thing = null, stars = [], clock, rotY, row, plan = false, strict = false, keys: given, ended = false, at = null, yaw = 0, flip = 1, layout, without = null } = {}) => {
+  // For the first of the worst incidents it is { who }: which of `stars` it films. 'why' is what keeps the
+  // camera from a shot `of` a kind before any place is tried, or null.
+  setSwoopAsk((kind, { id, c, bat, hits = [], seat, screen, head, facing, heads = [], marks = [], thing = null, stars = [], clock, rotY, row, plan = false, strict = false, keys: given, ended = false, at = null, yaw = 0, flip = 1, layout, without = null, of = null } = {}) => {
     if (kind === 'sight') return sight(null, true, without);
     if (kind === 'filming') return swoop.active && swoop.kind !== 'training';
+    if (kind === 'why') return taken(...HOW(of)) ?? rules.why(of);
     const own = kind === 'training' || kind === 'growth_scene';
     if (own && ended) return swoop.kind === kind ? swoop.cancel() : false;
     if (kind === 'ambition') {
-      if (ended) return swoop.kind === kind && (swoop.home(ROCKET.home) || swoop.cancel());
-      if (!(plan ? swoopsOn() : free(false, false, false)) || !rules.want(kind)) return null;
+      const scene = CLOSING[id];
+      if (ended) return swoop.kind === kind && ((scene && swoop.home(scene.times.home)) || swoop.cancel());
+      if (!scene || !(plan ? swoopsOn() : free(false, false, false)) || !rules.want(kind)) return null;
       if (plan && !layout) return true;
       // The piece is what it looks at, so it is only in the way of the flight.
       const clear = sight(), past = sight(null, true, at.group), ok = remember((p, q) => past(p, q, -0.25));
-      const [sin, cos] = [Math.sin(at.yaw), Math.cos(at.yaw)], strip = { x: at.x + cos * STRIP.x + sin * STRIP.z, z: at.z + cos * STRIP.z - sin * STRIP.x };
-      const film = (fly) => rocketShot({ at, strip, yaw, flip, layout, ok, fly });
+      const film = (fly) => scene.shot({ at, yaw, flip, layout, ok, fly });
       if (plan) {
         const s = strict ? film(flight(clear)) : clearest(film, clear);
         return s && { well: 1 + s.tidy, keys: s.keys };
       }
-      const kept = given && flight(clear)(given, 0, ROCKET.settle);
+      const kept = given && flight(clear)(given, 0, scene.times.settle);
       if (kept) way = 'clear';
       const s = kept ? { keys: given } : clearest(film, clear);
-      return s &&swoop.play(kind, s.keys, { settle: ROCKET.settle, beats: hits.map(([t, amp]) => ({ t, amp: amp * JOLT })) }) ? {} : null;
+      return s && swoop.play(kind, s.keys, { settle: scene.times.settle, beats: hits.map(([t, amp]) => ({ t, amp: amp * JOLT })) }) ? {} : null;
     }
     if (kind === 'y2k' && plan) return swoopsOn() && rules.want(kind);
-    if (!free(kind === 'growth_scene', kind === 'first_alarm', kind !== 'y2k')) return null;
+    if (!free(...HOW(kind))) return null;
     if (own) return rules.want(kind) ? plan || swoop.play(kind, given) || null : null;
     if (kind === 'launch' || kind === 'launch_again') {
       if (!rules.want(kind)) return null;
@@ -386,7 +409,8 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // playDt: 0 while the game is paused. Midnight waits for the player to come back, and its camera with it.
   function step(dt, playDt = dt) {
     rules.tick(playDt);
-    if (getStaff()?.spotlights.current?.()) rules.scene();
+    const staged = getStaff()?.spotlights.current?.();
+    if (staged) rules.scene(staged.kind);
     // A question can come up in the week the run ends: it waits behind the score, so the ending plays on.
     // An incident can bring its question with it: that waits for the close-up too.
     // The ending of an ambition opens over its last picture.
@@ -410,7 +434,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     cancel: () => swoop.cancel(true),
     get kind() { return swoop.kind; },
     // Something big happened that no spotlight shows (an incident).
-    scene: rules.scene,
+    scene: () => rules.scene(),
     spotlight: (s) => (s && swoop.active ? { ...s, holds: true } : s),
     dispose() { setSwoopAsk(null); swoop.cancel(true); },
     camera: swoop.camera,

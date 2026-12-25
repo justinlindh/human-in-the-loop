@@ -3,6 +3,7 @@ import { spotDebug } from './spots.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { createSceneGraph } from './scene.js';
 import { createCameraRig } from './camera.js';
+import { createGoTo } from './go-to.js';
 import { createLighting, createBackdrop } from './lighting.js';
 import { createReflections } from './reflections.js';
 import { loadSurfaces } from './surfaces.js';
@@ -121,6 +122,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
 
   const { scene, office: debugRoot } = createSceneGraph();
   const rig = createCameraRig(canvas);
+  const goTo = createGoTo(rig, (id) => staff?.positionOf(id));
   const lighting = createLighting(scene, { shadowSize: q === 'low' ? 1024 : 2048 });
   const reflections = createReflections(renderer, scene, lighting.env);
   reflections.setQuality(q);
@@ -620,8 +622,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     // frame: what else moves the picture (see the rig's `drawn`).
     view() { const t = rig.target; return { x: t.x, y: t.y, z: t.z, zoom: rig.zoom, officeScale: rig.officeScale, zoomMax: rig.zoomMax, frame: rig.drawn }; },
     focusStaff(id) {
-      const p = staff?.positionOf(id);
-      if (p) rig.focus({ x: p.x, y: 0.6, z: p.z }, 1.9);
+      goTo.go(id);
     },
     // "Show me" for a step of what the company is for: over to its piece, which grows again as people cheer
     // (ambition-step.js). false when there is none in the office.
@@ -636,6 +637,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       const t0 = performance.now();
       renderer.info.reset();
       rig.update(dt);
+      goTo.step(dt);
       const inside = fp.step(dt);
       const flying = !inside && fly.step(dt);
       const swooping = swoops.step(dt, speedZero || menuPaused ? 0 : dt);

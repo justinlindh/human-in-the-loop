@@ -166,6 +166,7 @@ Meter beads and moulded buttons, mono, trimmed short and dry:
 | `sfx/rocket_powerdown.ogg` | freesound.org 'Power Cord Unplug 1_2' by Joao_Janz (https://freesound.org/people/Joao_Janz/sounds/477641/), then 'Vacuum Cleaner' by AO-SoundPawz (https://freesound.org/people/AO-SoundPawz/sounds/542149/) switching off, both CC0 1.0, trimmed, filtered and faded |
 | `sfx/rocket_thud.ogg` | freesound.org 'Box Falling Down' by danlucaz, CC0 1.0 (https://freesound.org/people/danlucaz/sounds/500283/), trimmed |
 | `sfx/rocket_popper.ogg` | freesound.org 'partypopper.flac' by Streety, CC0 1.0 (https://freesound.org/people/Streety/sounds/26349/), trimmed |
+| `sfx/scene_treehouse.ogg` | the treehouse's closing scene, mixed from freesound.org recordings, all CC0 1.0: 'Woodblock-soft' by hollandm (https://freesound.org/people/hollandm/sounds/692828/), 'giggle4' by Reitanna (https://freesound.org/people/Reitanna/sounds/235165/), a short chuckle by amoyssiadis (https://freesound.org/people/amoyssiadis/sounds/397673/), 'Creaking Floorboards 13' by qubodup (https://freesound.org/people/qubodup/sounds/802595/), 'LeavesRustlingFast07' by falcospizaetus (https://freesound.org/people/falcospizaetus/sounds/489941/), 'Popping Cork' by milcahrawr (https://freesound.org/people/milcahrawr/sounds/622150/) and 'partypopper.flac' by Streety (https://freesound.org/people/Streety/sounds/26349/) |
 
 The three period chat pings are original synthesis (no samples), mono, with a soft high shelf and peaks at or below -3 dBFS, released CC0 by the project:
 
