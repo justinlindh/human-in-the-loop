@@ -37,6 +37,7 @@ describe('launch cards', () => {
     const { layer, p } = setup();
     p.queueLaunch(1);
     p.update(state());
+    pTick(PRESS_GUARD_MS + 10);
     const button = layer.querySelector('.modal button');
     const press = (target) => { const e = { key: 'Enter', code: 'Enter', target, preventDefault: vi.fn() }; p.onKey(e); return e; };
     expect(press(button).preventDefault).not.toHaveBeenCalled();
@@ -199,6 +200,13 @@ describe('launch cards', () => {
     p.update(s);
     const card = () => layer.querySelector('.modal.launch');
     expect(card().classList.contains('fresh')).toBe(true);
+    const keys = [['Enter', 'Enter'], [' ', 'Space'], ['Escape', 'Escape']];
+    for (const [key, code] of keys) for (const target of [document.body, layer.querySelector('.btn.go')]) {
+      const e = { key, code, target, preventDefault: vi.fn() };
+      expect(p.onKey(e)).toBe(true);
+      expect(e.preventDefault).toHaveBeenCalled();
+      expect(card()).not.toBeNull();
+    }
     pTick(PRESS_GUARD_MS + 10);
     expect(card().classList.contains('fresh')).toBe(false);
     layer.querySelector('.btn.go').click();

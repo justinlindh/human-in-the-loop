@@ -474,6 +474,8 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
       return true;
     }
     if (launch) {
+      // A card that takes no press takes no key either, a focused button's included.
+      if (backdrop.querySelector('.modal.launch.fresh')) { e.preventDefault(); return true; }
       // Enter or Space on a focused button presses that button, not the card's way out.
       if ((e.key === 'Enter' || e.code === 'Space') && backdrop.contains(e.target?.closest?.('button'))) return true;
       if (e.key === 'Enter' || e.code === 'Space' || e.key === 'Escape' || e.key === '1') { e.preventDefault(); closeLaunch(); }
@@ -490,5 +492,5 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     return false;
   }
 
-  return { update, onKey, queueLaunch, openLaunch, openLetter, reset, missed,get open() { return !!shown || !!launch || !!letter; }, get launchOpen() { return !!launch; }, get letterOpen() { return !!letter; } };
+  return { update, onKey, queueLaunch, openLaunch, openLetter, reset, missed, get open() { return !!shown || !!launch || !!letter; }, get launchOpen() { return !!launch; }, get letterOpen() { return !!letter; } };
 }
