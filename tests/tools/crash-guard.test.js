@@ -81,6 +81,16 @@ describe('crash-retry.mjs as a command', () => {
     for (const args of [[], ['--'], ['x.mjs'], ['--nope', '--', 'x.mjs']]) expect(cli(...args).status).toBe(2);
   });
 
+  it('guards a tool once, and again in a run of itself that it starts', () => {
+    const script = [
+      `import { guardCrash } from ${JSON.stringify(CLI)};`,
+      "await guardCrash('t');",
+      "console.log(`mark ${process.env.HITL_CRASH_GUARD ?? 'none'}`);",
+    ].join('\n');
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', env: { ...process.env, HITL_CRASH_GUARD: '' } });
+    expect([r.status, r.stdout]).toEqual([0, 'mark none\n']);
+  });
+
   it('passes a stop signal on and ends by it', async () => {
     const p = spawn(process.execPath, [CLI, '--', '-e', 'console.log("up"); setInterval(() => {}, 1000)'], { stdio: ['ignore', 'pipe', 'pipe'] });
     await new Promise((r) => p.stdout.once('data', r));

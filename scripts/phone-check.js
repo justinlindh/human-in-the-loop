@@ -56,6 +56,7 @@ import { chromium, devices } from 'playwright';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { glMode, holdRenderLock, launchChromium } from './lib/gl.js';
+import { guardCrash } from './studio/crash-retry.mjs';
 import { graphBase, graphPassedAt, recordGraphPass, requestedFiles } from '../blender/checks/cache.mjs';
 
 function parseArgs(argv) {
@@ -166,6 +167,7 @@ if (passedAt) {
 }
 const requested = new Set();
 holdRenderLock(GL);
+await guardCrash('phone-check');
 
 // With __strictAudio set, the page's AudioContext acts like iOS Safari's: it starts or resumes only
 // inside a pointerup, touchend, click or keydown.

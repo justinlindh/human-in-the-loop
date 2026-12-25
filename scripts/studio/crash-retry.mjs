@@ -94,7 +94,9 @@ function finish(end) {
 // runs the tool again as a child and exits as that ends; in the child it returns at once. A process whose
 // parent talks to it over IPC is left alone: that parent has a retry of its own.
 export async function guardCrash(name, { env = process.env } = {}) {
-  if (env[GUARDED] === name || process.send) return;
+  // The mark is for this process only: a run of the same tool that it starts guards itself.
+  if (env[GUARDED] === name) { delete env[GUARDED]; return; }
+  if (process.send) return;
   finish(await runNode([...process.execArgv, ...process.argv.slice(1)], name, { env }));
 }
 
