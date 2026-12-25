@@ -11,6 +11,8 @@
 #       command runs it holds a shared lock on timing.lock in HITL_LOCK_DIR (~/.cache/hitl-ci).
 # Quiet means fewer than HITL_WAIT_BUSY cores busy (default: three quarters of them). It says on stderr how
 # long it waited. With a command, the exit status is the command's. Bad usage exits 2.
+# A look that reads nothing, or counters that did not move, says nothing about the load: it looks again, as
+# on a busy machine. Only where the stat file cannot be read at all does it run without waiting.
 # Env: HITL_WAIT_POLL (seconds between looks, 15), HITL_WAIT_SAMPLE (seconds each look measures, 2),
 # HITL_WAIT_SAY (seconds between --timing notices, 600), HITL_WAIT_STAT (file read for /proc/stat).
 set -uo pipefail
@@ -47,22 +49,29 @@ look() {
 }
 
 t0=$SECONDS; said=0; next=$say
-while look; do
-  limit="${HITL_WAIT_BUSY:-$(( (cores * 3 + 3) / 4 ))}"
-  [ "$busy" -ge "$limit" ] || break
+while :; do
+  if look; then
+    limit="${HITL_WAIT_BUSY:-$(( (cores * 3 + 3) / 4 ))}"
+    [ "$busy" -ge "$limit" ] || break
+    now="$busy of $cores cores busy"; still="still $now"; goal="waiting for under $limit"
+  elif [ -r "$stat" ]; then
+    now="no reading of the busy cores"; still="$now"; goal="looking again"
+  else
+    break
+  fi
   waited=$((SECONDS - t0))
   if [ "$waited" -ge "$max" ]; then
     if [ "$timing" = 1 ]; then
-      echo "wait-quiet: still $busy of $cores cores busy after ${waited}s, so the timing run did not start. Run it when the machine is quiet, or set --max or HITL_WAIT_MAX to queue longer." >&2
+      echo "wait-quiet: $still after ${waited}s, so the timing run did not start. Run it when the machine is quiet, or set --max or HITL_WAIT_MAX to queue longer." >&2
       exit 75
     fi
-    echo "wait-quiet: still $busy of $cores cores busy after ${waited}s; going ahead" >&2
+    echo "wait-quiet: $still after ${waited}s; going ahead" >&2
     break
   fi
   if [ $said = 0 ]; then
-    echo "wait-quiet: $busy of $cores cores busy, waiting for under $limit" >&2; said=1
+    echo "wait-quiet: $now, $goal" >&2; said=1
   elif [ "$timing" = 1 ] && [ "$waited" -ge "$next" ]; then
-    echo "wait-quiet: still waiting after ${waited}s ($busy of $cores cores busy)" >&2; next=$((next + say))
+    echo "wait-quiet: still waiting after ${waited}s ($now)" >&2; next=$((next + say))
   fi
   sleep "$poll"
 done

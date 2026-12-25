@@ -130,7 +130,7 @@ describe.concurrent('studio clip', () => {
         const p = new EventEmitter();
         p.stderr = new EventEmitter();
         p.kill = () => {};
-        queueMicrotask(() => { if (end.reply) p.emit('message', end.reply); p.emit('exit', end.signal ? null : 0, end.signal ?? null); });
+        queueMicrotask(() => { if (end.reply) p.emit('message', end.reply); p.emit('close', end.signal ? null : 0, end.signal ?? null); });
         return p;
       };
       const got = await runGroups({ groups: ['seats'], jobs: 1, start, warn: (l) => warned.push(l) });
