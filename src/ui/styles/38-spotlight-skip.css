@@ -6,7 +6,3 @@
 .hitl .moment-cap.spot .mcap-skip { display: inline-flex; }
 .hitl .moment-cap.bare { padding: 0.3em; background: transparent; box-shadow: none; }
 .hitl .moment-cap:not(.show) .mcap-skip { pointer-events: none; }
-/* Skip on its own sits at the foot of a wide window, under the shot, whatever stands in the corners. */
-@media (min-width: 900px) and (min-height: 501px) {
-  .hitl.has-hud .moment-cap.spot.bare { bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); }
-}

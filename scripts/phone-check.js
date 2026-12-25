@@ -1394,7 +1394,7 @@ const CHECKS = {
       const H = window.__HITL;
       if (H.state.pendingDecision) H.dispatch({ type: 'resolveDecision', choice: 0 });
     });
-    const sizes = touchy ? [{ width: 390, height: 844 }, { width: 844, height: 390 }]
+    const sizes = touchy ? [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 320, height: 568 }, { width: 667, height: 375 }, { width: 768, height: 1024 }]
       : [{ width: 1920, height: 1080 }, { width: 1280, height: 800 }, { width: 1024, height: 640 }];
     for (const size of sizes) {
       await page.setViewportSize(size);
@@ -1421,11 +1421,12 @@ const CHECKS = {
       for (const drawer of [false, true]) {
         await page.evaluate((open) => { if (open) window.__HITL_UI.openStaff(window.__HITL.state.staff[0].id); else window.__HITL_UI.closeAll?.(); }, drawer);
         if (!drawer) await page.keyboard.press('Escape');
-        for (const kind of ['launch', 'outage', 'training']) {
+        // The last has no line, so Skip stands alone.
+        for (const kind of ['launch', 'outage', 'training', 'visitor']) {
           const where = `${size.width}x${size.height} ${kind}${drawer ? ' with the drawer' : ''}`;
           await page.evaluate((k) => {
             const r = window.__HITL.controls.renderer;
-            const spot = { kind: k, key: `check-${k}-${Math.random()}`, caption: 'A scene is playing, with a line long enough to wrap', holds: false };
+            const spot = { kind: k, key: `check-${k}-${Math.random()}`, caption: k === 'visitor' ? '' : 'A scene is playing, with a line long enough to wrap', holds: false };
             window.__spot = spot;
             r.spotlight = () => window.__spot;
             r.endSpotlight = () => { window.__spot = null; dispatchEvent(new CustomEvent('hitl:spotlight')); };
@@ -1444,6 +1445,18 @@ const CHECKS = {
               const w = document.querySelector(sel);
               const q = w && getComputedStyle(w).display !== 'none' && !w.hidden ? w.getBoundingClientRect() : null;
               if (q?.width && cap.left < q.right && cap.right > q.left && cap.top < q.bottom && cap.bottom > q.top) return `the caption covers ${sel}`;
+            }
+            // Nor any button or name in sight. The office's own tags move with the scene and are left out.
+            const own = b.closest('.moment-cap');
+            for (const el of document.querySelectorAll('.hitl button, .hitl .hud-name, .hitl .toast')) {
+              if (own.contains(el) || el.closest('.hud-office') || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+              const q = el.getBoundingClientRect();
+              const w = Math.min(q.right, cap.right) - Math.max(q.left, cap.left), t = Math.min(q.bottom, cap.bottom) - Math.max(q.top, cap.top);
+              if (w <= 1 || t <= 1) continue;
+              // Listed only if it is painted there: not scrolled out of its list, nor under a drawer.
+              const stack = document.elementsFromPoint(Math.max(q.left, cap.left) + w / 2, Math.max(q.top, cap.top) + t / 2);
+              const top = stack.find((x) => !own.contains(x));
+              if (top && el.contains(top)) return `the caption covers .${String(el.className).split(' ').join('.')} "${el.textContent.trim().slice(0, 30)}"`;
             }
             return '';
           });
