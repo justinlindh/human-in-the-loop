@@ -47,7 +47,13 @@ function play() {
 
   S.office.placed = [...S.office.placed, { id: 'piece', itemId: PIECE, level: 1, rot: 0, ...pieceTiles(R) }];
   run(2);
-  const phases = {}, note = () => { const p = A.debug.phase; if (p) (phases[p] ??= new Set()).add(mark.visible); };
+  // How many set off for it in one frame, at the most, and how many in all.
+  let called = 0, most = 0;
+  const phases = {}, note = () => {
+    const p = A.debug.phase, n = S.staff.filter((q) => R.walkOf(q.id)?.temp?.moment === 'ambition').length;
+    if (p) (phases[p] ??= new Set()).add(mark.visible);
+    most = Math.max(most, n - called); called = n; out.setOff = { most, all: Math.max(out.setOff?.all ?? 0, n) };
+  };
   reach('growth');
   for (let i = 0; i < 60 && A.debug.phase !== 'settled'; i++) run(1, note);
   out.open = !!R.office.current.ambition.parts;
@@ -99,6 +105,10 @@ describe('the marks over heads and the closing scene', () => {
     expect(out.before).toBe(true);
     expect(out.phases).toEqual({ meet: [true], play: [false], settled: [false] });
     expect(out.after).toEqual({ mark: true, phase: null });
+  });
+  it('sees everybody set off one a frame', () => {
+    expect(out.setOff.most).toBe(1);
+    expect(out.setOff.all).toBeGreaterThanOrEqual(3);
   });
   it('are gone behind an ending that has no scene', () => {
     expect(out.loaded).toEqual({ mark: false, phase: null });
