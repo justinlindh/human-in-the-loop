@@ -19,8 +19,7 @@ const live = (state) => liveProducts(state).length > 0;
 const crewOf = (state, j) => state.staff.filter((p) => p.mood !== 'away' && p.assignment.type === 'project' && p.assignment.targetId === j.id);
 
 // New customers a week at the current pace, boxed copies included.
-function weeklyJoins(state) {
-  const force = salesForce(state);
+export function weeklyJoins(state, force = salesForce(state)) {
   return sum(liveProducts(state), (p) => {
     const target = targetCustomers(state, p);
     const join = joinRate(state, p, force);
@@ -67,6 +66,8 @@ export function compare(before, after) {
 }
 
 const HYPE_MAX = 100;
+// The most hype a product can carry: past what it delivers, more hype costs customers.
+export const mostHype = (product) => Math.min(HYPE_MAX, 10 * (product.score + B.wrapperGap));
 
 // Every job this person could be given, with how much of what it needs is missing (0 to 1).
 export function openJobs(state, p) {
@@ -88,8 +89,7 @@ export function openJobs(state, p) {
   if (live(state)) {
     const reach = sum(liveProducts(state), (x) => targetCustomers(state, x));
     add('build', 'sales', 'Sales', shortOf(sum(liveProducts(state), installedCustomers), reach), ['sales']);
-    // Hype past what a product delivers costs customers, so only the room below that counts.
-    const room = Math.max(...liveProducts(state).map((x) => shortOf(x.hype, Math.min(HYPE_MAX, 10 * (x.score + B.wrapperGap)))));
+    const room = Math.max(...liveProducts(state).map((x) => shortOf(x.hype, mostHype(x))));
     add('build', 'marketing', 'Marketing', room, liveProducts(state).filter((x) => x.hype < 10 * (x.score + B.wrapperGap)).map((x) => `marketing:${x.id}`));
   }
 

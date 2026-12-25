@@ -144,14 +144,27 @@ function freshName(state, r) {
   return `${first.name} ${tieredPick(r, LAST_TIERS, lastWeights, (n) => lasts.has(n)).name}`;
 }
 
+// The talent pool improves over the years as people grow up with the tools.
+// A company with real Purpose draws better people once AI is everywhere.
+const poolGrowth = (state) => B.candidateSkillPerYear * marketYear(state) + (state.era?.id === 'plateau' ? B.purposeHiring * purposeLift(state) : 0);
+
+// A plain mid-level hire for sums about somebody who isn't here: the middle of every range, no traits, no job.
+// It draws no randomness and joins nothing.
+export function typicalStaff(state, role) {
+  const top = topStats(role), growth = poolGrowth(state), middle = ([lo, hi]) => (lo + hi) / 2;
+  return {
+    id: null, role, seniority: 'mid', level: middle(LEVEL_RANGE.mid), traits: [], path: null, legend: false, mood: 'ok', strain: 0, remote: false,
+    skills: Object.fromEntries(STATS.map((st) => [st, clamp((middle(SKILL_RANGE.mid) + growth) * (top.includes(st) ? 1.3 : 1), 1, 100)])),
+    assignment: { type: 'idle', targetId: null },
+  };
+}
+
 export function generateStaff(state, { role, seniority }) {
   const r = state.rng;
   const top = topStats(role);
   const [lo, hi] = SKILL_RANGE[seniority];
   const skills = {};
-  // The talent pool improves over the years as people grow up with the tools.
-  // A company with real Purpose draws better people once AI is everywhere.
-  const growth = B.candidateSkillPerYear * marketYear(state) + (state.era?.id === 'plateau' ? B.purposeHiring * purposeLift(state) : 0);
+  const growth = poolGrowth(state);
   for (const st of STATS) {
     const base = (int(r, lo, hi) + growth) * (top.includes(st) ? 1.3 : 1);
     skills[st] = Math.round(clamp(base, 1, 100));
