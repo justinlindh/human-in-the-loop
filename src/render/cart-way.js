@@ -47,7 +47,8 @@ const asideOf = (x, z, from) => max(0, hypot(x - from.x, z - from.z) - CELL * 0.
 
 // Everywhere a cart gets to from the door with nothing in its way, found in one go: a planned way (below) answers
 // for one place only, and where there is none it goes over the whole floor before it says so. yaw: how it will
-// stand. Returns (place) -> whether it gets there.
+// stand. look(steps) goes on with it for that many steps at most, and says whether it has been everywhere;
+// after that gets(place) says whether the cart gets there.
 export function cartReach({ from, yaw, half, L, solid }) {
   const rects = [...solid, ...walls(L)], reach = hypot(half.x, half.z) + AIR_M + CELL;
   const i0 = floor((-L.W / 2 - from.x) / CELL), k0 = floor((-L.D / 2 - from.z) / CELL);
@@ -72,16 +73,21 @@ export function cartReach({ from, yaw, half, L, solid }) {
   };
   // The simple steps cover nearly all of the floor; the others only have to find what is left.
   const got = [];
-  for (let at = 0; ;) {
-    while (next.length) { const n = next.pop(); got.push(n); step(n, false); }
-    while (at < got.length && !next.length) step(got[at++], true);
-    if (!next.length) break;
-  }
-  searched.steps += got.length;
-  return (to) => {
-    const i = floor((to.x - from.x) / CELL) - i0, k = floor((to.z - from.z) / CELL) - k0;
-    for (let a = i; a <= i + 1; a++) for (let b = k; b <= k + 1; b++) if (a >= 0 && b >= 0 && a < nx && b < nz && seen[(a + b * nx) * TURNS]) return true;
-    return false;
+  let at = 0;
+  return {
+    look(steps = Infinity) {
+      for (let left = steps; next.length || at < got.length; left--) {
+        if (left <= 0) return false;
+        searched.steps++;
+        if (next.length) { const n = next.pop(); got.push(n); step(n, false); } else step(got[at++], true);
+      }
+      return true;
+    },
+    gets(to) {
+      const i = floor((to.x - from.x) / CELL) - i0, k = floor((to.z - from.z) / CELL) - k0;
+      for (let a = i; a <= i + 1; a++) for (let b = k; b <= k + 1; b++) if (a >= 0 && b >= 0 && a < nx && b < nz && seen[(a + b * nx) * TURNS]) return true;
+      return false;
+    },
   };
 }
 
@@ -90,7 +96,14 @@ export function cartReach({ from, yaw, half, L, solid }) {
 //   standing  [{ x, z }]: where anyone stands or will stand; it keeps off them where it can
 //   steps     how far it may look before it gives up, in steps of the search
 // Its points, [{ x, z, yaw }], or null when there is no way clear of furniture, or it gave up.
-export function planCartWay({ from, to, yaw, half, L, solid, standing = [], steps: left = Infinity }) {
+export function planCartWay({ steps, ...o }) {
+  const plan = cartWay(o);
+  return plan.look(steps) ? plan.way : null;
+}
+
+// The same, a piece at a time: look(steps) goes on with it for that many steps at most, and says whether it is
+// through; way is then the answer.
+export function cartWay({ from, to, yaw, half, L, solid, standing = [] }) {
   const rects = [...solid, ...walls(L)], reach = hypot(half.x, half.z) + EASY_M;
   // The grid lies with one of its points on the cart's place, and is as large as the office.
   const i0 = floor((-L.W / 2 - to.x) / CELL), k0 = floor((-L.D / 2 - to.z) / CELL);
@@ -133,16 +146,30 @@ export function planCartWay({ from, to, yaw, half, L, solid, standing = [], step
   const rateAt = (i, k, h) => { const n = (i + k * nx) * TURNS + h; return rates[n] >= 0 ? rates[n] : (rates[n] = rate(X(i), Z(k), yaw + h * TURN, i + k * nx)); };
   const start = (-i0 + -k0 * nx) * TURNS;
   cost[start] = 0; push(start, 0);
-  let end = -1, least = Infinity;
-  while (heap.length) {
-    const { n, f } = pop();
-    if (f >= least) break;
-    if (done[n]) continue;
-    if (!left--) return null;
-    done[n] = 1; searched.steps++;
+  let end = -1, least = Infinity, way;
+  return {
+    look(steps = Infinity) { if (way === undefined && search(steps)) way = end < 0 ? null : trace(); return way !== undefined; },
+    get way() { return way ?? null; },
+  };
+
+  // Goes on for so many steps, and says whether there is nothing more to look at.
+  function search(left) {
+    while (heap.length) {
+      if (left <= 0) return false;
+      const { n, f } = pop();
+      if (f >= least) break;
+      if (done[n]) continue;
+      left--;
+      done[n] = 1; searched.steps++;
+      if (!spread(n)) break;
+    }
+    return true;
+  }
+  // On from one state to those round it. False when it can't stand there, which only its own place can be.
+  function spread(n) {
     const h = n % TURNS, cell = (n - h) / TURNS, i = cell % nx, k = (cell - i) / nx, x = X(i), z = Z(k);
     const here = rateAt(i, k, h);
-    if (here === Infinity) return null;   // only its own place can be: it can't stand there
+    if (here === Infinity) return false;
     // It may come in a step aside of the door.
     const aside = asideOf(x, z, from);
     if (aside < ASIDE_M && cost[n] + aside * ASIDE < least) { least = cost[n] + aside * ASIDE; end = n; }
@@ -160,20 +187,22 @@ export function planCartWay({ from, to, yaw, half, L, solid, standing = [], step
       const c = flat + far * (1 + max(there, rate(x + di * CELL / 2, z + dk * CELL / 2, turned, cell)));
       if (c < cost[m]) { cost[m] = c; came[m] = n; push(m, c + EAGER * hypot(X(a) - from.x, Z(b) - from.z)); }
     }
+    return true;
   }
-  if (end < 0) return null;
 
   // The states back from its place, the turn followed from step to step so that it never jumps by half a circle.
-  const states = [];
-  for (let n = end; n >= 0; n = came[n]) states.push(n);
-  let turn = 0, was = 0;
-  const steps = states.reverse().map((n) => {
-    const h = n % TURNS, cell = (n - h) / TURNS, i = cell % nx;
-    turn += (h - was + TURNS * 1.5) % TURNS - TURNS / 2; was = h;
-    return { x: X(i), z: Z((cell - i) / nx), yaw: yaw + turn * TURN };
-  }).reverse();
-  const first = steps[0], atDoor = hypot(first.x - from.x, first.z - from.z) <= CELL * 0.75 && cartFits(from, first.yaw, half, L, solid);
-  return finish(atDoor ? [{ x: from.x, z: from.z, yaw: first.yaw }, ...steps] : steps);
+  function trace() {
+    const states = [];
+    for (let n = end; n >= 0; n = came[n]) states.push(n);
+    let turn = 0, was = 0;
+    const steps = states.reverse().map((n) => {
+      const h = n % TURNS, cell = (n - h) / TURNS, i = cell % nx;
+      turn += (h - was + TURNS * 1.5) % TURNS - TURNS / 2; was = h;
+      return { x: X(i), z: Z((cell - i) / nx), yaw: yaw + turn * TURN };
+    }).reverse();
+    const first = steps[0], atDoor = hypot(first.x - from.x, first.z - from.z) <= CELL * 0.75 && cartFits(from, first.yaw, half, L, solid);
+    return finish(atDoor ? [{ x: from.x, z: from.z, yaw: first.yaw }, ...steps] : steps);
+  }
 
   // The way in points close together, pulled straight and turned along itself as far as the room allows.
   function finish(way) {

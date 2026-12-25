@@ -49,7 +49,7 @@ describe('issue #2167: an update that scores worse than the last version says so
 
   it('a poor category fit is named when it drags the most', () => {
     const { launch } = ship({ team: ['senior'], shares: { features: 0.5, polish: 0.4, reliability: 0.4, novelty: 0 }, over: { angle: 'native' } });
-    expect(launch.scoreReason.text).toBe('Poor fit for its category');
+    expect(launch.scoreReason.text).toBe('Category and approach clash');
   });
 
   it('an update that scores better says why too, without the old score', () => {

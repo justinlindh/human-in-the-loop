@@ -321,6 +321,20 @@ const SPECS = {
       share('filmFace', 'face within 75 deg of the close camera', (x) => (x.film?.faceCam ?? 180) <= 75, 0.8),
     ] }],
   ])),
+  // The treehouse: the founder looks up at it from beside the windows, and whoever watches cheers at the end.
+  // The heads in it are measured in src/render/ambition-tree.test.js.
+  'ambition.tree_look': { moment: 'ambition', scenario: 'ambition_tree', beat: 'heads', role: 'star', rules: [
+    filmed,
+    share('atTree', 'face within 45 deg of the tree', (x) => x.targetAngle <= 45, 0.9),
+    share('framed', 'some of them in the picture', (x) => (x.film?.framed ?? 0) >= 0.2, 0.8),
+  ] },
+  'ambition.tree_crowd': { moment: 'ambition', scenario: 'ambition_tree', beat: 'cheer', role: 'watcher', rules: [
+    filmed,
+    share('celebrating', 'both arms up', (x) => x.anim === 'celebrate', 0.95),
+    share('beaming', 'a beaming face', (x) => x.face === 'beaming', 0.95),
+    share('filmFace', 'face within 75 deg of the close camera', (x) => (x.film?.faceCam ?? 180) <= 75, 0.8),
+    share('filmVisible', 'body >= 50% unblocked from the close camera, past the others', (x) => (x.film?.visible ?? 0) >= 0.5, 0.6),
+  ] },
   // The same without the close camera: turned to the player's own view.
   ...Object.fromEntries([['ambition_calm', ''], ['ambition_heart_calm', '_heart']].flatMap(([scenario, tag]) => [
     [`ambition.calm${tag}`, { moment: 'ambition', scenario, beat: 'cheer', role: 'star', rules: [
@@ -796,6 +810,7 @@ const SCENARIOS = {
   million_hq: { moment: 'million', query: 'mock=hq', patch: {}, seconds: 22, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupMillion(R, S)" },
   // The closing scenes of what the company is for (ambition-scene.js), filmed close and from above.
   ...Object.fromEntries([['ambition', 'growth'], ['ambition_heart', 'craft']].flatMap(([name, what]) => [['', 'floor', true], ['_hq', 'hq', true], ['_calm', 'hq', false]].map(([tag, mock, close]) => [`${name}${tag}`, { moment: 'ambition', query: `mock=${mock}`, patch: {}, seconds: 30, setup: `window.__advance(120); await (await import('/src/render/checks.js')).setupAmbition(R, S, { id: '${what}', close: ${close} })` }]))),
+  ambition_tree: { moment: 'ambition', query: 'mock=hq', patch: {}, seconds: 30, setup: "window.__advance(120); await (await import('/src/render/checks.js')).setupAmbition(R, S, { id: 'people' })" },
   // Promotions, career paths and legends at their own desk (growth-scene.js).
   growth_path: { moment: 'growth_scene', query: 'mock=floor', patch: {}, seconds: 9, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupGrowthScene(R, S)" },
   growth_legend: { moment: 'growth_scene', query: 'mock=floor', patch: {}, seconds: 10, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupGrowthScene(R, S, { kind: 'legend', nth: 1 })" },
@@ -982,11 +997,11 @@ const runHost = (task) => new Promise((resolve) => {
   let got = null, err = '';
   p.stderr.on('data', (d) => { err += d; });
   p.on('message', (m) => { got = m; for (const f of m.loaded ?? []) loadedByHosts.add(f); });
-  p.on('exit', (code, signal) => {
+  p.on('close', (code, signal) => {
     hosts.delete(p);
     const error = got?.error ?? `stage host exited ${code ?? signal}: ${err.trim().split('\n').slice(-3).join(' | ')}`;
     const result = got?.ok ? { res: got.res, errors: got.errors } : { res: { actors: [], samples: [], spots: {} }, errors: [error] };
-    resolve({ replied: !!got, signal, error, result });
+    resolve({ replied: !!got, signal, error, stderr: err, result });
   });
   p.send({ query: SCENARIOS[task.scenario].query, era: SCENARIOS[task.scenario].era ?? null, args: stageArgs(task) });
 });

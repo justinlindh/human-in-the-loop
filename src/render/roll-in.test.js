@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { cartGap, offCart } from './cart-way.js';
+import { cartGap, offCart, planCartWay } from './cart-way.js';
 import { cartFloor, rollIn } from './roll-in.js';
 import { createNav } from './layout.js';
 
 const L = { W: 14, D: 10 }, half = { x: 0.64, z: 0.33 }, from = { x: 6, z: 4 }, to = { x: -3, z: -1 }, yaw = Math.PI / 4;
-const plan = ({ rects = [], ...o } = {}) => rollIn({ from, to, yaw, half, L, solid: rects, seconds: 2.2, ...o });
+const plan = ({ rects = [], standing = [], ...o } = {}) => rollIn({ way: planCartWay({ from, to, yaw, half, L, solid: rects, standing }), to, yaw, half, seconds: 2.2, ...o });
 // Plays it to the end: every place it was in, with the time.
 function play(cart, people = () => []) {
   const was = [];
@@ -25,8 +25,8 @@ describe('a cart rolling in', () => {
     for (const p of play(plan({ rects: [desks] }))) expect(cartGap(p, p.yaw, half, desks)).toBeGreaterThan(0);
   });
 
-  it.each([['finds none', { rects: [{ x0: 0.6, x1: 2.4, z0: -5, z1: 5 }] }], ['is told so', { reached: false }]])('pops up in its place where there is no way, when it %s', (_, o) => {
-    const cart = plan(o);
+  it('pops up in its place where there is no way', () => {
+    const cart = plan({ rects: [{ x0: 0.6, x1: 2.4, z0: -5, z1: 5 }] });
     expect(cart).toMatchObject({ rolls: false, size: 0, parked: false, x: to.x, z: to.z, yaw });
     let most = 0;
     for (const p of play(cart, (t, c) => { most = Math.max(most, c.size); return []; })) expect(p).toMatchObject({ x: to.x, z: to.z, yaw });

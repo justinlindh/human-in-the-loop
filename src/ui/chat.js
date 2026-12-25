@@ -196,7 +196,13 @@ export function createChat(root, { getState, onName, onMaximize, onAnswer, onPos
     const period = chatApp(getState?.()).id !== 'yak';
     const from = period && bot ? PERIOD_SENDERS[m.from] ?? m.from : m.from;
     const name = h(`b.who${m.fromId ? '.link' : ''}`, { text: from, title: m.fromId ? 'Find them in the office' : '' });
-    if (m.fromId) name.addEventListener('click', (e) => { e.stopPropagation(); onName?.(m.fromId); });
+    if (m.fromId) {
+      name.tabIndex = 0;
+      name.setAttribute('role', 'button');
+      const go = (e) => { e.preventDefault(); e.stopPropagation(); onName?.(m.fromId); };
+      name.addEventListener('click', go);
+      name.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') go(e); });
+    }
     const reacts = Object.entries(m.reactions ?? {}).filter(([, n]) => n > 0);
     return h(`div.msg${bot ? '.bot' : ''}${m.replyTo ? '.reply' : ''}`, { dataset: { id: m.id ?? '', root: m.replyTo ?? m.id ?? '', tag: globalThis.__hitlHooks?.chatTag?.(m.id) ?? '' } },
       avatar(m),

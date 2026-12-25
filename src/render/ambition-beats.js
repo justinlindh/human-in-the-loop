@@ -38,3 +38,16 @@ export const HEART_SHOT = {
   over: 0.3, in: 1, hops: H.near, hold: H.hold + 0.3, close: H.click - 0.1, stay: H.click + 0.35, wide: H.lit + 0.15, settle: H.settled,
   seconds: 48, home: 1.2,
 };
+
+// The treehouse: everybody at its foot looks up, a head comes out of a window, soon there are many, the
+// house creaks and sags, nobody moves, the founder comes out on top, and everybody cheers.
+export const TREE_BEATS = { look: 0.9, first: 1.55, many: 3.2, creak: 4.42, hush: 5.15, top: 5.95, cheer: 6.5, settled: 7.9 };
+// When each head comes out, faster and faster.
+export const TREE_POPS = [1.45, 2.2, 2.7, 3.1, 3.42, 3.68, 3.9, 4.08, 4.24];
+
+// Its camera. over, in: down from the overhead view to behind the founder; near: up to the windows as they
+// fill; cut: straight to the house alone as it creaks, so nobody sees the founder leave; up: on whoever comes
+// out on top; wide: the house and everybody at its foot; settle, seconds, home as above.
+export const TREE_SHOT = {
+  over: 0.3, in: 0.95, near: TREE_POPS[2], cut: TREE_BEATS.creak, up: TREE_BEATS.top + 0.15, wide: TREE_BEATS.cheer + 0.65, settle: TREE_BEATS.settled, seconds: 48, home: 1.2,
+};

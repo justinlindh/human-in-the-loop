@@ -5,7 +5,7 @@ import { footprintCells, frontCells } from '../sim/office.js';
 import { crowdMeasure } from './crowd-measure.js';
 import { emoteMaterial } from './emotes.js';
 import { besideHinge } from './fridge.js';
-import { HEART_BEATS, ROCKET_BEATS } from './ambition-beats.js';
+import { HEART_BEATS, ROCKET_BEATS, TREE_BEATS } from './ambition-beats.js';
 import { solidHits } from './solid-hits.js';
 import { ROUND_S, cupFooting } from './tired.js';
 import { CARD_GAP_S } from './training-beats.js';
@@ -1112,9 +1112,9 @@ export async function runPartyCheck(R, S, { dt = 1 / 30 } = {}) {
 // guest or the office robot, while it rolls and once it stands. No corner of it is in any furniture, it is
 // in its place soon, and everyone called reaches theirs in time. The second of a view starts right after the
 // first ends, while everyone is on their way back. pops: the scenes ('party', 'music') whose cart has no way
-// into this office, so that it has to pop up in its place; any other has to roll. Finding its place takes CART_STEPS steps at most: the scene's
-// first frame waits for it.
-const CART_STEPS = 60000;
+// into this office, so that it has to pop up in its place; any other has to roll. Finding its place and its way takes CART_STEPS steps in
+// one frame at most, so that no frame waits for them, and the scene begins within CART_START_S.
+const CART_STEPS = 3300, CART_START_S = 1.6;
 const CART_BODY_M = 0.17, CART_BRUSH_M = 0.1, CART_GRAZE_M = 0.01;     // half a body's width, how much of it a sleeve may take, and how deep a corner may be in furniture
 const CART_LATE_S = 9, CART_WATCH_S = 12, CART_PARKED_S = 4.2, CART_AGAIN_S = 1;
 export async function runCartChecks(R, S, { dt = 1 / 30, brush = CART_BRUSH_M, pops = [] } = {}) {
@@ -1127,11 +1127,13 @@ export async function runCartChecks(R, S, { dt = 1 / 30, brush = CART_BRUSH_M, p
     for (const [name, reward] of [['party', 'waffle_party'], ['music', 'music_night']]) for (let k = 0; k < 2; k++) {
       const free = S.staff.filter((p) => !p.remote && p.mood !== 'away' && roots.get(p.id)?.visible), winner = free[(view + 3 * k) % free.length];
       R.incentives.bringGuests(true);
-      const before = searched.steps;
+      let before = searched.steps, steps = 0, startS = 0;
+      const most = () => { steps = Math.max(steps, searched.steps - before); before = searched.steps; };
       R.handleEvents([{ type: 'incentive', staffId: winner.id, reward, genre: 'sad_lofi', dancers: free.filter((p) => p !== winner).slice(k, k + 3).map((p) => p.id) }], S);
       R.incentives.bringGuests(null);
       const scene = () => (name === 'party' ? R.incentives.party : R.incentives.dance);
-      const out = { steps: searched.steps - before, rolls: scene()?.roll.rolls, inCart: 0, by: null, desks: 0, inDesk: 0, parkedS: null, last: 0 }, there = {}, furniture = R.office.obstacles().filter((o) => !['prop', 'floor'].includes(o.by));
+      for (most(); !scene() && R.incentives.on && startS < CART_WATCH_S; startS += dt) { step(1); most(); }
+      const out = { steps, startS: +startS.toFixed(2), rolls: scene()?.roll.rolls, inCart: 0, by: null, desks: 0, inDesk: 0, parkedS: null, last: 0 }, there = {}, furniture = R.office.obstacles().filter((o) => !['prop', 'floor'].includes(o.by));
       if (!scene()) { results.push({ name: `moment:cart:${name}-${view}-${k}`, pass: false, reason: 'no scene' }); continue; }
       const calls = scene().goals.map((g) => g.id);
       for (let i = 0; i < CART_WATCH_S / dt && scene(); i++) {
@@ -1151,12 +1153,75 @@ export async function runCartChecks(R, S, { dt = 1 / 30, brush = CART_BRUSH_M, p
         for (const g of s.goals) if (g.goal && there[g.id] === undefined && Math.hypot(roots.get(g.id).position.x - g.goal.x, roots.get(g.id).position.z - g.goal.z) < 0.3) there[g.id] = s.t;
       }
       out.last = +Math.max(...calls.map((id) => there[id] ?? Infinity)).toFixed(1);
-      results.push({ name: `moment:cart:${name}-${view}-${k}`, pass: out.rolls === !pops.includes(name) && out.steps <= CART_STEPS && out.inCart <= brush && !out.desks && out.parkedS !== null && out.parkedS <= CART_PARKED_S && out.last <= CART_LATE_S, ...out, inCart: +out.inCart.toFixed(3) });
+      results.push({ name: `moment:cart:${name}-${view}-${k}`, pass: out.rolls === !pops.includes(name) && out.steps <= CART_STEPS && startS <= CART_START_S && out.inCart <= brush && !out.desks && out.parkedS !== null && out.parkedS <= CART_PARKED_S && out.last <= CART_LATE_S, ...out, inCart: +out.inCart.toFixed(3) });
       if (k) { R.incentives.reset(); step(16 / dt); } else { for (let i = 0; i < 30 / dt && scene(); i++) step(1); step(CART_AGAIN_S / dt); }
     }
     R.rotateView(1);
     step(45);
   }
+  return results;
+}
+
+// A music night that takes many frames to begin (its office leaves the speakers little room), and something
+// happens on the way: the office is reset on any of those frames, its winner leaves, or `add`, the furniture
+// in the way, is sold. Nothing of it stays behind, and the next one plays; without the furniture it rolls.
+export async function runCartStartChecks(R, S, { add, dt = 1 / 30 }) {
+  const { cartGap } = await import('./cart-way.js'), results = [], keep = { staff: S.staff, placed: S.office.placed };
+  const step = (n) => { for (let i = 0; i < n; i++) { window.__tick?.(dt * 1000); R.sync(S); R.render(dt, { draw: false }); } };
+  const winner = S.staff.find((p) => !p.founder && !p.remote && p.mood !== 'away');
+  const start = () => R.handleEvents([{ type: 'incentive', staffId: winner.id, reward: 'music_night', genre: 'sad_lofi', dancers: S.staff.filter((p) => p !== winner).slice(0, 3).map((p) => p.id) }], S);
+  const until = (done) => { let n = 0; for (; !done() && n < CART_WATCH_S / dt; n++) step(1); return n; };
+  const things = () => R.scene.children.reduce((n, o) => n + o.children.length, 0), held = () => R.office.obstacles().filter((r) => r.by === 'floor').length;
+  step(30);
+  start();
+  const frames = until(() => R.incentives.dance);
+  R.incentives.reset(); step(16 / dt);
+  const was = things(), left = [];
+  for (let n = 0; n < frames; n++) {
+    start(); step(n);
+    const on = R.incentives.on && !R.incentives.dance;
+    R.incentives.reset();
+    if (!on || R.incentives.on || things() !== was || held()) left.push({ frame: n, on, things: things() - was, held: held() });
+    step(1);
+  }
+  start(); until(() => R.incentives.dance);
+  results.push({ name: 'moment:cart:start-reset', pass: frames > 5 && !left.length && !!R.incentives.dance, frames, left });
+  R.incentives.reset(); step(16 / dt);
+
+  start(); step(3);
+  S.staff = keep.staff.filter((p) => p !== winner); step(2);
+  results.push({ name: 'moment:cart:start-gone', pass: !R.incentives.on && !held(), on: R.incentives.on, held: held() });
+  S.staff = keep.staff; step(16 / dt);
+
+  // Something else that wants the floor, in the same moment and a few frames later: from its first frame on the
+  // music night has the spotlight, which is what every other scene asks before it starts.
+  const over = [], others = {
+    standup: () => [{ type: 'standup', mode: 'daily', lines: S.staff.slice(0, 5).map((p) => ({ staffId: p.id, text: 'On track.' })) }],
+    launch: () => [{ type: 'launch', productId: S.products[0].id }],
+    outage: () => { S.outage = { since: S.week, productId: S.products[0].id, kind: 'db_wipe', severity: 3 }; return [{ type: 'incident', kind: 'db_wipe', productId: S.products[0].id, caught: false, severity: 3 }]; },
+  };
+  for (const [name, events] of Object.entries(others)) for (const late of [0, 9]) {
+    start(); step(late); R.handleEvents(events(), S);
+    const seen = new Set();
+    for (let n = late; n < frames + 60; n++) {
+      step(1);
+      const kind = R.spotlight()?.kind ?? 'nothing';
+      if (kind !== 'music_night') seen.add(kind);
+    }
+    if (seen.size || !R.incentives.dance) over.push({ name, late, seen: [...seen], played: !!R.incentives.dance });
+    S.outage = null; R.incentives.reset();
+    for (let n = 0; n < 60 / dt && (n < 5 / dt || R.spotlight()); n++) { step(1); if (n % 30 === 0) R.endSpotlight(); }
+  }
+  results.push({ name: 'moment:cart:start-alone', pass: !over.length, over });
+
+  start(); step(3);
+  S.office.placed = keep.placed.filter((p) => !add.includes(p)); step(1);
+  const again = until(() => R.incentives.dance), roll = R.incentives.dance?.roll, furniture = R.office.obstacles().filter((o) => !['prop', 'floor'].includes(o.by));
+  let deep = 0;
+  until(() => { const s = R.incentives.dance; if (s) deep = Math.max(deep, ...furniture.map((o) => -cartGap(s.cart.position, s.cart.rotation.y, roll.half, o))); return !s || roll.parked; });
+  results.push({ name: 'moment:cart:start-sold', pass: !!roll?.rolls && roll.parked && again < frames && deep <= CART_GRAZE_M, frames: again, rolls: roll?.rolls, inDesk: +deep.toFixed(3) });
+  R.incentives.reset();
+  S.office.placed = keep.placed;
   return results;
 }
 
@@ -3052,6 +3117,70 @@ export async function runAmbitionChecks(R, S, { id = 'growth', dt = 1 / 30 } = {
   results.push({ name: `moment:ambition:${id}-in-the-way`, pass: phase === 'settled' && filmed && !!out.shelf && gives && whole && !left, phase, filmed, shelf: out.shelf, gives, whole, left });
   S.office.placed = before;
   for (let i = 0; i < 30; i++) frame();
+  return results;
+}
+
+// The treehouse in each of the four views, with the close camera and without, and then in a company of five. At
+// the end as many heads look out as there are people for, and the founder's on top; none of them is to be seen
+// anywhere else in the office meanwhile, nor the founder once the house creaks; whoever watches stands in no
+// furniture, nor in the tree; the close camera goes through nothing; and once the ending is answered everybody
+// is back and nothing of it is left.
+export async function runTreeChecks(R, S, { dt = 1 / 30, few = 5 } = {}) {
+  const { HEADS } = await import('./ambition-tree.js'), results = [], pos = new THREE.Vector3(), was = new THREE.Vector3(), way = new THREE.Vector3(), cast = new THREE.Raycaster(), all = S.staff;
+  const frame = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
+  const seen = (id) => { for (let o = charOf(R.scene, id); o; o = o.parent) if (!o.visible) return false; return !!charOf(R.scene, id); };
+  for (let i = 0; i < 240; i++) frame();
+  const cases = [0, 1, 2, 3].flatMap((view) => [[view, true, all.length], [view, false, all.length]]).concat([[4, true, few]]);
+  for (const [view, close, most] of cases) {
+    if (S.staff.length !== most) { S.staff = all.slice(0, most); for (let i = 0; i < 300; i++) frame(); }
+    const there = S.staff.filter((p) => seen(p.id)).map((p) => p.id);
+    await setupAmbition(R, S, { id: 'people', close });
+    const out = { frames: 0, inside: 0, piece: 0, through: null, twice: null, by: null }, { targets, drawn } = inTheWay(R), box = new THREE.Box3();
+    const worst = (key, value, who) => { if (value > out[key]) { out[key] = value; if (value >= 0.01) out.by = who; } };
+    let watchers = [], star = null, extras = 0, jumped = false;
+    for (let i = 0; i < 30 * 110 && R.ambition.debug.phase !== 'settled' && R.ambition.wanted; i++) {
+      frame();
+      const d = R.ambition.debug;
+      if (d.phase !== 'play' && d.phase !== 'settled') continue;
+      out.frames++;
+      watchers = R.ambition.cast.filter((c) => c.role === 'watcher'); star = R.ambition.cast.find((c) => c.role === 'star').id; extras = R.ambition.extras.length;
+      for (const r of R.ambition.extras) if (seen(r.id)) out.twice ??= `${r.id} at ${d.t.toFixed(2)} s`;
+      if (d.t > TREE_BEATS.creak + dt && seen(star)) out.twice ??= `the founder at ${d.t.toFixed(2)} s`;
+      if (R.swoop.active) {
+        R.swoop.camera.getWorldPosition(pos);
+        // The cut is no flight.
+        const cut = !jumped && d.t >= TREE_BEATS.creak;
+        jumped ||= cut;
+        if (out.frames > 1 && pos.y < 4 && !cut) {
+          way.subVectors(pos, was);
+          cast.set(was, way.clone().normalize());
+          cast.far = way.length() + 0.05;
+          const hit = way.length() > 1e-4 && solidHits(cast, targets).find((h) => drawn(h.object));
+          if (hit) out.through ??= `${hit.object.material?.name || hit.object.name || 'mesh'} at ${d.t.toFixed(2)} s`;
+        }
+        was.copy(pos);
+      }
+      if (out.frames % 10) continue;
+      const stand = R.office.current.ambition.group, near = (e) => e.obj !== stand && Math.hypot(e.obj.position.x - stand.position.x, e.obj.position.z - stand.position.z) < 5;
+      const furniture = [...R.office.placed.values()].filter(near).flatMap((e) => meshes(e.obj)).filter((m) => box.setFromObject(m).max.y > 0.03);
+      for (const c of watchers) {
+        const body = charOf(R.scene, c.id);
+        worst('inside', bodyInside(body, furniture, false), `${c.id} in furniture`);
+        worst('piece', bodyInside(body, meshes(stand).filter((m) => m.visible), false), `${c.id} in the tree`);
+      }
+    }
+    // Whoever is here goes into the house, and only who is left over watches.
+    const { phase, filmed } = R.ambition.debug, heads = (R.ambition.scene?.heads ?? []).map((h) => h.who), wants = Math.min(HEADS, extras + watchers.length) + 1;
+    S.ambition = { ...S.ambition, closing: null };
+    for (let i = 0; i < 90; i++) frame();
+    const missing = there.filter((id) => S.staff.some((p) => p.id === id) && !seen(id)), left = !!R.scene.getObjectByName('ambition_heads') || !!R.spotlight() || !!R.office.current.ambition?.parts;
+    const pass = phase === 'settled' && filmed === close && heads.length === wants && heads.at(-1) === 'top' && extras > 0 && !out.twice && !out.through && out.inside < 0.01 && out.piece < 0.01 && !missing.length && !left;
+    results.push({ name: `moment:ambition:people-${view > 3 ? `few-${most}` : `${close ? 'close' : 'overhead'}-${view}`}`, pass, phase, filmed, seconds: +(out.frames / 30).toFixed(2), heads: heads.length, extras, watchers: watchers.length, twice: out.twice, insidePct: +(100 * out.inside).toFixed(1), piecePct: +(100 * out.piece).toFixed(1), by: out.by, cameraThrough: out.through, missing, left });
+    if (close) continue;
+    R.rotateView(1);
+    for (let i = 0; i < 150; i++) frame();
+  }
+  S.staff = all;
   return results;
 }
 
