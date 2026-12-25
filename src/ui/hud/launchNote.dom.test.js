@@ -46,4 +46,14 @@ describe('the note a launch leaves', () => {
     m.press('.hud-lnbody');
     expect(m.calls).toEqual([['open', 'A']]);
   });
+
+  it('says what an update changed, and one press puts every note away', () => {
+    const stats = (polish, reliability) => ({ features: 100, polish, reliability, novelty: 40 });
+    const update = { week: 30, version: 3, score: 7.4, stats: stats(176, 89), before: { score: 6.9, stats: stats(136, 140) } };
+    const m = mount();
+    m.note.update({ products: [product('A'), product('Notely', { score: 7.4, release: update })] });
+    expect(m.text()).toContain('Notely v36.9 \u2192 7.4Polish +40Reliability -51');
+    m.press('.hud-lnall');
+    expect(m.calls).toEqual([['dismiss', 'Notely'], ['dismiss', 'A']]);
+  });
 });
