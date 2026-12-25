@@ -119,7 +119,7 @@ async function touchPlacement({ page, tap, touch, vp, shot, n0 }) {
   return fails;
 }
 
-const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'smallask', 'testline', 'skip', 'nextskip', 'compare', 'costing', 'startbar', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score', 'stillcards'];
+const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'smallask', 'testline', 'skip', 'nextskip', 'compare', 'costing', 'startbar', 'shortform', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score', 'stillcards'];
 const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio', 'founding']);
 // Open bugs a case runs into. A result that is exactly one of these is printed as KNOWN with its
 // issue and does not fail the run; anything else in the same case still does.
@@ -1714,6 +1714,55 @@ const CHECKS = {
       await shot(`startbar-${width}`);
       await tap(page.locator('.hud-riskkey'));
       await wait(page, 300);
+    }
+    return { fails };
+  },
+
+  // The smallest phones on their side, with a project nobody is on: the line that says so takes one row, and the
+  // new product form still opens at its first choice.
+  async shortform({ page, tap, shot }) {
+    const fails = [];
+    const url = new URL(page.url());
+    url.searchParams.set('mock', 'floor');
+    await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
+    await waitForBoot(page, { timeout: 90000 });
+    await wait(page, 800);
+    await page.evaluate(() => {
+      document.querySelectorAll('.btn').forEach((b) => { if (/Skip tour/.test(b.textContent)) b.click(); });
+      const s = window.__HITL.state;
+      s.pendingDecision = null;
+      s.asks = [];
+      for (const p of s.staff) if (p.assignment.type === 'project') p.assignment = { type: 'idle', targetId: null };
+      // Automation would carry the project by itself, and then nothing is owed.
+      if (s.automation.engineering) s.automation.engineering.level = 0;
+      if (!s.projects.some((j) => j.kind === 'new')) s.projects.push({ id: 'pj_nobody', kind: 'new', name: 'Mailwise', category: 'email', angle: 'summarizer', size: 'small', progress: 0, pointsNeeded: 100, stats: { features: 0, polish: 0, reliability: 0, novelty: 0 } });
+    });
+    await page.setViewportSize({ width: 568, height: 320 });
+    await wait(page, 900);
+    try {
+      await tap(page.locator('.hud-menu .hud-item:visible', { hasText: 'Products' }).first());
+      await wait(page, 700);
+      await tap(page.locator('.yp-new:visible').first());
+      await wait(page, 600);
+    } catch { await shot('shortform'); return { fails: ['New Product cannot be opened'] }; }
+    for (const [width, height] of [[568, 320], [600, 340]]) {
+      const where = `${width}x${height}`;
+      await page.setViewportSize({ width, height });
+      await wait(page, 700);
+      const seen = await page.evaluate(() => {
+        const box = (q) => [...document.querySelectorAll(q)].find((n) => n.getBoundingClientRect().height)?.getBoundingClientRect();
+        const line = box('.hud-inmenu');
+        const body = box('.panel-body');
+        const slot = box('.hud-pictures .hud-slot');
+        const note = document.querySelector('.hud-stopped:not([hidden])')?.getBoundingClientRect();
+        const drawer = box('.panel-wrap > .panel');
+        return { over: !!(note?.height && drawer && note.right > drawer.left + 1), line: line?.height ?? 0, first:!!(body && slot && slot.top >= body.top - 1 && slot.bottom <= body.bottom + 1) };
+      });
+      if (!seen.line) fails.push(`${where}: nothing says a project has nobody on it`);
+      else if (seen.line > 48) fails.push(`${where}: the line about it is ${Math.round(seen.line)}px tall`);
+      if (!seen.first) fails.push(`${where}: the form's first choice is not in view`);
+      if (seen.over) fails.push(`${where}: the note that the clock is stopped lies over the drawer`);
+      await shot(`shortform-${width}`);
     }
     return { fails };
   },
