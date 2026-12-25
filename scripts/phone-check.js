@@ -1431,6 +1431,25 @@ const CHECKS = {
     });
     const sizes = touchy ? [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 320, height: 568 }, { width: 667, height: 375 }, { width: 768, height: 1024 }, { width: 1024, height: 768 }]
       : [{ width: 1920, height: 1080 }, { width: 1280, height: 800 }, { width: 1024, height: 640 }];
+    // Good news arriving in a scene longer than a line's own time still shows when the scene ends. It runs
+    // first, before any warning is waiting to be read and holds the line up by itself.
+    if (touchy) {
+      await page.setViewportSize(sizes[0]);
+      await page.evaluate(() => {
+        const H = window.__HITL;
+        window.__spot = { kind: 'visitor', key: 'check-long', caption: '', holds: false };
+        H.controls.renderer.spotlight = () => window.__spot;
+        H.controls.renderer.endSpotlight = () => { window.__spot = null; dispatchEvent(new CustomEvent('hitl:spotlight')); };
+        dispatchEvent(new CustomEvent('hitl:spotlight'));
+        window.__HITL_UI.handleEvents([{ type: 'toast', tone: 'good', text: 'A goal is finished' }], H.state);
+      });
+      await wait(page, 11000);
+      await page.evaluate(() => window.__HITL.controls.renderer.endSpotlight());
+      await wait(page, 600);
+      const late = await page.evaluate(() => [...document.querySelectorAll('.hud-yak .hud-line')]
+        .some((e) => e.textContent.includes('A goal is finished') && e.checkVisibility({ visibilityProperty: true, opacityProperty: true })));
+      if (!late) fails.push('good news from a long scene never showed');
+    }
     for (const size of sizes) {
       await page.setViewportSize(size);
       // The outage card's own buttons, without scrolling it, on a card as tall as a real outage makes it.
@@ -1468,6 +1487,18 @@ const CHECKS = {
             dispatchEvent(new CustomEvent('hitl:spotlight'));
           }, kind);
           await wait(page, 700);
+          // A news line arriving while the scene plays does not move Skip from under a finger. The line is in
+          // place for the look below at what the caption covers.
+          const place = () => page.evaluate(() => {
+            const r = document.querySelector('.moment-cap.spot.show .mcap-skip')?.getBoundingClientRect();
+            return r ? `${Math.round(r.left)},${Math.round(r.top)}` : 'gone';
+          });
+          const aimed = await place();
+          await page.evaluate((n) => window.__HITL_UI.handleEvents([{ type: 'toast', tone: 'warn',
+            text: `News ${n}: a customer has written in at some length about the invoices, the export button and the weekend` }], window.__HITL.state), where);
+          await wait(page, 700);
+          const moved = await place();
+          if (moved !== aimed) fails.push(`${where}: a news line moved Skip from ${aimed} to ${moved}`);
           const bad = await page.evaluate((bare) => {
             const atFoot = bare && innerWidth >= 900 && innerHeight > 500 && document.querySelector('.hud')?.dataset.size === 'small';
             const b = document.querySelector('.moment-cap.spot.show .mcap-skip');
