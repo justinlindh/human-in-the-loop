@@ -83,7 +83,7 @@ Project = {
   pointsNeeded, progress, stats: { features, polish, reliability, novelty }, productId /*or null*/, startedWeek, bankedHype,
   agentEffort,   // effort points engineering automation has put in so far, counted in progress like people's effort; 0 at start
   userTest,      // null, or { problem, fixed } on the first product (see "The first user test")
-  audience,      // 'everybody' | 'fans' | 'companies' | null (see "Who a product is for")
+  audience, audienceCost,   // 'everybody' | 'fans' | 'companies' | null, and the agreed price of its launch campaign or null (see "Who a product is for")
 }
 
 Product = {
@@ -116,7 +116,7 @@ Product = {
                                           // at Yak's "Important only" level every message is still logged, and only important ones (incidents, wins, or flagged) raise unread counts; a bot post counts only when flagged
                                           // image: optional { id, alt } on posts that carry a picture (a meme); id is a meme image id from src/data/memes.js, and ui maps it to its files;
                                           // alt is the picture's short caption and equals text, so readers of text alone still get a sensible line; ui shows text when the image is missing
-{ type: 'launch', productId, boxed, orderPending, prevScore, scoreReason, card }   // boxed and orderPending: see "Boxed economy (#2066)"; card: see "Which launches get a card"
+{ type: 'launch', productId, boxed, orderPending, prevScore, scoreReason, card, prevAudienceFit }   // boxed and orderPending: see "Boxed economy (#2066)"; card: see "Which launches get a card"; prevAudienceFit: see "Who a product is for"
                                           // emitted for a first launch and for each shipped update. prevScore: the product's score before an update, null on a first launch;
                                           // scoreReason: why it scored what it did, never null (see "Why a launch scored what it did").
                                           // sim's update toast reads "<name> v<n> shipped. Reviews average <score>, down from <prevScore>. <scoreReason.text>." on a drop (tone 'warn' for a drop of 0.5 or more, 'info' for a smaller one),
@@ -1412,6 +1412,7 @@ The player says who a new product is for, and the campaign for those people runs
 AUDIENCES = ['everybody', 'fans', 'companies']   // export from src/sim/index.js; UI shows them in this order
 { type: 'startProject', kind: 'new', ..., audience }   // refused with 'No such audience' when it is given and isn't one of the three; left out, or while the feature is off, it is stored as null
 project.audience, product.audience   // saved; an audience id or null
+project.audienceCost                 // saved; the launch campaign's agreed price in whole dollars, set by startProject to audienceCampaign(state, audience).cost of that day; null without an audience, on every other kind of project, and in a save without it
 product.audienceFit                  // saved; null | { met /*0..3*/, asks, campaign: 'ran'|'update'|'noCash', name, cost }, as counted at the last release; null until a release has counted it
 // campaign: 'ran', a first launch's campaign, and cost is what was paid | 'noCash', it didn't run, and cost is what it would have been | 'update', an update's smaller, free one, and cost is 0. name: the campaign's name at that release
 
@@ -1423,8 +1424,10 @@ audienceFit(state, target, audience) -> { met, asks } | null   // pure export; n
 // met on an ask: true, false, or null while it isn't known yet: 'strength' (with have null) until the project has any work in it, 'kind' and 'approach' while the form has no category or angle
 // met on the whole: how many asks are true
 
-audienceCampaign(state, audience) -> { name, cost, hypeWeeks, brandWeeks, hype, brand }   // pure export: what the campaign would be if it ran today
-// name: the period's own name for it. cost: whole dollars, one week of income but never less than the minimum. hype, brand: totals before the fit and the marketers
+audienceCampaign(state, audience) -> { name, cost, hypeWeeks, brandWeeks, hype, brand }   // pure export: what the campaign of a product started today would be
+// name: the period's own name for it, which can be another one by the launch. cost: the price if building starts now, whole dollars, one week of income but never less than the minimum. hype, brand: totals before the fit and the marketers
+
+{ type: 'launch', ..., prevAudienceFit }   // the product's audienceFit from before this release, the whole object, so UI can say which ask changed; null on a first launch, and at an update when no release had counted it yet
 
 campaigns: [{ id, channel, audience, name, strength, productId, projectId, weeksLeft }]
 // strength: what the campaign's hype and brand are multiplied by, set when it starts from the fit, and a fifth of that for an update; null on the big campaigns and any bought before this rule. sim's own: UI never reads it
@@ -1434,15 +1437,15 @@ campaigns: [{ id, channel, audience, name, strength, productId, projectId, weeks
 ```
 
 - **UI never works out an ask, a price or a name itself.** It shows what these two functions and the saved fit say, and puts its own words to `want` and `stat`.
-- **Before the start:** UI picks nobody for the player and holds the start button until they choose. `fillInProduct` also returns `audience`: 'everybody' for a 'starter' pair, null for the others. The price stands next to the start button, marked as about, because it is worked out again at launch.
-- **While it is being built,** `audienceFit(state, project, project.audience)` moves with the work, so UI can show "Polish 22% of 27%". An update's project keeps `audience` null, because the audience belongs to the product: UI passes the product's.
-- **At a first launch,** the fit is counted, saved on the product, and the campaign is paid and starts in that same week. This holds from the very first product on, whether Marketing has unlocked or not. The launch starts at 0 hype. A project in an older save that already has `bankedHype`, or a campaign running on it, keeps both for its launch. Without the cash it doesn't run, nothing is paid, and the product still sells by its fit. It is never refused and never asks.
-- **At an update,** the fit is counted again and a free, smaller campaign runs. The audience stays the same.
+- **Before the start:** UI picks nobody for the player and holds the start button until they choose. `fillInProduct` also returns `audience`: 'everybody' for a 'starter' pair, null for the others. The price stands next to the start button as an exact number: `startProject` saves it on the project, and the launch charges that and nothing else, whatever the company earns by then.
+- **While it is being built,** `audienceFit(state, project, project.audience)` moves with the work, so UI can show "Polish 22% of 27%". The project's card repeats `audienceCost`. An update's project keeps `audience` null, because the audience belongs to the product: UI passes the product's.
+- **At a first launch,** the fit is counted, saved on the product, and the campaign is paid at the project's `audienceCost` and starts in that same week. This holds from the very first product on, whether Marketing has unlocked or not. The launch starts at 0 hype. A project in an older save that already has `bankedHype`, or a campaign running on it, keeps both for its launch. Without the cash it doesn't run, nothing is paid, and the product still sells by its fit. It is never refused and never asks.
+- **At an update,** the fit is counted again and a free, smaller campaign runs. The audience stays the same. The build card that says the update shipped also says how these people take it now, by comparing `product.audienceFit` with the event's `prevAudienceFit`.
 - **'first'** means the company has no other product of that category on sale. The product itself never counts against it.
 - **The launch card and the product page show `product.audienceFit`,** the fit it is selling with, not a fresh count. It is saved before the `launch` event goes out, so a card opened later, or after a load, says the same as on the day.
 - **What the fit does to sales** is part of `productAppeal`. A weak fit (0 or 1 met) can appear in `productCauses` with `key: 'audience'`. Its `fix` is 'update' while the next update could meet one more ask (the strength is missing, or 'first' has become true) and none is being built, otherwise null.
 - **When its product is sunset,** an audience campaign stops, its brand part included, without a message.
-- **No audience yet:** a project or product with `audience` null gets the one that fits best at its next release, the first in the order above when two fit the same. That covers saves already under way, products that came with another company, and a won moonshot. Until then it sells as if there were no such rule. A new product that launches without one gets its campaign free at full strength ('ran', with cost 0), because nobody was told a price; so bots and tests that start a product pick an audience.
+- **No audience yet:** a project or product with `audience` null gets the one that fits best at its next release, the first in the order above when two fit the same. That covers saves already under way, products that came with another company, and a won moonshot. Until then it sells as if there were no such rule. A new product that launches without one gets its campaign free at full strength ('ran', with cost 0), because nobody was told a price (`audienceCost` is null); so bots and tests that start a product pick an audience.
 - **The marketers' weekly push** goes to the newest product with none of the three big campaigns. An audience campaign doesn't stop it.
 - **Marketing keeps only the big campaigns:** `runCampaign` takes `documentary`, `big_game_ad` and `stadium`, for a product. Any other channel is refused with 'That runs by itself at launch now', and a `projectId` with 'Pick a product'. Campaigns that are already running play out.
 - Nothing here draws game randomness, and no event, card or pause is added.
