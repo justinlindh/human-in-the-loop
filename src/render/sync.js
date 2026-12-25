@@ -3501,6 +3501,8 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     positions() { const out = []; for (const r of recs.values()) if (!r.hidden) out.push(r.pos); return out; },
     // The same, of those on their feet and not on their way somewhere.
     standing() { const out = []; for (const r of recs.values()) if (!r.hidden && !r.char.seated && !r.path.length) out.push(r.pos); return out; },
+    // The same, with those who are seated.
+    still() { const out = []; for (const r of recs.values()) if (!r.hidden && !r.path.length) out.push(r.pos); return out; },
     // Everyone and everything on the floor that moves about: { x, z, path (the way ahead), seated, staged }.
     walkers() {
       const out = [], add = (x, z, path, seated = false, staged = false) => out.push({ x, z, path, seated, staged });

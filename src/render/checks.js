@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ITEMS } from '../data/items.js';
 import { officeShape } from '../data/office.js';
 import { footprintCells, frontCells } from '../sim/office.js';
 import { crowdMeasure } from './crowd-measure.js';
@@ -538,7 +539,7 @@ export async function runCutawayChecks(R, S) {
     }
     R.rotateView(1); step(60);
   }
-  if (grid.w >= 12) results.push(...tallChecks(R, S, { step, shown }), ...boardChecks(R, S, { step }));
+  if (grid.w >= 12) results.push(...tallChecks(R, S, { step, shown }), ...crewChecks(R, S, { step }), ...boardChecks(R, S, { step }), ...partChecks(R, S, { step }));
   return results;
 }
 
@@ -585,41 +586,105 @@ function boardChecks(R, S, { step }) {
   return results;
 }
 
+// People at the big screens of a NOC and a monitoring wall out in the room, at both levels that have them. In
+// the views from behind, the screens give way to a see-through sheet and nothing solid of the item stands
+// between the camera and anyone's hands or face; from the front, in build mode and once everybody has gone
+// they are whole.
+function crewChecks(R, S, { step }) {
+  const results = [], ray = new THREE.Raycaster(), dir = new THREE.Vector3(), keep = { staff: S.staff, placed: S.office.placed, ops: S.ops, outage: S.outage };
+  const there = (m) => m.visible || m.userData.drawnByBatch, sheets = () => R.office.current.sheets.mesh.count;
+  S.office.props = []; S.outage = null; S.ops = { ...S.ops, noc: 'humans' };
+  const crew = S.staff.slice(0, 5).map((p, i) => ({ ...p, mood: 'ok', strain: 0, remote: false, deskId: null, assignment: { type: i < 2 ? 'security' : 'oversight', targetId: null } }));
+  for (const level of [2, 3]) {
+    S.staff = crew;
+    S.office.placed = [{ id: `crew_noc${level}`, itemId: 'noc', level, x: 2, y: 4, rot: 0 }, { id: `crew_wall${level}`, itemId: 'monitoring_wall', level, x: 7, y: 4, rot: 0 }];
+    step(1100);
+    const entries = S.office.placed.map((p) => R.office.placed.get(p.id)), whole = (e) => e.panel.meshes.every(there);
+    let tried = false;
+    for (let turn = 0; turn < 4; turn++) {
+      const wrong = [], hidden = [], at = [];
+      let up = 0;
+      R.office.current.root.updateMatrixWorld(true);
+      R.camera.updateMatrixWorld(true);
+      R.camera.getWorldDirection(dir).negate();
+      const behind = new THREE.Vector3(0, 0, 1).applyQuaternion(entries[0].obj.quaternion).dot(dir) < 0;
+      for (const e of entries) {
+        if (whole(e)) up++; else if (!behind) wrong.push(e.id);
+        const people = S.staff.map((p) => charOf(R.scene, p.id)?.position).filter((p) => p && p.distanceTo(e.obj.position) < 1.9);
+        at.push(people.length);
+        const solid = e.hung.filter(there), was = solid.map((m) => m.visible);
+        for (const m of solid) m.visible = true;
+        people.forEach((p, i) => { for (const h of [0.6, 0.95, 1.15]) { ray.set(new THREE.Vector3(p.x, h, p.z), dir); if (ray.intersectObjects(solid, false).length) hidden.push(`${e.id}/${i}@${h}`); } });
+        solid.forEach((m, k) => { m.visible = was[k]; });
+      }
+      // One that nobody is hidden by stays up; of two with people at them, at least one hides somebody.
+      const drawn = sheets(), given = entries.length - up;
+      results.push({ name: `cutaway:screens-l${level}-${turn}`, pass: at.every((n) => n > 0) && !wrong.length && !hidden.length && given > 0 === behind && drawn === given * 4, behind, at, up, wrong, hidden, sheets: drawn });
+      if (behind && !tried) {
+        tried = true;
+        R.setBuildMode({ select: true }); step(3);
+        const inBuild = entries.every(whole);
+        R.setBuildMode(null); step(60);
+        const after = entries.every(whole);
+        S.staff = crew.map((p) => ({ ...p, remote: true })); step(900);
+        const left = entries.every(whole) && !sheets();
+        S.staff = crew; step(1100);
+        results.push({ name: `cutaway:screens-l${level}-whole`, pass: inBuild && !after && left, inBuild, after, left });
+      }
+      R.rotateView(1); step(60);
+    }
+  }
+  Object.assign(S, { staff: keep.staff, ops: keep.ops, outage: keep.outage }); S.office.placed = keep.placed; step(60);
+  return results;
+}
+
+// No item loses a part when the camera turns, against a wall or out in the room. Only what hangs on a wall
+// goes, with that wall: the coffee bar's shelf of cups, and a wall board.
+const GOES = new Set(['espresso_l3', 'whiteboard_wall_l2', 'whiteboard_wall_l3']);
+function partChecks(R, S, { step }) {
+  const results = [], keep = { staff: S.staff, placed: S.office.placed }, items = Object.values(ITEMS);
+  S.office.props = []; S.staff = [];
+  const lost = new Map();
+  for (const level of [1, 2, 3]) for (const item of items) for (const y of [0, 4]) {
+    if (item.costs.length < level) continue;
+    const id = `part_${item.id}_${level}_${y}`, seen = [];
+    S.office.placed = [{ id, itemId: item.id, level, x: 4, y, rot: 0 }];
+    step(4);
+    const e = R.office.placed.get(id);
+    for (let turn = 0; turn < 4; turn++) {
+      R.rotateView(1); step(30);
+      const at = [];
+      if (e.obj.visible) e.obj.traverse((m) => { if (m.isMesh && (m.visible || m.userData.drawnByBatch)) at.push(m.name || m.material.name); });
+      seen.push(at.length);
+    }
+    if (Math.min(...seen) < Math.max(...seen)) lost.set(`${item.id}_l${level}`, seen);
+  }
+  const extra = [...lost.keys()].filter((k) => !GOES.has(k));
+  results.push({ name: 'cutaway:parts', pass: !extra.length && [...GOES].every((k) => lost.has(k)), extra, lost: Object.fromEntries(lost) });
+  Object.assign(S, { staff: keep.staff }); S.office.placed = keep.placed; step(60);
+  return results;
+}
+
 // Tall screens and turned boards. Two NOCs and a monitoring wall stand in one row by the back wall or out
-// in the room. In every view the people at the screens show: nothing of the item stands between the camera
-// and their heads. The screens are up in the two views from the front, their desks always. A wall board
-// hangs on the wall behind it and goes with it; out in the room, or turned round to face the wall, it
-// stands on its legs and stays.
+// in the room, with nobody at them: their screens and desks show in every view. A wall board hangs on the
+// wall behind it and goes with it; out in the room, or turned round to face the wall, it stands on its legs
+// and stays.
 function tallChecks(R, S, { step, shown }) {
-  const results = [], up = (e) => !e.hung || e.hung.some((m) => m.visible || m.userData.drawnByBatch);
-  const HEAD_Y = [1.05, 1.3], ray = new THREE.Raycaster(), dir = new THREE.Vector3();
-  S.office.props = [];
+  const results = [], there = (m) => m.visible || m.userData.drawnByBatch, staff = S.staff;
+  S.office.props = []; S.staff = staff.map((p) => ({ ...p, remote: true }));
   for (const y of [0, 3]) {
     S.office.placed = [
       { id: 'tall_noc2', itemId: 'noc', level: 2, x: 0, y, rot: 0 }, { id: 'tall_noc3', itemId: 'noc', level: 3, x: 3, y, rot: 0 },
       { id: 'tall_wall', itemId: 'monitoring_wall', level: 3, x: 6, y, rot: 0 }, { id: 'turned_board', itemId: 'whiteboard_wall', level: 3, x: 9, y: 0, rot: 2 },
       { id: 'room_board', itemId: 'whiteboard_wall', level: 2, x: 9, y: 6, rot: 0 }, { id: 'hung_board', itemId: 'whiteboard_wall', level: 2, x: 12, y: 0, rot: 0 }];
-    step(90);
+    step(y ? 90 : 900);      // the first time, until everybody has gone home
     for (let turn = 0; turn < 4; turn++) {
-      const cur = R.office.current, wallUp = cur.walls.z.visible, hidden = [], wrong = [];
+      const cur = R.office.current, wallUp = cur.walls.z.visible, wrong = [];
       cur.root.updateMatrixWorld(true);
-      R.camera.updateMatrixWorld(true);
-      R.camera.getWorldDirection(dir).negate();
       for (const id of ['tall_noc2', 'tall_noc3', 'tall_wall']) {
-        const e = R.office.placed.get(id), solid = [];
-        if (up(e) !== wallUp) wrong.push(id);
-        e.obj.traverse((m) => { if (m.isMesh && !m.material.transparent && (m.visible || m.userData.drawnByBatch)) solid.push(m); });
-        if (!solid.some((m) => !e.hung?.includes(m))) wrong.push(`${id} desk`);
-        const spots = e.obj.userData.noc?.seats ?? [-0.6, 0, 0.6].map((x) => ({ x, z: 1.1 }));
-        spots.forEach((s, i) => {
-          for (const h of HEAD_Y) {
-            ray.set(new THREE.Vector3(s.x, h, s.z).applyMatrix4(e.obj.matrixWorld), dir);
-            const was = solid.map((m) => m.visible);
-            for (const m of solid) m.visible = true;
-            if (ray.intersectObjects(solid, false).length) hidden.push(`${id}/${i}@${h}`);
-            solid.forEach((m, k) => { m.visible = was[k]; });
-          }
-        });
+        const e = R.office.placed.get(id);
+        if (!e.panel.meshes.every(there)) wrong.push(id);
+        if (!e.obj.children.some((m) => m.isMesh && !e.hung.includes(m) && there(m))) wrong.push(`${id} desk`);
       }
       // Hung on the wall behind it, or on its legs down to the floor with none behind it.
       for (const [id, hangs] of [['turned_board', false], ['room_board', false], ['hung_board', true]]) {
@@ -627,10 +692,11 @@ function tallChecks(R, S, { step, shown }) {
         const floor = legs ? Math.min(...e.legs.map((m) => new THREE.Box3().setFromObject(m).min.y)) : 1;
         if (legs === hangs || (legs && floor > 0.01) || shown(e.obj) !== (!hangs || wallUp)) wrong.push(id);
       }
-      results.push({ name: `cutaway:tall-${y ? 'room' : 'wall'}-${turn}`, pass: !hidden.length && !wrong.length, wallUp, hidden, wrong });
+      results.push({ name: `cutaway:tall-${y ? 'room' : 'wall'}-${turn}`, pass: !wrong.length, wallUp, wrong });
       R.rotateView(1); step(60);
     }
   }
+  S.staff = staff;
   return results;
 }
 
