@@ -70,8 +70,8 @@ function campaignMults(state) {
   };
 }
 
-// What a running campaign brings this week, before the marketers.
-const weekOf = (c) => (c.audience ? campaignWeek(c) : CHANNELS[c.channel]);
+// What a running campaign brings this week for its product (null while that is still being built), before the marketers.
+const weekOf = (c, product) => (c.audience ? campaignWeek(c, product) : CHANNELS[c.channel]);
 
 // The product the marketers work on each week, the newest without a campaign of its own, and the hype they add; null
 // when every product has one. The campaign that comes with a release doesn't count as one.
@@ -102,8 +102,8 @@ export function marketingSystem(ctx) {
   const brandGain = Math.max(1, ...team.map((p) => staffMods(p).brandGain));
 
   for (const c of state.campaigns) {
-    const week = weekOf(c);
     const product = c.productId ? findProduct(state, c.productId) : null;
+    const week = weekOf(c, product);
     const project = c.projectId ? state.projects.find((j) => j.id === c.projectId) : null;
     if ((product && product.killed) || (!product && !project)) {
       c.weeksLeft = 0;
