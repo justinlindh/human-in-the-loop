@@ -17,10 +17,9 @@ describe('a step in words', () => {
     expect(stepProgress(status(), step({ unit: 'customers', have: 12000, target: 51200 }))).toBe('12,000 of 51,200');
   });
 
-  it('shows a step with no number yet by its rule, and never prints the missing number', () => {
-    const later = step({ target: null, have: 0, rule: 'A quarter more than you have then.' });
+  it('never prints the number of a step that has none yet', () => {
+    const later = step({ target: null, have: 0 });
     expect(stepProgress(status(), later)).toBe('');
-    expect(chipModel(status({}, [later])).name).toBe('A quarter more than you have then.');
     expect(chipModel(status({}, [later])).count).toBe(null);
   });
 

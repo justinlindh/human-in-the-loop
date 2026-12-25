@@ -15,9 +15,6 @@ export const LOST_WORK = 'Won\'t count for your ambition: agents did too much of
 const n = (v) => v.toLocaleString('en-US');
 const amount = (step, v) => (step.unit === 'score' ? v.toFixed(1) : n(v));
 
-// A step whose number depends on what the company has when it begins says its rule until then.
-const rowName = (step) => (step.target === null ? step.rule : step.name);
-
 export function stepProgress(status, step) {
   if (step.week != null) return step.paid > 0 ? `Done. Paid ${fmtMoney(step.paid)}` : 'Done';
   const waits = step.waits ?? status.waits;
@@ -37,7 +34,7 @@ export function cardModel(s, d, now) {
     waits: first.waits,
     ambitions: all.map((st, i) => ({
       id: st.id, name: st.name, purpose: d.choices[i].hint, today: st.today, note: st.note, now: now[i],
-      steps: st.steps.map((x) => ({ name: rowName(x), rule: x.rule, locked: x.waits })),
+      steps: st.steps.map((x) => ({ name: x.name, rule: x.rule, locked: x.waits })),
     })),
   };
 }
@@ -63,7 +60,7 @@ export function reportModel(s, status, retire) {
     id: status.id,
     name: status.name,
     steps: status.steps.map((step) => ({
-      id: step.key, name: rowName(step), met: step.week != null,
+      id: step.key, name: step.name, met: step.week != null,
       now: `${stepProgress(status, step)}${step.week == null && !step.pays ? ' · already paid' : ''}`,
     })),
     rule: next?.rule ?? null,
@@ -94,7 +91,7 @@ export function chipModel(status) {
   const step = status.steps[status.next];
   const counted = !(step.waits ?? status.waits) && step.have > 0;
   return {
-    id: status.id, name: rowName(step), stage: status.stage + 1,
+    id: status.id, name: step.name, stage: status.stage + 1,
     count: counted ? stepProgress(status, step) : null,
     part: counted && step.target > 0 ? Math.min(1, step.have / step.target) : 0,
   };
