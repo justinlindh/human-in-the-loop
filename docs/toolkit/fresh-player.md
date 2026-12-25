@@ -1,8 +1,8 @@
 ---
-tool: `node scripts/tools/fresh-player.mjs sit <name> [--kind first|phone|manager|impatient|critic --release <tag>] [--minutes 45] [--model sonnet] [--context 60000] --approved "<yes>" | ask <name> "<question>" --approved "<yes>" | report <name>`
+tool: `node scripts/tools/fresh-player.mjs sit <name> [--kind first|phone|manager|impatient|critic|past|classic --release <tag>] [--minutes 45] [--model sonnet] [--context 60000] --approved "<yes>" | ask <name> "<question>" --approved "<yes>" | report <name>`
 section: run
 who: team-lead
-covers: scripts/tools/fresh-player.mjs scripts/tools/fresh-game.mjs scripts/tools/fresh-words.mjs scripts/tools/fresh-critic-prompt.md
+covers: scripts/tools/fresh-player.mjs scripts/tools/fresh-game.mjs scripts/tools/fresh-words.mjs scripts/tools/fresh-human.mjs scripts/tools/fresh-critic-prompt.md
 ---
 **Only team-lead starts a sitting, after the owner's yes for that round.** The owner asks for a round, or team-lead suggests one and the owner agrees. Never from CI, a release, a timer or a lane's own checks. `sit` and `ask` take that yes, quoted or linked, as `--approved`, keep it in the player's `approvals.jsonl`, and refuse without it or when `CI` is set. A player is Sonnet unless `--model` says otherwise. `sit` prints its estimate of tokens and list price first, and prints it without `--approved` too, so there is a figure to put to the owner; that run starts nothing.
 
@@ -27,6 +27,14 @@ Each player has a folder under `~/.cache/players/<name>/` (`HITL_PLAYERS`): `dia
 - Then one more session, with the game shut, is given the whole diary and writes the review. That is what `report.md` holds, and whom `ask` reaches.
 - When the review is missing (a failed session, a machine that restarted), `sit <name> --minutes 1` plays a little more and writes it.
 
-The estimate names a price only for Sonnet, from a rate measured at the default context and scaled to the one asked for, so it is rough.
+The estimate names a price only for Sonnet, from a measured rate (one for a minute of a sitting, a lower one for a minute of human-time play) scaled to the context asked for, so it is rough.
+
+**Players on human time** (`--kind past` or `classic`, issue #3193) measure the game's pace, one whole game each. The page's clock (timers, frames, the game's own time) stands still while the model thinks. Before each click, key, scroll or typing it runs for as long as a person would take: reading what is new on screen, deciding, reaching the button (every figure is `HUMAN` in `scripts/tools/fresh-human.mjs`). When what they aimed at has changed by then, the action is not done and they are shown what is there. `wait` watches until something opens or is announced. Each action comes with a reason (`told`, `wrong`, `wanted`, `looking`). For them:
+
+- `--minutes` (up to 240) is minutes of play, which the busyness of the machine does not change; a sitting is stopped at three times that in wall time.
+- Two may sit at once, only with each other: a player of any other kind sits alone, since a second game's load would slow theirs. One name sits once at a time.
+- Time spent watching counts as time spent reading what was on screen.
+- The folder also has `human.jsonl` (every half second of play, every action, every toast or bubble that went and whether it was missed) and `pacing.md`, written by `sit` and `report`: per ten minutes of play and per era, actions by reason, time in menus, reading and watching, the longest stretch with no action, what was missed, how often customers showed as being lost, and the speed used.
+- A toast or bubble still on screen when a picture is taken counts as shown.
 
 Exit 0, 1 when a sitting failed, was refused or did not pass the isolation check, 2 on bad arguments.

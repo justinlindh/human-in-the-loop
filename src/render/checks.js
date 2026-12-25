@@ -8,7 +8,7 @@ import { besideHinge } from './fridge.js';
 import { solidHits } from './solid-hits.js';
 import { ROUND_S, cupFooting } from './tired.js';
 import { CARD_GAP_S } from './training-beats.js';
-import { ALARM, GOODBYE, RESTS_S, Y2K } from './swoop.js';
+import { ALARM, GOODBYE, RESTS_S, Y2K, askSwoop } from './swoop.js';
 
 // Clipping checks run against the live renderer (dev builds and snaps): people are put in each
 // seated or lying pose on real furniture, stepped through the animation, and measured.
@@ -997,6 +997,8 @@ async function guestsAtParty(R, S, dt) {
     if (n % 5 || !g?.cast.length) continue;
     const out = g.cast.filter((m) => m.root.visible), people = S.staff.map((q) => charOf(R.scene, q.id)).filter((o) => o?.visible);
     group ??= g.cast[0].root.parent;
+    // All of them first: each is held against the others where they stand on this same frame.
+    group.updateWorldMatrix(true, true);
     for (const m of out) {
       const pts = vertices(m.root, 6);
       sole = Math.min(sole, ...pts.map((q) => q.y));
@@ -1044,6 +1046,53 @@ export async function runPartyCheck(R, S, { dt = 1 / 30 } = {}) {
   for (let i = 0; i < 12 * 30; i++) { R.sync(S); R.advance(dt); }
   const guests = await guestsAtParty(R, S, dt);
   return { name: 'waffle:crowd', pass: p.watchers.length === 3 && behind === 0 && inside === 0 && guests.pass, watchers: p.watchers.length, behindTable: behind, insideFurniture: inside, guests };
+}
+
+// The cart of a Waffle Party and the speakers of a music night, from the door to their place, in each of
+// the four views, for two winners a view. On every frame nobody is in the cart, on foot, on a chair, a
+// guest or the office robot, while it rolls and once it stands. It goes round the furniture and is in its
+// place soon, and everyone called reaches theirs in time. The second of a view starts right after the
+// first ends, while everyone is on their way back.
+const CART_BODY_M = 0.17, CART_BRUSH_M = 0.1;     // half a body's width, and how much of it a sleeve may take
+const CART_LATE_S = 9, CART_WATCH_S = 12, CART_PARKED_S = 4.2, CART_AGAIN_S = 1;
+export async function runCartChecks(R, S, { dt = 1 / 30 } = {}) {
+  const { MODEL } = await import('./mascots.js'), { loadModels } = await import('./models.js'), { offCart } = await import('./roll-in.js');
+  await loadModels([MODEL]);
+  const step = (n) => { for (let i = 0; i < n; i++) { window.__tick?.(dt * 1000); R.sync(S); R.render(dt, { draw: false }); } };
+  step(30);
+  const results = [], roots = new Map(S.staff.map((p) => [p.id, charOf(R.scene, p.id)]));
+  for (let view = 0; view < 4; view++) {
+    for (const [name, reward] of [['party', 'waffle_party'], ['music', 'music_night']]) for (let k = 0; k < 2; k++) {
+      const free = S.staff.filter((p) => !p.remote && p.mood !== 'away' && roots.get(p.id)?.visible), winner = free[(view + 3 * k) % free.length];
+      R.incentives.bringGuests(true);
+      R.handleEvents([{ type: 'incentive', staffId: winner.id, reward, genre: 'sad_lofi', dancers: free.filter((p) => p !== winner).slice(k, k + 3).map((p) => p.id) }], S);
+      R.incentives.bringGuests(null);
+      const scene = () => (name === 'party' ? R.incentives.party : R.incentives.dance);
+      const out = { inCart: 0, by: null, desks: 0, parkedS: null, last: 0 }, there = {}, furniture = R.office.obstacles().filter((o) => !['prop', 'floor'].includes(o.by));
+      if (!scene()) { results.push({ name: `moment:cart:${name}-${view}-${k}`, pass: false, reason: 'no scene' }); continue; }
+      const calls = scene().goals.map((g) => g.id);
+      for (let i = 0; i < CART_WATCH_S / dt && scene(); i++) {
+        step(1);
+        const s = scene();
+        if (!s) break;
+        const { roll, cart } = s, at = { x: cart.position.x, z: cart.position.z }, yaw = cart.rotation.y;
+        const everyone = [...S.staff.map((p) => ({ who: p.id, o: roots.get(p.id) })), ...(R.incentives.guests?.cast ?? []).map((g) => ({ who: g.who, o: g.root })), { who: 'robot', o: R.robot?.root }].filter((q) => q.o?.visible);
+        for (const { who, o } of everyone) {
+          const deep = CART_BODY_M - offCart(o.position, at, yaw, roll.half);
+          if (deep > out.inCart) { out.inCart = deep; out.by = `${who} at ${s.t.toFixed(1)} s, ${roll.parked ? 'parked' : 'rolling'}`; }
+        }
+        if (roll.parked) out.parkedS ??= +s.t.toFixed(1);
+        else if (furniture.some((o) => at.x > o.x0 && at.x < o.x1 && at.z > o.z0 && at.z < o.z1)) out.desks++;
+        for (const g of s.goals) if (g.goal && there[g.id] === undefined && Math.hypot(roots.get(g.id).position.x - g.goal.x, roots.get(g.id).position.z - g.goal.z) < 0.3) there[g.id] = s.t;
+      }
+      out.last = +Math.max(...calls.map((id) => there[id] ?? Infinity)).toFixed(1);
+      results.push({ name: `moment:cart:${name}-${view}-${k}`, pass: out.inCart <= CART_BRUSH_M && !out.desks && out.parkedS !== null && out.parkedS <= CART_PARKED_S && out.last <= CART_LATE_S, ...out, inCart: +out.inCart.toFixed(3) });
+      if (k) { R.incentives.reset(); step(16 / dt); } else { for (let i = 0; i < 30 / dt && scene(); i++) step(1); step(CART_AGAIN_S / dt); }
+    }
+    R.rotateView(1);
+    step(45);
+  }
+  return results;
 }
 
 // A Waffle Party, a music night and a lockdown each dim the room, by day and after dark, on every
@@ -2362,6 +2411,7 @@ export async function runFirstAlarmChecks(R, S, { dt = 1 / 30 } = {}) {
     // It plays out, the lights come back, and the view turns, which keeps swoops away for four seconds.
     S.outage = null;
     for (let i = 0; i < 30 * 27; i++) frame();
+    results.push(...flightCases(R, S, 'first_alarm', view));
     R.rotateView(1);
     for (let i = 0; i < 150; i++) frame();
   }
@@ -2511,9 +2561,67 @@ export async function runGoodbyeChecks(R, S, { dt = 1 / 30 } = {}) {
   return results;
 }
 
+// The camera's whole flight for a close-up at every desk somebody sits at, from the view as it is, without
+// the scene itself: what it goes through, and any pillar near the lens, in the picture, that hasn't
+// cleared away while it flies. Which desks have a shot at all is counted too.
+const PILLAR_NEAR_M = 0.6, PILLAR_LEFT = 0.35, FLYING = 0.99;   // metres; how much of it may show; the pace it is on its way at
+const LENS_M = 0.06, LENS_AT = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];   // how near the lens counts as through it, and where it is tested
+function flyPast(R, S, kind) {
+  const out = { asked: 0, flew: 0, through: [], pillars: [], passed: 0 };
+  const people = S.staff.map((p) => ({ id: p.id, w: R.walkOf(p.id) })).filter(({ w }) => w && !w.hidden);
+  const eyes = people.map(({ id }) => ({ id, at: new THREE.Vector3(...R.eyesOf(id)) }));
+  const pos = new THREE.Vector3(), was = new THREE.Vector3(), way = new THREE.Vector3(), to = new THREE.Vector3(), cast = new THREE.Raycaster(), box = new THREE.Box3();
+  const { targets, drawn } = R.office.sightBlockers({ shell: true, pillars: false, plates: true }), columns = R.office.current.columns ?? [];
+  for (const { id, w } of people) {
+    const desk = R.office.current.desks.find((d) => d.screen && Math.hypot(d.seat.x - w.at.x, d.seat.z - w.at.z) < 0.4);
+    if (!desk) continue;
+    const seat = { x: w.at.x, z: w.at.z }, screen = box.setFromObject(desk.screen).getCenter(new THREE.Vector3());
+    const star = { seat, screen, head: 1.02, facing: Math.atan2(screen.x - seat.x, screen.z - seat.z), heads: eyes.filter((e) => e.id !== id).map((e) => e.at) };
+    R.swoop.setGame(`fly${Math.random()}`);
+    R.swoop.step(0, 700);
+    out.asked++;
+    if (!askSwoop(kind, kind === 'first_alarm' ? { stars: [star] } : star)) continue;
+    out.flew++;
+    let hit = null, pillar = null;
+    for (let i = 0; R.swoop.step(1 / 60) && R.swoop.active; i++) {
+      const camera = R.swoop.camera;
+      camera.getWorldPosition(pos);
+      R.office.fadeColumns(camera, [], 1 / 60, R.swoop.passing);
+      if (i % 3 === 0) {
+        way.subVectors(pos, was);
+        cast.far = way.length();
+        way.normalize();
+        if (i && Math.min(pos.y, was.y) < 4 && !hit && cast.far > 1e-4) for (const [x, y] of LENS_AT) {
+          cast.set(to.set(x, y, 0).transformDirection(camera.matrixWorld).multiplyScalar(x || y ? LENS_M : 0).add(was), way);
+          const h = solidHits(cast, targets).find((q) => drawn(q.object));
+          if (h) { hit = `${id} at ${R.swoop.debug.t} s: ${h.object.material?.name || h.object.name || 'mesh'}`; break; }
+        }
+        was.copy(pos);
+      }
+      for (const c of columns) {
+        const gap = Math.hypot(pos.x - c.x, Math.max(0, pos.y - c.h), pos.z - c.z);
+        if (gap > PILLAR_NEAR_M || R.swoop.pace < FLYING) continue;
+        out.passed++;
+        to.set(c.x, Math.min(pos.y, c.h), c.z).sub(pos);
+        if (c.fade > PILLAR_LEFT && to.angleTo(camera.getWorldDirection(way)) < 1) pillar ??= `${id} at ${R.swoop.debug.t} s: ${c.fade.toFixed(2)}`;
+      }
+    }
+    if (hit) out.through.push(hit);
+    if (pillar) out.pillars.push(pillar);
+  }
+  return out;
+}
+
+// Those flights for both launches and for the first of the worst incidents, from the view as it is.
+const flightCases = (R, S, moment, view) => ['launch', 'launch_again', 'first_alarm'].map((kind) => {
+  const f = flyPast(R, S, kind);
+  return { name: `moment:${moment}:flights-${kind}-${view}`, pass: f.flew > 0 && !f.through.length && !f.pillars.length, asked: f.asked, flew: f.flew, cameraThrough: f.through, pillarsInPicture: f.pillars, framesByPillars: f.passed };
+});
+
 // The launch scenes from all four views, a first launch and a later one in each. The hand lands on
 // the button as the screen goes live, with the button well inside the picture; nobody in it stands in
 // furniture; the camera never goes through anything on its way in or out; and it sees the face for the cheer, and nobody's head fills the picture.
+// Then the flights alone, at every desk, for both launches and for the first of the worst incidents.
 export async function runLaunchChecks(R, S, { dt = 1 / 30 } = {}) {
   const results = [];
   const frame = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
@@ -2569,6 +2677,7 @@ export async function runLaunchChecks(R, S, { dt = 1 / 30 } = {}) {
       results.push({ name: `moment:launch:${first ? 'first' : 'again'}-${view}`, pass, who: id, seconds: +(out.frames / 30).toFixed(2), handToButtonM: +out.hand.toFixed(3), buttonEdge: +out.edge.toFixed(2), insidePct: +(100 * out.worst).toFixed(2), worstWho: out.who,
         cameraThrough: out.through, nearestHeadM: +out.headNear.toFixed(2), faceDeg: out.face, seen: out.seen, framed: out.framed, left });
     }
+    results.push(...flightCases(R, S, 'launch', view));
     // Turning the view counts as steering the camera, which keeps swoops away for four seconds.
     R.rotateView(1);
     for (let i = 0; i < 150; i++) frame();
@@ -2800,8 +2909,9 @@ export async function runEndingChecks(R, S, { dt = 1 / 30 } = {}) {
             if (hit) out.through ??= `${hit.object.material?.name || hit.object.name || 'mesh'} at ${t.toFixed(2)} s`;
           }
           for (const p of S.staff) if (p.id !== id && !R.walkOf(p.id)?.hidden) out.headNear = Math.min(out.headNear, Math.hypot(...R.eyesOf(p.id).map((v, k) => v - pos.getComponent(k))));
-          for (const c of R.office.current.columns ?? []) out.ghost = Math.min(out.ghost, c.fade);
         }
+        // One that the camera flies right by clears away for that moment.
+        if (t > start.face && t < start.leave) for (const c of R.office.current.columns ?? []) out.ghost = Math.min(out.ghost, c.fade);
         was.copy(pos);
         for (const p of S.staff) {
           const w = R.walkOf(p.id), at = spots.get(p.id);

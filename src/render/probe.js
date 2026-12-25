@@ -34,8 +34,8 @@ import * as THREE from 'three';
 // cuts away the walls on the camera's side, so in a turned view the shell's walls never count, and
 // only what stands within NEAR_M in front of the object can hide it.
 //
-// film(id, camera) -> { visible, framed, occluder, faceCam }: the same person through a close camera (a
-// swoop's): the share of their points it sees unblocked, and the share inside its frame.
+// film(id, camera) -> { visible, framed, fadeOver, occluder, faceCam }: the same person through a close
+// camera (a swoop's): the share of their points it sees unblocked, and the share inside its frame.
 
 const tmp = new THREE.Vector3();
 const NEAR_M = 3;
@@ -178,7 +178,6 @@ export function createProbe({ scene, camera, office, charOf, stagingOf = () => n
       targetVisible = vc.tv;
     }
 
-    // Columns drawn faded over the character's screen box.
     const box = new THREE.Box3().setFromObject(c.root);
     const sb = screenBox(box, camera);
     if (targetVisible !== null) {
@@ -186,14 +185,7 @@ export function createProbe({ scene, camera, office, charOf, stagingOf = () => n
       const aspect = camera.isOrthographicCamera ? (camera.right - camera.left) / (camera.top - camera.bottom) : camera.aspect;
       targetScale = +(Math.max((tb.x1 - tb.x0) * aspect, tb.y1 - tb.y0) / Math.max(1e-6, sb.y1 - sb.y0)).toFixed(3);
     }
-    // Faded columns in front of the character (nearer the camera) whose screen box meets theirs.
-    let fadeOver = 0;
-    const own = camera.position.distanceTo(tmp.set(c.root.position.x, 0.5, c.root.position.z));
-    for (const col of office.current?.columns ?? []) {
-      if (col.fade >= 0.99 || camera.position.distanceTo(tmp.set(col.x, 0.5, col.z)) >= own) continue;
-      const cb = screenBox(new THREE.Box3(new THREE.Vector3(col.x - 0.3, 0, col.z - 0.3), new THREE.Vector3(col.x + 0.3, col.h, col.z + 0.3)), camera);
-      if (cb.x0 < sb.x1 && cb.x1 > sb.x0 && cb.y0 < sb.y1 && cb.y1 > sb.y0) fadeOver++;
-    }
+    const fadeOver = fadedOver(c.root, camera);
 
     // Hands relative to the eyes in the face's heading (x right, y up, z ahead), so walking and
     // turning drop out of the motion measures.
@@ -238,6 +230,21 @@ export function createProbe({ scene, camera, office, charOf, stagingOf = () => n
     };
   }
 
+  // Faded columns in front of a character (nearer the camera) whose screen box meets theirs, inside the picture.
+  function fadedOver(root, cam) {
+    const sb = screenBox(new THREE.Box3().setFromObject(root), cam);
+    const own = cam.position.distanceTo(tmp.set(root.position.x, 0.5, root.position.z));
+    let n = 0;
+    for (const col of office.current?.columns ?? []) {
+      if (col.fade >= 0.99 || cam.position.distanceTo(tmp.set(col.x, 0.5, col.z)) >= own) continue;
+      // What stands behind a close camera projects into its picture too.
+      if (tmp.applyMatrix4(cam.matrixWorldInverse).z >= 0) continue;
+      const cb = screenBox(new THREE.Box3(new THREE.Vector3(col.x - 0.3, 0, col.z - 0.3), new THREE.Vector3(col.x + 0.3, col.h, col.z + 0.3)), cam);
+      if (Math.max(cb.x0, sb.x0, -1) < Math.min(cb.x1, sb.x1, 1) && Math.max(cb.y0, sb.y0, -1) < Math.min(cb.y1, sb.y1, 1)) n++;
+    }
+    return n;
+  }
+
   function film(id, cam) {
     const c = charOf(id);
     if (!c) return null;
@@ -254,7 +261,7 @@ export function createProbe({ scene, camera, office, charOf, stagingOf = () => n
       blocked[who] = (blocked[who] ?? 0) + 1;
     }
     const share = (k) => (pts.length ? +(k / pts.length).toFixed(3) : 0);
-    return { visible: share(n), framed: share(framed), occluder: Object.entries(blocked).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
+    return { visible: share(n), framed: share(framed), fadeOver: fadedOver(c.root, cam), occluder: Object.entries(blocked).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
       faceCam: +THREE.MathUtils.radToDeg(p.forward.angleTo(from.sub(p.eyes))).toFixed(1) };
   }
 
