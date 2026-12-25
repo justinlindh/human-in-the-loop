@@ -539,7 +539,7 @@ export async function runCutawayChecks(R, S) {
     }
     R.rotateView(1); step(60);
   }
-  if (grid.w >= 12) results.push(...tallChecks(R, S, { step, shown }), ...crewChecks(R, S, { step }), ...boardChecks(R, S, { step }), ...partChecks(R, S, { step }));
+  if (grid.w >= 12) results.push(...tallChecks(R, S, { step, shown }), ...crewChecks(R, S, { step }), ...boardChecks(R, S, { step }), ...partChecks(R, S, { step }), ...await pieceChecks(R, S, { step }));
   return results;
 }
 
@@ -635,6 +635,59 @@ function crewChecks(R, S, { step }) {
     }
   }
   Object.assign(S, { staff: keep.staff, ops: keep.ops, outage: keep.outage }); S.office.placed = keep.placed; step(60);
+  return results;
+}
+
+// What the company is for (ambition.js), finished and out in the room, with somebody at a desk on each of its four
+// corners. In every view nothing solid of it stands between the camera and a face, its foot stays, and the heart
+// faces the camera. It is whole in build mode and once everybody has gone.
+async function pieceChecks(R, S, { step }) {
+  const { PIECE, ambitionModels } = await import('./ambition.js'), { loadModels } = await import('./models.js');
+  const results = [], ray = new THREE.Raycaster(), dir = new THREE.Vector3(), keep = { staff: S.staff, placed: S.office.placed, ambition: S.ambition };
+  const there = (m) => m.visible || m.userData.drawnByBatch;
+  const desks = [[4, 2, 0], [7, 2, 0], [4, 6, 2], [7, 6, 2]].map(([x, y, rot], i) => ({ id: `piece_desk${i}`, itemId: 'desk', level: 1, x, y, rot }));
+  const crew = S.staff.slice(0, 4).map((p, i) => ({ ...p, mood: 'ok', strain: 0, remote: false, deskId: desks[i].id, assignment: { type: 'idle', targetId: null } }));
+  S.office.props = [];
+  for (const id of ['people', 'growth', 'trust', 'craft']) {
+    S.ambition = { id, stage: 3, finished: [], steps: [] };
+    await loadModels(ambitionModels(S));
+    S.staff = crew;
+    S.office.placed = [...desks, { id: `piece_${id}`, itemId: PIECE, level: 1, x: 5, y: 4, rot: 0 }];
+    step(1100);
+    const e = R.office.placed.get(`piece_${id}`), whole = () => e.panel.meshes.every(there), wrong = [], gave = [];
+    let build = null;
+    for (let turn = 0; turn < 4; turn++) {
+      R.office.current.root.updateMatrixWorld(true);
+      R.camera.updateMatrixWorld(true);
+      R.camera.getWorldDirection(dir).negate();
+      const solid = e.panel.meshes.filter(there), was = solid.map((m) => m.visible);
+      for (const m of solid) m.visible = true;
+      for (const p of crew) {
+        const at = charOf(R.scene, p.id)?.position;
+        if (!at || at.distanceTo(e.obj.position) > 3.2) { wrong.push(`${turn}: ${p.id} is not there`); continue; }
+        ray.set(new THREE.Vector3(at.x, 0.95, at.z), dir);
+        if (ray.intersectObjects(solid, false).length) wrong.push(`${turn}: hides ${p.id}`);
+      }
+      solid.forEach((m, k) => { m.visible = was[k]; });
+      if (!whole()) gave.push(turn);
+      if (!e.obj.children.some((m) => m.isMesh && !e.panel.meshes.includes(m) && there(m))) wrong.push(`${turn}: no foot`);
+      const heart = e.obj.getObjectByName('piece_heart');
+      if (heart && new THREE.Vector3(0, 0, 1).transformDirection(heart.matrixWorld).dot(dir.clone().setY(0).normalize()) < 0.99) wrong.push(`${turn}: turned away`);
+      if (!whole() && build === null) {
+        R.setBuildMode({ select: true }); step(3);
+        build = whole();
+        R.setBuildMode(null); step(60);
+      }
+      R.rotateView(1); step(60);
+    }
+    S.staff = crew.map((p) => ({ ...p, remote: true })); step(900);
+    const left = [];
+    for (let turn = 0; turn < 4; turn++) { left.push(whole()); R.rotateView(1); step(60); }
+    // The two big ones do hide somebody at these desks.
+    const must = id === 'people' || id === 'growth';
+    results.push({ name: `cutaway:piece-${id}`, pass: !wrong.length && build !== false && (!must || gave.length > 0) && left.every(Boolean), wrong, gave, build, left });
+  }
+  Object.assign(S, { staff: keep.staff, ambition: keep.ambition }); S.office.placed = keep.placed; step(60);
   return results;
 }
 

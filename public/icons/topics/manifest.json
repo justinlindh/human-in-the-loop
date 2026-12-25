@@ -1,4 +1,52 @@
 {
+ "ambition.craft.1": {
+  "file": "topics/ambition.craft.1.webp",
+  "size": 100
+ },
+ "ambition.craft.2": {
+  "file": "topics/ambition.craft.2.webp",
+  "size": 100
+ },
+ "ambition.craft.3": {
+  "file": "topics/ambition.craft.3.webp",
+  "size": 100
+ },
+ "ambition.growth.1": {
+  "file": "topics/ambition.growth.1.webp",
+  "size": 100
+ },
+ "ambition.growth.2": {
+  "file": "topics/ambition.growth.2.webp",
+  "size": 100
+ },
+ "ambition.growth.3": {
+  "file": "topics/ambition.growth.3.webp",
+  "size": 100
+ },
+ "ambition.people.1": {
+  "file": "topics/ambition.people.1.webp",
+  "size": 100
+ },
+ "ambition.people.2": {
+  "file": "topics/ambition.people.2.webp",
+  "size": 100
+ },
+ "ambition.people.3": {
+  "file": "topics/ambition.people.3.webp",
+  "size": 100
+ },
+ "ambition.trust.1": {
+  "file": "topics/ambition.trust.1.webp",
+  "size": 100
+ },
+ "ambition.trust.2": {
+  "file": "topics/ambition.trust.2.webp",
+  "size": 100
+ },
+ "ambition.trust.3": {
+  "file": "topics/ambition.trust.3.webp",
+  "size": 100
+ },
  "angle.agent": {
   "file": "topics/angle.agent.webp",
   "size": 44
