@@ -23,7 +23,7 @@ function start() {
   const notice = () => [...root.querySelectorAll('button.hud-show')].find((b) => b.parentElement.textContent.includes('Goal complete'));
   const headings = () => [...root.querySelectorAll('.modal h2, .panel h2')].map((n) => n.textContent);
   const goals = () => headings().some((t) => /Goals|Company/.test(t) && t !== 'Company numbers');
-  return { s, root, run, notice, headings, goals };
+  return { s, ui, root, run, notice, headings, goals };
 }
 
 it('puts an open card away when the "Goal complete" notice leads elsewhere', () => {
@@ -47,5 +47,21 @@ it('opens the page after a question card is answered, not behind it', () => {
   expect(goals()).toBe(false);
   s.pendingDecision = null;
   run();
+  expect(goals()).toBe(true);
+});
+
+it('keeps a letter that waits for an answer, and opens the page after it', () => {
+  const { s, ui, root, run, notice, goals } = start();
+  s.mail = [{ id: 'L1', kind: 'investor_offer', week: s.week, from: { name: 'Priya Rao' }, category: 'investor', subject: 'A term sheet', body: 'Say the word.', read: null,
+    options: [{ label: 'Take the meeting' }, { label: 'Decline' }], expiresWeek: s.week + 8, resolved: null, archived: false }];
+  ui.handleEvents([{ type: 'askPresented', kind: 'letter', mailId: 'L1' }], s);
+  run();
+  notice().click();
+  run();
+  expect(root.querySelector('.letterdecision')).not.toBeNull();
+  expect(goals()).toBe(false);
+  [...root.querySelectorAll('.letterdecision button')].find((b) => b.textContent.includes('Take the meeting')).click();
+  run();
+  expect(root.querySelector('.letterdecision')).toBeNull();
   expect(goals()).toBe(true);
 });

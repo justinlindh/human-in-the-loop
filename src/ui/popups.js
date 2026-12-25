@@ -492,8 +492,9 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     return false;
   }
 
-  // Puts away a card that asks for nothing right now: launch results or a letter.
-  function dismiss() { closeLaunch(); closeLetter(); }
+  // Puts away a card that asks for nothing: launch results.
+  function dismiss() { closeLaunch(); }
 
-  return { update, onKey, queueLaunch, openLaunch, openLetter, reset, dismiss, missed, get asking() { return !!shown && !elsewhere(shown); }, get open() { return !!shown || !!launch || !!letter; },get launchOpen() { return !!launch; }, get letterOpen() { return !!letter; } };
+  // A letter card waits for an answer as a question does: closed without one, nothing brings it back.
+  return { update, onKey, queueLaunch, openLaunch, openLetter, reset, dismiss, missed, get asking() { return !!letter || (!!shown && !elsewhere(shown)); }, get open() { return !!shown || !!launch || !!letter; }, get launchOpen() { return !!launch; }, get letterOpen() { return !!letter; } };
 }

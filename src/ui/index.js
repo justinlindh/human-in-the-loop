@@ -220,7 +220,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   // The first time a reply prompt is actually on screen its expiry may start (shownExpiry, with or without the queue).
   ui.promptShown = (promptId) => { if (pacingOn('shownExpiry')) act({ type: 'promptShown', promptId }); };
   // Going somewhere from the chat or a notice: whatever covers the screen is put away, so the place shows.
-  // A question card stays until it is answered, and the place opens after it.
+  // A question or letter card stays until it is answered, and the place opens after it.
   let goLater = null;
   const uncover = (go) => {
     if (popups.asking) { goLater = go; return; }
