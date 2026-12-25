@@ -122,14 +122,15 @@ function shortPanel(ctx, arg) {
         h('div.section', null, h('h3', null, 'Running now', h('span.aside', { text: 'every launch starts its own' })),
           running.length ? h('div.col', null, ...running) : h('div.empty', { text: 'Nothing running. The next launch starts one.' })),
         big.length
-          ? h('div.section', null, h('h3', null, 'Big campaigns', h('span.aside', { text: 'for one product' })),
-            list.length ? h('div.tiles.targets', null, ...list.map((p) => {
+          // The campaigns come first, so a long product list doesn't push them out of sight.
+          ? h('div.section', null, h('h3', null, 'Big campaigns', h('span.aside', { text: sel ? `for ${list.find((p) => p.id === sel)?.name}` : 'for one product' })),
+            h('div.col', null, ...cards),
+            list.length > 1 ? h('div.tiles.targets', null, ...list.map((p) => {
               const b = h('button.tile', { dataset: { product: p.id }, onclick: () => { sel = p.id; view.update(ctx.getState(), true); } },
                 h('span.tn', { text: p.name }), h('span.ts', { text: `v${p.version} \u00b7 score ${p.score.toFixed(1)}` }));
               toggleClass(b, 'on', p.id === sel);
               return b;
-            })) : null,
-            h('div.col', null, ...cards))
+            })) : null)
           : null,
       ].filter(Boolean);
     });

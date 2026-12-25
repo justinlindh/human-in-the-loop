@@ -209,14 +209,15 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
       setText(adPrice, c ? `~${fmtMoney(c.cost)}` : '?');
       setText(adUnder, c ? `+~${fmtMoney(c.cost)} ads` : '+ ads');
       setText(whoSays, c
-        ? `${c.name} starts by itself at launch: ${AUDIENCE_WORDS[form.audience].brings}. It costs a week of income, about ${fmtMoney(c.cost)}, paid then.`
+        ? `${c.name} at launch: ${AUDIENCE_WORDS[form.audience].brings}. Costs a week of income, about ${fmtMoney(c.cost)}, paid then.`
         : 'Pick who it is for. Their campaign starts by itself at launch.');
     }
     // The copy of the game is only played again when the choice or the week has moved.
     const key = [st.week, form.category, form.angle, form.model, form.size, [...form.team].join(), st.staff.map((p) => `${p.assignment.type}${p.assignment.targetId}`).join()].join('|');
     if (key === seen) return;
     seen = key;
-    const p = blocker(st) ? null : startPreview(st, { kind: 'new', name: form.name.trim(), category: form.category, angle: form.angle, model: modelNeeded ? form.model : null, size: form.size }, [...form.team]);
+    // How long it takes doesn't wait on who it is for.
+    const p = blocker(st, { anyone: true }) ? null : startPreview(st, { kind: 'new', name: form.name.trim(), category: form.category, angle: form.angle, model: modelNeeded ? form.model : null, size: form.size }, [...form.team]);
     setText(takes, p?.weeks ? `${p.weeks} wk` : '?');
     leaving.replaceChildren(...(p?.leaving ?? []).map((w) => h('div', { text: w })));
     setHidden(leaving, !p?.leaving.length);
@@ -237,7 +238,8 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
       later.length ? h('div.hud-later', { text: `Later: ${later.join(', ')}` }) : null),
     group('angle', 'Made how?', null, audienceOn() ? pair : null, detail('angle'), h('div.hud-tiles', null, ...made),
       madeLater.length ? h('div.hud-later', { text: `Later: ${madeLater.join(', ')}` }) : null),
-    audienceOn() ? group('who', 'Who is it for?', null, h('div.hud-tiles.whotiles', null, ...whoTiles), whoSays) : null,
+    // The price sentence leads, so the foot of a short screen never covers it.
+    audienceOn() ? group('who', 'Who is it for?', null, whoSays, h('div.hud-tiles.whotiles', null, ...whoTiles)) : null,
     modelNeeded ? group('model', 'On whose model?', 'each customer, a month', detail('model'), h('div.hud-tiles', null, ...vendors)) : null,
     group('size', 'How big?', null, detail('size'), h('div.hud-tiles', null, ...sizes),
       compatibilityMult(s, form.angle) > 1 ? h('div.hud-later', { text: `Senior engineers earn Legacy Whisperer after ${B.web2.legacyLaunches} contributed compatible launches, with a free trait slot. The estimate locks when you start.` }) : null),

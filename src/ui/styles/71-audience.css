@@ -24,6 +24,8 @@
 .hitl .fitline { display: flex; align-items: center; gap: 0.6em; flex-wrap: wrap; }
 .hitl .fitwords { display: flex; flex-direction: column; gap: 0.25em; min-width: 0; flex: 1; }
 .hitl .fitverdict { font-size: 1.3em; }
+.hitl .fitnext { color: var(--ink-soft); }
+.hitl .ask[data-met='part'] .askmark { display: none; }
 .hitl .fitbuild .asks { flex-direction: row; flex-wrap: wrap; gap: 0.3em 0.9em; }
 .hitl .fitthird { display: grid; grid-template-columns: auto minmax(3em, 1fr) auto; gap: 0.6em; align-items: center; font-size: 0.85em; font-weight: 700; }
 .hitl .fitthird .ask { font-size: 1em; }

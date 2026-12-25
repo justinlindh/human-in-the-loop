@@ -4,7 +4,7 @@ import { createGame, dispatch, audienceFit } from '../sim/index.js';
 import { B } from '../sim/balance.js';
 import { buildPanel } from './panels/build.js';
 import { marketingPanel } from './panels/marketing.js';
-import { askLabel, campaignLine, fitCard, verdictLine } from './audience.js';
+import { askLabel, buildLine, campaignLine, fitCard, missLine, verdictLine } from './audience.js';
 
 const was = B.audience.enabled;
 beforeEach(() => { B.audience.enabled = true; });
@@ -40,6 +40,19 @@ describe('the words', () => {
     expect(campaignLine({ name: 'Paid Ads', campaign: 'noCash', cost: 5000 })).toMatch(/didn\u2019t run: it costs \$5/);
     expect(campaignLine({ name: 'Paid Ads', campaign: 'update', cost: 0 })).toMatch(/smaller and free/);
     expect(campaignLine({ name: 'Paid Ads', campaign: 'ran', cost: 0 })).toMatch(/running, free/);
+  });
+  it('says what a missed ask leaves to do, and what the product had', () => {
+    const asks = [{ key: 'kind', want: 'everyday', met: false }, { key: 'approach', met: true }, { key: 'strength', stat: 'polish', need: 27, have: 21, met: false }];
+    expect(missLine(asks)).toBe('An update with more Polish can still win that. Designers add the most Polish. Its kind and approach stay as they are.');
+    expect(missLine(asks.map((a) => ({ ...a, met: true })))).toBe('');
+    const card = fitCard({ audience: 'everybody', angle: 'freemium', audienceFit: { met: 1, asks, name: 'Paid Ads', campaign: 'ran', cost: 5000 } });
+    expect(card.textContent).toContain('Polish 27%, had 21%');
+  });
+  it('puts the third ask on one line for the build card', () => {
+    const fit = (have, met) => ({ asks: [{}, {}, { stat: 'polish', need: 27, have, met }] });
+    expect(buildLine('everybody', fit(21, false))).toBe('For Everybody: Polish 21%, needs 27%');
+    expect(buildLine('everybody', fit(null, null))).toBe('For Everybody: needs Polish 27%');
+    expect(buildLine('everybody', fit(30, true))).toBe('For Everybody: Polish met');
   });
   it('shows no card for a product nobody has counted', () => {
     expect(fitCard({ audience: 'fans', audienceFit: null })).toBeNull();

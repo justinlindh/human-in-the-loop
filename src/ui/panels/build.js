@@ -12,7 +12,7 @@ import { createSquadStrip, commitPlan } from '../squadPick.js';
 import { openAddPeople } from './addPeople.js';
 import { pictureView } from './newPictures.js';
 import { fillInProduct } from '../../sim/fill-in.js';
-import { audienceFit } from '../../sim/audience.js';
+import { audienceFit, audienceCampaign } from '../../sim/audience.js';
 import { audienceOn, fitProgress, canPromote } from '../audience.js';
 import { priceOf } from '../price.js';
 import { brokenTime } from '../../sim/products.js';
@@ -206,10 +206,10 @@ export function buildPanel(ctx, arg) {
   // With engineering automation on, a new product builds with nobody picked.
   const autoBuilds = (s) => automatedProject(s, { kind: 'new' });
 
-  function blocker(s) {
+  function blocker(s, { anyone = false } = {}) {
     if (!form.category) return 'Pick a category';
     if (!form.angle) return s.era ? 'Pick an approach' : 'Pick an AI angle';
-    if (audienceOn() && !form.audience) return 'Say who it\u2019s for';
+    if (!anyone && audienceOn() && !form.audience) return 'Say who it\u2019s for';
     if (modelNeeded() && !(s.models[form.model]?.available && !s.models[form.model]?.deprecated)) return 'Pick a model vendor';
     if (!form.name.trim()) return 'Name it';
     if (form.name.trim().length > NAME_MAX) return `Names are up to ${NAME_MAX} characters`;
@@ -300,7 +300,9 @@ export function buildPanel(ctx, arg) {
         setText(pct, testWait(st, cur) ?? `${Math.floor(Math.min(1, f) * 100)}%  ${fmtNum(cur.progress)}/${fmtNum(cur.pointsNeeded)}`);
         const mx = Math.max(1, ...STAT_INFO.map((x) => cur.stats?.[x.id] ?? 0));
         for (const x of statEls) { const v = cur.stats?.[x.st.id] ?? 0; setWidth(x.f, v / mx); setText(x.v, Math.round(v)); }
-        who?.set(audienceFit(st, cur, forWhom));
+        // Only a first launch is paid for; an update's campaign is free.
+        const price = who && cur.kind === 'new' ? audienceCampaign(st, forWhom).cost : 0;
+        who?.set(audienceFit(st, cur, forWhom), st.cash < price ? price : 0);
       });
     }
 

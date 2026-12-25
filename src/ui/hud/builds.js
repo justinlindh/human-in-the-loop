@@ -4,6 +4,8 @@ import { h, setText, setHidden, toggleClass } from '../dom.js';
 import { createWire } from './beads.js';
 import { projectLabel, automatedProject } from '../panels/common.js';
 import { testWork, testWait } from '../firstTest.js';
+import { audienceOn, buildLine } from '../audience.js';
+import { audienceFit } from '../../sim/audience.js';
 
 const KINDS = new Set(['new', 'update']);
 const SHOWN = { desktop: 3, small: 2, phone: 1 };
@@ -47,11 +49,12 @@ export function createBuilds({ open, watch, now = () => performance.now() }) {
     const note = h('span.hud-bnote');
     const work = h('span.hud-bwork', { hidden: true });
     const wire = createWire('stamina');
+    const who = h('span.hud-bwork.hud-bfit', { hidden: true });
     const b = h('button.hud-build', {
       type: 'button', onclick: () => open(id),
       onpointerenter: () => watch(id), onpointerleave: () => watch(null), onfocus: () => watch(id), onblur: () => watch(null),
-    }, h('span.hud-bhead', null, name, note), work, wire.el);
-    return { el: b, name, note, work, wire, shippedAt: null };
+    }, h('span.hud-bhead', null, name, note), work, wire.el, who);
+    return { el: b, name, note, work, who, wire, shippedAt: null };
   }
 
   return {
@@ -113,6 +116,11 @@ export function createBuilds({ open, watch, now = () => performance.now() }) {
         const work = testWork(j);
         setText(r.work, work ?? '');
         setHidden(r.work, !work);
+        // Who it is for and how the work fits their third ask. An update goes by its product's audience.
+        const id = audienceOn() ? (j.kind === 'new' ? j.audience : s.products.find((p) => p.id === j.productId)?.audience) : null;
+        const fit = id ? audienceFit(s, j, id) : null;
+        setText(r.who, fit ? buildLine(id, fit) : '');
+        setHidden(r.who, !fit);
         setText(r.note, why ?? waiting ?? (left == null ? `${Math.floor(done * 100)}%` : `about ${left} wk`));
         toggleClass(r.el, 'hud-stuck', !!why);
         toggleClass(r.el, 'hud-waiting', !why && !!waiting);
