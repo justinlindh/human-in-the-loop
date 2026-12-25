@@ -206,6 +206,7 @@ export function createFx({ scene, overlayEl, loose = null }) {
   const pops = [];
   const DROP_M = 0.18, POP_S = 0.34;
   function pop(obj) {
+    if (pops.some((q) => q.obj === obj)) return;
     const b = new THREE.Box3().setFromObject(obj);
     const p = obj.getWorldPosition(new THREE.Vector3());
     const y = obj.position.y;

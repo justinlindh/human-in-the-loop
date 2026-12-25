@@ -34,10 +34,11 @@ function play() {
   const { createRuntime } = await at('scripts/studio/runtime.mjs');
   const { R, S: made, state, clock } = await createRuntime({ mock: 'hq', quality: 'medium', width: 1280, height: 720 });
   const { setupAmbitionStep } = await at('src/render/checks.js');
-  const S = made ?? state, out = {}, told = [];
+  const S = made ?? state, out = {}, told = [], voices = [];
   window.addEventListener('hitl:ambitionStep', (e) => told.push(e.detail));
+  window.addEventListener('hitl:ambitionCheer', (e) => voices.push(e.detail));
   const cast = () => R.moments.active.filter(([, m]) => m === 'ambition_step').map(([id]) => id);
-  const run = (seconds, note) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.advance(1 / 30); note?.(i / 30); } };
+  const run = (seconds, note) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.render(1 / 30, { draw: false }); note?.(i / 30); } };
   const step = (stage, id = 'craft') => R.handleEvents([{ type: 'ambitionStep', id, step: stage - 1, stage, name: 'x', paid: 0 }], S);
   run(8);
 
@@ -48,11 +49,13 @@ function play() {
 
   await setupAmbitionStep(R, S, { id: 'craft', stage: 1 });
   const seen = new Set(), beats = new Set(), walked = new Set(), looks = {};
+  const up = {};
   let spotlight = false, first = null, last = 0;
   run(8, (t) => {
     for (const id of cast()) {
       const beat = R.moments.staging(id)?.beat;
       seen.add(id); beats.add(beat); first ??= t; last = t;
+      if (beat === 'cheer') up[id] ??= voices.filter((v) => v.staffId === id).length;
       if (beat === 'walk') walked.add(id);
       if (beat === 'look' && walked.has(id)) looks[id] = (looks[id] ?? 0) + 1 / 30;
     }
@@ -60,6 +63,7 @@ function play() {
   });
   const looked = Math.max(0, ...Object.values(looks));
   out.first = { told: told.splice(0), cast: seen.size, beats: [...beats], looked, spotlight, first, last };
+  out.voices = { told: voices.splice(0), cast: [...seen], up };
   out.back = [...seen].every((id) => !R.walkOf(id)?.temp);
 
   // Two steps in one week are one cheer, for the later.
@@ -87,6 +91,65 @@ function play() {
   S.pendingDecision = null;
   run(2);
   out.late = told.length;
+
+  // A card that closes: the piece has long finished growing, and grows again with the cheer.
+  const piece = () => R.office.current.ambition.group;
+  S.pendingDecision = { eventId: 'x', title: 'x', choices: [] };
+  step(2);
+  run(2);
+  S.pendingDecision = null;
+  const again = { small: null, heard: null };
+  run(1, (t) => { if (piece().scale.x < 0.5) again.small ??= t; if (told.length) again.heard ??= t; });
+  out.again = { ...again, size: piece().scale.x };
+  run(6);
+  told.length = 0;
+
+  // "Show me", long after: the camera goes to the piece, and only then does it grow again and people cheer.
+  // Pressed again while they cheer, it waits for the end of that.
+  const shown = { said: R.showAmbitionPiece(), small: null, cheer: null, off: null, zoom: null, seen: 0, both: false };
+  run(1.5, (t) => {
+    if (piece().scale.x < 0.5) shown.small ??= t;
+    if (told.length && shown.cheer === null) {
+      const v = R.view(), p = piece().position;
+      Object.assign(shown, { cheer: t, off: Math.hypot(v.x - p.x, v.z - p.z), zoom: v.zoom / v.officeScale });
+    }
+    shown.seen = Math.max(shown.seen, cast().length);
+  });
+  shown.size = piece().scale.x;
+  R.showAmbitionPiece();
+  R.showAmbitionPiece();
+  run(1);
+  shown.during = told.length;
+  run(8);
+  shown.told = told.splice(0);
+  shown.left = cast().length;
+  out.shown = shown;
+
+  // In a standup, whoever isn't in it cheers. With everybody in it the step waits, but not "Show me".
+  const talking = () => !!R.stats.standup;
+  const meet = (ids) => {
+    for (let i = 0; i < 200 && talking(); i++) run(1);
+    S.week -= 1;
+    R.handleEvents([{ type: 'standup', mode: 'daily', lines: ids.map((staffId) => ({ staffId, text: 'On track.' })) }], S);
+    run(1);
+  };
+  const near = [...seen][0], all = S.staff.map((p) => p.id);
+  meet(all.filter((id) => id !== near));
+  step(2);
+  run(1);
+  const met = { near, standup: talking(), told: told.splice(0).length, cast: cast() };
+  meet(all);
+  step(2);
+  run(1);
+  met.all = { standup: talking(), told: told.splice(0).length };
+  R.showAmbitionPiece();
+  run(1);
+  met.asked = { standup: talking(), told: told.splice(0).length };
+  out.met = met;
+
+  S.office.placed = S.office.placed.filter((p) => p.itemId !== 'ambition_piece');
+  run(0.1);
+  shown.gone = R.showAmbitionPiece();
   process.stdout.write('OUT' + JSON.stringify(out));
   process.exit(0);
   `;
@@ -111,6 +174,25 @@ describe('a step of what the company is for', () => {
     expect(out.first.told).toEqual([{ id: 'craft', stage: 1, seconds: STEP.after + STEP.look + STEP.cheer }]);
     expect(out.back).toBe(true);
   });
+  it('tells of each person as their arms go up', () => {
+    const { told, cast, up } = out.voices;
+    expect(told.map((v) => v.staffId).sort()).toEqual([...cast].sort());
+    expect(told.every((v) => v.seconds === STEP.cheer)).toBe(true);
+    expect(Object.values(up)).toEqual(cast.map(() => 1));
+  });
+  it('has the piece grow as people cheer, also when a card held it back', () => {
+    expect(out.again.heard).not.toBe(null);
+    expect(out.again.small).not.toBe(null);
+    expect(Math.abs(out.again.small - out.again.heard)).toBeLessThan(0.1);
+    expect(out.again.size).toBe(1);
+  });
+  it('goes on beside a standup, with those who are not in it', () => {
+    expect(out.met).toMatchObject({ standup: true, told: 1, cast: [out.met.near] });
+  });
+  it('waits when everybody is in the standup, but not once the player asks', () => {
+    expect(out.met.all).toEqual({ standup: true, told: 0 });
+    expect(out.met.asked).toEqual({ standup: true, told: 1 });
+  });
   it('is nothing without a piece in the office', () => expect(out.none).toEqual({ told: 0, cast: 0 }));
   it('is one cheer for two steps in a week, and none beside the last step', () => {
     expect(out.two).toEqual([2]);
@@ -121,4 +203,21 @@ describe('a step of what the company is for', () => {
     expect(out.after).toBe(1);
     expect(out.late).toBe(0);
   });
+  it('plays once more for "Show me", when the camera is there', () => {
+    const s = out.shown;
+    expect(s.said).toBe(true);
+    expect(s.cheer).toBeGreaterThanOrEqual(STEP.arrive - 0.05);
+    expect(s.cheer).toBeLessThan(1);
+    expect(Math.abs(s.small - s.cheer)).toBeLessThan(0.1);
+    expect(s.off).toBeLessThan(1.5);
+    expect(s.zoom).toBeGreaterThan(1.7);
+    expect(s.seen).toBeGreaterThanOrEqual(2);
+    expect(s.size).toBe(1);
+  });
+  it('and after the cheer that is running, once however often it is pressed', () => {
+    expect(out.shown.during).toBe(1);
+    expect(out.shown.told).toEqual(Array(2).fill({ id: 'craft', stage: 1, seconds: STEP.after + STEP.look + STEP.cheer }));
+    expect(out.shown.left).toBe(0);
+  });
+  it('and has nothing to show without a piece', () => expect(out.shown.gone).toBe(false));
 });

@@ -622,6 +622,13 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       const p = staff?.positionOf(id);
       if (p) rig.focus({ x: p.x, y: 0.6, z: p.z }, 1.9);
     },
+    // "Show me" for a step of what the company is for: over to its piece, which grows again as people cheer
+    // (ambition-step.js). false when there is none in the office.
+    showAmbitionPiece() {
+      const p = staff?.ambitionSteps.again();
+      if (p) rig.focus({ x: p.x, y: 0.6, z: p.z }, 1.9 * rig.officeScale);
+      return !!p;
+    },
     resize,
     // draw: false runs every update of a frame without drawing it (stepping a check to a pose).
     render(dt, { draw = true } = {}) {

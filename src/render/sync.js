@@ -2286,10 +2286,11 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     burst: (p) => { if (!low()) fx.confetti(p.x, 1.2, p.z, { spread: 0.6, power: 0.8 }); },
   });
   const ambitionSteps = createAmbitionSteps({
-    office, recs, low, cheer: cheerThere, getYaw: () => rig?.yaw ?? Math.PI / 4, clear: () => !standup && floorFree(),
+    office, recs, low, cheer: cheerThere, getYaw: () => rig?.yaw ?? Math.PI / 4, clear: (ready) => floorFree() && (ready || !standup),
     free: (r) => !r.hidden && !r.offstage && r.mode === 'placed' && !!r.goal && !r.goal.hidden && !LIE_ANIMS.has(r.goal.anim) && !taken(r) && !(r.temp && !r.path.length) && !r.staff.remote
       && r.staff.mood !== 'away' && r.staff.mood !== 'burnout' && roomToCelebrate(r),
     burst: (p) => { if (!low()) fx.confetti(p.x, 1.2, p.z, { spread: 0.6, power: 0.6 }); },
+    grow: (piece) => fx.pop(piece),
   });
   const nameplates = createNameplates({ office, recs, parent: group });
 
@@ -3592,7 +3593,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     cardHold: () => moments.cardHold(lastState),
     // The player's own view at once, whatever moment the camera is on.
     giveViewBack() { momentCam.giveBack(); },
-    officeGrowth, sync, handleEvents, update, pick, positionOf, dispose, setSpeed, perks, pets, robot, incentives, moments, training, growthScenes, million, ambition, spotlights, launches, goodbyes, firstAlarm, setCharacterShadows,
+    officeGrowth, sync, handleEvents, update, pick, positionOf, dispose, setSpeed, perks, pets, robot, incentives, moments, training, growthScenes, million, ambition, ambitionSteps, spotlights, launches, goodbyes, firstAlarm, setCharacterShadows,
     get playTime() { return playTime; },
     // Test hook: stand a person at a floor point, idle, with no errand.
     standAt(id, x, z) {
