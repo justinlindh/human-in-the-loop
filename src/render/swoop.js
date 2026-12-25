@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { wideView } from './wide-view.js';
+import { ROCKET_SHOT as ROCKET } from './ambition-beats.js';
 
 // The swoop: for a few big moments the camera leaves the overhead view, flies in close and low, and
 // comes back to exactly the view the player had. This is the camera and its shots; swoops.js decides
@@ -541,12 +542,9 @@ export function alarmShot({ stars, yaw, ok = () => true, fly = () => true }) {
   }
   return null;
 }
-// The closing scene of what the company is for (ambition-rocket.js has the beats these follow). For the
-// rocket: the two at the button, the press, then low at the rocket's foot, and out until it and everybody
-// round it stand in the upper two thirds of the picture, where the camera stays and drifts. in: at the two;
-// press: on the button; low: at the foot, look: still there as it lifts; cable: on the cable as it pulls tight,
-// land: still there as it drops; wide: it has the whole view; settle: the player may answer.
-export const ROCKET = { over: 0.3, in: 0.95, near: 2.1, press: 2.5, low: 3.3, look: 4.4, cable: 5.1, land: 6.25, wide: 7.1, settle: 8, seconds: 48, home: 1.2 };
+// The closing scene of what the company is for (ambition-beats.js has its times). For the rocket: the two at
+// the button, the press, then low at the rocket's foot, and out until it and everybody round it stand in the
+// upper two thirds of the picture, where the camera stays and drifts.
 const AIMS = [0.05, -0.15, -0.3, -0.45], EDGE = 0.72, STAR_HEAD = 0.29;   // EDGE: of the way from the middle of a wide picture to its side; STAR_HEAD: metres, hair and all
 // at: the piece's middle; strip: where its cable starts, on the floor; yaw, flip and layout: ambition-scene.js's
 // arrange(); ok(pos, target) as in againShot. -> { keys, tidy } or null; tidy: 2 where nothing tall stands

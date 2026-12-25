@@ -15,6 +15,8 @@ function play() {
   const { R, S: made, state, clock } = await createRuntime({ mock: 'hq', quality: 'medium', width: 1280, height: 720 });
   const { emoteMaterial } = await at('src/render/emotes.js');
   const S = made ?? state, A = R.ambition, out = {}, mark = emoteMaterial('sparkle');
+  const told = [];
+  window.addEventListener('hitl:ambitionScene', (e) => told.push(e.detail.phase + ' ' + e.detail.id));
   const run = (seconds, note) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.swoop.step(1 / 30); R.advance(1 / 30); note?.(); } };
   const closing = (id) => ({ id, line: 'x', staffIds: [], productId: null, canFail: false });
   const reach = (id) => {
@@ -39,6 +41,8 @@ function play() {
   out.none = { mark: mark.visible, phase: A.debug.phase };
   answer();
 
+  out.toldNone = told.splice(0);
+
   const phases = {}, note = () => { const p = A.debug.phase; if (p) (phases[p] ??= new Set()).add(mark.visible); };
   reach('growth');
   await new Promise((r) => setTimeout(r, 1500));   // its model loads
@@ -48,6 +52,24 @@ function play() {
   answer();
   run(3);
   out.after = { mark: mark.visible, phase: A.debug.phase };
+  out.told = told.splice(0);
+
+  // Pressed on the way: straight to the last picture, which stays until the ending is answered.
+  run(25);
+  reach('growth');
+  let cut = null;
+  run(40, () => { if (!cut && A.debug.phase === 'play' && A.debug.t > 1) { R.endSpotlight(); cut = { phase: A.debug.phase, up: A.scene.ship.position.y }; } });
+  out.cut = { ...cut, phaseLater: A.debug.phase, holds: !!R.spotlight()?.holds };
+  answer();
+  run(3);
+  out.freed = { cast: S.staff.filter((p) => R.walkOf(p.id)?.temp?.moment === 'ambition').length, clock: !R.spotlight(), told: told.splice(0) };
+
+  // Answered before the scene got going: nothing plays.
+  run(25);
+  reach('growth');
+  answer();
+  run(5);
+  out.early = { phase: A.debug.phase, told: told.splice(0) };
   console.log('OUT ' + JSON.stringify(out));
   process.exit(0);
   `;
@@ -70,5 +92,14 @@ describe('the marks over heads and the closing scene', () => {
     expect(out.loaded).toEqual({ mark: false, phase: null });
     expect(out.loadedAnswered).toBe(true);
     expect(out.none).toEqual({ mark: false, phase: null });
+  });
+  it('tells the interface when the scene starts, when its ending may open and when it is over', () => {
+    expect(out.toldNone).toEqual(['settled nothing']);
+    if (modelled) expect(out.told).toEqual(['start growth', 'settled growth', 'end growth']);
+    expect(out.early).toEqual({ phase: null, told: [] });
+  });
+  it.skipIf(!modelled)('goes to the last picture when it is pressed away, and frees everybody and the clock once it is answered', () => {
+    expect(out.cut).toEqual({ phase: 'settled', up: 0, phaseLater: 'settled', holds: true });
+    expect(out.freed).toEqual({ cast: 0, clock: true, told: ['start growth', 'settled growth', 'end growth'] });
   });
 });

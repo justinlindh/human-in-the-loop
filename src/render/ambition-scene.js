@@ -15,6 +15,7 @@
 // it, and after LAST_CALL_S when something else has the floor all that time.
 // A press on the way goes to the last picture (settle).
 
+import { Vector3 } from 'three';
 import { askSwoop, offLine } from './swoop.js';
 import { REACH } from './ambition-pieces.js';
 import { quietMarks } from './emotes.js';
@@ -39,6 +40,12 @@ const STAR = { side: 0.8, deep: 1 }, OUT = [1, 1.12, 1.25, 1.4];
 const OPEN = { star: (25 * PI) / 180, prop: (30 * PI) / 180 }, HAND = { ahead: 0.25, out: 0.29 };
 const HOLD = { side: cos(OPEN.star) * HAND.ahead - sin(OPEN.star) * HAND.out, deep: sin(OPEN.star) * HAND.ahead + cos(OPEN.star) * HAND.out };
 const PROP = { side: HOLD.side + cos(OPEN.prop) * REACH, deep: HOLD.deep - sin(OPEN.prop) * REACH };
+// Where the prop goes once the button is done with: straight back from the star, who needs the room to turn
+// round and throw both arms up.
+const BACK_M = 0.24, BACK = { side: PROP.side + (PROP.side / hypot(PROP.side, PROP.deep)) * BACK_M, deep: PROP.deep + (PROP.deep / hypot(PROP.side, PROP.deep)) * BACK_M };
+const CHAIR_R = 0.28;             // metres from a chair's middle to its edge
+const PROP_ROOM = 0.37;          // metres free round the prop, which turns round on its place
+const DUCK = 0.45;               // metres free round somebody who may flinch or cower
 const OTHERS = [84, 104, 66, 126, 150], NEAR = 1.3, FAR = 2.6;
 const LENS = { side: 0, deep: 5.2, y: 1.5 }, FOOT = { side: -0.6, deep: 1.9, y: 0.34 };   // where the last picture and the low one are taken from (rocketShot in swoop.js)
 const WIDE = { piece: 0.6, body: 0.36 };   // what hides somebody behind it, metres either side of its middle
@@ -64,16 +71,16 @@ const hides = (q, o, wide = WIDE.body) => q.deep > o.deep && offLine({ x: q.side
 // Who stands where round a piece at c, for a camera at `yaw`: free(p, r) says whether a body of that radius
 // fits at p, cost(layout) what a layout has against it, shows(lens, p) whether the last picture's camera
 // sees somebody at p past the furniture. look: what the star faces.
-// -> every way there is, the best first: [{ yaw, flip, star, look, prop, others, layout: { star, prop, button } }].
+// -> every way there is, the best first: [{ yaw, flip, star, look, prop, others, layout: { star, prop, back, button } }].
 export function arrange(c, yaw, free, { cost = () => 0, shows = () => true, turns = TURNS } = {}) {
   const ways = [];
   for (const turn of turns) for (const flip of [1, -1]) {
     const facing = yaw + turn, at = (o) => spotAt(c, facing, flip, o);
     const from = (k, o = { side: 0, deep: 0 }) => ({ side: STAR.side * k + o.side, deep: STAR.deep * k + o.deep });
-    const k = OUT.find((k) => free(at(from(k)), ROOM) && free(at(from(k, PROP)), 0.3));
+    const k = OUT.find((k) => free(at(from(k)), ROOM) && free(at(from(k, PROP)), PROP_ROOM) && free(at(from(k, BACK)), PROP_ROOM));
     if (!k) continue;
-    const layout = { star: from(k), prop: from(k, PROP), button: from(k, HOLD) };
-    const taken = [layout.star, layout.prop], others = [];
+    const layout = { star: from(k), prop: from(k, PROP), back: from(k, BACK), button: from(k, HOLD) };
+    const taken = [layout.star, layout.back], others = [];
     for (const seen of [true, false]) for (const deg of OTHERS) for (const s of [-1, 1]) {
       if (!seen && others.length >= LEAST) break;
       for (let r = NEAR; r <= FAR + 1e-6; r += 0.1) {
@@ -97,11 +104,17 @@ export function createAmbitionScenes({ office, recs, walkTo, parent, spotlights,
   const sceneOf = () => scenes[state?.ambition?.id] ?? null;
   const here = (r) => !!r && !r.hidden && r.mode === 'placed' && !r.staff.remote && !busy(r) && r.staff.mood !== 'away' && r.staff.mood !== 'burnout';
 
+  // Whether a body of radius r at p touches no furniture, chairs included: people walk through where a chair
+  // stands, so the floor plan leaves them out.
+  function clearOf() {
+    const nav = office.nav(), seats = [...office.placed.values()].flatMap((e) => (e.desk?.seat ? [e.desk.seat] : []));
+    return (p, r) => !nav.isBlocked(p.x, p.z, r) && seats.every((s) => hypot(s.x - p.x, s.z - p.z) > CHAIR_R + r);
+  }
   // How the scene lies round a piece at c now: the best way the close camera can film, or without it the
   // best one for the overhead camera.
   function around(c, film = true) {
-    const { L } = office.current, nav = office.nav(), sees = askSwoop('sight');
-    const free = (p, r) => abs(p.x) < L.W / 2 - r && abs(p.z) < L.D / 2 - r && (abs(p.x - c.x) > HALF + r || abs(p.z - c.z) > HALF + r) && !nav.isBlocked(p.x, p.z, r);
+    const { L } = office.current, sees = askSwoop('sight'), room = clearOf();
+    const free = (p, r) => abs(p.x) < L.W / 2 - r && abs(p.z) < L.D / 2 - r && (abs(p.x - c.x) > HALF + r || abs(p.z - c.z) > HALF + r) && room(p, r);
     // Better where the overhead camera sees the two at the button, and what they do with it: how much of
     // the three is behind something, across the width of a body and down to the waist.
     const view = getYaw(), d = [sin(view), cos(view)];
@@ -132,14 +145,18 @@ export function createAmbitionScenes({ office, recs, walkTo, parent, spotlights,
     }
     return arrange(c, view, free, { cost: (q) => 1.2 * unseen(q), turns: [...TURNS, ...QUARTER] })[0] ?? null;
   }
-  // The free 2 x 2 nearest the back corner that has room round it for the scene.
+  // The free 2 x 2 nearest the back corner whose tiles along the two sides facing the starting camera are
+  // free too, else the nearest free one; of them, the first with room round it for the scene.
   function place() {
     const { L } = office.current, nav = office.nav(), spots = [];
+    const tile = (x, z) => x < L.W / 2 && z < L.D / 2 && [-0.2, 0.2].every((dx) => [-0.2, 0.2].every((dz) => !nav.isBlocked(x + dx, z + dz, 0.25)));
     for (let x = -L.W / 2 + 1; x <= L.W / 2 - 1; x++) for (let z = -L.D / 2 + 1; z <= L.D / 2 - 1; z++) {
-      if ([-0.7, 0, 0.7].every((dx) => [-0.7, 0, 0.7].every((dz) => !nav.isBlocked(x + dx, z + dz, 0.25)))) spots.push({ x, z });
+      if (![-0.5, 0.5].every((dx) => [-0.5, 0.5].every((dz) => tile(x + dx, z + dz)))) continue;
+      spots.push({ x, z, open: [-0.5, 0.5].every((d) => tile(x + 1.5, z + d) && tile(x + d, z + 1.5)) });
     }
-    spots.sort((a, b) => hypot(a.x + L.W / 2, a.z + L.D / 2) - hypot(b.x + L.W / 2, b.z + L.D / 2));
-    return spots.find((q) => around(q, false)) ?? spots[0] ?? null;
+    spots.sort((a, b) => b.open - a.open || a.x + a.z - b.x - b.z);
+    const q = spots.find((s) => around(s, false)) ?? spots[0];
+    return q ? { x: q.x, z: q.z } : null;
   }
   function stand() {
     const scene = sceneOf(), stage = state?.ambition?.stage ?? 0;
@@ -166,6 +183,8 @@ export function createAmbitionScenes({ office, recs, walkTo, parent, spotlights,
       turnTo(r, x, z) { r.temp.faces = x == null ? this.front : atan2(x - r.pos.x, z - r.pos.z); },
       // Partly round to the camera from what they look at.
       openUp(r, k) { r.temp.faces += wrap(this.front - r.temp.faces) * k; },
+      // Whether they have the room to duck without going into a desk.
+      roomy: (r) => clearOf()(r.pos, DUCK),
       say(r, face, hold) { r.char.express(face, { hold }); },
       beat(name) { for (const r of [star, ...near]) if (r.temp?.moment === KIND) r.temp.stage.beat = name; },
       burst,
@@ -178,17 +197,18 @@ export function createAmbitionScenes({ office, recs, walkTo, parent, spotlights,
         }
       },
     };
-    const send = (r, q, face, role) => {
+    const send = (r, q, face, role, target) => {
       const goal = { ...q, yaw: atan2(face.x - q.x, face.z - q.z) };
-      r.temp = { anim: 'idle', t: 1e6, goal, faces: goal.yaw, moment: KIND, stage: { beat: 'meet', role } };
+      r.temp = { anim: 'idle', t: 1e6, goal, faces: goal.yaw, moment: KIND, stage: { beat: 'meet', role, target } };
       walkTo(r, goal, true);
     };
-    send(star, spot.star, spot.look, 'star');
+    const piece = new Vector3(home.x, 1, home.z);
+    send(star, spot.star, spot.look, 'star', new Vector3(spot.prop.x, 0.85, spot.prop.z));
     // Each to the place nearest them that is left.
     const left = [...spot.others];
     for (const r of near) {
       const q = left.sort((a, b) => hypot(a.x - r.pos.x, a.z - r.pos.z) - hypot(b.x - r.pos.x, b.z - r.pos.z)).shift();
-      send(r, q, home, 'watcher');
+      send(r, q, home, 'watcher', piece);
     }
   }
   const cast = () => (run ? [run.star, ...run.watchers] : []);
@@ -199,7 +219,10 @@ export function createAmbitionScenes({ office, recs, walkTo, parent, spotlights,
     s.phase = 'play'; s.t = 0;
     s.leaving = new Set([...recs.values()].filter((r) => passing(r) && inShot(r.pos)));
     s.scene.start(s);
-    s.key = spotlights.begin(KIND, () => settle(), () => s.scene.beats.settled - min(s.t, s.scene.beats.settled), () => ({ ...s.at, wide: { ...s.at, ...OVER.wide }, upright: { ...s.at, ...OVER.upright } }), () => run === s);
+    // Pressed away on the way, the last picture has the clock and the camera in its turn. Pressed away once
+    // more, or let go by the game loop, it stands there without them.
+    const hold = (cut) => { s.key = spotlights.begin(KIND, cut, () => s.scene.beats.settled - min(s.t, s.scene.beats.settled), () => ({ ...s.at, wide: { ...s.at, ...OVER.wide }, upright: { ...s.at, ...OVER.upright } }), () => run === s); };
+    hold(() => { if (s.phase === 'play') { settle(); hold(null); } });
     for (const r of cast()) { r.temp.keepPos = true; r.temp.tick = (o, dt) => { o.yaw += wrap(o.temp.faces - o.yaw) * (1 - exp(-dt * 9)); return false; }; }
     s.filmed = !!askSwoop(KIND, { id: s.id, at: s.at, turned: home.yaw, yaw: s.yaw, flip: s.flip, layout: s.layout, keys: s.keys, hits: s.scene.hits });
     if (!s.filmed) s.front = getYaw();

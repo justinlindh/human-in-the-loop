@@ -3,21 +3,19 @@
 // back on its pad with its lights out, and everybody cheers all the same.
 //
 // createRocketScene({ parent, agent, low }) -> { id, beats, hits, model, stand(stage, at, yaw), start(run), step(run), settle(run), end(run), dispose }
-//   run      ambition-scene.js's: { t, at, yaw, front, flip, star, prop, watchers, turnTo(r, x, z), say(r, face, hold), beat(name), burst(p), cheer() }
+//   run      ambition-scene.js's: { t, at, yaw, front, flip, star, prop, watchers, turnTo(r, x, z), roomy(r), say(r, face, hold), beat(name), burst(p), cheer() }
 //   agent()  the shapes of an agent's station, { body, trim }
 //   hits     when the camera is knocked, and how hard
 //   model    the file its piece is in
 
 import * as THREE from 'three';
 import { createRocket, createButtonAgent, pop, ROCKET_MODEL } from './ambition-pieces.js';
+import { ROCKET_BEATS as BEATS } from './ambition-beats.js';
 import { PUSH } from './character.js';
 import { hasModel } from './models.js';
 import { mat } from './materials.js';
 
 const { sin, cos, min, max, PI, atan2, exp, abs } = Math;
-export const BEATS = {
-  me: 1.1, press: 2.2, three: 2.4, two: 2.95, one: 3.5, fire: 4.05, lift: 4.3, tight: 5, out: 5.75, land: 6.2, cheer: 6.8, settled: 8,
-};
 export const RISE = 0.3;             // metres: as far as its cable lets it
 const PUFFS = 110, LATE = 30, PUFF_S = [0.8, 1.4];
 const clamp = (x) => min(1, max(0, x));
@@ -115,9 +113,12 @@ export function createRocketScene({ parent, agent, low = () => false }) {
     bot.say(screenAt(t));
     // Out comes the button, and in again once it is done with.
     bot.reach(ease((t - 0.35) / 0.45) * (1 - ease((t - b.two) / 0.5)));
-    // It turns to the camera then, and hops along with the cheer.
+    // It rolls back out of the star's way and turns to the camera then, and hops along with the cheer.
+    const back = run.point(run.layout.back), off = ease((t - b.two + 0.2) / 0.45), away = ease((t - b.two) / 0.6);
+    bot.root.position.x = run.prop.x + (back.x - run.prop.x) * off;
+    bot.root.position.z = run.prop.z + (back.z - run.prop.z) * off;
     const to = run.point(run.layout.button), home = run.front - run.flip * 0.2, held = atan2(to.x - run.prop.x, to.z - run.prop.z);
-    bot.root.rotation.y = held + atan2(sin(home - held), cos(home - held)) * ease((t - b.two) / 0.6);
+    bot.root.rotation.y = held + atan2(sin(home - held), cos(home - held)) * away;
     bot.root.position.y = t > b.cheer ? 0.07 * max(0, sin((t - b.cheer) * 8)) * exp(-(t - b.cheer) * 0.25) : 0;
   }
 
@@ -128,11 +129,11 @@ export function createRocketScene({ parent, agent, low = () => false }) {
     // The hand on the camera's side; it lands PUSH.hit after it starts to go up.
     once(run, 'push', () => { star.char.gesture('push', PUSH.hit + 0.4, run.flip); run.beat('press'); }, BEATS.press - PUSH.hit - 0.06);
     once(run, 'press', () => run.say(star, 'gritted', 1.4));
-    once(run, 'three', () => { for (const r of watchers) run.say(r, 'round', 1.8); });
-    once(run, 'two', () => { run.turnTo(star, x, z); run.say(star, 'worried', 1.2); });
-    once(run, 'fire', () => { run.beat('lift'); all.forEach((r, i) => { r.temp.anim = i % 3 === 2 ? 'cower' : 'flinch'; run.say(r, i % 2 ? 'gasp' : 'shocked', 1); }); });
+    once(run, 'three', () => { for (const r of watchers) run.say(r, 'worried', 1.8); });
+    once(run, 'two', () => { run.beat('count'); run.turnTo(star, x, z); run.say(star, 'worried', 1.2); });
+    once(run, 'fire', () => { run.beat('lift'); all.forEach((r, i) => { r.temp.anim = !run.roomy(r) ? 'idle' : i % 3 === 2 ? 'cower' : 'flinch'; run.say(r, i % 2 ? 'panicked' : 'shocked', 1); }); });
     once(run, 'tight', () => all.forEach((r, i) => { r.temp.anim = i % 2 ? 'point' : 'idle'; run.say(r, 'awed', 0.8); }));
-    once(run, 'out', () => all.forEach((r) => { r.temp.anim = 'flinch'; run.say(r, 'shocked', 0.6); }));
+    once(run, 'out', () => all.forEach((r) => { r.temp.anim = run.roomy(r) ? 'flinch' : 'idle'; run.say(r, 'shocked', 0.6); }));
     // Nobody says anything for half a second.
     once(run, 'land', () => { run.beat('hush'); all.forEach((r) => { r.temp.anim = 'idle'; run.say(r, 'flat', 0.6); }); run.turnTo(star, run.prop.x, run.prop.z); });
     once(run, 'cheer', () => {
@@ -168,5 +169,6 @@ export function createRocketScene({ parent, agent, low = () => false }) {
     // Checks: the button a hand has to meet, in the office's space, and how high the rocket is.
     get button() { return bot ? bot.root.localToWorld(bot.button.clone()) : null; },
     get ship() { return piece?.ship ?? null; },
+    get parts() { return { piece: piece?.root ?? null, agent: bot?.root ?? null }; },
   };
 }

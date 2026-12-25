@@ -135,7 +135,7 @@ export function createButtonAgent({ body, trim }) {
   face.plane.position.set(0, FACE.y, FACE.z);
   const tray = new THREE.Group(), rod = mesh(roundedBox(0.05, 0.035, 1, 0.012), mat('metal_soft'), 0, TRAY.y - 0.03, 0);
   const cap = mesh(roundedCylinder(CAP.r - 0.004, CAP.r, CAP.h, 0.016, 24), mat('alarm_red'));
-  tray.add(mesh(roundedBox(0.25, 0.03, 0.25, 0.012), mat('plastic_white'), 0, TRAY.y - 0.015, 0), mesh(roundedCylinder(0.088, 0.1, 0.04, 0.012, 24), mat('plastic_charcoal'), 0, TRAY.y, 0), cap);
+  tray.add(mesh(roundedCylinder(0.112, 0.118, 0.03, 0.012, 28), mat('plastic_white'), 0, TRAY.y - 0.015, 0), mesh(roundedCylinder(0.088, 0.1, 0.04, 0.012, 24), mat('plastic_charcoal'), 0, TRAY.y, 0), cap);
   root.add(face.plane, rod, tray);
   const press = (k) => cap.position.set(0, TRAY.y + 0.028 - CAP.dip * k, 0);
   // Out of its post, as far as it goes.
