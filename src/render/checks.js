@@ -2227,11 +2227,12 @@ export async function runCelebrationChecks(R, S, { dt = 1 / 30 } = {}) {
   promoted.path = null;
   for (let i = 0; i < 180; i++) step();
   // 'farewell' and 'fired' go last: each takes the person leaving out of the state.
-  for (const kind of ['growth', 'company_party', 'deal', 'click', 'ai_interview', 'game', 'farewell', 'fired']) {
+  for (const kind of ['growth', 'company_party', 'deal', 'ambition_step', 'click', 'ai_interview', 'game', 'farewell', 'fired']) {
     // A career path that isn't due a scene of its own (growth-scene.js).
     if (kind === 'growth') promoted.path = 'tech_lead';
     else if (kind === 'game') setupGame(R, S, { seconds: 8, walker: false });
     else if (kind === 'deal') setupDeal(R, S);
+    else if (kind === 'ambition_step') await setupAmbitionStep(R, S);
     else if (kind === 'click') setupClick(R, S);
     else if (kind === 'ai_interview') setupAiInterview(R, S, { settle: 0 });
     else if (kind === 'farewell') setupFired(R, S, { reason: 'moved_on' });
@@ -2250,7 +2251,7 @@ export async function runCelebrationChecks(R, S, { dt = 1 / 30 } = {}) {
         const root = charOf(R.scene, id), st = R.moments.staging(id), rec = R.perks.peek(id);
         // Seated cheers and the first steps away from a seat may occupy their own chair.
         const leaving = kind === 'fired' || kind === 'farewell';
-        const own = kind === 'company_party' || kind === 'deal' || kind === 'click' || kind === 'game' || leaving || st.role === 'coworker' || st.beat === 'walk' ? new Set([rec.seat]) : new Set();
+        const own = kind === 'company_party' || kind === 'deal' || kind === 'ambition_step' || kind === 'click' || kind === 'game' || leaving || st.role === 'coworker' || st.beat === 'walk' ? new Set([rec.seat]) : new Set();
         // A seated bystander stays in the chair they were in while desks are reassigned round them.
         if (leaving && R.isSeated(id)) own.add(nearestDesk(R, root.position.x, root.position.z));
         // The interview sits at the meeting table, in its chair, until they get up from it.
@@ -2859,6 +2860,22 @@ export function pieceTiles(R) {
   }
   const [best] = spots.sort((a, b) => b.open - a.open || a.x + a.y - b.x - b.y);
   return best ? { x: best.x, y: best.y } : null;
+}
+
+// The first or second step of what the company is for (ambition-step.js), as if it had just been reached: its piece
+// stands in the office as that step leaves it, and the nearest cheer.
+export async function setupAmbitionStep(R, S, { id = 'craft', stage = 1 } = {}) {
+  const { loadModels } = await import('./models.js'), { PIECE, ambitionModels } = await import('./ambition.js');
+  await loadModels(ambitionModels({ ambition: { id } }));
+  if (!S.office.placed.some((p) => p.itemId === PIECE)) {
+    const tiles = pieceTiles(R);
+    if (tiles) S.office.placed = [...S.office.placed, { id: 'ambition', itemId: PIECE, level: 1, rot: 0, ...tiles }];
+  }
+  R.perks.hold = true;
+  S.pendingDecision = null;
+  S.ambition = { id, stage, steps: [], finished: [], paidSteps: [], closing: null };
+  R.sync(S);
+  R.handleEvents([{ type: 'ambitionStep', id, step: stage - 1, stage, name: '', paid: 0 }], S);
 }
 
 // The last step of what the company is for (ambition-scene.js), as if it had just been reached, with its piece
