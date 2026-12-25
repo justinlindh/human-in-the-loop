@@ -1994,6 +1994,27 @@ const CHECKS = {
     try { await tap(page.locator('.chat.max .ysz.ymax').first()); } catch { fails.push('the big Yak view has no tappable close'); await page.keyboard.press('Escape'); }
     await wait(page, 500);
     if (await yakMaxShown(page)) fails.push('closing the big Yak view left its backdrop over the game');
+    // A name pressed in the big view goes to that person, so the view gets out of their way.
+    await page.evaluate(() => {
+      const who = window.__HITL.state.staff[0];
+      window.__HITL.emit([{ type: 'chat', id: 'phone-check-name', channel: 'general', from: who.name, fromId: who.id, text: 'Anyone seen my mug?' }]);
+      for (let i = 0; i < 20; i++) window.__HITL.yakStep(1);
+    });
+    await wait(page, 500);
+    try {
+      // A wider screen keeps its docked chat open after the big view closes.
+      if (!(await page.locator('.chat .ysz.ymax:visible').count())) await openYak(page, tap);
+      if (!(await yakMaxShown(page))) await tap(page.locator('.chat .ysz.ymax:visible').first());
+      await page.locator('.chat.max .ctab').first().click();
+      await tap(page.locator('.chat.max .who.link').last());
+      await wait(page, 600);
+      await shot('yak-name');
+      if (await yakMaxShown(page)) fails.push('a name pressed in the chat leaves the chat over the person');
+      if (!(await page.locator('.hitl .panel:visible').count())) fails.push('a name pressed in the chat opens no panel');
+      await tap(page.locator('.hitl .panel-head .btn.x:visible').first());
+      await wait(page, 400);
+      if (await yakMaxShown(page)) fails.push('closing the person\'s panel goes back to the chat');
+    } catch { fails.push('no name to press in the big Yak view'); }
     return { fails };
   },
 
