@@ -44,7 +44,7 @@ describe('issue #2167: an update that scores worse than the last version says so
 
   it('a starved stat is named when it drags the most', () => {
     const { launch } = ship({ team: ['senior'], shares: { features: 0.7, polish: 0, reliability: 0.7, novelty: 0 } });
-    expect(launch.scoreReason).toEqual({ cause: 'polish', effect: 'hurt', text: 'Not enough polish' });
+    expect(launch.scoreReason).toEqual({ cause: 'polish', effect: 'hurt', text: 'Not enough polish this time' });
   });
 
   it('a poor category fit is named when it drags the most', () => {

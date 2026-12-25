@@ -52,13 +52,13 @@ describe('issue #2814: why an update scored what it did', () => {
     expect(why(6, 7, { trend: 0.7 }, {})).toEqual(['trend', 'hurt', 'The trend turned against it']);
     expect(why(6, 7, {}, { trend: 1.3 })).toEqual(['trend', 'hurt', 'The trend that helped is over']);
     expect(why(7, 6, {}, { low: ['polish'] })).toEqual(['polish', 'helped', 'Enough polish this time']);
-    expect(why(6, 7, { low: ['features'] }, {})).toEqual(['features', 'hurt', 'Not enough features']);
+    expect(why(6, 7, { low: ['features'] }, {})).toEqual(['features', 'hurt', 'Not enough features this time']);
   });
 
   it('never names a weakness that was already there', () => {
     // The fit is still what drags it most, but only the work got worse.
     expect(why(4.5, 5.2, { combo: 0.6, quality: 1 }, { combo: 0.6 })).toEqual(['work', 'hurt', 'Weaker work than last time']);
-    expect(why(5, 6, { low: ['polish', 'features'] }, { low: ['polish'] })).toEqual(['features', 'hurt', 'Not enough features']);
+    expect(why(5, 6, { low: ['polish', 'features'] }, { low: ['polish'] })).toEqual(['features', 'hurt', 'Not enough features this time']);
     // One junior built the last version too, so that isn't what changed.
     expect(why(4, 5, { quality: 0.8, by: 'junior' }, { by: 'junior' })[2]).toBe('Weaker work than last time');
     expect(why(4, 5, { quality: 0.8, by: 'junior' }, {})[2]).toBe('One junior built it alone');
@@ -78,7 +78,7 @@ describe('issue #2814: why an update scored what it did', () => {
   it('with nothing kept from the last version it is judged alone, in the direction the score went', () => {
     const alone = (score, prevScore, now) => said(updateReason(score, prevScore, parts(now), null, 2));
     expect(alone(5, 7, { combo: 0.7 })).toEqual(['category', 'hurt', 'Poor fit for its category']);
-    expect(alone(8.4, 9, { quality: 1.8, low: ['polish'] })).toEqual(['polish', 'hurt', 'Not enough polish']);
+    expect(alone(8.4, 9, { quality: 1.8, low: ['polish'] })).toEqual(['polish', 'hurt', 'Not enough polish this time']);
     expect(alone(8.4, 9, { quality: 1.8 })).toEqual(['none', 'hurt', 'Reviewers were pickier']);
     expect(alone(6, 5, { combo: 1.2, low: ['polish'] })).toEqual(['category', 'helped', 'Great fit for its category']);
     expect(alone(6, 5, {})).toEqual(['none', 'helped', 'Reviewers liked it more']);

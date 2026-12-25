@@ -26,7 +26,7 @@ import { y2kProjectOpen } from './y2k.js';
 import { Y2K_PROJECT } from '../data/y2k.js';
 import { isPeriod, periodCopy } from '../data/period-content.js';
 import { newInventory, applyMaster, launchEvent } from './boxed.js';
-import { announceLaunch } from './launch-note.js';
+import { announceLaunch, recordRelease, releaseFigures } from './launch-note.js';
 import { scoreParts, newReason, updateReason } from './score-reason.js';
 import { audienceCampaign, isAudience, releaseToAudience } from './audience.js';
 
@@ -280,6 +280,7 @@ function complete(ctx, j) {
     credit();
     for (const p of team) p.meaning = Math.min(100, p.meaning + B.meaningLaunchBonus);
   } else if (j.kind === 'update' && pr && !pr.killed) {
+    const before = releaseFigures(pr);
     pr.stats = updatedStats(pr, j);
     // The new version's score moves from the old one by the change in review base, so an update built as well as
     // the last version keeps its score and only the work moves it; the score tracks the latest work plus the
@@ -302,6 +303,8 @@ function complete(ctx, j) {
     Object.assign(pr, { scoreReason: updateReason(pr.score, prevScore, made, pr.scoreParts ?? null, pr.version), scoreParts: made });
     const prevAudienceFit = pr.audienceFit ?? null;
     releaseToAudience(state, pr, { first: false });
+    recordRelease(state, pr, before);
+    if (B.launchCard.updateNotes) pr.launchNote = true;
     ctx.emit(launchEvent(pr, { prevScore, prevAudienceFit }));
     const down = pr.score < prevScore;
     ctx.emit({ type: 'toast', text: `${pr.name} v${pr.version} shipped. Reviews average ${pr.score}${down ? `, down from ${prevScore}` : ''}. ${pr.scoreReason.text}.`, tone: !down ? 'good' : round(prevScore - pr.score, 1) >= B.updateDropWarn ? 'warn' : 'info' });
