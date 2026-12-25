@@ -1193,6 +1193,27 @@ export async function runCartStartChecks(R, S, { add, dt = 1 / 30 }) {
   results.push({ name: 'moment:cart:start-gone', pass: !R.incentives.on && !held(), on: R.incentives.on, held: held() });
   S.staff = keep.staff; step(16 / dt);
 
+  // Something else that wants the floor, in the same moment and a few frames later: from its first frame on the
+  // music night has the spotlight, which is what every other scene asks before it starts.
+  const over = [], others = {
+    standup: () => [{ type: 'standup', mode: 'daily', lines: S.staff.slice(0, 5).map((p) => ({ staffId: p.id, text: 'On track.' })) }],
+    launch: () => [{ type: 'launch', productId: S.products[0].id }],
+    outage: () => { S.outage = { since: S.week, productId: S.products[0].id, kind: 'db_wipe', severity: 3 }; return [{ type: 'incident', kind: 'db_wipe', productId: S.products[0].id, caught: false, severity: 3 }]; },
+  };
+  for (const [name, events] of Object.entries(others)) for (const late of [0, 9]) {
+    start(); step(late); R.handleEvents(events(), S);
+    const seen = new Set();
+    for (let n = late; n < frames + 60; n++) {
+      step(1);
+      const kind = R.spotlight()?.kind ?? 'nothing';
+      if (kind !== 'music_night') seen.add(kind);
+    }
+    if (seen.size || !R.incentives.dance) over.push({ name, late, seen: [...seen], played: !!R.incentives.dance });
+    S.outage = null; R.incentives.reset();
+    for (let n = 0; n < 60 / dt && (n < 5 / dt || R.spotlight()); n++) { step(1); if (n % 30 === 0) R.endSpotlight(); }
+  }
+  results.push({ name: 'moment:cart:start-alone', pass: !over.length, over });
+
   start(); step(3);
   S.office.placed = keep.placed.filter((p) => !add.includes(p)); step(1);
   const again = until(() => R.incentives.dance), roll = R.incentives.dance?.roll, furniture = R.office.obstacles().filter((o) => !['prop', 'floor'].includes(o.by));

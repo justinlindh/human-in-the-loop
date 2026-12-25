@@ -463,21 +463,36 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
 
   // A party or a dance is begun a frame at a time, as long as it takes to find where its cart can stand and how
   // it gets there: in most offices that is the first frame, in a crowded one many. scene: the generator that does
-  // it, for whoever it is about.
+  // it, for whoever it is about. It has the spotlight from its first frame on, so nothing else is staged meanwhile.
   let soon = null;
-  function begin(scene, r, ...args) {
+  function begin(kind, scene, r, ...args) {
     if (!office.current || party || dance || soon) return;
-    soon = { scene, r, args, undo: null };
+    soon = { kind, scene, r, args, undo: null, spot: null, at: null, seconds: null, stop: null };
     goOn();
   }
   function goOn() {
     const s = soon;
     // Until people are sent to it (undo), it starts over when the furniture changes, and is off when they are gone.
     if (!s.undo) {
-      if (recs.get(s.r.id) !== s.r || s.r.hidden) { soon = null; return; }
+      if (recs.get(s.r.id) !== s.r || s.r.hidden) { callOff(); return; }
       if (s.office !== office.current || s.rev !== office.navVersion) Object.assign(s, { office: office.current, rev: office.navVersion, steps: s.scene(s.r, ...s.args) });
     }
-    if (s.steps.next().done) soon = null; else s.late = true;
+    if (s.steps.next().done) soon = null; else { s.late = true; light(s); }
+  }
+  // Its spotlight. at() is where it is, once that is known, and seconds() how long it takes; stop() ends it once
+  // it has begun, for the Skip control.
+  function light(s) {
+    s.spot ??= spotlights?.begin(s.kind, () => { if (soon === s) callOff(); else s.stop(); }, () => s.seconds?.(), () => s.at?.() ?? null);
+    return s.spot;
+  }
+  // A scene that is still starting doesn't happen, and leaves nothing behind.
+  function callOff() {
+    const s = soon;
+    soon = null;
+    if (!s) return;
+    if (s.undo) { s.undo(); sendBack(); }
+    holdFloor([]);
+    spotlights?.end(s.spot);
   }
   // Between two pieces of work: a scene that didn't make it in its first frame leaves the rest to the next one.
   function* rest() { if (soon.late) yield; }
@@ -498,6 +513,7 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
     const cart = getModel('waffle_station');
     cart.scale.setScalar(1.3);
     const v = yield* venue(halfOf(cart));
+    Object.assign(soon, { at: () => v.center, seconds: () => PARTY_S, stop: () => { endParty(); sendBack(); } });
     yield* rest();
     const props = new THREE.Group();
     const sent = { robot: false };
@@ -557,7 +573,7 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
     dropGuests();
     if (withGuests ?? draw('guests', r.id) < GUEST_SHARE) askGuests(v, seat, r, watchers, { x: back.x + 0.2, z: back.z, r: 0.2 }, served ? robot.partyWay().slice(-1) : []);
     party = { r, v, props, cart, roll, stack, grow, watchers, t: 0, robot: served };
-    party.spot = spotlights?.begin('waffle_party', () => { endParty(); sendBack(); }, PARTY_S, () => v.center);
+    party.spot = light(soon);
   }
 
   // The three of them come too: places in the crowd that nobody else has taken, as many as there are.
@@ -719,6 +735,8 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
     const faceCam = Math.atan2(cam.x, cam.z);
     const SPOTS = [[0, 0.35], [-0.85, 0], [0.85, 0], [-0.45, -0.75], [0.45, -0.75], [0, -0.95], [-1.3, -0.5], [1.3, -0.5]];
     const lineup = () => [winner, ...(ev.dancers ?? []).map((id) => recs.get(id)).filter((o) => o && o !== winner && !o.hidden && o.mode === 'placed' && !o.temp?.moment)].slice(0, SPOTS.length);
+    let seconds = () => DANCE_S;
+    Object.assign(soon, { at: () => center, seconds: () => seconds(), stop: () => { endDance(); sendBack(); } });
     const spots = SPOTS.slice(0, lineup().length);
     // The speakers stand behind the dancers, a step aside or nearer where furniture is in the way, or beside
     // them where they can't stand there or can't be rolled there.
@@ -800,7 +818,8 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
     yield* rest();
     d0.roll = yield* wayFor([...dancers, ...d0.crowd].map((o) => o.temp?.goal).filter(Boolean));
     dance = d0;
-    dance.spot = spotlights?.begin('music_night', () => { endDance(); sendBack(); }, () => d0.dur, () => d0.center);
+    seconds = () => d0.dur;
+    dance.spot = light(soon);
     if (track && track.age < 5) fitToTrack(dance);
   }
 
@@ -859,8 +878,8 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
     if (!r || r.hidden) return;
     if (e.reward === 'balloons') putBalloons(r);
     else if (e.reward === 'caricature') hangCaricature(r);
-    else if (e.reward === 'waffle_party') { putBalloons(r); begin(startParty, r, guestsCome); }
-    else if (e.reward === 'music_night') begin(startDance, r, e);
+    else if (e.reward === 'waffle_party') { putBalloons(r); begin('waffle_party', startParty, r, guestsCome); }
+    else if (e.reward === 'music_night') begin('music_night', startDance, r, e);
     else if (SMALL_REWARDS.has(e.reward)) smallBeat(r);
   }
 
@@ -871,10 +890,9 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
     frame = null;
     setPictureLight(null);
     if (party?.robot || dance?.robot) robot.leave();
-    soon?.undo?.();
+    callOff();
     dropGuests();
-    if (party || dance || soon) holdFloor([]);
-    soon = null;
+    if (party || dance) holdFloor([]);
     if (party) { party.props.removeFromParent(); spotlights?.end(party.spot); party = null; setDim(0); setAccent(null); }
     if (dance) { dance.props.removeFromParent(); for (const r of dance.dancers) r.char.setAnimRate(1); spotlights?.end(dance.spot); dance = null; setDim(0); setAccent(null); }
   }
