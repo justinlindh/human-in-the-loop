@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
+import { B } from '../../src/sim/balance.js';
 import { createGame, dispatch } from '../../src/sim/index.js';
 import { makeCtx } from '../../src/sim/registry.js';
 import { announceLaunch } from '../../src/sim/launch-note.js';
@@ -10,6 +11,9 @@ import { runBot } from '../../src/sim/bots.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
 import { CATEGORIES } from '../../src/data/categories.js';
 import { game, addProduct, addDesks, expectFail } from './helpers.js';
+
+const { updateNotes } = B.launchCard;
+afterEach(() => { B.launchCard.updateNotes = updateNotes; });
 
 const memory = () => {
   const map = new Map();
@@ -80,17 +84,18 @@ describe('issue #2777: which launches get a card', () => {
     expect(launch(s, s.products[0].category, 6).event.card).toBe(false);
   });
 
-  it('an update never has a card, leaves no note and keeps the one its product has', () => {
+  it('an update never has a card, and leaves one note for its product while updateNotes is on', () => {
     const s = game();
     const p = addProduct(s, { category: 'notes', score: 9.5 });
-    for (const note of [false, true]) {
+    for (const [on, note] of [[true, false], [true, true], [false, false], [false, true]]) {
+      B.launchCard.updateNotes = on;
       p.launchNote = note;
       expect(dispatch(s, { type: 'startProject', kind: 'update', productId: p.id }).ok).toBe(true);
       const j = s.projects.at(-1), ctx = makeCtx(s);
       j.progress = j.pointsNeeded;
       projectsSystem(ctx);
       expect(ctx.events.find((e) => e.type === 'launch').card).toBe(false);
-      expect(p.launchNote).toBe(note);
+      expect(p.launchNote).toBe(on || note);
     }
   });
 });
