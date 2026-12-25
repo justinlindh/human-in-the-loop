@@ -765,7 +765,8 @@ export function createUI({ root, getState, dispatch, controls }) {
           break;
         }
         case 'advice': advisors.onEvent(e); break;
-        case 'ambitionStep':
+        // A step leaves its own note (hud/index.js); the last one has the ending.
+        case 'ambitionStep': sfx('coin'); break;
         case 'ambitionDone':
           toasts.push(`${e.name}: done.${e.paid ? ` Paid ${fmtMoney(e.paid)}.` : ''}`, 'good', { action: () => menu.open('reports') });
           sfx('coin');
