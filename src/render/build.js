@@ -110,7 +110,8 @@ export function createBuild({ office, getCamera, canvas, hint = () => null, mark
     return t;
   }
 
-  function pickPlaced(cx, cy) {
+  // `within`: only what is nearer to the camera than this along the ray, and then only a real hit.
+  function pickPlaced(cx, cy, within = Infinity) {
     const cur = office.current;
     if (!cur) return null;
     // A "!" bubble over a table counts as the table.
@@ -118,6 +119,7 @@ export function createBuild({ office, getCamera, canvas, hint = () => null, mark
     if (mark) return mark.object.userData.placedId;
     const hits = raycaster.intersectObjects(cur.furniture.children, true);
     for (const h of hits) {
+      if (h.distance >= within) return null;
       let o = h.object;
       while (o && o.userData.placedId === undefined) o = o.parent;
       // Something hidden with the wall it hangs on is not there to click.
@@ -125,6 +127,7 @@ export function createBuild({ office, getCamera, canvas, hint = () => null, mark
       if (e?.hungUp === false && e.hung.includes(h.object)) continue;
       if (o && !e?.wallDown) return o.userData.placedId;
     }
+    if (within < Infinity) return null;
     // No mesh under the cursor: fall back to whichever footprint covers the tile.
     const t = pickTile(cx, cy);
     if (!t) return null;
@@ -301,7 +304,7 @@ export function createBuild({ office, getCamera, canvas, hint = () => null, mark
   }
 
   return {
-    setMode, aim, pickTile, pickPlaced, highlightItems, update, invalidate, dispose,
+    setMode, aim, pickTile, pickPlaced, ray, highlightItems, update, invalidate, dispose,
     set validator(fn) { validator = typeof fn === 'function' ? fn : null; validCache.clear(); },
     get validator() { return validator; },
     get target() { return target; },

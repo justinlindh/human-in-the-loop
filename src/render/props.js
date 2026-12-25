@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { B } from '../sim/balance.js';
 import { pickSpot, spotDebug } from './spots.js';
 import { solidHits } from './solid-hits.js';
 import { PALETTE as P } from './palette.js';
@@ -256,6 +257,18 @@ export function createProps(office, screens = null, { upAndGone = () => true } =
   // The live object for a lingering prop id (office.props[].id), for checks.
   const objectOf = (id) => [...live.entries()].find(([k, e]) => !e.gone && k.startsWith(`prop|${id}|`))?.[1].obj ?? null;
 
+  // The running moonshot's curtain, which opens its card, under a raycaster: { id, distance }, or null.
+  // `id` is its office.props id. Null while there is nothing to open (contract: openMoonshot).
+  function moonshotUnder(raycaster) {
+    if (!B.pace?.enabled || !lastState?.flags?.moonshot?.active) return null;
+    for (const p of lastState.office?.props ?? []) {
+      const obj = p.prop === 'curtain' ? objectOf(p.id) : null;
+      const hit = obj && raycaster.intersectObject(obj, true)[0];
+      if (hit) return { id: p.id, distance: hit.distance };
+    }
+    return null;
+  }
+
   // What somebody left on this desk, whether or not it shows yet, as an object, or null. With a state it
   // is put up first if that hasn't happened, so a scene can aim at it as they get up.
   function leftOn(deskId, state = null) {
@@ -276,7 +289,7 @@ export function createProps(office, screens = null, { upAndGone = () => true } =
 
   // For checks: a counter's free grids for a prop this tall, one per level, as rows of '.' and '#'.
   const counterMap = (e, tall) => counterGrid(e, tall).map((g) => { const rows = []; for (let k = 0; k < g.nz; k++) { let r = ''; for (let i = 0; i < g.nx; i++) r += g.free[i + k * g.nx] ? '.' : '#'; rows.push(r); } return { y: g.y, rows }; });
-  return { sync, update, decided, quiet, objectOf, leftOn, current, deskMap, counterMap, goneAt, pin, unpin, get overlay() { return overlay; }, get ids() { return [...Object.keys(BUILDERS), ...Object.keys(SCREEN_OVERLAYS)]; } };
+  return { sync, update, decided, quiet, objectOf, moonshotUnder, leftOn, current, deskMap, counterMap, goneAt, pin, unpin, get overlay() { return overlay; }, get ids() { return [...Object.keys(BUILDERS), ...Object.keys(SCREEN_OVERLAYS)]; } };
 }
 
 // Frees what a prop made for itself: geometry and materials marked own. Palette materials (mat()),

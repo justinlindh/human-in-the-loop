@@ -3435,16 +3435,17 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   // Picking: character proxies first, then racks.
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
-  function pick(clientX, clientY, camera, canvas) {
+  // `within`: only what is nearer to the camera than this along the ray.
+  function pick(clientX, clientY, camera, canvas, within = Infinity) {
     const rect = canvas.getBoundingClientRect();
     ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
     const proxies = [...recs.values()].filter((r) => !r.hidden).map((r) => r.char.pickProxy);
     const hit = raycaster.intersectObjects(proxies, false)[0];
-    if (hit) return { kind: 'staff', id: hit.object.userData.staffId };
+    if (hit?.distance < within) return { kind: 'staff', id: hit.object.userData.staffId };
     const racks = office.current?.dyn.racks ?? [];
     const rh = raycaster.intersectObjects(racks, true)[0];
-    if (rh) {
+    if (rh?.distance < within) {
       let o = rh.object;
       while (o && !racks.includes(o)) o = o.parent;
       return { kind: 'rack', id: racks.indexOf(o) };

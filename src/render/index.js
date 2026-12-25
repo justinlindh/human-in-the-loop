@@ -545,7 +545,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       for (let t = 0; t < seconds; t += step) { moveWave.update(step); office?.update(step, { yaw: rig.yaw, env: lighting.env }); agents?.update(step, step); staff?.update(step); floating.update(step); fx.update(step); assembly.update(step); props?.update(step, speedZero || menuPaused ? 0 : step); held.release(company); }
     },
     // Where a picked thing is on screen, for anchoring UI (tooltips): { left, top, width, height } in
-    // client pixels, from its bounding box. kind: 'staff' | 'item' (as pick() returns); null if absent.
+    // client pixels, from its bounding box. kind: 'staff' | 'item' | 'moonshot' (as pick() returns; the
+    // last is the curtain of a running moonshot, whose press opens its card); null if absent.
     // kind 'seat', with a placed desk's id: the middle of its chair's seat, a point (width and height 0).
     screenRectOf({ kind, id } = {}) {
       if (kind === 'seat') {
@@ -556,6 +557,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       }
       let obj = null;
       if (kind === 'item') obj = office?.placed.get(id)?.obj ?? null;
+      else if (kind === 'moonshot') obj = props?.objectOf(id) ?? null;
       else if (kind === 'staff') scene.traverse((o) => { if (!obj && o.userData.staffId === id) obj = o.parent; });
       if (!obj || !obj.visible) return null;
       obj.updateMatrixWorld(true);
@@ -573,10 +575,12 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     pick(x, y) {
       // Neither from inside the office, nor from where a shot waits for the game to go on.
       if (fp.mode !== 'off' || swoops.held) return { kind: null, id: null };
-      const r = staff ? staff.pick(x, y, rig.camera, canvas) : { kind: null, id: null };
+      const lab = build && props ? props.moonshotUnder(build.ray(x, y)) : null;
+      const r = staff ? staff.pick(x, y, rig.camera, canvas, lab?.distance) : { kind: null, id: null };
       if (r.kind) return r;
-      const id = build?.pickPlaced(x, y);
-      return id ? { kind: 'item', id } : r;
+      const id = build?.pickPlaced(x, y, lab?.distance);
+      if (id) return { kind: 'item', id };
+      return lab ? { kind: 'moonshot', id: lab.id } : r;
     },
     // Ease the camera to a world point (dev and snap use).
     focusAt(x, z, zoom = 2.5) { rig.focus({ x, y: 0.4, z }, zoom); rig.update(10); },
