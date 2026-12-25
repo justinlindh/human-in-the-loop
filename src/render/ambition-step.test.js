@@ -147,9 +147,28 @@ function play() {
   met.asked = { standup: talking(), told: told.splice(0).length };
   out.met = met;
 
-  S.office.placed = S.office.placed.filter((p) => p.itemId !== 'ambition_piece');
+  const stood = S.office.placed.find((p) => p.itemId === 'ambition_piece');
+  S.office.placed = S.office.placed.filter((p) => p !== stood);
   run(0.1);
   shown.gone = R.showAmbitionPiece();
+
+  // The piece's model comes in late, as on a slow network: it grows and is cheered then, unless that takes too long.
+  const absent = S.office.placed, there = [...absent, stood];
+  for (let i = 0; i < 200 && talking(); i++) run(1);
+  const arrive = (seconds) => {
+    S.office.placed = absent;
+    run(6);
+    told.length = 0;
+    step(2);
+    run(seconds);
+    const before = told.length;
+    S.office.placed = there;
+    let small = false;
+    run(1, () => { small ||= piece().scale.x < 0.5; });
+    return { before, told: told.splice(0).length, small };
+  };
+  out.slow = arrive(4);
+  out.never = arrive(${STEP.waits} + 1).told;
   process.stdout.write('OUT' + JSON.stringify(out));
   process.exit(0);
   `;
@@ -194,6 +213,10 @@ describe('a step of what the company is for', () => {
     expect(out.met.asked).toEqual({ standup: true, told: 1 });
   });
   it('is nothing without a piece in the office', () => expect(out.none).toEqual({ told: 0, cast: 0 }));
+  it('waits for a piece whose model comes in late, but not for long', () => {
+    expect(out.slow).toEqual({ before: 0, told: 1, small: true });
+    expect(out.never).toBe(0);
+  });
   it('is one cheer for two steps in a week, and none beside the last step', () => {
     expect(out.two).toEqual([2]);
     expect(out.done).toBe(0);

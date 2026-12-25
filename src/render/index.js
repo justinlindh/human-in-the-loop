@@ -46,6 +46,7 @@ import { createAgents } from './agents.js';
 import { nocLook, paintNoc } from './noc.js';
 
 const STAGE_ZOOM = [1, 1.05, 1.25];
+const PIECE_METRE_PX = 52;    // "Show me": how big a metre is at least, in CSS px, so a phone shows the piece big enough to read
 
 const WILT_WEEKS = 16;
 const RECOVER_WEEKS = 6;
@@ -626,7 +627,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     // (ambition-step.js). false when there is none in the office.
     showAmbitionPiece() {
       const p = staff?.ambitionSteps.again();
-      if (p) rig.focus({ x: p.x, y: 0.6, z: p.z }, 1.9 * rig.officeScale);
+      if (p) rig.closeUp({ x: p.x, y: 0.6, z: p.z }, 1.9 * rig.officeScale, PIECE_METRE_PX);
       return !!p;
     },
     resize,

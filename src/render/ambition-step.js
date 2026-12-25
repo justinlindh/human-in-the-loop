@@ -1,6 +1,7 @@
 // A step of what the company is for is reached, and it isn't the last (`ambitionStep`): the piece in the office has
 // just grown (index.js pops it), and the nearest few people turn to it and cheer. The clock keeps running and the
-// camera stays where it is. While something else has the floor it waits a little, and is dropped if that takes long.
+// camera stays where it is. While something else has the floor, or the piece's model is still loading, it waits a
+// little, and is dropped if that takes long.
 // A standup holds it back only when everybody near is in it, and not when the player asks to see it.
 // UI and audio hear `hitl:ambitionStep` { id, stage, seconds } on the frame the piece grows, every time it plays, and
 // `hitl:ambitionCheer` { staffId, seconds } as each person's arms go up. Nothing cuts it short.
@@ -79,7 +80,7 @@ export function createAmbitionSteps({ office, recs, free, cheer, clear, getYaw =
       due.t += dt;
       const piece = office.current?.ambition?.group;
       if (piece && due.t >= 0 && !playing && clear(due.asked || crowd(piece.position).length > 0)) { const d = due; due = null; start(d, piece); }
-      else if (!piece || due.t > STEP.waits) due = null;
+      else if (due.t > STEP.waits) due = null;
     },
     reset() { due = null; playing = 0; },
   };
