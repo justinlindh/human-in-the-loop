@@ -20,6 +20,7 @@ export function createAmbitionReport({ onChange, onRetire }) {
   const listSlot = h('div');
   const rule = h('div.small.muted');
   const warn = h('div.amb-warn');
+  const noRoom = h('div.amb-warn', { text: 'No room for it in the office yet: free 2 by 2 tiles' });
   const retire = confirmButton('Retire here', 'Press again: the run ends', 'go', () => onRetire());
   const retireNote = h('span.small.muted');
   const retireRow = h('div.amb-change', null, retire, retireNote);
@@ -44,7 +45,7 @@ export function createAmbitionReport({ onChange, onRetire }) {
 
   const el = h('div.card.amb-report', null,
     h('div.amb-stages', null, ...stages.map((s) => s.el)),
-    listSlot, rule, warn, retireRow,
+    noRoom, listSlot, rule, warn, retireRow,
     h('div.amb-change', null, change, others, yes, keep, note, cost));
   ask(null);
 
@@ -63,8 +64,9 @@ export function createAmbitionReport({ onChange, onRetire }) {
       const reached = model.steps.filter((s) => s.met).length;
       stages.forEach((s, i) => {
         toggleClass(s.el, 'amb-ahead', i >= reached);
-        setText(s.caption, i < reached ? `Stage ${i + 1}: in the office` : `Stage ${i + 1}`);
+        setText(s.caption, i < reached ? `Stage ${i + 1}: ${model.noRoom ? 'earned' : 'in the office'}` : `Stage ${i + 1}`);
       });
+      setHidden(noRoom, !model.noRoom);
       list.set(model.steps.map((s) => ({ id: s.id, label: s.name, now: s.now, met: s.met })));
       setText(rule, model.rule ? `Next: ${model.rule}` : '');
       setText(warn, model.warn);

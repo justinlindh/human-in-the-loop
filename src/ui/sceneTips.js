@@ -7,6 +7,7 @@ import { MOOD_INFO, roleName } from './content.js';
 import { CATALOG } from './v2content.js';
 import { doingText } from './panels/common.js';
 import { effectWords } from './panels/office.js';
+import { standsFor } from './ambition/model.js';
 
 const HOVER_MS = 300;
 const LONG_MS = 450;
@@ -23,6 +24,10 @@ export function sceneTipText(state, hit) {
     const placed = state?.office?.placed?.find((x) => x.id === hit.id);
     const it = placed && CATALOG[placed.itemId];
     if (!it) return '';
+    if (it.kind === 'ambition') {
+      const what = standsFor(state);
+      return [it.name, what?.name, what?.line].filter(Boolean).join('\n');
+    }
     const lv = placed.level ?? 1;
     const eff = effectWords(it.effects?.[lv - 1] ?? {});
     return [it.name, it.costs?.length > 1 ? `Level ${lv}${eff ? `: ${eff}` : ''}` : eff || it.desc || ''].filter(Boolean).join('\n');

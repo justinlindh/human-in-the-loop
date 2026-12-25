@@ -3,6 +3,7 @@
 import * as sim from '../../sim/index.js';
 import { calendarWeek, dateOf } from '../../sim/util.js';
 import { fmtMoney } from '../dom.js';
+import { AMBITION_LINES, STAGES } from './copy.js';
 
 export const ORDER = ['craft', 'people', 'trust', 'growth'];
 export const ambitionIds = () => sim.AMBITIONS ?? ORDER;
@@ -49,6 +50,7 @@ export function reportModel(s, status, retire) {
       now: `${stepProgress(status, step)}${step.week == null && !step.pays ? ' · already paid' : ''}`,
     })),
     rule: next?.rule ?? null,
+    noRoom: !!status.noRoom,
     warn: [
       status.dialTooHigh ? 'Your engineering dial is above 50%, so new work won\'t count.' : null,
       lost.length ? `Won't count, agents did too much of it: ${lost.join(', ')}.` : null,
@@ -59,6 +61,13 @@ export function reportModel(s, status, retire) {
     // Offered once an ambition has been finished, and until then not at all.
     retire: retire?.id ? retire : null,
   };
+}
+
+// What the thing in the office stands for: the ambition's name and what the company becomes. null without one.
+export function standsFor(s) {
+  const a = s.ambition;
+  if (!a) return null;
+  return { id: a.id, stage: Math.min(STAGES, Math.max(1, a.stage ?? 1)), name: statusOf(s, a.id)?.name ?? null, line: AMBITION_LINES[a.id] ?? '' };
 }
 
 export function chipModel(status) {

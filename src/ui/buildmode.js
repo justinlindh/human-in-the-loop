@@ -11,6 +11,9 @@ import { checkPlace, adjacencyPreview, firstFit, footprint, itemAt, placedOf, re
 import { effectWords } from './panels/office.js';
 import { failingHours } from '../sim/office.js';
 import { confirmButton } from './widgets.js';
+import { standsFor } from './ambition/model.js';
+import { stageArt } from './ambition/copy.js';
+import './ambition/ambition.css';
 
 const CLICK_PX = 6;
 
@@ -64,7 +67,8 @@ export function createBuildMode({ layer, ctx, controls }) {
     hover = null;
     lastSig = '';
     const it = CATALOG[itemId];
-    icoEl.replaceChildren(icon(`item.${itemId}`, { size: 48 }));
+    const piece = it.kind === 'ambition' ? standsFor(ctx.getState()) : null;
+    icoEl.replaceChildren(piece ? pieceImg(piece) : icon(`item.${itemId}`, { size: 48 }));
     setText(nameEl, label ?? (moveId ? `Moving: ${it.name}` : it.name));
     priceEl.style.display = moveId ? 'none' : '';
     setText(priceEl, fmtMoney(it.costs?.[0] ?? 0));
@@ -293,11 +297,26 @@ export function createBuildMode({ layer, ctx, controls }) {
     if (id) openItemCard(id);
   }
 
+  const pieceImg = (piece) => h('img.amb-pieceimg', { src: stageArt(piece.id, piece.stage), alt: '' });
+
+  // The ambition's piece: what it stands for, and moving it. It is never bought, upgraded or sold.
+  function openPieceCard(p, it) {
+    const piece = standsFor(ctx.getState());
+    let close = null;
+    const body = h('div.col.itemcard', null,
+      h('div.row', null, piece ? h('span.iico', null, pieceImg(piece)) : null,
+        h('div', null, piece?.name ? h('b', { text: piece.name }) : null, h('div.small.muted', { text: piece?.line ?? '' }))),
+      h('div.row', null,
+        h('button.btn', { onclick: () => { close?.(); enter(p.itemId, { moveId: p.id, rot: p.rot ?? 0 }); } }, icon('migrate'), ' Move')));
+    close = ctx.openModal({ title: it.name, iconName: 'menu.office', body, cls: 'small' });
+  }
+
   function openItemCard(id) {
     const s = ctx.getState();
     const p = placedOf(s).find((q) => q.id === id);
     const it = p && CATALOG[p.itemId];
     if (!it) return;
+    if (it.kind === 'ambition') { openPieceCard(p, it); return; }
     const lvl = p.level ?? 1;
     const nextCost = it.costs?.[lvl] ?? null;
     const spent = (it.costs ?? []).slice(0, lvl).reduce((a, b) => a + b, 0);
