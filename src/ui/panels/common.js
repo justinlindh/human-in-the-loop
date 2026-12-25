@@ -1,5 +1,5 @@
 import { ASSIGNMENT_LABEL, B } from '../content.js';
-import { staffingNote } from '../staffing.js';
+import { jobDoes, worthOf, worthText } from '../jobWorth.js';
 import { agentsHere } from '../v2content.js';
 import { createRng, next } from '../../sim/rng.js';
 import { outageHeadline } from '../../sim/incidents.js';
@@ -95,9 +95,9 @@ export function assignmentOptions(state, p) {
   const byRole = ROLE_JOBS[p.role] ?? ROLE_JOBS_FALLBACK;
   for (const t of byRole) {
     add(t, null, jobLabel(state, t), 'Jobs');
-    // How many are on it and how many it needs, under maintenance and support.
-    const sub = staffingNote(state, t);
-    if (sub) out.at(-1).sub = sub;
+    // What counts for this person, what the job does, and what it has and needs.
+    const worth = worthOf(state, t);
+    if (worth) out.at(-1).sub = [countingSkill(p, t), jobDoes(t), worthText(worth, { brief: true })].filter(Boolean).join(' · ');
   }
   if (p.seniority === 'senior') add('hardProblem', null, 'Hard Problem', 'Growth');
   // Someone away for another reason shows that reason (the current option below), not "Sabbatical".
