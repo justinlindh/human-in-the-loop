@@ -92,7 +92,7 @@ function lower(s, d, { choose }) {
     reasonText(r.reason) ? h('p.hud-why', { text: reasonText(r.reason) }) : null,
     h('div.hud-choices', null,
       choiceButton(1, keep, { sub: `${extra} more weeks. The old version stays on sale and keeps aging.`, extra: crew.length ? faces(crew) : null, cost: [fig(weeks(extra))], run: () => choose(0) }),
-      choiceButton(2, release, { sub: `It earns less than a ${Number(r.was).toFixed(1)} would.`, cost: [fig(star(r.score), true)], run: () => choose(1) }),
+      choiceButton(2, release, { sub: `It earns less than it would at ${Number(r.was).toFixed(1)}.`, cost: [fig(star(r.score), true)], run: () => choose(1) }),
       choiceButton(3, drop, { sub: 'No fee lost, only the team\'s time.', cost: [fig(star(r.was)), r.weeks ? fig(`${weeks(r.weeks)} lost`, true) : null].filter(Boolean), run: () => choose(2) })),
   ].filter(Boolean);
 }

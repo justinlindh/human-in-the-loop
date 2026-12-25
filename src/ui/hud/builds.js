@@ -117,6 +117,7 @@ export function createBuilds({ open, watch, now = () => performance.now() }) {
         setText(r.work, work ?? '');
         setHidden(r.work, !work);
         toggleClass(r.work, 'hud-bad', !!heading);
+        toggleClass(r.el, 'hud-warned', !!heading);
         setText(r.note, why ?? waiting ?? (left == null ? `${Math.floor(done * 100)}%` : `about ${left} wk`));
         toggleClass(r.el, 'hud-stuck', !!why);
         toggleClass(r.el, 'hud-waiting', !why && !!waiting);
