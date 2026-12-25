@@ -219,7 +219,7 @@ function choiceStats(choices, asked, settled, eraSeconds, total) {
   return { byEra, longestGaps: gaps.sort((a, b) => b.seconds - a.seconds).slice(0, 3) };
 }
 
-export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player = 'batch', minutes = null, weeks = null, frame = 1 / 30, weekSeconds = WEEK_SECONDS, spotlights = true, startEra, updates = false } = {}) {
+export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player = 'batch', minutes = null, weeks = null, frame = 1 / 30, weekSeconds = WEEK_SECONDS, spotlights = true, startEra, updates = false, releaseStats = false } = {}) {
   if (!['batch', 'eager'].includes(player)) throw new Error(`Unknown player "${player}". Players: batch, eager`);
   if (!bots.BOTS[bot]) throw new Error(`Unknown bot "${bot}". Bots: ${Object.keys(bots.BOTS).join(', ')}`);
   if (![false, 'hints', 'all'].includes(updates)) throw new Error(`Unknown --updates "${updates}". Values: hints, all`);
@@ -395,9 +395,13 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
     return { presses, people };
   }
   // The product page offers "Update it" under a cause an update answers, such as "It feels old".
+  // Reading a product's causes is costly, so it happens only for --updates or for a release still waiting on an offer.
   function followStale() {
+    if (!updates && !releaseStats) return;
     for (const p of state.products) {
       if (p.killed) continue;
+      const seen = released.get(p.id);
+      if (!updates && (!seen || (seen.seenAny && seen.seenOld))) continue;
       const causes = productCauses(state, p.id).filter((c) => c.fix === 'update');
       if (!causes.length) continue;
       const old = causes.some((c) => c.key === 'age');
@@ -815,7 +819,7 @@ if (isMain) {
   const runs = players.map((player) => simulatePacing({
     spotlights: !a['no-spotlights'], seed: num('seed') ?? 1, speed: num('speed') ?? 1, bot: typeof a.bot === 'string' ? a.bot : 'sensible', player,
     minutes: num('minutes'), weeks: num('weeks'), frame: num('frame') ?? 1 / 30, weekSeconds: num('week-seconds') ?? WEEK_SECONDS,
-    updates: a.updates ?? false,
+    updates: a.updates ?? false, releaseStats: true,
   }));
   if (a.check) {
     let failed = false;
