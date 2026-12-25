@@ -98,7 +98,14 @@ const pairArgs = (o) => ['--seeds', String(o.seeds), '--bots', o.bots.join(','),
 function ci(step, index) {
   const spec = JSON.parse(process.env.SPEC);
   const sides = ['a', 'b'].filter((s) => spec[s]);
-  const playable = (sha) => onABranch(sha) || (spec.pr !== undefined && mergeOfBranches(sha));
+  const trusted = (sha) => onABranch(sha) || (spec.pr !== undefined && mergeOfBranches(sha));
+  // A branch that merges during a run is deleted, and the checkout holds main as it was when the run
+  // started, so a commit that fails is looked for again against main as it is now.
+  const playable = (sha) => {
+    if (trusted(sha)) return true;
+    try { git(['fetch', '-q', 'origin', '+refs/heads/main:refs/remotes/origin/main']); } catch { return false; }
+    return trusted(sha);
+  };
   for (const s of sides) if (!/^[0-9a-f]{40}$/.test(spec[s]) || !playable(spec[s])) fail(`side ${s} (${spec[s]}) is not a commit on a branch of this repository`);
   if (step === 'plan') {
     appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${JSON.stringify(Array.from({ length: spec.shards }, (_, i) => i))}\n`);
