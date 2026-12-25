@@ -1466,6 +1466,18 @@ const CHECKS = {
             dispatchEvent(new CustomEvent('hitl:spotlight'));
           }, kind);
           await wait(page, 700);
+          // A news line arriving while the scene plays does not move Skip from under a finger. The line is in
+          // place for the look below at what the caption covers.
+          const place = () => page.evaluate(() => {
+            const r = document.querySelector('.moment-cap.spot.show .mcap-skip')?.getBoundingClientRect();
+            return r ? `${Math.round(r.left)},${Math.round(r.top)}` : 'gone';
+          });
+          const aimed = await place();
+          await page.evaluate((n) => window.__HITL_UI.handleEvents([{ type: 'toast', tone: 'warn',
+            text: `News ${n}: a customer has written in at some length about the invoices, the export button and the weekend` }], window.__HITL.state), where);
+          await wait(page, 700);
+          const moved = await place();
+          if (moved !== aimed) fails.push(`${where}: a news line moved Skip from ${aimed} to ${moved}`);
           const bad = await page.evaluate((bare) => {
             const atFoot = bare && innerWidth >= 900 && innerHeight > 500 && document.querySelector('.hud')?.dataset.size === 'small';
             const b = document.querySelector('.moment-cap.spot.show .mcap-skip');
