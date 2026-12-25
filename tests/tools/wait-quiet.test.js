@@ -37,7 +37,7 @@ function frozen(name, text) {
 }
 const run = (m, args, env = {}) => spawnSync('bash', [SCRIPT, ...args], {
   encoding: 'utf8', timeout: 30000,
-  env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, HITL_WAIT_STAT: m.file, HITL_WAIT_SAMPLE: '0.05', HITL_WAIT_POLL: '0.2', HITL_WAIT_BUSY: '', ...m.env, ...env },
+  env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, HITL_WAIT_STAT: m.file, HITL_WAIT_SAMPLE: '0.05', HITL_WAIT_POLL: '0.2', HITL_WAIT_BUSY: '', HITL_WAIT_MAX: '', ...m.env, ...env },
 });
 
 describe('wait-quiet.sh', () => {
