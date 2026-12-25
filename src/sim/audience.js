@@ -85,7 +85,8 @@ export function releaseToAudience(state, product, { first, price = null }) {
   const { name } = audienceCampaign(state, audience);
   const cost = first ? price ?? 0 : 0;
   const ran = state.cash >= cost || cost === 0;
-  product.audienceFit = { met, asks, campaign: !ran ? 'noCash' : first ? 'ran' : 'update', name, cost };
+  // brought: the brand and hype the campaign has really added so far, before they fade (marketingSystem counts them).
+  product.audienceFit = { met, asks, campaign: !ran ? 'noCash' : first ? 'ran' : 'update', name, cost, brought: ran ? { brand: 0, hype: 0 } : null };
   if (!ran) return;
   state.cash -= cost;
   const { campaign, update, hypeWeeks, brandWeeks } = B.audience;
