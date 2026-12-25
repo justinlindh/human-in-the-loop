@@ -9,6 +9,12 @@
 .hitl .hud-tiles.whotiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .hitl .hud-tiles.whotiles .hud-tile { min-width: 0; height: auto; padding: 0.5em 0.3em; gap: 0.3em; }
 .hitl .whosays { font-size: 0.85em; color: var(--ink-soft); }
+/* An upright phone shrinks the art so all three asks stay above the form's foot, warning and all. The shortest
+   ones already draw it smaller. */
+@media (max-width: 480px) and (min-height: 601px) {
+  .hitl .hud-pictures .whotiles .hud-tileart .ic { --is: 2.75 !important; }
+  .hitl .hud-tiles.whotiles .hud-tile { padding-block: 0.2em; gap: 0.15em; }
+}
 .hitl .hud-adunder { display: none; font-style: normal; font-weight: 700; white-space: nowrap; color: var(--ink); }
 @media (max-height: 500px), (max-width: 500px) and (max-height: 700px) {
   .hitl .hud-figures > .hud-adfig { display: none; }
