@@ -20,9 +20,65 @@ describe('panDir', () => {
   });
 });
 
+const canvas = { style: {}, addEventListener() {}, removeEventListener() {} };
+const box = new THREE.Box3(new THREE.Vector3(-5, 0, -4), new THREE.Vector3(5, 3, 4));
+
+describe('closeUp', () => {
+  let rig;
+  beforeEach(() => { vi.stubGlobal('addEventListener', () => {}); vi.stubGlobal('removeEventListener', () => {}); });
+  afterEach(() => { rig.dispose(); vi.unstubAllGlobals(); });
+  const at = { x: 1, y: 0.6, z: 1 };
+  const open = (w, h, zoom) => { rig = createCameraRig(canvas); rig.setBounds(box); rig.resize(w, h); rig.setZoom(zoom); };
+  const metrePx = () => 1 / rig.windowAt(rig.zoomGoal).wpp;
+
+  it('takes the zoom asked for on a big window', () => {
+    open(1920, 1080, 1);
+    rig.closeUp(at, 1.9, 60);
+    expect(rig.zoomGoal).toBeCloseTo(1.9);
+    expect(rig.goal.x).toBe(1);
+  });
+
+  it('never goes further out than the player already is', () => {
+    open(1920, 1080, 3);
+    rig.closeUp(at, 1.9, 60);
+    expect(rig.zoomGoal).toBeCloseTo(3);
+  });
+
+  it('comes closer on a phone, until a metre is as tall as asked', () => {
+    open(390, 844, 1);
+    rig.closeUp(at, 1.9, 60);
+    expect(rig.zoomGoal).toBeGreaterThan(1.9);
+    expect(metrePx()).toBeCloseTo(60);
+  });
+
+  it('is left by the player\'s own zoom without a jump', () => {
+    const on = {}, wheel = (deltaY) => on.wheel({ deltaY, preventDefault() {} });
+    rig = createCameraRig({ ...canvas, addEventListener: (name, f) => { on[name] = f; } });
+    rig.setBounds(box); rig.resize(390, 844);
+    rig.closeUp(at, 1.9, 200);
+    const there = rig.zoomGoal;
+    expect(there).toBeGreaterThan(rig.zoomMax);
+    wheel(-100);
+    expect(rig.zoomGoal).toBeCloseTo(there);
+    wheel(20);
+    expect(rig.zoomGoal).toBeLessThan(there);
+    expect(rig.zoomGoal).toBeGreaterThan(there * 0.95);
+    for (let i = 0; i < 20; i++) wheel(100);
+    for (let i = 0; i < 40; i++) wheel(-100);
+    expect(rig.zoomGoal).toBeCloseTo(rig.zoomMax);
+  });
+
+  it('goes past the player\'s closest zoom only for the size asked for', () => {
+    open(390, 844, 1);
+    rig.closeUp(at, 100, 0);
+    expect(rig.zoomGoal).toBe(rig.zoomMax);
+    rig.closeUp(at, 1.9, 200);
+    expect(rig.zoomGoal).toBeGreaterThan(rig.zoomMax);
+    expect(metrePx()).toBeCloseTo(200);
+  });
+});
+
 describe('setInset', () => {
-  const canvas = { style: {}, addEventListener() {}, removeEventListener() {} };
-  const box = new THREE.Box3(new THREE.Vector3(-5, 0, -4), new THREE.Vector3(5, 3, 4));
   const SIDES = ['left', 'right', 'top', 'bottom'];
   let rig;
   beforeEach(() => { vi.stubGlobal('addEventListener', () => {}); vi.stubGlobal('removeEventListener', () => {}); });
