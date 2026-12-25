@@ -1122,6 +1122,20 @@ describe('the rocket scene', () => {
     expect(Math.abs(plays[1].at - 10 - TREE_BEATS.cheer - 0.05)).toBeLessThan(0.051);
     expect(d.ambitionScene({ phase: 'end', id: 'people' }, 30)).toEqual([{ op: 'stop', tag: 'scene' }]);
   });
+
+  it('loads a scene\'s sounds once, as soon as its closing is waiting', () => {
+    const d = createDirector();
+    const loads = (st, t) => d.update(st, t).filter((c) => c.op === 'preload' && c.ids.some((id) => id.startsWith('sfx/scene_treehouse')));
+    const st = state({ ambition: { id: 'people', closing: null } });
+    expect(loads(st, 1)).toEqual([]);
+    st.ambition.closing = { id: 'people' };
+    expect(loads(st, 2)).toEqual([{ op: 'preload', ids: ['sfx/scene_treehouse', 'sfx/cheer_whoo'] }]);
+    expect(loads(st, 3)).toEqual([]);
+  });
+
+  it('marks its sounds to keep their place in the picture', () => {
+    expect(play(begun(), ROCKET_BEATS.settled).every((c) => c.sync)).toBe(true);
+  });
 });
 
 describe('filmed launch', () => {

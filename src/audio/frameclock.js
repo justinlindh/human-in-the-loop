@@ -4,6 +4,16 @@
 // context time it should sound at.
 
 const MAX_DT = 0.25;
+// Lateness within this is frame jitter: the sound keeps its attack.
+const LATE_JITTER_S = 0.05;
+
+// Where to start a sound that keeps its place in a picture: how far into it to begin when it was due at
+// `at` and it is `now` (both context time), or null when it would already be over.
+export function lateOffset(at, now, duration) {
+  const late = now - at;
+  if (!(late > LATE_JITTER_S)) return 0;
+  return late < duration ? late : null;
+}
 
 export function createFrameClock() {
   let vt = 0;
