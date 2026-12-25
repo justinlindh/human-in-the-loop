@@ -67,6 +67,7 @@ import { letterArrived, mailOn } from './mail.js';
 import { pressesControl, letGoIn, tabWithin } from './switch.js';
 import { watchStateClasses } from './stateClasses.js';
 import { cardOptions, showCard } from './cards.js';
+import { B } from '../sim/balance.js';
 import { watchPresses, pressCue } from './pressSound.js';
 import { GOALS, GOAL, goalReward, unlockInfo, CATALOG, agentsHere } from './v2content.js';
 
@@ -117,6 +118,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     setSpeed(k) {
       // While time has not started there is no speed to choose, and nothing to remember for later.
       if (getState() && clockHeld(getState())) return;
+      if (B.pace?.enabled) k = Math.min(k, 1);
       if (k > 0) lastSpeed = k;
       controls.setSpeed(k);
       sfx('click');
@@ -431,7 +433,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     // Continue goes straight back to the game: the title card already said what waits.
     onStart: () => {
       title.hide();
-      controls.setSpeed(settings.values.speed ?? 1);
+      controls.setSpeed(B.pace?.enabled ? 1 : settings.values.speed ?? 1);
     },
   });
 

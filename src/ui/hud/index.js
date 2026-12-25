@@ -20,6 +20,7 @@ import { boxRevenue } from '../../sim/boxed.js';
 import { needsSignals } from '../../sim/needs.js';
 import { clockHeld } from '../../sim/clock.js';
 import { capacityOf } from '../content.js';
+import { B } from '../../sim/balance.js';
 import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, menuFor, beforeFirstProduct, firstWeekRows, arrived, menuHidden } from './model.js';
 import { createTips } from './tips.js';
 import { createFigureTips } from './figureTips.js';
@@ -114,7 +115,9 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     calendar);
 
   // ---- time
-  const SPEEDS = [[0, 'II', 'Pause (Space)'], [1, '1x', 'Normal speed (1)'], [2, '2x', 'Fast (2)'], [4, '4x', 'Fastest (3)']];
+  // The calmer pace has one speed and a pause.
+  const SPEEDS = B.pace?.enabled ? [[0, 'II', 'Pause (Space)'], [1, '\u25B6', 'Play (1)']]
+    : [[0, 'II', 'Pause (Space)'], [1, '1x', 'Normal speed (1)'], [2, '2x', 'Fast (2)'], [4, '4x', 'Fastest (3)']];
   // A small screen has room for one running speed: that key shows the current one and steps through the rest.
   let lastSpeed = 1, heldByDrawer = false;
   const speedBtns = SPEEDS.map(([k, text, title]) => h('button.hud-btn.hud-speed', { type: 'button','aria-label': title, text, onclick: () => {

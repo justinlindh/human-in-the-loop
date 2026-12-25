@@ -4,6 +4,7 @@ import { switchEl, setSwitch, tabWithin } from './switch.js';
 import { SAVE_NOTE } from './saveNote.js';
 import { downloadSave } from './saveFiles.js';
 import { resetUnlocks } from '../save/unlocks.js';
+import { B } from '../sim/balance.js';
 import { fullscreenAvailable, fullscreenActive, toggleFullscreen, onFullscreenChange } from './fullscreen.js';
 
 const KEY = 'hitl.settings';
@@ -212,7 +213,8 @@ export function createSettings({ layer, controls, sfx, getState = null, toast = 
           toggle('Yak', () => yakLevel() !== 'off', () => setYakLevel(yakLevel() === 'off' ? 'important' : 'off'))),
         row('Advisors', 'Quiet keeps them to the lightbulb and its dot; Off hides the lightbulb.',
           seg(ADVISOR_LEVELS, advisorLevel(), (v) => setAdvisorLevel(v))),
-        row('Default speed', 'Speed the game starts at.', seg([{ v: 1, label: '1x' }, { v: 2, label: '2x' }, { v: 4, label: '4x' }], settings.speed, (v) => set('speed', v))),
+        B.pace?.enabled ? null
+          : row('Default speed', 'Speed the game starts at.', seg([{ v: 1, label: '1x' }, { v: 2, label: '2x' }, { v: 4, label: '4x' }], settings.speed, (v) => set('speed', v))),
         fullscreenAvailable() ? fullscreenRow(row) : null,
         whatsNew?.has() ? row("What's new", 'What changed in this version.', h('button.btn.small.wn-open', { onclick: () => { close(); whatsNew.open(); } }, 'Show')) : null,
         window.__HITL_OFFLINE && window.__HITL_OFFLINE.state.state !== 'unsupported' ? h('h3.sethead', { text: 'Offline' }) : null,
@@ -224,8 +226,9 @@ export function createSettings({ layer, controls, sfx, getState = null, toast = 
         ...(canLeave() ? backToTitle(row) : []),
         h('h3.sethead', { text: 'Unlocks' }),
         ...resetUnlocksRow(row),
-        h('div.small.muted.keyhelp', null, 'Keys: ', h('span.kbd', { text: 'Space' }), ' pause, ', h('span.kbd', { text: '1' }), h('span.kbd', { text: '2' }), h('span.kbd', { text: '3' }),
-          ' speed, letters open panels, ', h('span.kbd', { text: 'Esc' }), ' closes.'))));
+        h('div.small.muted.keyhelp', null, 'Keys: ', h('span.kbd', { text: 'Space' }), ' pause, ',
+          ...(B.pace?.enabled ? [] : [h('span.kbd', { text: '1' }), h('span.kbd', { text: '2' }), h('span.kbd', { text: '3' }), ' speed, ']),
+          'letters open panels, ', h('span.kbd', { text: 'Esc' }), ' closes.'))));
   }
 
   // Theme packs earned by play live outside any save; this forgets them (the base packs stay). The confirm is in
