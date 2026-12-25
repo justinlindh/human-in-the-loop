@@ -628,7 +628,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     // (ambition-step.js). false when there is none in the office.
     showAmbitionPiece() {
       const p = staff?.ambitionSteps.again();
-      if (p) rig.closeUp({ x: p.x, y: 0.6, z: p.z }, 1.9 * rig.officeScale, PIECE_METRE_PX);
+      if (p) { goTo.stop(); rig.closeUp({ x: p.x, y: 0.6, z: p.z }, 1.9 * rig.officeScale, PIECE_METRE_PX); }
       return !!p;
     },
     resize,
