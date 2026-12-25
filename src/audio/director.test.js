@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createDirector, voiceBank, bedSeconds } from './director.js';
 import { ASSETS } from './loader.js';
 import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, GROUP_CUES, DUCK, PLAYLIST_MIN_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, musicKey, AGENTS, TRAINING, BEADS, RED, crunch, SCENE_CUES } from './manifest.js';
-import { ROCKET_BEATS, TREE_BEATS, TREE_POPS, HEART_BEATS } from '../render/ambition-beats.js';
+import { ROCKET_BEATS, TREE_BEATS, TREE_POPS, HEART_BEATS, TRUST_BEATS } from '../render/ambition-beats.js';
 import { B } from '../sim/balance.js';
 
 const contract = readFileSync(new URL('../contract/contract.md', import.meta.url), 'utf8');
@@ -1130,6 +1130,15 @@ describe('the rocket scene', () => {
     expect(plays.map((c) => c.cue)).toEqual(['sfx.scene_heart', 'sfx.scene_heart_cheer']);
     expect(Math.abs(plays[0].at - 10 - HEART_BEATS.step + 0.05)).toBeLessThan(0.051);
     expect(Math.abs(plays[1].at - 10 - HEART_BEATS.cheer - 0.05)).toBeLessThan(0.051);
+  });
+
+  it('plays the lighthouse mix from the first clap and its cheer on the beat', () => {
+    const d = createDirector();
+    d.ambitionScene({ phase: 'start', id: 'trust' }, 10);
+    const plays = play(d, TRUST_BEATS.settled);
+    expect(plays.map((c) => c.cue)).toEqual(['sfx.scene_lighthouse', 'sfx.scene_lighthouse_cheer']);
+    expect(Math.abs(plays[0].at - 10 - TRUST_BEATS.clap)).toBeLessThan(0.051);
+    expect(Math.abs(plays[1].at - 10 - TRUST_BEATS.cheer)).toBeLessThan(0.051);
   });
 });
 

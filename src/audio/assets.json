@@ -1098,6 +1098,14 @@
    "file": "sfx/scene_heart.ogg",
    "duration": 10.603
   },
+  "scene_lighthouse": {
+   "file": "sfx/scene_lighthouse.ogg",
+   "duration": 6.437
+  },
+  "scene_lighthouse_cheer": {
+   "file": "sfx/scene_lighthouse_cheer.ogg",
+   "duration": 1.125
+  },
   "scene_treehouse": {
    "file": "sfx/scene_treehouse.ogg",
    "duration": 5.607

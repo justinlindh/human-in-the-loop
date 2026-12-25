@@ -133,6 +133,8 @@ export const CUES = {
   'sfx.scene_treehouse_cheer': { bus: 'voice', files: ['sfx/cheer_whoo'], gain: 0.84, priority: 8, delivered: true },
   'sfx.scene_heart': { bus: 'sfx', files: ['sfx/scene_heart'], gain: 1.25, priority: 8, delivered: true },
   'sfx.scene_heart_cheer': { bus: 'voice', files: ['sfx/cheer_whoo'], gain: 0.74, priority: 8, delivered: true },
+  'sfx.scene_lighthouse': { bus: 'sfx', files: ['sfx/scene_lighthouse'], gain: 1.25, priority: 8, delivered: true },
+  'sfx.scene_lighthouse_cheer': { bus: 'voice', files: ['sfx/scene_lighthouse_cheer'], gain: 1.18, priority: 8, delivered: true },
   // The rocket's, one cue a sound.
   'sfx.rocket_press': { bus: 'sfx', files: ['sfx/launch_press'], gain: 0.69, priority: 8, delivered: true },
   'sfx.rocket_beep': { bus: 'sfx', files: ['sfx/rocket_beep'], priority: 8, delivered: true },
@@ -205,6 +207,10 @@ export const SCENE_CUES = {
     // The mix starts just ahead of the walk up.
     ['step', -0.05, 'sfx.scene_heart'],
     ['cheer', 0.05, 'sfx.scene_heart_cheer'],
+  ],
+  trust: [
+    ['clap', 0, 'sfx.scene_lighthouse'],
+    ['cheer', 0, 'sfx.scene_lighthouse_cheer'],
   ],
 };
 // How much before its announced length a filmed launch can end and still count as having run through.
