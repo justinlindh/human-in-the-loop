@@ -79,17 +79,22 @@ export function toldLines(s, product, prev) {
   const fit = audienceOn() ? product?.audienceFit : null;
   if (!fit || !AUDIENCE_WORDS[product.audience]) return null;
   const was = prev?.met ?? fit.met;
-  const changed = was !== fit.met;
+  const won = fit.asks.find((x, i) => x.met && prev && !prev.asks[i].met);
+  const lost = fit.asks.find((x, i) => !x.met && prev?.asks[i].met);
+  // One ask won and another lost leaves the count as it was, and is still news.
+  const changed = was !== fit.met || !!(won && lost);
   const said = verdictLine(product.audience, fit.met);
-  const verdict = changed ? `${said.replace(':', ' now:')}, was ${was}` : said;
+  const verdict = was === fit.met ? said : `${said.replace(':', ' now:')}, was ${was}`;
   const rival = rivalName(s, product);
+  const short = (a) => (a.key === 'strength' ? statName(a.stat) : isFirst(a) ? 'first of its kind' : askLabel(a, product.angle));
   let why;
-  if (fit.met > was) {
-    const a = fit.asks.find((x, i) => x.met && !prev.asks[i].met);
+  if (won && lost) why = `Won ${short(won)}, lost ${short(lost)}`;
+  else if (fit.met > was) {
+    const a = won;
     why = a?.key === 'strength' ? `${statName(a.stat)} made it: ${a.have}%, needs ${a.need}%`
       : a && isFirst(a) ? 'First of its kind now' : a ? `${askLabel(a, product.angle)} now` : '';
   } else if (fit.met < was) {
-    const a = fit.asks.find((x, i) => !x.met && prev.asks[i].met);
+    const a = lost;
     why = a?.key === 'strength' ? `${statName(a.stat)} fell to ${a.have}%, needs ${a.need}%`
       : a && isFirst(a) && rival ? `You also sell ${rival} now` : a ? `Lost: ${askLabel(a, product.angle)}` : '';
   } else {

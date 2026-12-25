@@ -68,6 +68,8 @@ describe('the words', () => {
     expect(said(fit(2, asks(false, true, 28)), fit(3, asks(true, true, 28))).lines[1]).toBe('You also sell Inboxify now');
     expect(said(fit(2, asks(true, false, 22)), fit(2, asks(true, false, 21))))
       .toEqual({ changed: false, lines: ['Everybody likes it: 2 of 3', 'Still short: Polish 22%, needs 27%'] });
+    expect(said(fit(2, asks(false, true, 28)), fit(2, asks(true, false, 22))))
+      .toEqual({ changed: true, lines: ['Everybody likes it: 2 of 3', 'Won Polish, lost first of its kind'] });
     expect(said(fit(3, asks(true, true, 28)), null).lines).toEqual(['Everybody loves it: 3 of 3', 'Paid Ads runs again, free']);
   });
   it('puts the third ask on one line for the build card', () => {
