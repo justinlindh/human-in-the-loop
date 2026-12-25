@@ -1337,6 +1337,23 @@ jobSuggestions(state, staffId) -> [{ group, assignment, label, change, worse }] 
 
 - UI shows them in the order given, never says which is best, and adds "Something else", which opens every job.
 
+### What one more person in a job does (#3195)
+
+```js
+jobWorth(state, type) -> { type, have, need, enough, gain } | null   // pure export from src/sim/index.js; works while paused
+// type: 'sales' | 'marketing' | 'support' | 'maintenance' | 'oversight' | 'security'
+// null: the job has no work yet (nothing on sale, nothing automated, no attacks yet)
+// have: people on it who are in
+// need: how many it takes, which can be below have; null for 'sales' and 'marketing' while one more still helps
+// enough: true when one more would do nothing worth saying
+// gain: what one more adds now, { value, unit: 'customers' | 'hype' | 'pct' | 'points' }; customers and hype are per week
+//   null when there are enough, or when one person alone would change nothing visible
+//   it goes by the best idle person who can do the job, then by the best who could be moved, then by a typical mid-level hire
+```
+
+- UI shows `have` and `need` as a bar, what one more would bring from `gain`, and that more won't help when `enough` is true. It works out none of these itself.
+- For sales and marketing without a `need`, UI shows only what one more brings, never a target.
+
 ### Someone who is worn out
 
 ```js
@@ -1438,7 +1455,7 @@ campaigns: [{ id, channel, audience, name, strength, productId, projectId, weeks
 
 - **UI never works out an ask, a price or a name itself.** It shows what these two functions and the saved fit say, and puts its own words to `want` and `stat`.
 - **Before the start:** UI picks nobody for the player and holds the start button until they choose. `fillInProduct` also returns `audience`: 'everybody' for a 'starter' pair, null for the others. The price stands next to the start button as an exact number: `startProject` saves it on the project, and the launch charges that and nothing else, whatever the company earns by then.
-- **While it is being built,** `audienceFit(state, project, project.audience)` moves with the work, so UI can show "Polish 22% of 27%". The project's card repeats `audienceCost`. An update's project keeps `audience` null, because the audience belongs to the product: UI passes the product's.
+- **While it is being built,** `audienceFit(state, project, project.audience)` moves with the work, so UI can show "Polish 22%, needs 27%". The project's card repeats `audienceCost`. An update's project keeps `audience` null, because the audience belongs to the product: UI passes the product's.
 - **At a first launch,** the fit is counted, saved on the product, and the campaign is paid at the project's `audienceCost` and starts in that same week. This holds from the very first product on, whether Marketing has unlocked or not. The launch starts at 0 hype. A project in an older save that already has `bankedHype`, or a campaign running on it, keeps both for its launch. Without the cash it doesn't run, nothing is paid, and the product still sells by its fit. It is never refused and never asks.
 - **At an update,** the fit is counted again and a free, smaller campaign runs. The audience stays the same. The build card that says the update shipped also says how these people take it now, by comparing `product.audienceFit` with the event's `prevAudienceFit`.
 - **'first'** means the company has no other product of that category on sale. The product itself never counts against it.
