@@ -43,6 +43,25 @@ describe('what is being built', () => {
     expect(builds.el.querySelector('.hud-bnote').textContent).toBe('100%');
   });
 
+  it('says when the cash won\u2019t cover a campaign, and keeps that one in view', () => {
+    const was = B.audience.enabled;
+    B.audience.enabled = true;
+    const builds = createBuilds({ open: () => {}, watch: () => {} });
+    document.body.append(builds.el);
+    const s = game([job({ progress: 80 }), job({ id: 'j2', name: 'Dear', progress: 5, audience: 'fans', audienceCost: 9000 })]);
+    s.staff[0].assignment = { type: 'project', targetId: 'j2' };
+    s.cash = 100;
+    builds.update(s, 'phone');
+    const poor = builds.el.querySelector('.hud-bpoor');
+    expect(poor.hidden).toBe(false);
+    expect(poor.textContent).toContain('Not enough cash for them today.');
+    expect(builds.el.querySelector('.hud-bfit').textContent).toMatch(/^For Fans: /);
+    s.cash = 100000;
+    builds.update(s, 'phone');
+    expect([...builds.el.querySelectorAll('.hud-bpoor')].every((e) => e.hidden)).toBe(true);
+    B.audience.enabled = was;
+  });
+
   it('never folds a stuck one away', () => {
     const builds = createBuilds({ open: () => {}, watch: () => {} });
     document.body.append(builds.el);

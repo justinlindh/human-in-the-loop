@@ -64,12 +64,13 @@ const isFirst = (a) => a.key === 'kind' && a.want === 'first';
 const rivalName = (s, product) => (s ? liveProducts(s).find((p) => p.category === product.category && p.id !== product.id)?.name : null) ?? null;
 
 // Whether a missed ask can still change: one line for the one that can, however many were missed.
-export function missLine(asks, rival = null) {
+export function missLine(asks, rival = null, angle = null) {
   const missed = asks.filter((a) => a.met === false);
   const short = missed.find((a) => a.key === 'strength');
   if (short) return `More ${statName(short.stat).toLowerCase()} in the next update raises it.`;
   if (missed.some(isFirst)) return rival ? `Not the first while you also sell ${rival}.` : 'The next update counts it as the first of its kind.';
-  return missed.length ? 'This can\u2019t change.' : '';
+  // Named, since the line stands under the whole list.
+  return missed.length ? `${missed.map((a) => askLabel(a, angle)).join(' and ')} can\u2019t change.` : '';
 }
 
 // How an update went down, for the card that says it shipped: two lines and whether anything changed. `prev` is
@@ -113,7 +114,7 @@ export function campaignLine(fit) {
 export function fitCard(product, s) {
   const fit = audienceOn() ? product.audienceFit : null;
   if (!fit || !AUDIENCE_WORDS[product.audience]) return null;
-  const next = missLine(fit.asks, rivalName(s, product));
+  const next = missLine(fit.asks, rivalName(s, product), product.angle);
   return h('div.fitcard', { dataset: { audience: product.audience } },
     h('div.fitline', null, audienceArt(product.audience, 48), h('div.fitwords', null,
       h('b.fitverdict', { text: verdictLine(product.audience, fit.met) }),
@@ -121,6 +122,9 @@ export function fitCard(product, s) {
     next ? h('div.small.fitnext', { text: next }) : null,
     fit.name ? h('div.small.fitcampaign', { text: campaignLine(fit) }) : null);
 }
+
+// A new product's agreed campaign that today's cash wouldn't cover.
+export const adsPoorLine = (price) => `Ads at launch ${fmtMoney(price)}. Not enough cash for them today.`;
 
 // On a project being built: who it is for, the two asks already settled, and the third filling up.
 // Returns the element and `set(fit, ads)`, which only moves what changed. `ads` is what its launch will run:
@@ -142,7 +146,7 @@ export function fitProgress(id, fit, angle) {
   function set(next, { price = null, cash = 0, free = null } = {}) {
     const poor = price !== null && cash < price;
     setText(adLine, free ? `${free} runs again when it ships, smaller and free.`
-      : price === null ? '' : `Ads at launch ${fmtMoney(price)}${poor ? '. Not enough cash for them today.' : ''}`);
+      : price === null ? '' : poor ? adsPoorLine(price) : `Ads at launch ${fmtMoney(price)}`);
     toggleClass(adLine, 'bad-t', poor);
     setHidden(adLine, !free && price === null);
     const a = next.asks[2];

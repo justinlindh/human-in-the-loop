@@ -4,7 +4,7 @@ import { h, setText, setHidden, toggleClass } from '../dom.js';
 import { createWire } from './beads.js';
 import { projectLabel, automatedProject } from '../panels/common.js';
 import { testWork, testWait } from '../firstTest.js';
-import { audienceOn, buildLine, toldLines } from '../audience.js';
+import { adsPoorLine, audienceOn, buildLine, toldLines } from '../audience.js';
 import { audienceFit } from '../../sim/audience.js';
 
 const KINDS = new Set(['new', 'update']);
@@ -52,15 +52,16 @@ export function createBuilds({ open, openProduct = null, watch, now = () => perf
     const note = h('span.hud-bnote');
     const work = h('span.hud-bwork', { hidden: true });
     const wire = createWire('stamina');
-    const who = h('span.hud-bwork.hud-bfit', { hidden: true });
+    const who = h('span.hud-bfit', { hidden: true });
+    const poor = h('span.hud-bpoor', { hidden: true });
     const told = [h('span'), h('span')];
     const toldEl = h('span.hud-btold', { hidden: true }, ...told);
-    const r = { name, note, work, who, told, toldEl, wire, shippedAt: null, productId: null, changed: false };
+    const r = { name, note, work, who, poor, told, toldEl, wire, shippedAt: null, productId: null, changed: false };
     r.el = h('button.hud-build', {
       // A shipped update leads to its product.
       type: 'button', onclick: () => (r.shippedAt !== null && r.productId && openProduct ? openProduct(r.productId) : open(id)),
       onpointerenter: () => watch(id), onpointerleave: () => watch(null), onfocus: () => watch(id), onblur: () => watch(null),
-    }, h('span.hud-bhead', null, name, note), work, wire.el, who, toldEl);
+    }, h('span.hud-bhead', null, name, note), work, wire.el, who, poor, toldEl);
     return r;
   }
 
@@ -68,6 +69,8 @@ export function createBuilds({ open, openProduct = null, watch, now = () => perf
     r.shippedAt = now();
     r.wire.set(100);
     setText(r.note, 'Shipped!');
+    // The launch card says what became of the campaign.
+    setHidden(r.poor, true);
     toggleClass(r.el, 'hud-shipped', true);
     toggleClass(r.el, 'hud-stuck', false);
   }
@@ -81,6 +84,7 @@ export function createBuilds({ open, openProduct = null, watch, now = () => perf
     said.lines.forEach((line, i) => { setText(r.told[i], line); setHidden(r.told[i], !line); });
     setHidden(r.work, true);
     setHidden(r.who, true);
+    setHidden(r.poor, true);
     setHidden(r.toldEl, false);
     toggleClass(r.el, 'hud-told', true);
   }
@@ -128,8 +132,10 @@ export function createBuilds({ open, openProduct = null, watch, now = () => perf
         watch(null);
         sig = '';
       }
-      // A stuck one first, so it is never folded away; then the furthest along, the next thing to happen.
-      const order = [...list].sort((a, b) => !!stuckWhy(s, b) - !!stuckWhy(s, a) || share(b) - share(a));
+      // A stuck one first, then one whose campaign the cash won't cover, so neither is folded away; then the
+      // furthest along, the next thing to happen.
+      const short = (j) => audienceOn() && j.kind === 'new' && j.audienceCost > s.cash;
+      const order = [...list].sort((a, b) => !!stuckWhy(s, b) - !!stuckWhy(s, a) || short(b) - short(a) || share(b) - share(a));
       for (const j of order) {
         let r = rows.get(j.id);
         if (!r) { r = row(j.id); rows.set(j.id, r); }
@@ -148,6 +154,9 @@ export function createBuilds({ open, openProduct = null, watch, now = () => perf
         const fit = id ? audienceFit(s, j, id) : null;
         setText(r.who, fit ? buildLine(id, fit) : '');
         setHidden(r.who, !fit);
+        setText(r.poor, short(j) ? adsPoorLine(j.audienceCost) : '');
+        setHidden(r.poor, !short(j));
+        toggleClass(r.el, 'hud-fit', !!fit || short(j));
         setText(r.note, why ?? waiting ?? (left == null ? `${Math.floor(done * 100)}%` : `about ${left} wk`));
         toggleClass(r.el, 'hud-stuck', !!why);
         toggleClass(r.el, 'hud-waiting', !why && !!waiting);

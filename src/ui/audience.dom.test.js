@@ -44,7 +44,8 @@ describe('the words', () => {
   it('says whether a missed ask can still change, and what the product has', () => {
     const asks = [{ key: 'kind', want: 'everyday', met: false }, { key: 'approach', met: true }, { key: 'strength', stat: 'polish', need: 27, have: 22, met: false }];
     expect(missLine(asks)).toBe('More polish in the next update raises it.');
-    expect(missLine([asks[0], asks[1]])).toBe('This can\u2019t change.');
+    expect(missLine([asks[0], asks[1]])).toBe('Everyday app can\u2019t change.');
+    expect(missLine([asks[0], { key: 'approach', met: false }], null, 'freemium')).toBe('Everyday app and Freemium can\u2019t change.');
     const first = [{ key: 'kind', want: 'first', met: false }];
     expect(missLine(first, 'Inboxify')).toBe('Not the first while you also sell Inboxify.');
     expect(missLine(first)).toBe('The next update counts it as the first of its kind.');

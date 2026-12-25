@@ -9,6 +9,18 @@
 .hitl .hud-tiles.whotiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .hitl .hud-tiles.whotiles .hud-tile { min-width: 0; height: auto; padding: 0.5em 0.3em; gap: 0.3em; }
 .hitl .whosays { font-size: 0.85em; color: var(--ink-soft); }
+/* With a product's banner over the form too, an upright phone folds the foot's warnings to the one line a short
+   screen uses, which opens them. */
+@media (max-width: 480px) and (min-height: 601px) {
+  .hitl.has-hud > .panel-wrap > .panel:has(> .hud-inmenu):has(.whotiles) .hud-risks:not(.open) { display: none; }
+  .hitl.has-hud > .panel-wrap > .panel:has(> .hud-inmenu):has(.whotiles) .hud-risks { max-height: 18vh; overflow-y: auto; font-size: 0.85em; }
+  .hitl.has-hud > .panel-wrap > .panel:has(> .hud-inmenu):has(.whotiles) .hud-risks > [style*='hidden'] { display: none; }
+  .hitl.has-hud > .panel-wrap > .panel:has(> .hud-inmenu):has(.whotiles) .hud-riskkey:not([hidden]) { display: flex; align-items: center; gap: 0.3em; min-height: 36px; width: 100%; padding: 0 0.4em; font: inherit; font-size: 0.85em; font-weight: 700; color: var(--debt-ink); background: var(--row); border: 0.13em solid var(--warn); border-radius: 0.6em; cursor: pointer; }
+  .hitl.has-hud > .panel-wrap > .panel:has(> .hud-inmenu):has(.whotiles) .hud-riskline { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
+  /* The banner takes the room of the note on what is new, and the way back is one step lower. */
+  .hitl.has-hud > .panel-wrap > .panel:has(> .hud-inmenu):has(.whotiles) button.hud-newnote.fold { display: none; }
+  .hitl.has-hud > .panel-wrap > .panel:has(> .hud-inmenu):has(.whotiles) .yp-back { min-height: 36px; padding-block: 0.1em; }
+}
 /* An upright phone shrinks the art so all three asks stay above the form's foot, warning and all. The shortest
    ones already draw it smaller. */
 @media (max-width: 480px) and (min-height: 601px) {
