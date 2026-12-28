@@ -457,7 +457,8 @@ export const ITEMS = [
     // The live week launches the first product; a decision raised the same week is answered first.
     // The results card then waits out the UI's spacing after the last card (about 30 s of play).
     id: 'site-launch', title: 'Landing page: launch day reviews', query: 'seed=33&speed=1', warmup: 0.5, still: true,
-    setup: `(async () => { await ${PRE_UNTIL({ weeks: 120, bot: 'balanced', hit: "(c, ev) => ev.some((e) => e.type === 'launch')" })}; ${BARE}; })()`,
+    // The company takes the founding screen's blue: the default yellow reads as the card's own colour.
+    setup: `(async () => { window.__HITL.state.founding.logoColor = '#4f8cff'; await ${PRE_UNTIL({ weeks: 120, bot: 'balanced', hit: "(c, ev) => ev.some((e) => e.type === 'launch')" })}; ${BARE}; })()`,
     actions: [...DISMISS_AT([0.1, 0.6, 1.5, 3, 4, 5, 6, 8, 10], { escape: false }), ...CHOOSE_WHEN(null, 0, 1, 20, 2)],
     screenshots: [44],
     // 16:10, the shape of the page's card, so it shows the whole picture.
