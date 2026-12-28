@@ -44,6 +44,7 @@ import { createInterviewFeeds } from './interview-feed.js';
 import { advisorPerson } from './advisors.js';
 import { createRival } from './rival.js';
 import { createCompanySign } from './company-sign.js';
+import { inCompanyColor } from './company-color.js';
 import { createAgents } from './agents.js';
 import { nocLook, paintNoc } from './noc.js';
 
@@ -172,7 +173,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   const standingAt = (id) => (staff?.charOf(id)?.root.visible ? staff.positionOf(id) : null);
   let ready = false;
   let currentWardrobe = null;
-  const portraits = createPortraits({ ready: () => ready, lowQuality: () => q === 'low', wardrobe: () => currentWardrobe });
+  let companyColor = null;
+  const portraits = createPortraits({ ready: () => ready, lowQuality: () => q === 'low', wardrobe: () => currentWardrobe, dressed: (person) => inCompanyColor(person, companyColor) });
   const feeds = createInterviewFeeds({ ready: () => ready, lowQuality: () => q === 'low', wardrobe: () => currentWardrobe });
   let firstStage = true;
   if (debugBuild) {
@@ -378,6 +380,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     if (state && !boomboxReady(state)) return;
     if (state && !ambitionReady(state)) return;
     currentWardrobe = state ? wardrobeEra(state) : null;
+    companyColor = state?.founding?.logoColor ?? null;
     if (!office || !ready || !state) return;
     // Before any build: it also decides whether era art is on for this company.
     const artEra = syncEraArt(state);

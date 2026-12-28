@@ -6,6 +6,7 @@ import { createStandupSpeech, standupContext, standupRevision, standupText, sile
 import * as THREE from 'three';
 import { createCharacter, LYING, RETAIL_BOX_TINTS } from './character.js';
 import { wardrobeEra } from './wardrobe.js';
+import { inCompanyColor } from './company-color.js';
 import { PALETTE as P, ROLE_COLORS } from './palette.js';
 import { glow } from './materials.js';
 import { nocLook } from './noc.js';
@@ -266,7 +267,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     traceLine(r.id, what, { from: tempLabel(old), to: tempLabel(v), by });
   }
 
-  const characterOf = (s) => createCharacter(s.appearance, ROLE_COLORS[s.role], { role: s.role, seed: s.id, voice: s.voice?.set, wardrobe: wardrobeEra(lastState) });
+  const characterOf = (s) => createCharacter(inCompanyColor(s, lastState?.founding?.logoColor).appearance, ROLE_COLORS[s.role], { role: s.role, seed: s.id, voice: s.voice?.set, wardrobe: wardrobeEra(lastState) });
   function makeRec(s) {
     const char = characterOf(s);
     if (!charShadows) char.setShadows(false);
