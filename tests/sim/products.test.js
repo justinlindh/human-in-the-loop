@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { dispatch, officeStage, productAppeal } from '../../src/sim/index.js';
 import { productsSystem, categoryShare, totalMrr } from '../../src/sim/products.js';
 import { economySystem } from '../../src/sim/economy.js';
+import { categoryPrice } from '../../src/sim/pace.js';
 import { makeCtx } from '../../src/sim/registry.js';
 import { B } from '../../src/sim/balance.js';
 import { CATEGORIES } from '../../src/data/categories.js';
@@ -56,7 +57,7 @@ describe('customers and churn', () => {
     runProducts(s, 300);
     expect(p.customers).toBeGreaterThan(early);
     expect(p.customers).toBeLessThanOrEqual(CATEGORIES.email.tam);
-    expect(p.mrr).toBe(p.customers * CATEGORIES.email.price);
+    expect(p.mrr).toBeCloseTo(p.customers * categoryPrice('email'), 6);
     const target = CATEGORIES.email.tam * categoryShare(s, p).mine;
     expect(p.customers).toBeLessThanOrEqual(target * 1.01);
   });

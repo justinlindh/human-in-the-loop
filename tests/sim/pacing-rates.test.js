@@ -13,7 +13,7 @@ import { defaultChoiceOf, needsAnswer } from '../../src/sim/asks.js';
 import { mailSystem, deliversAsMail } from '../../src/sim/mail.js';
 import { MAIL_TEMPLATES, EVENT_MAIL, AMBIENT } from '../../src/data/mail.js';
 import { EVENTS } from '../../src/data/events.js';
-import { classicGame, game, addStaff, addDesks, addProduct } from './helpers.js';
+import { classicGame, game, addStaff, addDesks, addProduct, withoutPace } from './helpers.js';
 
 function company(seed = 1) {
   const s = game(seed);
@@ -40,6 +40,8 @@ afterEach(() => {
 });
 
 describe('askRates: fewer events and staff prompts come up', () => {
+  withoutPace();
+
   it('on, random events roll as often as ever and only staff prompts roll less', () => {
     B.pacing.askRates = false;
     expect(eventChance()).toBe(B.randomEventChance);
@@ -281,6 +283,8 @@ describe('askRates: fewer events and staff prompts come up', () => {
 });
 
 describe('quietEvents: small events play out without a card', () => {
+  withoutPace();
+
   const NOTICES = ['agent_invoice', 'deals_open', 'floor_next_door', 'noc_bet'];
   const QUIET = [...NOTICES, 'ai_summit', 'ai_summit_hackathon', 'ai_summit_panel', 'conference_expo', 'incident_postmortem', 'music_night_genre', 'pet_mishap', 'ping_pong', 'printer_jam'].sort();
 

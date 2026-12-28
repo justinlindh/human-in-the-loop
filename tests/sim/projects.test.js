@@ -4,7 +4,7 @@ import { personPoints, automationPoints, workSystem } from '../../src/sim/work.j
 import { projectsSystem, reviewScore, trendMods } from '../../src/sim/projects.js';
 import { makeCtx } from '../../src/sim/registry.js';
 import { B } from '../../src/sim/balance.js';
-import { game, addStaff, expectFail } from './helpers.js';
+import { game, addStaff, expectFail, paceOffHere } from './helpers.js';
 
 const total = (p) => p.features + p.polish + p.reliability + p.novelty;
 
@@ -122,6 +122,7 @@ describe('building and launching', () => {
   });
 
   it('an update bumps the version and refreshes novelty', () => {
+    paceOffHere();
     const s = game();
     startWithFounders(s);
     build(s, 30);

@@ -361,7 +361,7 @@ export const B = {
   fridge: { price: 1200, crunchStrain: -1 / 3 },
   // The calmer pace of the whole game: the office does the chores and the player gets the choices that matter.
   pace: {
-    enabled: false,
+    enabled: true,
     // Which rolled questions reach the player: those whose best and worst answer are `stakes` or more apart by
     // sensibleValue, and those with a founder's call. `attention` replaces those values of B.attention
     // and adds smallTurn: the seconds of play after the last small question until the next one goes ahead of the

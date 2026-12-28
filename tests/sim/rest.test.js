@@ -3,7 +3,7 @@ import { B } from '../../src/sim/balance.js';
 import { dispatch, restOptions, tick, weeksToBurnout } from '../../src/sim/index.js';
 import { getSystems, makeCtx } from '../../src/sim/registry.js';
 import { assertFinite, runBot } from '../../src/sim/bots.js';
-import { game, addStaff, addProduct, snapshot } from './helpers.js';
+import { game, addStaff, addProduct, paceOffHere, snapshot } from './helpers.js';
 
 const on = (type, targetId = null) => ({ type, targetId });
 
@@ -325,6 +325,8 @@ describe('restOptions', () => {
   });
 
   it('counts the fresh ideas someone on a hard problem gives the projects', () => {
+    // At the calmer pace the office would send them home by itself.
+    paceOffHere();
     const s = company();
     // They come back to the hard problem, so this is a size where two weeks without their ideas costs a whole week.
     const j = project(s, { pointsNeeded: 70 });

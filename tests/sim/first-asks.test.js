@@ -16,7 +16,7 @@ import { DATED_ASKS } from '../../src/data/dated-asks.js';
 import { isDated, headAsk, opensEarly } from '../../src/sim/asks.js';
 import { botDecide } from '../../src/sim/bots.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
-import { game, addStaff, addDesks, addProduct } from './helpers.js';
+import { game, addStaff, addDesks, addProduct, paceOffHere, withoutPace } from './helpers.js';
 
 function company(seed = 1) {
   const s = game(seed);
@@ -37,6 +37,8 @@ const other = (s) => raiseDecision(makeCtx(s), 'remote_debate');
 const important = (s, text) => s.chatLog.filter((m) => m.important && text.test(m.text));
 
 describe('a question the first time (#2239)', () => {
+  withoutPace();
+
   it('marks the 17 that matter and the 18 for a quiet moment, all real events with choices', () => {
     const by = (kind) => Object.keys(FIRST_ASKS).filter((id) => FIRST_ASKS[id] === kind);
     expect(by('always')).toHaveLength(17);
@@ -193,6 +195,8 @@ describe('the careful bots end the four-day week once the team is well (#2239)',
 });
 
 describe('a dated question goes ahead of everyday ones (#2239)', () => {
+  withoutPace();
+
   const raise = (s, id, subjectId = null) => raiseDecision(makeCtx(s), id, subjectId);
   const ids = (s) => s.asks.map((a) => a.ref.eventId);
 
@@ -313,6 +317,7 @@ describe('always told (#2239)', () => {
   });
 
   it('a moonshot lab that carries on without an answer, with its weekly cost', () => {
+    paceOffHere();
     const s = company();
     moonshotEffect(makeCtx(s), 'start');
     s.week += B.moonshotCheckinWeeks;

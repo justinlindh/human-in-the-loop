@@ -10,7 +10,7 @@ import { projectsSystem } from '../../src/sim/projects.js';
 import { runBot } from '../../src/sim/bots.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
 import { CATEGORIES } from '../../src/data/categories.js';
-import { game, addProduct, addDesks, expectFail } from './helpers.js';
+import { game, addProduct, addDesks, expectFail, paceOffHere } from './helpers.js';
 
 const { updateNotes } = B.launchCard;
 afterEach(() => { B.launchCard.updateNotes = updateNotes; });
@@ -85,6 +85,7 @@ describe('issue #2777: which launches get a card', () => {
   });
 
   it('an update never has a card, and leaves one note for its product while updateNotes is on', () => {
+    paceOffHere();
     const s = game();
     const p = addProduct(s, { category: 'notes', score: 9.5 });
     for (const [on, note] of [[true, false], [true, true], [false, false], [false, true]]) {

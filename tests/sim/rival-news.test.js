@@ -6,7 +6,7 @@ import { productCauses } from '../../src/sim/index.js';
 import { runBot } from '../../src/sim/bots.js';
 import { RIVAL_NAMES } from '../../src/data/ladder.js';
 import { PERIOD_RIVAL_NAMES } from '../../src/data/period-content.js';
-import { classicGame, addProduct, makeCtx } from './helpers.js';
+import { classicGame, addProduct, makeCtx, paceOffHere } from './helpers.js';
 
 const FIRST = /^Syncopate is taking customers from (.+): about ([\d,]+) people who would buy it chose Syncopate instead\. A better version would win some of them back\.$/;
 const LATER = /^Syncopate is taking more of (.+)'s customers: about ([\d,]+) now, up from ([\d,]+)\. A better version would win some of them back\.$/;
@@ -171,6 +171,7 @@ describe('the rival closing (#2816)', () => {
 
 describe('the rival among a product\'s causes (#2816)', () => {
   it('is named apart from the big company, with how many people chose it', () => {
+    paceOffHere();
     const { s, p } = company();
     Object.assign(s.market.categories.email, { clones: 0, incumbentStrength: 0 });
     takes(s, p, 0.5);

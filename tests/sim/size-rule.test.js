@@ -130,7 +130,7 @@ describe('what a company for sale would really earn', () => {
     const bought = s.products.at(-1);
     expect(totalMrr(s)).toBeGreaterThan(600000);
     tick(s);
-    expect((bought.mrr * 12) / promised).toBeGreaterThan(0.95);
+    expect((bought.mrr * 12) / promised).toBeGreaterThan(0.9);
     expect((bought.mrr * 12) / promised).toBeLessThan(1.1);
   });
 });

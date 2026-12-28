@@ -7,7 +7,7 @@ import { founderCall, structural } from '../../src/sim/value.js';
 import { cashWarning, runway } from '../../src/sim/needs.js';
 import { weeklyRevenue, weeklyCosts } from '../../src/sim/economy.js';
 import { defaultChoiceOf } from '../../src/sim/asks.js';
-import { game, addStaff, addDesks, addProduct, makeCtx } from './helpers.js';
+import { game, addStaff, addDesks, addProduct, makeCtx, paceOffHere } from './helpers.js';
 
 function company() {
   const s = game(1);
@@ -51,6 +51,7 @@ describe('issue #2200: the four-day week is the founder\'s call', () => {
   });
 
   it('an unseen review goes back to five days', () => {
+    paceOffHere();
     const { s } = company();
     expect(label('four_day_week_review', quietly(s, 'four_day_week_review'))).toBe('Back to five days');
     expect(s.modifiers).toEqual([]);
@@ -158,6 +159,7 @@ describe('issue #2200: near the end of the runway the office takes the free skip
   });
 
   it('when every choice costs something, the default stands', () => {
+    paceOffHere();
     const { s } = company();
     leaveWeeks(s, 6);
     expect(label('printer_jam', quietly(s, 'printer_jam'))).toBe('Call the repair line');

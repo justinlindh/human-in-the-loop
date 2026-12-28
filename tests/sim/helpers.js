@@ -1,4 +1,4 @@
-import { beforeEach, afterEach } from 'vitest';
+import { beforeEach, afterEach, onTestFinished } from 'vitest';
 import { B } from '../../src/sim/balance.js';
 import * as sim from '../../src/sim/index.js';
 import { getAction, makeCtx as simCtx } from '../../src/sim/registry.js';
@@ -14,6 +14,20 @@ export function pinPacing(values) {
   let keep;
   beforeEach(() => { keep = { ...B.pacing }; Object.assign(B.pacing, values); });
   afterEach(() => { Object.assign(B.pacing, keep); });
+}
+
+// Switches the calmer pace off for every test in the calling describe, for tests that cover a path it replaces.
+export function withoutPace() {
+  let keep;
+  beforeEach(() => { keep = B.pace.enabled; B.pace.enabled = false; });
+  afterEach(() => { B.pace.enabled = keep; });
+}
+
+// The same for the rest of the calling test alone.
+export function paceOffHere() {
+  const keep = B.pace.enabled;
+  B.pace.enabled = false;
+  onTestFinished(() => { B.pace.enabled = keep; });
 }
 
 // dispatch, tick and makeCtx for tests about a question once it is on screen: they stand in for the sim's own and

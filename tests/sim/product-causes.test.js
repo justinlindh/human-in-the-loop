@@ -3,13 +3,14 @@ import { B } from '../../src/sim/balance.js';
 import { customerChange, dispatch, productCauses, tick } from '../../src/sim/index.js';
 import { makeCtx } from '../../src/sim/registry.js';
 import { causesSystem } from '../../src/sim/causes.js';
+import { categoryPrice } from '../../src/sim/pace.js';
 import { projectsSystem } from '../../src/sim/projects.js';
 import { assertFinite, botTurn, runBot } from '../../src/sim/bots.js';
 import { competition, maintenanceNeed, marketSize, onlineWeek, productAppeal, productsSystem, salesForce, supportLoad, targetCustomers } from '../../src/sim/products.js';
 import { CATEGORIES } from '../../src/data/categories.js';
 import { installedCustomers, newInventory, outOfStock } from '../../src/sim/boxed.js';
 import { loadGame, saveGame } from '../../src/save/save.js';
-import { game, addStaff, addProduct, snapshot } from './helpers.js';
+import { game, addStaff, addProduct, paceOffHere, snapshot } from './helpers.js';
 
 // A company with one product and no staff, up against rivals exactly as strong as that product is when it
 // is healthy and as fresh as at its last release.
@@ -71,6 +72,7 @@ describe('productCauses', () => {
   });
 
   it('names each cause alone, with the number the game shows and the fix that works on it', () => {
+    paceOffHere();
     let { s, p } = company({ health: 30 });
     cover(s, { upkeep: 0.5 });
     expect(cause(s, p, 'upkeep')).toMatchObject({ label: 'Maintenance', detail: 'Broken 2 days a week', fix: 'staff', urgent: false });
@@ -128,6 +130,7 @@ describe('productCauses', () => {
   });
 
   it('calls a product old by what it has lost since its last release, however fresh it launched', () => {
+    paceOffHere();
     const { s, p } = company({ novelty: 1.5, releaseFreshness: 1.5 });
     expect(keys(s, p)).not.toContain('age');
     p.releaseFreshness = 1.5 + B.causes.staleLoss - 0.1;
@@ -139,6 +142,7 @@ describe('productCauses', () => {
   });
 
   it('notes the freshness at each release, and a save without it loads with none', () => {
+    paceOffHere();
     const s = game(1);
     for (const p of s.staff) p.assignment = { type: 'idle', targetId: null };
     const res = dispatch(s, { type: 'startProject', kind: 'new', name: 'Ledgerly', category: 'email', angle: 'web', size: 'small' });
@@ -265,13 +269,14 @@ describe('productCauses', () => {
       const st = { ...s, ops: { ...s.ops, supportShortfall } };
       let customers = p.customers;
       for (let i = 0; i < 1000; i++) customers = onlineWeek(st, { ...p, customers }, targetCustomers(st, p), salesForce(st)).kept;
-      return customers * CATEGORIES[p.category].price;
+      return customers * categoryPrice(p.category);
     };
     const apart = settles(0) - settles(0.8);
     expect(Math.abs(last - apart) / apart).toBeLessThan(0.1);
   });
 
   it('never shows a cause costing more than the one above it', () => {
+    paceOffHere();
     const { s, p } = company({ novelty: 2 });
     let capped = 0;
     for (let x = 0.01; x <= 1; x += 0.01) {
@@ -331,6 +336,7 @@ describe('productCauses', () => {
   const oldBox = (installed, over = {}) => company({ boxed: { ...newInventory(), stock: 500, installed }, customers: 0, mrr: 0, score: 8, novelty: 1, ...over });
 
   it('costs a boxed product what the cause takes from an average week of the next year', () => {
+    paceOffHere();
     let last = Infinity;
     for (const installed of [0, 200, 400]) {
       const { s, p } = oldBox(installed);
@@ -362,6 +368,7 @@ describe('productCauses', () => {
   });
 
   it('does not let a cause that costs nothing within the year cap the ones below it', () => {
+    paceOffHere();
     let seen = 0;
     const { s, p } = oldBox(0);
     // Copycats a little worse for it than its age, held in second place by last week's order. With nearly enough
@@ -421,6 +428,7 @@ describe('productCauses', () => {
   });
 
   it('keeps last week\'s order until a cause is 20% bigger than the one above it', () => {
+    paceOffHere();
     const { s, p } = company({ novelty: 2 });
     cover(s, { support: 0.5 });
     const natural = keys(s, p);
@@ -454,6 +462,7 @@ describe('productCauses', () => {
   });
 
   it('keeps a weak fit in the last place when no update can make it better', () => {
+    paceOffHere();
     const { enabled } = B.audience;
     B.audience.enabled = true;
     try {

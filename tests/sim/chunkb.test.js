@@ -9,7 +9,7 @@ import { productAppeal } from '../../src/sim/products.js';
 import { B } from '../../src/sim/balance.js';
 import { EVENTS } from '../../src/data/events.js';
 import { INCENTIVES } from '../../src/data/incentives.js';
-import { game, classicGame, addStaff, addProduct, addDesks, expectFail, dispatch, tick, makeCtx } from './helpers.js';
+import { game, classicGame, addStaff, addProduct, addDesks, expectFail, dispatch, tick, makeCtx, paceOffHere } from './helpers.js';
 
 const run = (s, sys) => { const c = makeCtx(s); sys(c); return c.events; };
 const choose = (s, label) => {
@@ -19,6 +19,7 @@ const choose = (s, label) => {
 
 describe('strain (issue #12)', () => {
   it('builds under real load, warns once, and burns people out even when meaning is fine', () => {
+    paceOffHere();
     const s = game(2);
     const p = addStaff(s, 'engineer', 'mid', { meaning: 80, traits: [], assignment: { type: 'maintenance', targetId: null } });
     const calm = strainDelta(s, p, 0);

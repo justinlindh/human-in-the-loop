@@ -10,7 +10,7 @@ import { raiseDecision, fireEvent } from '../../src/sim/events.js';
 import { defaultChoiceOf, opensEarly, queueTemplateLetter } from '../../src/sim/asks.js';
 import { botAsks, runBot } from '../../src/sim/bots.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
-import { game, addStaff, addDesks, addProduct, expectFail } from './helpers.js';
+import { game, addStaff, addDesks, addProduct, expectFail, withoutPace } from './helpers.js';
 
 function company(seed = 1) {
   const s = game(seed);
@@ -29,6 +29,8 @@ beforeEach(() => { keep = { ...B.pacing }; });
 afterEach(() => { Object.assign(B.pacing, keep); });
 
 describe('issue #1646: the ask queue', () => {
+  withoutPace();
+
   it('every pacing switch is on, with the attention clock in real seconds', () => {
     expect(B.pacing).toEqual({ askQueue: true, askExpiry: true, shownExpiry: true, askRates: true, letterMail: true, quietEvents: true, droughtRule: true, smallDecisions: true, firstTest: true });
     expect(B.attention).toEqual({ gap: 90, gapFast: 150, launchGap: 90, launchGapFast: 150, quiet: 45, expiry: 180, momentWindow: 300, momentCap: 25,

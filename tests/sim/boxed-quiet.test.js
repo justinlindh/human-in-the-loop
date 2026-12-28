@@ -4,7 +4,7 @@ import { productsSystem } from '../../src/sim/products.js';
 import { makeCtx } from '../../src/sim/registry.js';
 import { raiseDecision } from '../../src/sim/events.js';
 import { B } from '../../src/sim/balance.js';
-import { game, addStaff, addDesks, addProduct } from './helpers.js';
+import { game, addStaff, addDesks, addProduct, withoutPace } from './helpers.js';
 
 let pacing, group;
 beforeEach(() => { pacing = { ...B.pacing }; group = B.dealGroupWeeks; });
@@ -67,6 +67,8 @@ function company() {
 }
 
 describe('issue #2066: an ask the player never saw expires without a word', () => {
+  withoutPace();
+
   it('expireAsk posts no line', () => {
     B.pacing.askQueue = true;
     B.pacing.askExpiry = true;

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createGame, dispatch, officeGateReason, officeStage } from '../../src/sim/index.js';
 import { exitMrr } from '../../src/sim/endgame.js';
+import { exitBar } from '../../src/sim/pace.js';
 import { B } from '../../src/sim/balance.js';
 import { OFFICE_STAGES } from '../../src/data/office.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
@@ -61,10 +62,10 @@ describe('a Classic company buys the next office when it can afford it', () => {
     expect(officeStage(company(), 2).expansions).toBe(OFFICE_STAGES[2].expansions);
   });
 
-  it('needs 4% more monthly income to go public or be bought', () => {
+  it('needs 2% more monthly income to go public or be bought', () => {
     const s = company();
-    expect(exitMrr(s, B.ipoMrr)).toBe(2964000);
-    expect(exitMrr(s, B.acquisitionOfferMrr)).toBe(2652000);
+    expect(exitMrr(s, B.ipoMrr)).toBe(2904720);
+    expect(exitMrr(s, B.acquisitionOfferMrr)).toBe(2598960);
   });
 });
 
@@ -77,7 +78,7 @@ describe('officeStage', () => {
     }
     expect(officeGateReason(company({ startEra, week: 103, mrr: 1e6 }), 1)).toBe('Available after 104 company weeks');
     expect(officeGateReason(company({ startEra, week: 259, stage: 1, mrr: 1e6 }), 2)).toBe('Available after 260 company weeks');
-    expect(exitMrr(s, B.ipoMrr)).toBe(Math.round(B.ipoMrr * B.eraStarts[startEra].exitMrrMult));
+    expect(exitMrr(s, B.ipoMrr)).toBe(Math.round(B.ipoMrr * exitBar(startEra)));
   });
 
   it('answers the gate the same by index, by its own stage and by the shared stage', () => {
@@ -111,7 +112,7 @@ describe('which rules a game plays by', () => {
     const s = createGame({ seed: 1, startMode: 'takeover', startEra: 'chatgbt' });
     expect(s.founding.earlyOffices).toBe(true);
     expect(officeStage(s, 2).upgradeCost).toBe(3000000);
-    expect(exitMrr(s, B.ipoMrr)).toBe(2964000);
+    expect(exitMrr(s, B.ipoMrr)).toBe(2904720);
   }, 60000);
 
   it('survives a save', () => {
@@ -120,7 +121,7 @@ describe('which rules a game plays by', () => {
     expect(officeGateReason(s, 1)).toBeNull();
   });
 
-  it('keeps the dates, prices and exit bars that a save from before them was played with', () => {
+  it('gives a save from before them the later dates and prices, and exit bars without the 4%', () => {
     const s = reload(company({ before: true, week: 103, mrr: 1e6, cash: 60000 }));
     expect(s.founding).not.toHaveProperty('earlyOffices');
     for (let i = 0; i < OFFICE_STAGES.length; i++) {
@@ -132,7 +133,7 @@ describe('which rules a game plays by', () => {
     expect(dispatch(s, { type: 'upgradeOffice' }).ok).toBe(true);
     expect(s.cash).toBe(0);
     expect(officeGateReason(s, 2)).toBe('Available from 2024 · Q1 · Wk 1');
-    expect(exitMrr(s, B.ipoMrr)).toBe(B.ipoMrr);
-    expect(exitMrr(s, B.acquisitionOfferMrr)).toBe(B.acquisitionOfferMrr);
+    expect(exitMrr(s, B.ipoMrr)).toBe(Math.round(B.ipoMrr * exitBar('classic')));
+    expect(exitMrr(s, B.acquisitionOfferMrr)).toBe(Math.round(B.acquisitionOfferMrr * exitBar('classic')));
   });
 });

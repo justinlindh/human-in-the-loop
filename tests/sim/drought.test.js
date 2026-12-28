@@ -8,7 +8,7 @@ import { nocMisread } from '../../src/sim/noc.js';
 import { botAsks } from '../../src/sim/bots.js';
 import { EVENTS, INCIDENT_EVENT } from '../../src/data/events.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
-import { game, addStaff, addDesks, addProduct, expectFail } from './helpers.js';
+import { game, addStaff, addDesks, addProduct, expectFail, withoutPace } from './helpers.js';
 
 const CYBER = ['credential_stuffing', 'ransomware', 'supply_chain', 'data_exfiltration', 'phishing'];
 
@@ -48,6 +48,8 @@ afterEach(() => {
 });
 
 describe('issue #2035: drought rule', () => {
+  withoutPace();
+
   it('the tunables live in balance.js', () => {
     expect(B.pacing.droughtRule).toBe(true);
     expect(B.attention).toMatchObject({ drought: 240, botDroughtWeeks: 30, emergencyGapShare: 0.5 });

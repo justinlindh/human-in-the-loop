@@ -4,7 +4,7 @@ import { createGame, dispatch, tick } from '../../src/sim/index.js';
 import { applyEffects } from '../../src/sim/effects.js';
 import { runBot } from '../../src/sim/bots.js';
 import { makeCtx } from '../../src/sim/registry.js';
-import { game, addStaff } from './helpers.js';
+import { game, addStaff, paceOffHere } from './helpers.js';
 
 const OWN_CHOICE = ['moved_on', 'poached', 'burnout', 'retired'];
 const served = (s) => s.flags.longestServedLeft;
@@ -42,6 +42,7 @@ describe('the longest service of anyone who left', () => {
   });
 
   it('counts somebody who burns out and resigns', () => {
+    paceOffHere();
     const s = company();
     const p = hired(s, 420, { mood: 'burnout', meaning: 0, burnoutWeeks: B.burnoutWeeksBeforeResign });
     for (let i = 0; i < 60 && s.staff.includes(p); i++) {

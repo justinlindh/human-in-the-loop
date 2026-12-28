@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { runBot, STRATEGIES, assertFinite } from '../../src/sim/bots.js';
 import { B } from '../../src/sim/balance.js';
 import { FUNDING_IDS } from '../../src/data/funding.js';
@@ -42,32 +42,18 @@ function handoff(bot) {
 
 describe('pre-internet handoff through the dot-com chapter', () => {
   // A 1990 company brings its cash and its larger payroll into the dot-com chapter. The 1990 start must get no easier
-  // than this, and the handoff must be no dead end. Nearly every 1990 company survives, so survival alone can't show the
-  // start getting easier: maxLowest also limits the median of each company's lowest cash in the chapter.
+  // than this, and the handoff must be no dead end. The limits on the shortfall sit four standard errors either side of
+  // it over these seeds. maxLowest also limits the median of each company's lowest cash in the chapter, which shows the
+  // start getting easier when survival can't.
   // scripts/release-remote.sh picks each case by the text "dot-com handoff, for <bot>".
   it.each([
-    ['balanced', 'reaches Web 2.0 about as often as a dot-com founding: at most 3 points more often, at most 15 less', -3, 2300000],
-    ['sensible', 'reaches Web 2.0 about as often as a dot-com founding: at most 1.5 points more often, at most 15 less', -1.5, null],
-  ])('the dot-com handoff, for %s, %s', (bot, _why, low, maxLowest) => {
+    ['balanced', 'reaches Web 2.0 2 to 10.5 points less often than a dot-com founding', 2, 10.5, 2300000],
+    ['sensible', 'reaches Web 2.0 about as often as a dot-com founding: at most 0.5 points more often, at most 3.5 less', -0.5, 3.5, null],
+  ])('the dot-com handoff, for %s, %s', (bot, _why, low, high, maxLowest) => {
     const { points, medianLowest } = handoff(bot);
-    expect(points).toBeGreaterThanOrEqual(low);
-    expect(points).toBeLessThanOrEqual(15);
-    if (maxLowest !== null) expect(medianLowest).toBeLessThanOrEqual(maxLowest);
-  }, 2400000);
-});
-
-describe('pre-internet handoff at the calmer pace', () => {
-  beforeEach(() => { B.pace.enabled = true; });
-  afterEach(() => { B.pace.enabled = false; });
-
-  // The limits sit four standard errors either side of the shortfall over these seeds.
-  it.each([
-    ['balanced', 'costs average play some runway', 2, 10.5],
-    ['sensible', 'leaves careful play close to even', -0.5, 3.5],
-  ])('the harder dot-com handoff with %s: %s', (bot, _why, low, high) => {
-    const { points, medianLowest } = handoff(bot);
-    console.log(`calmer pace, ${bot}: ${points.toFixed(1)} points less often than a dot-com founding, median lowest cash ${Math.round(medianLowest)}`);
+    console.log(`${bot}: ${points.toFixed(1)} points less often than a dot-com founding, median lowest cash ${Math.round(medianLowest)}`);
     expect(points).toBeGreaterThanOrEqual(low);
     expect(points).toBeLessThanOrEqual(high);
+    if (maxLowest !== null) expect(medianLowest).toBeLessThanOrEqual(maxLowest);
   }, 2400000);
 });

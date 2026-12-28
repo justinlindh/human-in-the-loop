@@ -3,7 +3,9 @@ import { dispatch } from '../../src/sim/index.js';
 import { makeCtx } from '../../src/sim/registry.js';
 import { workSystem } from '../../src/sim/work.js';
 import { projectsSystem, reviewScore } from '../../src/sim/projects.js';
-import { game, addProduct, addStaff } from './helpers.js';
+import { game, addProduct, addStaff, withoutPace } from './helpers.js';
+
+withoutPace();
 
 const SHARES = { features: 0.2, polish: 0.15, reliability: 0.15, novelty: 0 };
 

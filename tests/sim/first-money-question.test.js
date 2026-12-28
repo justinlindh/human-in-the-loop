@@ -12,7 +12,7 @@ import { FIRST_ASKS } from '../../src/data/first-asks.js';
 import { FUNDING } from '../../src/data/funding.js';
 import { createAttention } from '../../src/pacing.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
-import { game, addStaff, addDesks, addProduct, expectFail } from './helpers.js';
+import { game, addStaff, addDesks, addProduct, expectFail, withoutPace } from './helpers.js';
 
 const CASES = [['family', 'family_dinner'], ['preseed', 'investor_growth_push']];
 
@@ -34,6 +34,8 @@ const waiting = (s, id) => s.asks.filter((a) => a.ref.eventId === id);
 const see = (s, id) => { dispatch(s, { type: 'presentAsk', askId: waiting(s, id)[0].id }); dispatch(s, { type: 'resolveDecision', choice: 0 }); };
 
 describe('the first question from whoever paid', () => {
+  withoutPace();
+
   it('is marked for the dinner and the growth push only', () => {
     expect(Object.keys(FIRST_ASKS).filter((id) => FIRST_ASKS[id] === 'untilSeen').sort()).toEqual(['family_dinner', 'investor_growth_push']);
     expect(EVENTS.investor_automation_push.firstAsk).toBeUndefined();

@@ -6,6 +6,7 @@ import { loadGame, saveGame } from '../../src/save/save.js';
 import { outputMult, mentorOf, hasMentor, menteeOf, jobSkill, goodSkill, juniorLearning, removeStaff, goAway, levelUp } from '../../src/sim/staff.js';
 import { supportHours, salesForce, productAppeal, customerPays, churnRate } from '../../src/sim/products.js';
 import { CATEGORIES } from '../../src/data/categories.js';
+import { categoryPrice } from '../../src/sim/pace.js';
 import { postureParts } from '../../src/sim/incidents.js';
 import { oversightProvided } from '../../src/sim/automation.js';
 import { weeklyHype } from '../../src/sim/marketing.js';
@@ -101,7 +102,7 @@ describe('the main skill counts in every job', () => {
       const p = addProduct(s, { mrr });
       const force = salesForce(s), calm = churnRate(s, p, force);
       s.ops.supportShortfall = 1;
-      return { pays: customerPays(p, force) / CATEGORIES[p.category].price, support: churnRate(s, p, force) - calm };
+      return { pays: customerPays(p, force) / categoryPrice(p.category), support: churnRate(s, p, force) - calm };
     };
     for (const [mrr, pays, support] of [[0, 1, 0.02], [50000, 1, 0.02], [275000, 0.925, 0.03], [500000, 0.85, 0.04], [5000000, 0.85, 0.04]]) {
       expect(at(mrr).pays, `price at ${mrr}`).toBeCloseTo(pays, 6);
@@ -112,7 +113,8 @@ describe('the main skill counts in every job', () => {
   it('the price a customer really pays can be read, with what size takes off and sellers add', () => {
     const s = game();
     for (const f of s.staff) f.assignment = { type: 'idle', targetId: null };
-    expect(customerPrice(s, 'notes')).toEqual({ base: 12, pays: 12, sizeOff: 0, salesAdd: 0 });
+    const base = categoryPrice('notes');
+    expect(customerPrice(s, 'notes')).toEqual({ base, pays: base, sizeOff: 0, salesAdd: 0 });
     const p = addProduct(s, { category: 'notes', customers: 50000, mrr: 500000 });
     addStaff(s, 'sales', 'mid', { ...steady, skills: skills(100), assignment: { type: 'sales', targetId: null } });
     const before = structuredClone(s);
@@ -120,7 +122,7 @@ describe('the main skill counts in every job', () => {
     expect(s).toEqual(before);
     expect(read.sizeOff).toBeCloseTo(0.15, 6);
     expect(read.salesAdd).toBeGreaterThan(0);
-    expect(read.pays).toBeCloseTo(12 * (1 - read.sizeOff) * (1 + read.salesAdd), 6);
+    expect(read.pays).toBeCloseTo(base * (1 - read.sizeOff) * (1 + read.salesAdd), 6);
     expect(read.pays).toBe(customerPays(p, salesForce(s)));
     tick(s);
     expect(p.mrr / p.customers).toBeCloseTo(read.pays, 1);

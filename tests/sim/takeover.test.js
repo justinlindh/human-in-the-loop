@@ -21,13 +21,13 @@ describe('era takeover', () => {
     expect(saveGame(original, storage)).toBe(true);
     const loaded = loadGame(storage);
     expect(loaded.ok).toBe(true);
-    const classicMult = B.eraStarts.classic.exitMrrMult;
+    const classicMult = B.pace.exitMrrMult.classic;
     try {
-      B.eraStarts.classic.exitMrrMult = 1.1;
+      B.pace.exitMrrMult.classic = 1.1;
       for (const s of [original, loaded.state]) {
         expect(s.founding.startEra).toBeUndefined();
         expect(s.era.id).toBe(startEra);
-        const mult = B.eraStarts.classic.exitMrrMult * B.earlyOffices.exitMrrMult;
+        const mult = 1.1 * B.earlyOffices.exitMrrMult;
         const ipo = Math.round(B.ipoMrr * mult);
         const offer = Math.round(B.acquisitionOfferMrr * mult);
         expect(exitMrr(s, B.ipoMrr)).toBe(ipo);
@@ -46,7 +46,7 @@ describe('era takeover', () => {
         product.mrr = offer;
         expect(helpers(s).offerReady).toBe(true);
       }
-    } finally { B.eraStarts.classic.exitMrrMult = classicMult; }
+    } finally { B.pace.exitMrrMult.classic = classicMult; }
   });
 
   it.each(['chatgbt', 'agents'])('builds the same %s company twice and preserves the bot run', (startEra) => {
@@ -69,9 +69,9 @@ describe('era takeover', () => {
     const { botDecorFull, botStandup, longestServedLeft, ...playerFlags } = oldFlags;
     expect(first.flags).not.toHaveProperty('longestServedLeft');
     // The predecessor's launches don't count for the player (launch-note.test.js), nor do the people who
-    // left it (longest-served.test.js).
+    // left it (longest-served.test.js) or what they left on their desks.
     expect(flags).toEqual({ ...playerFlags, launchedIn: {} });
-    expect(company).toEqual({ ...oldCompany, products: oldCompany.products.map((p) => ({ ...p, launchNote: false })) });
+    expect(company).toEqual({ ...oldCompany, leftBehind: [], products: oldCompany.products.map((p) => ({ ...p, launchNote: false })) });
     expect(founding).toEqual({ ...oldFounding, startMode: 'takeover', takeoverEra: startEra,
       takeoverWeek: first.week, takeoverBot: 'sensible', eraScoreMult: B.takeover.scoreMult[startEra] });
     expect(founding.eraScoreMult).toBeLessThan(B.eraStarts[startEra].scoreMult);

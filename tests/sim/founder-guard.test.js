@@ -4,7 +4,9 @@ import { makeCtx } from '../../src/sim/registry.js';
 import { raiseDecision, carefulChoice, resolveSubjects } from '../../src/sim/events.js';
 import { founderCall } from '../../src/sim/value.js';
 import { defaultChoiceOf } from '../../src/sim/asks.js';
-import { game, addStaff } from './helpers.js';
+import { game, addStaff, withoutPace } from './helpers.js';
+
+withoutPace();
 
 const quietly = (s, eventId, subjectId) => {
   const ctx = makeCtx(s);

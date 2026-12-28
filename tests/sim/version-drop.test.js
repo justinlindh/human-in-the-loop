@@ -3,7 +3,9 @@ import { dispatch } from '../../src/sim/index.js';
 import { makeCtx } from '../../src/sim/registry.js';
 import { projectsSystem } from '../../src/sim/projects.js';
 import { launchEvent } from '../../src/sim/boxed.js';
-import { game, addProduct, addStaff } from './helpers.js';
+import { game, addProduct, addStaff, withoutPace } from './helpers.js';
+
+withoutPace();
 
 // Ships an update to a product that scored `score`, built by `team`, with stats as shares of the project's points.
 function ship({ score = 9, team = ['junior'], shares = { features: 0.2, polish: 0.15, reliability: 0.15, novelty: 0 }, over = {} } = {}) {

@@ -11,7 +11,7 @@ import { CATEGORIES } from '../../src/data/categories.js';
 import { ANGLES } from '../../src/data/angles.js';
 import { PATHS } from '../../src/data/paths.js';
 import { UNLOCKS } from '../../src/data/unlocks.js';
-import { game, classicGame, addProduct, addStaff, expectFail, snapshot } from './helpers.js';
+import { game, classicGame, addProduct, addStaff, expectFail, paceOffHere, snapshot } from './helpers.js';
 
 const A = B.audience;
 const { enabled } = A;
@@ -103,6 +103,7 @@ describe('the campaign', () => {
   });
 
   it('counts an update as its product with the update in it, and as it launches', () => {
+    paceOffHere();
     const s = game();
     const p = addProduct(s, { stats: { features: 100, polish: 0, reliability: 0, novelty: 0 } });
     dispatch(s, { type: 'startProject', kind: 'update', productId: p.id });

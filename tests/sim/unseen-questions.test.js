@@ -18,7 +18,7 @@ import { EVENTS } from '../../src/data/events.js';
 import { EVENT_MAIL, MAIL_TEMPLATES } from '../../src/data/mail.js';
 import { PROMPTS } from '../../src/data/prompts.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
-import { game, addStaff, addDesks, addProduct, expectFail, withItem } from './helpers.js';
+import { game, addStaff, addDesks, addProduct, expectFail, withItem, paceOffHere, withoutPace } from './helpers.js';
 
 function company(seed = 1) {
   const s = game(seed);
@@ -53,6 +53,8 @@ const reload = (s) => {
 const RIVAL = { name: 'Copyable', founderName: 'Ann Lee', logoColor: '#fff', categoryId: 'notes', strength: 40, status: 'rising' };
 
 describe('a question the player never saw changes nothing', () => {
+  withoutPace();
+
   it.each(['senior_grumble', 'rival_megaround', 'remote_debate', 'agent_bill'])('%s runs out with no effect and no line', (id) => {
     const s = company();
     s.rival = { ...RIVAL };
@@ -79,7 +81,7 @@ describe('a question the player never saw changes nothing', () => {
     s.asks = s.asks.slice(-1);
     queueTemplateLetter(makeCtx(s), Object.values(MAIL_TEMPLATES)[0].id, { staffId: s.staff.at(-1).id });
     const before = world(s);
-    while (s.asks.length) dispatch(s, { type: 'expireAsk', askId: s.asks[0].id });
+    for (const { id } of [...s.asks]) expect(dispatch(s, { type: 'expireAsk', askId: id }).ok).toBe(true);
     expect(world(s)).toBe(before);
   });
 
@@ -298,6 +300,7 @@ describe('questions that became notices', () => {
 
 describe('older saves', () => {
   it('a waiting mission or work policy stops running out', () => {
+    paceOffHere();
     const s = company();
     for (const id of ['mission_statement', 'work_policy', 'team_offsite']) raise(s, id);
     for (const a of s.asks) a.expiresWeek = s.week + 5;

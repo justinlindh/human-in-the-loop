@@ -10,7 +10,7 @@ import { assertFinite, runBot } from '../../src/sim/bots.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
 import { EVENTS } from '../../src/data/events.js';
 import { ITEMS } from '../../src/data/items.js';
-import { game, addStaff, addDesks, addProduct, pinPacing } from './helpers.js';
+import { game, addStaff, addDesks, addProduct, paceOffHere, pinPacing } from './helpers.js';
 
 pinPacing({ quietEvents: true, shownExpiry: true, askQueue: true, askExpiry: true });
 
@@ -113,6 +113,7 @@ describe('what the office settled by itself', () => {
 
 describe('questions the player saw and left', () => {
   it('keeps the words it was asked in once the person has left', () => {
+    paceOffHere();
     const s = company();
     const who = s.staff[2];
     EVENTS[TEST] = { ...EVENTS.pet_request, id: TEST, title: 'A dog for {name}?', yak: { ignore: 0 }, stage: undefined, choices: [{ label: 'Tell {name} no', hint: '', effects: { cash: -50 } }] };

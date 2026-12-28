@@ -3,6 +3,7 @@ import { createGame } from '../../src/sim/index.js';
 import { B } from '../../src/sim/balance.js';
 import { ipoBlocker, exitMrr } from '../../src/sim/endgame.js';
 import { helpers } from '../../src/sim/events.js';
+import { exitBar } from '../../src/sim/pace.js';
 import { addProduct } from './helpers.js';
 
 // A company with the IPO's brand and office, and MRR set to exactly `mrr`.
@@ -41,7 +42,7 @@ describe('exit bars follow the start', () => {
   });
 
   it.each([null, 'classic', 'preinternet', 'dotcom', 'web2', 'chatgbt', 'agents'])('scales the IPO and offer bars for a %s start', (era) => {
-    const mult = B.eraStarts[era ?? 'classic'].exitMrrMult * (!era || era === 'classic' ? B.earlyOffices.exitMrrMult : 1);
+    const mult = exitBar(era ?? 'classic') *(!era || era === 'classic' ? B.earlyOffices.exitMrrMult : 1);
     const ipo = Math.round(B.ipoMrr * mult);
     expect(exitMrr(ready(era, 0), B.ipoMrr)).toBe(ipo);
     expect(ipoBlocker(ready(era, ipo - 1))).toBe(`Needs $${ipo.toLocaleString('en-US')} monthly income`);
