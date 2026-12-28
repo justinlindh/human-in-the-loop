@@ -289,6 +289,25 @@ CL_TODAY=2026-11-22 run
 [ "$(grep -o -- '--max-budget-usd [0-9.]*' "$CL_CLAUDE_CALLS.args" | tr '\n' ' ')" = "--max-budget-usd 2.00 --max-budget-usd 1.96 " ] \
   || fail "the days of one run share the budget: $(grep -o -- '--max-budget-usd [0-9.]*' "$CL_CLAUDE_CALLS.args")"
 
+# A run killed while it retries an older day still leaves yesterday marked, and the next run writes both.
+rm -rf "$tmp/state" "$CL_ISSUE_OPEN"
+git -C "$b2" for-each-ref --format='%(refname:short)' 'refs/heads/changelog/*' | xargs -r git -C "$b2" branch -q -D
+mkdir -p "$tmp/state/failed" && : >"$tmp/state/failed/2026-11-20"
+mv "$tmp/bin/claude" "$tmp/bin/claude.days"
+cat >"$tmp/bin/claude" <<'EOF'
+#!/usr/bin/env bash
+# Kills the whole run, as the service's time limit does; only in a session of its own.
+sid="$(ps -o sid= -p $$ | tr -d ' ')"
+[ "$sid" = "$CL_TEST_SID" ] || kill -KILL -- "-$sid"
+EOF
+chmod +x "$tmp/bin/claude"
+CL_TEST_SID="$(ps -o sid= -p $$ | tr -d ' ')" CL_TODAY=2026-11-22 setsid -w bash "$HERE/changelog-auto.sh" >"$tmp/out" 2>&1
+[ -e "$tmp/state/failed/2026-11-20" ] && [ -e "$tmp/state/failed/2026-11-21" ] || fail "a run cut off in a retry leaves yesterday marked: $(ls "$tmp/state/failed") $(cat "$tmp/out")"
+mv "$tmp/bin/claude.days" "$tmp/bin/claude"
+CL_TODAY=2026-11-23 run
+[ $rc -eq 0 ] && git -C "$b2" show changelog/2026-11-21:changelog/entries.json | jq -e '[.[0].date, .[1].date] == ["2026-11-21", "2026-11-20"]' >/dev/null \
+  && [ -z "$(ls "$tmp/state/failed")" ] || fail "the run after a cut one writes both days: rc=$rc $(cat "$tmp/out")"
+
 # Bad input.
 bash "$HERE/changelog-auto.sh" tomorrow >/dev/null 2>&1; [ $? -eq 2 ] || fail "a bad argument exits 2"
 bash "$HERE/changelog-auto.sh" 2026-02-30 >/dev/null 2>&1; [ $? -eq 2 ] || fail "an impossible day exits 2"

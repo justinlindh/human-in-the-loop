@@ -71,7 +71,7 @@ export function checkSteps(steps) {
     if (!st || !STEP_KEYS.some((k) => k in st && !(NEEDS_VALUE.has(k) && !st[k]))) throw new Error(`drive: step ${i} (${JSON.stringify(st)}) has none of ${STEP_KEYS.join(', ')}`);
     if (st.menu && !MENUS.includes(st.menu)) throw new Error(`drive: step ${i}: unknown menu "${st.menu}"; one of ${MENUS.join(', ')}`);
     if ('force' in st && !(st.click && typeof st.force === 'boolean')) throw new Error(`drive: step ${i}: force is true or false, on a click step`);
-    if ('answer' in st &&!(Number.isInteger(st.answer) && st.answer >= 0)) throw new Error(`drive: step ${i}: answer wants a choice number, 0 first, got ${JSON.stringify(st.answer)}`);
+    if ('answer' in st && !(Number.isInteger(st.answer) && st.answer >= 0)) throw new Error(`drive: step ${i}: answer wants a choice number, 0 first, got ${JSON.stringify(st.answer)}`);
   });
   return steps;
 }

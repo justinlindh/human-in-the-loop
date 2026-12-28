@@ -68,6 +68,8 @@ if [ -z "$given" ]; then
     else days+=("$d"); fi
   done
   days+=("$day")
+  # Marked before the retries, so a run cut off among them still has this day to retry.
+  [ "$dry" = 1 ] || [ -e "$STATE/done/$day" ] || : >"$STATE/failed/$day"
   budget="${CL_BUDGET:-2}"; base=""; worst=0
   for d in "${days[@]}"; do
     flags=(); [ "$dry" = 0 ] || flags+=(--dry)
@@ -258,7 +260,7 @@ tail -n 12 "$STATE/$day.test.log" >>"$log"
 if git -C "$site" diff --quiet HEAD -- changelog && [ -z "$(git -C "$site" status --porcelain -- changelog)" ]; then
   say "the entry for $day is unchanged"; finish; report_green; exit 0
 fi
-[ "$dry" = 0 ] ||{ say "dry run: stopping before the push (entry written in $site on $branch)"; exit 0; }
+[ "$dry" = 0 ] || { say "dry run: stopping before the push (entry written in $site on $branch)"; exit 0; }
 
 # 5. The commit, the push and the PR.
 git -C "$site" add changelog >>"$log" 2>&1
