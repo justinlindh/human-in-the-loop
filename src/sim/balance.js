@@ -249,6 +249,10 @@ export const B = {
   deskPromiseWeeks: 4, deskPromiseBroken: 3,
   // idleLineWeeks: how many weeks in a row someone with nothing to do talks about it, in Yak and at standups.
   idleLineWeeks: 4,
+  // Yak jokes that quote the player's motto. fromWeek: the first week one can come; gapWeeks: the least between two;
+  // chance: how likely a week that offers one tells it; goodScore and poorScore: launches with this score or more, or
+  // under it; oldWeeks: how old the company is for "all these years".
+  motto: { fromWeek: 12, gapWeeks: 52, chance: 0.4, goodScore: 8, poorScore: 5, oldWeeks: 260 },
   chatLogSize: 80, eventGraceWeeks: 10, decisionGapWeeks: 3, reactionMax: 6, chatMemory: 24,
   readMinimumSeconds: 2.5, readSecondsPerWord: 0.25, readFadeSeconds: 0.4,
   // readSeconds in src/pacing.js: a line's hold at 1x, its cap, the reading-speed floor, and the shortening at 2x and 4x.
