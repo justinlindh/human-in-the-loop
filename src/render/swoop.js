@@ -370,9 +370,11 @@ export function moveShot({ hw, hd, gy, street, focus, yaw = PI / 4, ok = () => t
 // straight way there isn't clear.
 export const SMASH = { over: 0.35, in: 0.78, hold: 3.72, seconds: 5.4 };
 const SIDE_ON = 1.7;   // radians: the furthest round from facing them the camera stands
-// c is the printer, bat where the one with the bat stands, yaw the overhead view's; ok(pos) says
-// whether the camera fits there and sees them.
-export function smashShot({ c, bat, yaw, ok = () => true, fly = () => true }) {
+const SMASH_FOV = 54, NEAR = 1.5, FURTHEST = 3;   // degrees; metres from the printer: where it stands with room at the sides, and the furthest back
+const PRINTER_R = 0.6, SWING_R = 0.5, WATCHER_R = 0.55;   // metres: how far the printer and whoever swings reach from their middles; the room those who watch leave the view of them
+// c is the printer, bat where the one with the bat stands, watchers where the others will stand, yaw the
+// overhead view's, aspect the window's shape; ok(pos) says whether the camera fits there and sees them.
+export function smashShot({ c, bat, yaw, watchers = [], aspect = 16 / 9, ok = () => true, fly = () => true }) {
   const ux = bat.x - c.x, uz = bat.z - c.z, ul = hypot(ux, uz) || 1;
   const away = atan2(-ux / ul, -uz / ul);
   let turn = yaw - away;
@@ -381,13 +383,40 @@ export function smashShot({ c, bat, yaw, ok = () => true, fly = () => true }) {
   // Toward the overhead view's side, but never behind whoever has the bat: their back would hide it all.
   turn = side * Math.min(Math.abs(turn), SIDE_ON);
   const look = [c.x + (ux / ul) * 0.42, 0.78, c.z + (uz / ul) * 0.42];
-  // Side on to the swing if there is room, so the printer doesn't stand in front of whoever has the bat.
-  for (const R of [1.5, 1.3]) for (const k of [0.95, 1.1, 0.8, 1.25, 0.65, 0.45]) {
-    const a = away + turn * k;
+  const wide = Math.atan(lensHalf(SMASH_FOV, aspect) * aspect);
+  // Where to look from pos to have the printer and whoever swings in the picture from side to side:
+  // at `look`, or else halfway between their outer edges. fits: whether the lens is wide enough, as it
+  // is in any window that isn't narrow.
+  const aim = (pos) => {
+    if (aspect >= SHOT_ASPECT) return { look, fits: true };
+    const dx = look[0] - pos[0], dz = look[2] - pos[2], l = hypot(dx, dz);
+    const edges = [[c, PRINTER_R], [bat, SWING_R]].flatMap(([p, r]) => {
+      const x = p.x - pos[0], z = p.z - pos[2], off = atan2(x * dz - z * dx, x * dx + z * dz), reach = Math.asin(Math.min(1, r / hypot(x, z)));
+      return [off - reach, off + reach];
+    });
+    const lo = Math.min(...edges), hi = Math.max(...edges);
+    if (lo >= -wide && hi <= wide) return { look, fits: true };
+    const w = atan2(dx, dz) + (lo + hi) / 2;
+    return { look: [pos[0] + sin(w) * l, look[1], pos[2] + cos(w) * l], fits: hi - lo <= 2 * wide };
+  };
+  const stands = (round, R) => {
+    const a = away + round, way = Math.sign(round) || 1;
     const at = (da, r, y) => [c.x + sin(a + da) * r, y, c.z + cos(a + da) * r];
-    const from = at(-0.12 * side, R * 1.12, 0.14), to = at(0.16 * side, R * 0.95, 0.18);
-    if (!ok(from) || !ok(to)) continue;
-    const first = { t: SMASH.in, pos: from, look, fov: 54 }, last = { t: SMASH.in + SMASH.hold, pos: to, look, fov: 54 }, home = { t: SMASH.seconds, overhead: true };
+    return [at(-0.12 * way, R * 1.12, 0.14), at(0.16 * way, R * 0.95, 0.18)];
+  };
+  // From further back, those who watch can come between the camera and the two of them.
+  const hides = (pos) => watchers.some((w) => [c, bat].some((p) => offLine(w, { x: pos[0], z: pos[2] }, p) < WATCHER_R));
+  // Side on to the swing if there is room, so the printer doesn't stand in front of whoever has the bat.
+  // In a narrow window it first tries as far back as the two of them need, more toward their face, where
+  // they need less, and on the other side of the swing (below 0) when those who watch stand on this one.
+  const tries = [NEAR, 1.3].flatMap((R) => [0.95, 1.1, 0.8, 1.25, 0.65, 0.45].map((k) => [turn * k, R]));
+  if (aspect < SHOT_ASPECT) tries.unshift(...[0.65, 0.8, -0.65, -0.8, 0.95, -0.95, 1.1, 1.25].map((k) => [side * SIDE_ON * k, null]));
+  for (const [round, near] of tries) {
+    let R = near ?? NEAR;
+    while (near == null && R < FURTHEST && !stands(round, R).every((p) => aim(p).fits)) R += 0.1;
+    const [from, to] = stands(round, R);
+    if (!ok(from) || !ok(to) || (R > NEAR && (hides(from) || hides(to)))) continue;
+    const first = { t: SMASH.in, pos: from, look: aim(from).look, fov: SMASH_FOV }, last = { t: SMASH.in + SMASH.hold, pos: to, look: aim(to).look, fov: SMASH_FOV }, home = { t: SMASH.seconds, overhead: true };
     const keys = route({ body: [first, last], ins: [[OVERHEAD], [OVERHEAD, above(first, SMASH.in - SMASH.over)]], outs: [[home], [above(last, last.t + SMASH.over), home]], fly });
     if (keys) return keys;
   }

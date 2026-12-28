@@ -1996,7 +1996,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     const t = pm.cue;
     if (bat && t >= SWOOP_AT && pm.swingSpot && !pm.swooped) {
       pm.swooped = true;
-      pm.lens = askSwoop('printer_jam', { c: pm.aim ?? pm.end, bat: pm.swingSpot, hits: CUE.hits.map((h) => h - t) })?.lens ?? null;
+      pm.lens = askSwoop('printer_jam', { c: pm.aim ?? pm.end, bat: pm.swingSpot, watchers: [0, 1].map((i) => stepBack(pm, i, WATCH_S)), hits: CUE.hits.map((h) => h - t) })?.lens ?? null;
     }
     if (pm.phase === 'carry') {
       pm.s = Math.min(pm.len, pm.s + pm.speed * dt);

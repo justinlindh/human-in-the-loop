@@ -314,7 +314,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // else's are. launch_again is a later launch's. For a goodbye it is { mark, lens, rests }: which of
   // `marks` they stop at to look back, where the camera stands, and the extra seconds it stays on what
   // they leave behind (`thing`, a point); its heads are models or points. For the
-  // printer it is { lens }, where the camera stands.
+  // printer it is { lens }, where the camera stands; `watchers` is where those who carried it will stand.
   // A training scene, a career path and a legend bring their own shot (`keys`); the last two ask as a
   // menu closes, which doesn't hold them off; with `plan` they, and a goodbye, only ask whether the
   // camera is free, the last seconds of 1999 whether it may come seconds later, and with `ended` they say
@@ -327,7 +327,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // keys back when it starts, and they are flown if the way is still clear.
   // For the first of the worst incidents it is { who }: which of `stars` it films. 'why' is what keeps the
   // camera from a shot `of` a kind before any place is tried, or null.
-  setSwoopAsk((kind, { id, c, bat, hits = [], seat, screen, head, facing, heads = [], marks = [], thing = null, stars = [], clock, rotY, row, plan = false, strict = false, keys: given, ended = false, at = null, yaw = 0, flip = 1, layout, without = null, of = null } = {}) => {
+  setSwoopAsk((kind, { id, c, bat, watchers = [], hits = [], seat, screen, head, facing, heads = [], marks = [], thing = null, stars = [], clock, rotY, row, plan = false, strict = false, keys: given, ended = false, at = null, yaw = 0, flip = 1, layout, without = null, of = null } = {}) => {
     if (kind === 'sight') return sight(null, true, without);
     if (kind === 'filming') return swoop.active && swoop.kind !== 'training';
     if (kind === 'why') return taken(...HOW(of)) ?? rules.why(of);
@@ -402,7 +402,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     }
     if (kind !== 'printer_jam' || !rules.want(kind)) return null;
     const floor = (c.y ?? 0) + 0.12, ok = remember(smashSight({ c, bat }));
-    const keys = clearest((fly) => smashShot({ c, bat, yaw: rig.yaw, ok, fly }), sight(), floor);
+    const keys = clearest((fly) => smashShot({ c, bat, watchers, yaw: rig.yaw, aspect: swoop.camera.aspect, ok, fly }), sight(), floor);
     return swoop.play(kind, keys, { beats: hits.map((t) => ({ t, amp: BLOW })), floor }) ? { lens: keys.find((k) => k.t === SMASH.in + SMASH.hold).pos } : null;
   });
 
