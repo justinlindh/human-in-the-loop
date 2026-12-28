@@ -201,7 +201,7 @@ export function createSurroundings({ parent, low = () => false, lighting = null 
   parent.add(root);
   let cur = null;          // { group, scenery, sides: { px, nx, pz, nz }, movers, clouds, ... }
   let viewYaw = Math.PI / 4, inside = false;
-  let want = null;         // { stage, L } to show
+  let want = null;         // { stage, L, from } to show
   let built = null;        // { stage, L, lite } of the current build, or null when it is out of date
   let era = null;
   let throwback = false;
@@ -227,7 +227,13 @@ export function createSurroundings({ parent, low = () => false, lighting = null 
   }
 
   // A new stage, era or quality only marks the scenery out of date, so several in one frame build it once.
-  function setStage(stage, L) { want = { stage, L }; built = null; }
+  // from: the old office's size while it still stands here, until landed().
+  function setStage(stage, L, from = null) { want = { stage, L, from }; built = null; }
+  function landed() {
+    if (!want?.from) return;
+    want.from = null;
+    cur?.scenery.landed();
+  }
   function ready() {
     if (want && !built) build(want.stage, want.L);
     return cur;
@@ -446,7 +452,7 @@ export function createSurroundings({ parent, low = () => false, lighting = null 
     }
     group.add(merged.flat, merged.px, merged.nx, merged.pz, merged.nz, dyn);
     root.add(group);
-    const scenery = buildOutdoors(layout, { parent: group, scene: parent, root });
+    const scenery = buildOutdoors(layout, { parent: group, scene: parent, root, from: want.from });
     if (far !== null) scenery.reach(far);
     cur = { group, scenery, sides: { px: merged.px, nx: merged.nx, pz: merged.pz, nz: merged.nz }, movers: movers.map((mv) => ({ ...mv, t: rnd() * mv.gap[1], car: null })), clouds, drones, glows, feet, dyn, owned, signMats, paintMats, rentalFront, gy, street: streets[0] };
     applyYaw();
@@ -559,5 +565,5 @@ export function createSurroundings({ parent, low = () => false, lighting = null 
   // Nothing new drives in for this many seconds (a camera is on the road).
   function holdTraffic(s) { for (const mv of cur?.movers ?? []) if (!mv.car) mv.t = Math.max(mv.t, s); }
 
-  return { setStage, setEra, setThrowback, setQuality, setViewYaw, update, draw, exterior, holdTraffic, reach, get group() { return root; }, get windowView() { return cur?.scenery.view ?? null; } };
+  return { setStage, landed, setEra, setThrowback, setQuality, setViewYaw, update, draw, exterior, holdTraffic, reach, get group() { return root; }, get windowView() { return cur?.scenery.view ?? null; } };
 }
