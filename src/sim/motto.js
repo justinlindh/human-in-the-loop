@@ -66,7 +66,7 @@ function cast(state, rng, joke) {
 export function mottoSystem(ctx) {
   const { state } = ctx;
   const motto = mottoOf(state);
-  const { told = [], next = B.motto.fromWeek } =state.flags.motto ?? {};
+  const { told = [], next = B.motto.fromWeek } = state.flags.motto ?? {};
   if (!motto || state.week < next || told.length === MOTTO_JOKES.length) return;
   const rng = sideRng(state.seed, 'motto', state.week);
   if (!chance(rng, B.motto.chance)) return;
