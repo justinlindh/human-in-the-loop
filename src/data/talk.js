@@ -6,7 +6,9 @@
 //     eras /* optional list of era ids it may run in */, rare /* true: only in about a third of runs */,
 //     weight /* default 1 */, cooldown /* weeks before it can run again */, when /* optional (state, h) => bool */,
 //     cast: { a: spec, b: spec, c: spec }   // b and c optional; specs in CAST_SPECS
-//     turns: [['a', [variant, variant, variant]], ['b', [...]], ...] }
+//     turns: [['a', [variant, variant, variant]], ['b', [...]], ...],
+//     extended /* optional, for on: 'office': { variant: the words said in its place after an HQ extension,
+//       where nobody moved } */ }
 // Each turn picks one variant at random, so every variant of a reply must work after every variant of
 // the line before it. Variants that fail the era or office check, or were used recently, are skipped.
 // Placeholders (SLOTS): {a} {b} {c} are the cast's first names; the rest come from the game state and a
