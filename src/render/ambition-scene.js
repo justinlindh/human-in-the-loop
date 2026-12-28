@@ -6,7 +6,7 @@
 //   office       its current.ambition is the piece; readyPiece gets it ready for the scene as they walk over, and
 //                stagePiece opens it
 //   scenes       ambition id -> its scene (createRocketScene in ambition-rocket.js), with its
-//                places   { star, look, prop, back, button, room, partner, least, most, extras, trod, wide, high }: where the star stands and the point they face;
+//                places   { star, look, prop, back, button, room, partner, least, most, extras, trod, air, wide, high }: where the star stands and the point they face;
 //                         the rest is for a scene with something or somebody beside them. look, prop, back and
 //                         button are from the star: where that stands, where it goes when it is done with, and
 //                         what the player has to see of the two. room: metres free round it; partner: it is
@@ -16,7 +16,8 @@
 //                         of the scene, for a scene that shows them somewhere else. run.hide(r) and
 //                         run.show(r) do the same for anybody on the way. trod: where else the star or the
 //                         prop will be, from the piece's middle, so the others keep off it and out from
-//                         behind it. wide: how far to either side of its middle the piece hides somebody
+//                         behind it. air: metres the others keep from the star, where that is more than from
+//                         each other (APART): two who turn round that near brush each other's hair. wide: how far to either side of its middle the piece hides somebody
 //                         behind it, where that is more than WIDE.piece. high: metres from the floor to the top
 //                         of whatever the overhead picture has to show, where that is more than it shows anyway
 //                Its prepare(run), if it has one, builds what takes a while, unseen, as they walk over.
@@ -109,7 +110,7 @@ function crowd({ layout, at, free, shows, lenses, least, wide = WIDE.piece }) {
     if (!seen && others.length >= least) break;
     for (let r = NEAR; r <= FAR + 1e-6; r += 0.1) {
       const o = { side: sin((deg * PI) / 180) * r * s, deep: cos((deg * PI) / 180) * r };
-      if (taken.some((q) => hypot(q.side - o.side, q.deep - o.deep) < APART) || !free(at(o), ROOM) || (seen && !inView(o))) continue;
+      if (taken.some((q) => hypot(q.side - o.side, q.deep - o.deep) < (q === layout.star ? layout.air ?? APART : APART)) || !free(at(o), ROOM) || (seen && !inView(o))) continue;
       taken.push(o); others.push(o);
       break;
     }
@@ -145,7 +146,7 @@ export function arrange(c, yaw, free, { places, cost = () => 0, shows = () => tr
     const from = (k, o) => o && { side: star.side * k + o.side, deep: star.deep * k + o.deep }, own = { side: 0, deep: 0 };
     const k = OUT.find((k) => free(at(from(k, own)), ROOM) && [prop, back].every((o) => !o || free(at(from(k, o)), room)));
     if (!k) continue;
-    const layout = { star: from(k, own), look: from(k, places.look), prop: from(k, prop), back: from(k, back), button: from(k, places.button), trod: places.trod };
+    const layout = { star: from(k, own), look: from(k, places.look), prop: from(k, prop), back: from(k, back), button: from(k, places.button), trod: places.trod, air: places.air };
     const others = crowd({ layout, at, free, shows, least, lenses: [LENS] });
     if (others.length < least) continue;
     const value = abs(turn) + 2 * (k - 1) - 0.25 * min(most, others.length) + cost({ yaw: facing, flip, layout });

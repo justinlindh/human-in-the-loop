@@ -3110,7 +3110,7 @@ async function playClosing(R, S, { id, close, dt, blocked = false }) {
   const { placedTransform } = await import('./layout.js');
   await setupAmbition(R, S, { id, close });
   const out = { frames: 0, inside: 0, pair: 0, piece: 0, through: null, by: null, shelf: null, walled: [], ...own.now() }, { targets, drawn } = inTheWay(R);
-  const worst = (key, value, who) => { if (value > out[key]) { out[key] = value; if (value >= 0.01) out.by = who; } };
+  const worst = (key, value, who) => { if (value > out[key]) { out[key] = value; if (value >= 0.01) out.by = `${who} at ${R.ambition.debug.t} s`; } };
   let people = [];
   for (let i = 0; i < 30 * 110 && R.ambition.debug.phase !== 'settled' && R.ambition.wanted; i++) {
     frame();

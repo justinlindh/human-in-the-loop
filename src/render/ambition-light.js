@@ -12,7 +12,7 @@ import { TRUST_BEATS as BEATS } from './ambition-beats.js';
 
 const { sin, cos, abs, min, max, PI, atan2, hypot, exp } = Math;
 // The star stands beside the tower and faces the camera; back is kept free beside them, for the room they need to turn right round.
-export const TRUST_PLACES = { star: { side: 1.3, deep: 0.3 }, look: { side: 0, deep: 3 }, back: { side: 0.2, deep: 0.2 }, room: 0.27, least: 2, most: 4 };
+export const TRUST_PLACES = { star: { side: 1.3, deep: 0.3 }, look: { side: 0, deep: 3 }, back: { side: 0.2, deep: 0.2 }, room: 0.27, air: 0.88, least: 2, most: 4 };
 const LAMP_Y = 1.8;                             // metres: the middle of the lamp
 const DARK = 1.9, HALF = 0.55;                 // how dark it gets (a party's is a little less), and the share that goes with the first clap
 const CLAP_S = 0.07, LIT_S = 0.35;              // how fast the light goes with a clap, and comes back
