@@ -51,8 +51,11 @@ const OFFICE = (weeks, until, time = 'day', turns = 0) => ({
 // Each row ends with the office stage and the fewest and most people at work that tell its part of
 // the story: the company grows until it has filled out HQ, then thins out there.
 const GROWTH_STAGES = [['garage', 6, 'Classic', 0, 1, 4], ['floor', 138, 'Classic', 1, 8, 20], ['floor-full', 262, 'ChatGBT', 2, 20, 60], ['hq', 600, 'Consolidation', 2, 10, 20], ['late', 680, 'Consolidation', 2, 1, 12]];
+// Page JS: whether a person is drawn, from the node carrying their staffId (an always hidden click
+// target, so only its parents count).
+const DRAWN = `((o) => { let v = o.parent; while (v && v.visible) v = v.parent; return !v; })`;
 // The game is in the stage, era and size the row says, and its people are drawn.
-const GROWN = (era, stage, least, most) => `(() => { const s = window.__HITL.state; const n = s.staff.filter((p) => p.mood !== 'away').length; let drawn = 0; window.__hitlRender.scene.traverse((o) => { if (o.userData.staffId !== undefined) drawn++; }); return !s.gameOver && s.office.stage === ${stage} && s.era.id === '${era.toLowerCase()}' && n >= ${least} && n <= ${most} && drawn > 0; })()`;
+const GROWN = (era, stage, least, most) => `(() => { const s = window.__HITL.state; const n = s.staff.filter((p) => p.mood !== 'away').length; let drawn = 0; window.__hitlRender.scene.traverse((o) => { if (o.userData.staffId !== undefined && ${DRAWN}(o)) drawn++; }); return !s.gameOver && s.office.stage === ${stage} && s.era.id === '${era.toLowerCase()}' && n >= ${least} && n <= ${most} && drawn > 0; })()`;
 // Where the camera looks at the start: the stage's own fitted view.
 const VIEW0 = { js: '(window.__view0 ??= window.__hitlRender.view())' };
 // The people's centre, for a tighter frame on a filled room.
@@ -154,10 +157,15 @@ const SCENE_GUARD = (length, playing) => [
 ];
 // Fails the item unless the page JS `holds` at second `at`. `why` goes into a quoted string: no apostrophes.
 const MUST = (at, holds, why) => ({ at, js: `(() => { if (!(${holds})) console.error('capture: ${why}'); })()` });
-// A staged prop is up and its middle falls inside `crop` of the frame (fractions, as an output's crop).
-const SHOWN = (prop, crop = { x: 0, y: 0, w: 1, h: 1 }) => `(() => { const R = window.__hitlRender, T = R.THREE; const o = R.props.current().find((p) => p.prop === '${prop}')?.obj; if (!o || !o.visible) return false; const v = new T.Box3().setFromObject(o).getCenter(new T.Vector3()).project(R.camera); const x = (v.x + 1) / 2, y = (1 - v.y) / 2; return x >= ${crop.x} && x <= ${crop.x + crop.w} && y >= ${crop.y} && y <= ${crop.y + crop.h}; })()`;
+// A staged prop is up, its middle falls inside `crop` of the frame (fractions, as an output's crop),
+// and on screen it is at least `least` of the crop wide.
+const SHOWN = (prop, crop = { x: 0, y: 0, w: 1, h: 1 }, least = 0) => `(() => { const R = window.__hitlRender, T = R.THREE; const o = R.props.current().find((p) => p.prop === '${prop}')?.obj; if (!o || !o.visible) return false; const box = new T.Box3().setFromObject(o); const v = box.getCenter(new T.Vector3()).project(R.camera); const x = (v.x + 1) / 2, y = (1 - v.y) / 2; const across = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => (new T.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(R.camera).x + 1) / 2); return x >= ${crop.x} && x <= ${crop.x + crop.w} && y >= ${crop.y} && y <= ${crop.y + crop.h} && (Math.max(...across) - Math.min(...across)) / ${crop.w} >= ${least}; })()`;
 // The stranger's chair (hidden while they sit at a desk) and both people hiding from them fall inside `crop`.
-const VISIT_SHOWN = (crop) => `(() => { const R = window.__hitlRender, T = R.THREE; const inside = (p) => { const v = p.project(R.camera), x = (v.x + 1) / 2, y = (1 - v.y) / 2; return x >= ${crop.x} && x <= ${crop.x + crop.w} && y >= ${crop.y} && y <= ${crop.y + crop.h}; }; const chair = R.props.current().find((p) => p.prop === 'visitor_chair')?.obj; let hiding = 0; R.scene.traverse((o) => { if (o.userData.staffId !== undefined && R.walkOf(o.userData.staffId)?.temp?.moment === 'visitor' && inside(o.parent.getWorldPosition(new T.Vector3()))) hiding++; }); return !!chair && inside(new T.Box3().setFromObject(chair).getCenter(new T.Vector3())) && hiding >= 2; })()`;
+const VISIT_SHOWN = (crop) => `(() => { const R = window.__hitlRender, T = R.THREE; const inside = (p) => { const v = p.project(R.camera), x = (v.x + 1) / 2, y = (1 - v.y) / 2; return x >= ${crop.x} && x <= ${crop.x + crop.w} && y >= ${crop.y} && y <= ${crop.y + crop.h}; }; const chair = R.props.current().find((p) => p.prop === 'visitor_chair')?.obj; let hiding = 0; R.scene.traverse((o) => { if (o.userData.staffId !== undefined && ${DRAWN}(o) && R.walkOf(o.userData.staffId)?.temp?.moment === 'visitor' &&inside(o.parent.getWorldPosition(new T.Vector3()))) hiding++; }); return !!chair && inside(new T.Box3().setFromObject(chair).getCenter(new T.Vector3())) && hiding >= 2; })()`;
+// Nothing in the current view stands in front of a staged prop.
+const UNHIDDEN = (prop) => `(window.__hitlRender.probeViews('${prop}')?.[0].visible >= 0.95)`;
+// At least `count` people have their heads inside `crop` and clear above the card with `button` on it.
+const PEOPLE_ABOVE_CARD = (button, count, crop) => `(() => { const R = window.__hitlRender, T = R.THREE; const card = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === '${button}' && b.getClientRects().length)?.closest('[class*="modal"], [class*="card"]'); if (!card) return false; const top = card.getBoundingClientRect().top / innerHeight; let n = 0; R.scene.traverse((o) => { if (o.userData.staffId === undefined || !${DRAWN}(o)) return; const v = o.parent.getWorldPosition(new T.Vector3()); v.y += 1; v.project(R.camera); const x = (v.x + 1) / 2, y = (1 - v.y) / 2; if (x >= ${crop.x} && x <= ${crop.x + crop.w} && y >= ${crop.y} && y <= top - 0.03) n++; }); return n >= ${count}; })()`;
 const SEEN_ON_SCREEN = (selector) => `[...document.querySelectorAll('${selector}')].some((e) => e.getClientRects().length)`;
 const SAYS = (words) => `document.body.innerText.includes('${words}')`;
 // Somebody is acting in the named staged moment (walkOf(id).temp.moment).
@@ -474,8 +482,10 @@ const ALL_ITEMS = [
     // The live week launches the first product; a decision raised the same week is answered first.
     // The results card then waits out the UI's spacing after the last card (about 30 s of play).
     id: 'site-launch', title: 'Landing page: launch day reviews', query: 'seed=33&speed=1', warmup: 0.5, still: true,
-    setup: `(async () => { await ${PRE_UNTIL({ weeks: 120, bot: 'balanced', hit: "(c, ev) => ev.some((e) => e.type === 'launch')" })}; ${BARE}; })()`,
-    actions: [...DISMISS_AT([0.1, 0.6, 1.5, 3, 4, 5, 6, 8, 10], { escape: false }), ...CHOOSE_WHEN(null, 0, 1, 20, 2)],
+    setup: `(async () => { await ${PRE_UNTIL({ weeks: 120, bot: 'balanced', hit: "(c, ev) => ev.some((e) => e.type === 'launch')" })}; ${BARE}; ${NO_LABELS}; })()`,
+    // The camera aims past the team, so they sit above the card with the company sign beside them.
+    camera: [{ at: 0, target: { js: `((m) => m && { x: m.x + 2.2, z: m.z + 2.2 })(${MEAN}(${STAFF_AT}))` }, zoom: 1.6 }],
+    actions: [...DISMISS_AT([0.1, 0.6, 1.5, 3, 4, 5, 6, 8, 10], { escape: false }), ...CHOOSE_WHEN(null, 0, 1, 20, 2), MUST(43.9, PEOPLE_ABOVE_CARD('Nice!', 2, { x: 160 / 1920, y: 80 / 1080, w: 1600 / 1920 }), 'the team is not showing above the launch card')],
     screenshots: [44],
     // 16:10, the shape of the page's card, so it shows the whole picture.
     out: [{ path: 'img/launch.webp', size: '1920x1200', crop: { x: 160 / 1920, y: 80 / 1080, w: 1600 / 1920, h: 1000 / 1080 } }],
@@ -668,7 +678,8 @@ const ALL_ITEMS = [
     // "Let them keep it" leaves the stapler on the desk. Recorded at 4K for a native crop.
     id: 'site-stapler', title: 'Landing page: the red stapler', query: 'seed=1&speed=1', moment: 'the_stapler', pre: true, warmup: 6.5, still: true, record: '3840x2160',
     setup: CLEAN,
-    actions: [...OPEN(['stapler']), ...FOLLOW(['stapler'], 3.2, 0, 9), { at: 4, js: KEY('2', 'Digit2') }, ...DISMISS_AT([4.5, 5], { escape: false }), MUST(7.9, SHOWN('stapler', { x: 0.4297, y: 0.4069, w: 0.15, h: 0.15 }), 'the stapler is not in the still')],
+    // The view is picked after the choice, from the desk the stapler is left on.
+    actions: [...OPEN(), ...FOLLOW(['stapler'], 3.2, 0, 9), { at: 4, js: KEY('2', 'Digit2') }, ...DISMISS_AT([4.5, 5], { escape: false }), { at: 5.5, js: BEST_VIEW(['stapler']) }, MUST(7.9, `${SHOWN('stapler', { x: 0.4297, y: 0.4069, w: 0.15, h: 0.15 })} && ${UNHIDDEN('stapler')}`, 'the stapler is not clear in the still')],
     screenshots: [8],
     out: [STILL('stapler', 8, { x: 0.4297, y: 0.4069, w: 0.15, h: 0.15 })], publish: true,
   },
@@ -710,7 +721,7 @@ const ALL_ITEMS = [
     // decisions loop (scripts/reels/decisions.sh).
     id: 'site-whiteboard', title: 'Landing page: the whiteboard, the market has spoken', query: 'seed=1&speed=1', moment: 'pivot_pitch --stage floor', pre: true, warmup: 6.5, seconds: 8, record: '3840x2160',
     setup: `(() => { ${CLEAN}; ${NO_CARD}; })()`,
-    actions: [...OPEN(['whiteboard_scrawl']), ...FOLLOW(['whiteboard_scrawl'], 3.2, 0, 8), MUST(4.4, SHOWN('whiteboard_scrawl', { x: 0.3125, y: 0.2106, w: 0.375, h: 0.375 }), 'the scrawl is not in the still')],
+    actions: [...OPEN(['whiteboard_scrawl']), ...FOLLOW(['whiteboard_scrawl'], 3.2, 0, 8), MUST(4.4, SHOWN('whiteboard_scrawl', { x: 0.3125, y: 0.2106, w: 0.375, h: 0.375 }, 0.2), 'the scrawl is not readable in the still')],
     screenshots: [4.5],
     out: [STILL('whiteboard', 4.5, { x: 0.3125, y: 0.2106, w: 0.375, h: 0.375 })],
   },
