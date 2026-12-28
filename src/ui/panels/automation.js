@@ -20,6 +20,8 @@ import { switchEl } from '../switch.js';
 import { picker } from '../picker.js';
 import { agentsHere } from '../v2content.js';
 import { looked, unlooked } from '../hud/unlockNote.js';
+import { lockLine } from '../hud/model.js';
+import { lockedRow } from '../locked.js';
 
 const LEVELS = [0, 0.25, 0.5, 0.75, 1];
 const before = new Map(); // staffId -> the assignment they had before Assign put them on oversight
@@ -247,9 +249,10 @@ function panelOf(ctx, tab, arg) {
     });
 
   const pol = liveView(
-    (s) => [Object.keys(s.policies).sort().join(), s.staff.length, Math.floor(s.week / 13), POLICIES.map((p) => policyUnlocked(s, p) ? 1 : 0).join('')].join('|'),
+    (s) => [Object.keys(s.policies).sort().join(), s.staff.length, lockLine(s, 'standups'),Math.floor(s.week / 13), POLICIES.map((p) => policyUnlocked(s, p) ? 1 : 0).join('')].join('|'),
     // With progressive unlocks, a policy appears only once it has arrived.
-    (s) => h('div.policies', null, ...POLICIES.filter((p) => !s.unlocks || s.policies[p.id] || policyUnlocked(s, p)).map((p) => {
+    // Standups, while locked, are one gray card after everything that can be used.
+    (s) => h('div.policies', null, ...[...POLICIES.filter((p) => !s.unlocks || s.policies[p.id] || policyUnlocked(s, p)).map((p) => {
       const on = !!s.policies[p.id];
       const rivals = exclusiveWith(p).filter((id) => POLICY[id]);
       const rivalOn = rivals.find((id) => s.policies[id]);
@@ -272,7 +275,7 @@ function panelOf(ctx, tab, arg) {
       toggleClass(card, 'on', on);
       toggleClass(card, 'locked', !unlocked && !on);
       return card;
-    })));
+    }), lockLine(s, 'standups') ? h('div.card.policy.lockcard', { dataset: { locked: 'standups' } }, lockedRow(lockLine(s, 'standups'), 'Standups')) : null].filter(Boolean)));
 
   const view = tab === 'dials' ? dials : pol;
   host.replaceChildren(view.el);

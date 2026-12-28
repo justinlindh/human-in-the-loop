@@ -1,5 +1,6 @@
 import { h, setText, clear } from './dom.js';
 import { icon } from './icons.js';
+import { lockedKey } from './locked.js';
 
 // The panels a player can open by name or key: the four every game starts with, then the ones that unlock.
 export const MENU = [
@@ -71,16 +72,25 @@ export function createMenu({ panelRoot, panels, ctx, onChange, sections }) {
     const group = sections?.(id);
     const title = h('h2', { text: group?.title ?? def.title ?? meta.label });
     // The other panels of this menu, as tabs over this one's own.
-    const switcher = group && group.tabs.length > 1 ? h('div.panel-tabs.panel-sections', null, ...group.tabs.map((s) =>
-      h('button.btn.small', { type: 'button', 'aria-pressed': String(s.id === id), dataset: { section: s.id }, onclick: () => { if (s.id !== id) open(s.id); } },
-        s.label, s.isNew ? h('span.section-new', { title: 'New' }) : null))) : null;
+    const lockLines = [];
+    const section = (s) => {
+      if (s.locked) {
+        const key = lockedKey('btn.small', s.label, s.locked);
+        key.btn.dataset.locked = s.id;
+        lockLines.push(key.note);
+        return key.btn;
+      }
+      return h('button.btn.small', { type: 'button', 'aria-pressed': String(s.id === id), dataset: { section: s.id }, onclick: () => { if (s.id !== id) open(s.id); } },
+        s.label, s.isNew ? h('span.section-new', { title: 'New' }) : null);
+    };
+    const switcher = group && group.tabs.length > 1 ? h('div.panel-tabs.panel-sections', null, ...group.tabs.map(section)) : null;
     const head = h('div.panel-head', null,
       h('span.ico', null, icon(def.icon ?? `menu.${id}`, { size: 24 })), title,
       h('button.btn.x', { title: 'Close (Esc)', onclick: () => close() }, icon('close')));
     const body = h('div.panel-body', null, inst.el);
     const dock = h('div.panel-dock');
     const el = h(`div.panel${def.wide ? '.wide' : ''}`, { dataset: { occludes: '' }, style: { '--accent': def.accent ?? meta.accent ?? '#4f8cff' } },
-      head, switcher, inst.tabs ?? null, body, inst.foot ?? null, dock);
+      head, switcher, ...lockLines, inst.tabs ?? null, body, inst.foot ?? null, dock);
     inst.setTitle = (t) => setText(title, t);
     inst.body = body;
     wrap.append(el);
