@@ -33,6 +33,7 @@ import { guardCrash } from '../studio/crash-retry.mjs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createWorktree } from '../tools/worktree.mjs';
+import { takeGames } from '../tools/game-pool.mjs';
 import { logTiming, trackRun } from '../lib/timing.js';
 import { compare, markdown, parseFields, sideKey } from './pair-report.js';
 import { readSide, simFiles, writeSide } from './side-cache.js';
@@ -208,6 +209,10 @@ if (!isMainThread) {
     const keyA = aFiles && sideKey({ files: aFiles, bots, seeds, startEra, fields: parsed, script: createHashOf(SELF), node: process.version });
     let cachedA = keyA ? readSide(keyA) : null;
     logTiming({ kind: 'cache', tool: 'pair', cache: !keyA ? 'off' : cachedA ? 'hit' : 'miss', input: keyA ?? undefined });
+    // Every worker thread is a game playing, so the sides share the places the machine's pool grants.
+    const playing = cachedA ? 1 : 2;
+    const lease = await takeGames(playing * Math.min(jobs, bots.length * seeds));
+    const perSide = Math.max(1, Math.floor(lease.games / playing));
     if (!a && !cachedA) {
       // Removed on every way out of this process (error, timeout, signal), not only the normal one.
       baseWorktree = await createWorktree({ repo: b, rev: 'origin/main', label: 'pair' });
@@ -216,7 +221,7 @@ if (!isMainThread) {
     const t0 = Date.now();
     const side = (root, name) => new Promise((res) => {
       const out = join(tmp, `${name}.json`);
-      const child = spawn(process.execPath, [SELF, '--side', root, '--out', out], { env: { ...process.env, PAIR_SPEC: spec, PAIR_SIDE_NAME: name }, stdio: ['ignore', 'inherit', 'inherit'] });
+      const child = spawn(process.execPath, [SELF, '--side', root, '--out', out], { env: { ...process.env, PAIR_SPEC: JSON.stringify({ ...JSON.parse(spec), jobs: perSide }), PAIR_SIDE_NAME: name }, stdio: ['ignore', 'inherit', 'inherit'] });
       sides.add(child);
       const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
       child.on('exit', (c) => { clearTimeout(timer); sides.delete(child); res({ name, code: c, out }); });
