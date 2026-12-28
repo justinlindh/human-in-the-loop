@@ -46,9 +46,9 @@ const OFFICE = (weeks, until, time = 'day', turns = 0) => ({
 });
 
 // The growth timelapse (eras section): one company, seed 5, grown by the balanced bot and then, from
-// Consolidation, run by the automate-everything bot, so headcount peaks at HQ and falls in the
-// Plateau. Each stage is the game played to `week`, then shown live with nothing over the office.
-const GROWTH_STAGES = [['garage', 6, 'Classic'], ['floor', 138, 'Classic'], ['floor-full', 262, 'ChatGBT'], ['hq', 700, 'Consolidation'], ['late', 780, 'Plateau']];
+// Consolidation, run by the automate-everything bot without hiring, so headcount peaks at HQ and then
+// falls. Each stage is the game played to `week`, then shown live with nothing over the office.
+const GROWTH_STAGES = [['garage', 6, 'Classic'], ['floor', 138, 'Classic'], ['floor-full', 262, 'ChatGBT'], ['hq', 600, 'Consolidation'], ['late', 680, 'Consolidation']];
 // Where the camera looks at the start: the stage's own fitted view.
 const VIEW0 = { js: '(window.__view0 ??= window.__hitlRender.view())' };
 // The people's centre, for a tighter frame on a filled room.
@@ -360,7 +360,12 @@ const SEND_ON_COURSE = [
   { at: 1.5, js: `(() => { const r = window.__HITL.dispatch({ type: 'train', staffId: window.__winner, program: 'course' }); if (r && r.ok === false) console.error('capture: train refused: ' + r.reason); })()` },
 ];
 
-export const ITEMS = [
+// The landing page shows one company throughout, in the founding screen's blue: the default yellow reads
+// as the interface's own color.
+const PAGE_COLOR = { at: 0, js: "(() => { const f = window.__HITL.state.founding; if (f) f.logoColor = '#4f8cff'; })()" };
+const forPage = (item) => (/^(site|growth)-/.test(item.id) ? { ...item, actions: [PAGE_COLOR, ...(item.actions ?? [])] } : item);
+
+const ALL_ITEMS = [
   // The office, by stage and time.
   {
     // The hero: recorded at 4K with the tilt-shift off, so it stays crisp on large and HiDPI screens.
@@ -449,7 +454,7 @@ export const ITEMS = [
   },
   {
     id: 'site-lockdown', title: 'Landing page: lockdown, the call over the empty office', query: 'seed=1&speed=1', warmup: 1, still: true,
-    setup: `(async () => { await ${PLAY({ weeks: 200, until: 's.lockdown', after: CHAT_HISTORY })}; ${BARE}; })()`,
+    setup: `(async () => { await ${PLAY({ weeks: 200, until: 's.lockdown', after: CHAT_HISTORY })}; ${BARE}; document.head.append(Object.assign(document.createElement('style'), { textContent: '.hitl-lbl.hitl-stat { display: none !important; }' })); })()`,
     actions: [...DISMISS_AT([0.1, 1, 2, 3, 4, 5, 6, 7, 8, 9]), ...CHOOSE_WHEN(null, 0, 1, 10, 2), MUST(9.9, `window.__HITL.state.lockdown && ${SEEN_ON_SCREEN('#ui .callgrid')}`, 'the call over the empty office is not up')], screenshots: [10],
     out: [{ path: 'img/lockdown.webp', size: '1920x1080', publishAs: 'lockdown' }], publish: true,
   },
@@ -457,8 +462,7 @@ export const ITEMS = [
     // The live week launches the first product; a decision raised the same week is answered first.
     // The results card then waits out the UI's spacing after the last card (about 30 s of play).
     id: 'site-launch', title: 'Landing page: launch day reviews', query: 'seed=33&speed=1', warmup: 0.5, still: true,
-    // The company takes the founding screen's blue: the default yellow reads as the card's own colour.
-    setup: `(async () => { window.__HITL.state.founding.logoColor = '#4f8cff'; await ${PRE_UNTIL({ weeks: 120, bot: 'balanced', hit: "(c, ev) => ev.some((e) => e.type === 'launch')" })}; ${BARE}; })()`,
+    setup: `(async () => { await${PRE_UNTIL({ weeks: 120, bot: 'balanced', hit: "(c, ev) => ev.some((e) => e.type === 'launch')" })}; ${BARE}; })()`,
     actions: [...DISMISS_AT([0.1, 0.6, 1.5, 3, 4, 5, 6, 8, 10], { escape: false }), ...CHOOSE_WHEN(null, 0, 1, 20, 2)],
     screenshots: [44],
     // 16:10, the shape of the page's card, so it shows the whole picture.
@@ -714,8 +718,8 @@ export const ITEMS = [
   // HQ pushes in from the wide view onto its row of empty desks.
   ...GROWTH_STAGES.map(([name, week, era]) => ({
     id: `growth-${name}`, title: `Growth timelapse: ${name}, ${era} (week ${week})`, query: 'seed=5&speed=1&time=day', seconds: 6, warmup: 3,
-    setup: GROW(week),
-    actions: [...CLEAR_EARLY, ...CHOOSE_WHEN(null, 0, 1, 6, 1), ...CAMLOG(6),
+    setup: GROW(week, { lateHires: false }),
+    actions: [...CLEAR_EARLY,...CHOOSE_WHEN(null, 0, 1, 6, 1), ...CAMLOG(6),
       { at: 0.5, js: `(() => { const s = window.__HITL.state; (window.__captureMarks ??= []).push({ t: 0, label: 'headcount ' + s.staff.filter((p) => p.mood !== 'away').length + ' era ${era}' }); })()` }],
     ...(GROWTH_CAMERA[name] ? { camera: GROWTH_CAMERA[name] } : {}),
     screenshots: [2, 5.5],
@@ -1603,3 +1607,5 @@ export const ITEMS = [
     publish: true,
   },
 ];
+
+export const ITEMS = ALL_ITEMS.map(forPage);
