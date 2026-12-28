@@ -1157,8 +1157,23 @@ describe('a step toward what the company is for', () => {
     expect(cues(d.ambitionCheer({ staffId: 'a' }, s, 10))).toEqual(['sfx.step_cheer_fem_1']);
     expect(cues(d.ambitionCheer({ staffId: 'b' }, s, 10.03))).toEqual(['sfx.step_cheer_fem_2']);
     expect(cues(d.ambitionCheer({ staffId: 'c' }, s, 10.05))).toEqual(['sfx.step_cheer_masc_2']);
-    expect(cues(d.ambitionCheer({ staffId: 'b' }, s, 20))).toEqual(['sfx.step_cheer_fem_1']);
+    d.ambitionStep({ inView: true }, 20);
+    expect(cues(d.ambitionCheer({ staffId: 'b' }, s, 21))).toEqual(['sfx.step_cheer_fem_1']);
     expect(d.ambitionCheer({ staffId: 'gone' }, s, 30)).toEqual([]);
+  });
+
+  it('never plays one recording twice in one cheer, however many cheer or however late', () => {
+    for (const set of ['fem', 'masc']) {
+      for (const variants of [[0, 0, 0, 0], [0, 1, 0, 1], [1, 1, 1, 0]]) {
+        const crowd = state({ staff: variants.map((v, k) => person(`p${k}`, set, v)) });
+        const d = createDirector();
+        for (const start of [10, 100]) {
+          d.ambitionStep({ inView: true }, start);
+          const heard = variants.flatMap((_, k) => cues(d.ambitionCheer({ staffId: `p${k}` }, crowd, start + 0.7 + k * [0.03, 1.5][k % 2])));
+          expect(heard.sort()).toEqual([`sfx.step_cheer_${set}_1`, `sfx.step_cheer_${set}_2`]);
+        }
+      }
+    }
   });
 
   it('is quieter, cheers and all, when it happens out of the picture', () => {
