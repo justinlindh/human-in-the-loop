@@ -50,6 +50,39 @@ it('opens the page after a question card is answered, not behind it', () => {
   expect(goals()).toBe(true);
 });
 
+// A real pointer press lands on the card's backdrop, with the notice's button under it.
+const pressUnder = (backdrop, button) => {
+  document.elementsFromPoint = () => [backdrop, button];
+  backdrop.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+  backdrop.click();
+  delete document.elementsFromPoint;
+};
+
+it('leads elsewhere from a press on the backdrop of "Company numbers"', () => {
+  const { root, run, notice, headings, goals } = start();
+  root.querySelector('.hud-numbers').click();
+  run();
+  pressUnder(root.querySelector('.modal-back'), notice());
+  run();
+  expect(goals()).toBe(true);
+  expect(headings()).not.toContain('Company numbers');
+});
+
+it('leads elsewhere from a press on the backdrop of a launch card', () => {
+  const { s, ui, root, run, notice, goals } = start();
+  s.products = [{ id: 1, name: 'Alpha', version: 1, score: 7, reviews: [{ outlet: 'techpress', score: 7, quote: 'Fine.' }], killed: false }];
+  ui.handleEvents([{ type: 'launch', productId: 1 }], s);
+  // A launch whose film has played shows at once.
+  dispatchEvent(new CustomEvent('hitl:launchScene', { detail: { active: false, productId: 1 } }));
+  run();
+  const card = root.querySelector('.modal.launch');
+  expect(card).not.toBeNull();
+  pressUnder(card.closest('.modal-back'), notice());
+  run();
+  expect(root.querySelector('.modal.launch')).toBeNull();
+  expect(goals()).toBe(true);
+});
+
 it('keeps a letter that waits for an answer, and opens the page after it', () => {
   const { s, ui, root, run, notice, goals } = start();
   s.mail = [{ id: 'L1', kind: 'investor_offer', week: s.week, from: { name: 'Priya Rao' }, category: 'investor', subject: 'A term sheet', body: 'Say the word.', read: null,
