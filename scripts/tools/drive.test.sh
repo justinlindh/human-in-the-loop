@@ -27,6 +27,13 @@ out="$(b --mock floor --out "$tmp/o" --steps '[{"expect":"false","msg":"never"},
 out="$(b --mock floor --out "$tmp/o" --steps '[{"click":".no-such-thing","optional":true},{"press":"Escape"},{"dismiss":true}]')"; rc=$?
 [ $rc -eq 0 ] || fail "an optional click that finds nothing passes: $rc $out"
 out="$(d --steps '[{"menu":"nonsense"}]' --out "$tmp/o")"; rc=$?; [ $rc -eq 2 ] && grep -q 'unknown menu' <<<"$out" || fail "an unknown menu exits 2: $rc $out"
+out="$(d --steps '[{"click":"a","force":"yes"}]' --out "$tmp/o")"; rc=$?; [ $rc -eq 2 ] && grep -q 'force is true or false' <<<"$out" || fail "a force that isn't a boolean exits 2: $rc $out"
+# A covered button: a plain click waits it out and fails; a forced one presses there, and the cover gets it.
+cover='{"eval":"const at=(id,z)=>{const e=document.createElement(\"button\"); e.id=id; e.textContent=id; e.style.cssText=\"position:fixed;left:0;top:0;width:80px;height:40px;z-index:\"+z; e.onclick=()=>{window.__hit=id}; document.body.appendChild(e)}; at(\"under\",99998); at(\"over\",99999); 0"}'
+out="$(b --mock floor --out "$tmp/o" --steps "[$cover,{\"click\":\"#under\",\"timeout\":1500}]")"; rc=$?
+[ $rc -eq 1 ] || fail "a plain click on a covered button fails: $rc $out"
+out="$(b --mock floor --out "$tmp/o" --steps "[$cover,{\"click\":\"#under\",\"force\":true,\"timeout\":1500},{\"expect\":\"window.__hit === 'over'\",\"msg\":\"the cover got the press\"}]")"; rc=$?
+[ $rc -eq 0 ] || fail "a forced click presses at a covered button's centre: $rc $out"
 # {"answer": n} counts greyed-out choices, on either interface, and refuses to press one.
 grey='{"waitFor":"document.querySelectorAll(\".modal.decision button.choice, .hud-card button.hud-choice\").length > 1"},{"eval":"const c=[...document.querySelectorAll(\".modal.decision button.choice, .hud-card button.hud-choice\")]; c.forEach((b)=>b.classList.remove(\"unavail\",\"hud-off\")); c[0].classList.add(\"unavail\",\"hud-off\"); window.__second=c[1]; document.addEventListener(\"click\",(e)=>{const b=e.target.closest(\"button.choice, button.hud-choice\"); if(b) window.__pressed = b===window.__second;},true); 0"}'
 out="$(b --mock incident --out "$tmp/o" --steps "[$grey,{\"answer\":1},{\"expect\":\"window.__pressed === true\",\"msg\":\"second choice pressed\"}]")"; rc=$?
