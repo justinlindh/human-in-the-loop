@@ -154,7 +154,13 @@ export function hireView(ctx) {
     view.update(ctx.getState());
     const card = view.el.querySelector('.hud-h-card');
     const scroller = view.el.closest('.panel-body');
-    if (card && scroller) scroller.scrollTop += card.getBoundingClientRect().top - top;
+    if (!card || !scroller) return;
+    scroller.scrollTop += card.getBoundingClientRect().top - top;
+    // A card that opened low ends below the panel, Hire button and all, so it comes up as far as its top allows.
+    const box = scroller.getBoundingClientRect();
+    const at = card.getBoundingClientRect();
+    const over = at.bottom - box.bottom;
+    if (over > 0) scroller.scrollTop += Math.min(over, at.top - box.top);
   }
 
   // Hire, why it can't, the interview tape and what the hire means for the job asked for.

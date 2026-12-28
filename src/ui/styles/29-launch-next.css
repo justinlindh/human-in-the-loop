@@ -1,5 +1,5 @@
 /* ---------- launch results: next-step shortcuts beside Nice! ---------- */
-.hitl .modal.launch .lfoot { align-items: center; gap: 0.6em; flex-wrap: wrap; }
+.hitl .modal.launch .lfoot { flex: none; align-items: center; gap: 0.6em; flex-wrap: wrap; padding: 0.5em 1em 0.65em; border-top: 2px solid var(--line); }
 .hitl .modal.launch .lnext { display: flex; flex-wrap: wrap; gap: 0.45em; align-items: center; }
 .hitl .modal.launch .lnext .btn { font-size: 0.85em; }
 .hitl .modal.launch .lnext .lcost { margin-left: 0.5em; font-size: 0.85em; opacity: 0.75; }
@@ -7,4 +7,9 @@
 @media (max-width: 480px) {
   .hitl .modal.launch .lnext { flex-basis: 100%; }
   .hitl .modal.launch .lnext .btn { flex: 1 1 100%; justify-content: center; }
+  /* The pinned foot is one row, so the card keeps its height for what there is to read. */
+  .hitl .modal.launch .lfoot { flex-wrap: nowrap; }
+  .hitl .modal.launch .lfoot > .lnext { flex: 1; min-width: 0; }
+  .hitl .modal.launch .lfoot > .spacer { display: none; }
+  .hitl .modal.launch .lfoot > .btn { flex: none; margin-left: auto; }
 }
