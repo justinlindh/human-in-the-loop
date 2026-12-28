@@ -16,11 +16,6 @@ updates:
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
-    ignore:
-      # three 0.188 removes GTAOPass, which the ambient occlusion in src/render/post.js is built on.
-      # Drop this with the port in issue 3302.
-      - dependency-name: three
-        versions: [">=0.188.0"]
 
   - package-ecosystem: github-actions
     directory: /
