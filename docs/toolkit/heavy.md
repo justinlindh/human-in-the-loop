@@ -10,7 +10,7 @@ The machine's shared queue for heavy commands: full test runs, captures, render 
 
 **The limit** is `--timeout` seconds of running (exit 124). Without it, it is `job.sh`'s `--timeout` when that was given, else 3600. `job.sh`'s own limit also counts the wait for a slot; `heavy.sh` warns when that one would cut the command off first.
 
-**`--status`** lists each slot (how long it has been held, the job's priority, pid, checkout and command) and everyone waiting, in turn order. Below them, once the [game pool](game-pool.md) is in the checkout, come the games playing and waiting here by lane and GitHub's free places.
+**`--status`** lists each slot (how long it has been held, the job's priority, pid, checkout and command) and everyone waiting, in turn order. Below them come the [game pool](game-pool.md)'s games playing and waiting here by lane, and GitHub's free places.
 
     HITL_HEAVY_PRIORITY=review scripts/heavy.sh -- npx vitest run tests/tools
     scripts/heavy.sh --status
