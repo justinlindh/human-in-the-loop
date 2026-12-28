@@ -9,8 +9,8 @@
 .hitl .relbar { height: 0.6em; border-radius: 0.4em; background: var(--line); overflow: hidden; }
 .hitl .relbar i { display: block; height: 100%; border-radius: 0.4em; }
 .hitl .relpoints, .hitl .reldiff { text-align: right; white-space: nowrap; font-weight: 600; }
-.hitl .reldiff.up { color: var(--good); }
-.hitl .reldiff.down { color: var(--danger-ink); }
+/* Points moving is not good or bad news; only a lower score is. */
+.hitl .relscore b.fell { color: var(--danger-ink); }
 .hitl .relrow.biggest { font-weight: 800; }
 .hitl .relrow.biggest .relname, .hitl .relrow.biggest .relpoints, .hitl .relrow.biggest .reldiff { font-weight: 900; font-size: 1.08em; }
 .hitl .relhelp { color: var(--ink-soft); padding: 0 0.3em; }

@@ -4293,6 +4293,36 @@ export async function runPetChecks(R, S, { part = 0, parts = 1 } = {}) {
     }
     results.push({ name: `moment:pet:visit-${species}-${how}`, pass: sent && sat >= 60 && heart >= 20 && inside < 0.005, sent, sat, heart, gap: gap && +gap.toFixed(2), insidePct: +(inside * 100).toFixed(2), worstFrame });
   });
+  // Somebody's walk leads over a pet that lies on open floor: across it, along it, or to the very spot it is on.
+  // They go round it, or it gets up; either way they are soon where they were going.
+  for (const species of ['dog', 'cat']) for (const how of ['across', 'along', 'ends-there']) todo.push(() => {
+    R.pets.reset(); R.setQuality('medium');
+    const { id } = setupPetPasser(R, S, species);
+    const nav = R.office.nav(), L = R.office.current.L, spots = [];
+    for (let z = 1.5 - L.D / 2; z < L.D / 2 - 1.5; z += 0.5) for (let x = 2.2 - L.W / 2; x < L.W / 2 - 2.2; x += 0.5) {
+      if ([-1.8, -1.2, -0.6, 0, 0.6, 1.2, 1.8].every((dx) => [-1, -0.5, 0, 0.5, 1].every((dz) => !nav.isBlocked(x + dx, z + dz)))) spots.push({ x, z });
+    }
+    const near = (p) => Math.min(9, ...S.staff.filter((s) => s.id !== id).map((s) => R.walkOf(s.id)).filter((w) => w && !w.hidden).map((w) => Math.hypot(w.at.x - p.x, w.at.z - p.z)));
+    const at = spots.sort((p, q) => near(q) - near(p))[0];
+    if (!at) { results.push({ name: `moment:pet:round-${species}-${how}`, pass: false, why: 'no open floor' }); return; }
+    R.pets.standAt('check_pet', at.x, at.z, { petYaw: how === 'along' ? Math.PI / 2 : 0, pose: 'lie' });
+    R.standAt(id, at.x - 1.7, at.z + 0.1);
+    window.__advance(1);
+    const to = how === 'ends-there' ? { x: at.x, z: at.z + 0.2 } : { x: at.x + 1.7, z: at.z + 0.1 };
+    R.walkTo(id, to.x, to.z);
+    const end = nav.freePoint(to.x, to.z), root = charOf(R.scene, id);
+    let petRoot = null; R.scene.traverse(o => { if (o.name === 'pet') petRoot = o; });
+    let inside = 0, arrived = null, worstFrame = null, moved = 0;
+    for (let f = 0; f < 120 && arrived === null; f++) {
+      window.__advance(1);
+      const k = Math.max(bodyInside(petRoot, meshes(root)), bodyInside(root, meshes(petRoot)));
+      if (k > inside) { inside = k; worstFrame = f; }
+      moved = Math.max(moved, Math.hypot(petRoot.position.x - at.x, petRoot.position.z - at.z));
+      const w = R.walkOf(id).at;
+      if (Math.hypot(w.x - end.x, w.z - end.z) < 0.3) arrived = f;
+    }
+    results.push({ name: `moment:pet:round-${species}-${how}`, pass: arrived !== null && inside < 0.005 && (how === 'ends-there' ? moved > 0.3 : moved < 0.3), arrived, moved: +moved.toFixed(2), insidePct: +(inside * 100).toFixed(2), worstFrame });
+  });
   for (const phase of ['turn', 'approach', 'stroke']) for (const interrupt of ['remove', 'staff-remove', 'away', 'priority', 'decision', 'low']) todo.push(() => {
     R.pets.reset(); R.setQuality('medium');
     const { id } = setupPetPasser(R, S, 'dog', 2.104, 1.0);

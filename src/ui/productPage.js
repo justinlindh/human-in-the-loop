@@ -40,17 +40,19 @@ const num = (n) => Math.round(n).toLocaleString('en-US');
 const trend = (net) => (net < 0 ? `losing ${num(-net)} a week` : net > 0 ? `gaining ${num(net)} a week` : 'holding steady');
 
 // What a cause costs the product, from the sim's estimate; never worded as something a fix would bring in. A
-// weekly estimate is a boxed product's, averaged over the coming year.
-export function costWords({ amount, per, kind }) {
+// weekly estimate is a boxed product's, averaged over the coming year. An online product's is worked out for
+// settled sales, so one above its monthly income says when it applies.
+export function costWords({ amount, per, kind }, monthly) {
   const sum = amount < 100 ? 'under $100' : null;
   if (kind === 'missed') return `missed ${sum ?? `about ${fmtMoney(amount)}`} of sales this week`;
+  if (per === 'month' && !sum && amount > monthly) return `could cost up to ${fmtMoney(amount)} a month once sales settle`;
   return `costs ${sum ?? `up to ${fmtMoney(amount)}`} a ${per}${per === 'week' ? ' over the next year' : ''}`;
 }
 
 // The line under a cause. A boxed product's cause with no amount and nothing urgent about it would lose no
 // sales this year, and says so, or its row would look broken.
 export function causeCost(p, c) {
-  if (c.cost) return costWords(c.cost);
+  if (c.cost) return costWords(c.cost, p.mrr);
   return p.boxed && !c.urgent ? 'loses no sales this year: everyone who wants it has a copy' : null;
 }
 
