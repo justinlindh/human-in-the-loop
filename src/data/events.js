@@ -69,6 +69,9 @@ export const EFFECT_KEYS = [
   'mission', 'purpose', 'ransom', 'backupRestore', 'chat', 'teamStrain', 'efficiencyCuts', 'ownerFlag', 'strain', 'nocMode', 'robot', 'funding', 'userTest', 'renew', 'letOut',
 ];
 
+// The Meaning under which a founder can run out.
+const burnoutBelow = () => (B.pace.enabled ? B.pace.chores.speaksUpBelow : 40);
+
 // What a way of funding the company has over the founders' savings, in the words its card uses.
 function fundingHint(id) {
   const own = B.funding.bootstrapped, f = B.funding[id];
@@ -399,7 +402,7 @@ const list = [
   },
   {
     id: 'founder_burnout', kind: 'leadership', weight: 3, cooldownWeeks: 52, random: true, subject: 'founder',
-    when: (s) => s.staff.some((p) => p.founder && p.meaning < 40 && p.mood !== 'away'),
+    when: (s) => s.staff.some((p) => p.founder && p.meaning < burnoutBelow() && p.mood !== 'away'),
     stage: { prop: 'mug_pile', anchor: 'subjectDesk' },
     title: 'Even founders run out',
     text: '{name} answered an email at 3am, then another at 4am, then stared at a wall until 6. They say they are fine.',

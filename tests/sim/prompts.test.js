@@ -65,6 +65,29 @@ describe('issue #16: Yak reply prompts', () => {
     }
   });
 
+  it('at the calmer pace somebody asks what the work is for before the office sends them home', () => {
+    const keep = B.pace.enabled;
+    const asks = (on, over) => {
+      B.pace.enabled = on;
+      const s = strained(1);
+      for (const p of s.staff) p.strain = 0;
+      const who = s.staff.filter((p) => !p.founder)[2];
+      Object.assign(who, over);
+      for (let i = 0; i < 40; i++, s.week++) weekOf(s);
+      const asked = s.flags.promptHistory?.coasting_check ?? [];
+      for (const h of asked) expect(h.posterId).toBe(who.id);
+      return asked.length > 0;
+    };
+    try {
+      const { speaksUpBelow } = B.pace.chores;
+      expect([asks(true, { meaning: speaksUpBelow - 1 }), asks(false, { meaning: speaksUpBelow - 1 })]).toEqual([true, false]);
+      expect([asks(true, { meaning: speaksUpBelow }), asks(false, { meaning: speaksUpBelow })]).toEqual([false, false]);
+      const coasting = { meaning: 30, mood: 'coasting' };
+      expect([asks(true, coasting), asks(false, coasting)]).toEqual([true, true]);
+      expect(asks(true, { meaning: 30, mood: 'away' })).toBe(false);
+    } finally { B.pace.enabled = keep; }
+  });
+
   it('a worn-out teammate posts a prompt with the contract shape, one at a time', () => {
     const s = strained(1);
     const ev = openOne(s);

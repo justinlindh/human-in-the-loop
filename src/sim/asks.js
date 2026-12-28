@@ -48,10 +48,10 @@ const yields = (state, ask) => paceOn() && !!EVENTS[ask.ref.eventId]?.yieldsOnce
 // Asks that can run out: neither emergencies nor ones that need an answer or that nobody has seen.
 export const expirable = (state, ask) => ask.priority !== 'emergency' && !needsAnswer(ask) && !unseen(state, ask);
 
-const FIRST_ERA = /^(era|dotcom)_/;
+const FIRST_ERA = /^(era|dotcom)_|^(lockdown_start|work_policy)$/;
 const FIRST_OFFERS = new Set(['vc_offer', 'mission_statement']);
 const RESULTS = new Set(['four_day_week_review', 'moonshot_result']);
-const FIRST_PLANS = new Set(['work_policy', 'moonshot_pitch']);
+const FIRST_PLANS = new Set(['moonshot_pitch']);
 
 // Where a question stands in the line under B.pace, lowest first; null for an emergency and with B.pace off, which
 // keep the usual order. The first rule that fits decides. smallDue: it is a small question's turn. The attention clock
@@ -70,17 +70,19 @@ export function askRank(state, ask, smallDue) {
   if (ask.priority === 'low' && !must) return !smallDue ? 2 : fresh ? 0.5 : 0.55;
   if (LAPSING.has(id)) return fresh ? 0.466 : 0.525;
   if (yields(state, ask)) return 1;
+  if (fresh && id === 'renewal_offer' && waited >= turns.renewal) return 0.4645;
   if (id === 'renewal_offer') return waited >= turns.renewal ? 0.468 : 0.525;
   if (ev?.holdsWork) return 0.45;
   if (fresh && FIRST_ERA.test(id)) return 0.46;
   if (fresh && FIRST_OFFERS.has(id)) return 0.463;
-  if (fresh && id === 'ai_summit_panel') return 0.515;
   if (fresh && id === 'ceo_replace_support' && !must && sinceDraw >= turns.draw) return 0.4695;
   if (RESULTS.has(id)) return 0.464;
-  if (fresh && memorable && ev.eras) return 0.465;
+  if (fresh && memorable && (ev.eras || isDated(ask))) return 0.465;
+  if (fresh && isDated(ask) && !must && sinceDraw >= turns.dated) return 0.4655;
+  if (fresh && memorable && waited >= turns.must) return 0.4665;
   if (fresh && FIRST_PLANS.has(id) && waited >= turns.must) return 0.467;
-  if (fresh && isDated(ask) && !must && sinceDraw >= turns.dated) return 0.469;
   if (must && DANGER.has(id)) return 0.5;
+  if (fresh && must && !memorable && waited >= turns.long) return 0.4675;
   if (must && !memorable) {
     if (waited >= (fresh ? turns.must : turns.known[1])) return 0.51;
     if (!fresh && waited >= turns.known[0]) return 0.53;
