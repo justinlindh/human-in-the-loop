@@ -724,9 +724,9 @@ export const ITEMS = [
   // decision comes from the event index, the game's own tick raises it, the camera follows the prop,
   // and the card is held about 5 s before its choice is made by key.
   // The dog is asked for in Yak: the clip shows the question, says yes there, then folds Yak away and
-  // follows the dog.
+  // follows the dog until it has reached somebody and been petted.
   {
-    id: 'moment-dog', title: 'Staged moment: a dog joins the office', query: 'seed=1&speed=1', moment: 'pet_request', pre: true, seconds: 32, warmup: 0.5, audio: true,
+    id: 'moment-dog', title: 'Staged moment: a dog joins the office', query: 'seed=1&speed=1', moment: 'pet_request', pre: true, seconds: 45, warmup: 0.5, audio: true,
     // The panel is drawn larger, so the question reads in a 720p clip.
     setup: `(() => { ${YAK_ONLY}; document.head.append(Object.assign(document.createElement('style'), { textContent: '#ui .chat.yak { scale: 1.5; transform-origin: bottom left; }' })); })()`,
     actions: [
@@ -748,10 +748,13 @@ export const ITEMS = [
         yes.click();
       })()` },
       { at: 17, js: "document.head.append(Object.assign(document.createElement('style'), { textContent: '#ui .chat, #ui .hud-yak { display: none !important; }' }))" },
-      ...FOLLOW(`() => { const d = window.__hitlRender.pets.peek().find((q) => q.species === 'dog'); return d ? { x: d.pos[0], z: d.pos[1] } : null; }`, 3, 17, 32),
+      ...FOLLOW(`() => { const d = window.__hitlRender.pets.peek().find((q) => q.species === 'dog'); return d ? { x: d.pos[0], z: d.pos[1] } : null; }`, 3, 17, 45),
+      MUST(36.5, "window.__hitlRender.pets.peek().some((q) => q.species === 'dog' && q.plan === 'visit' && q.path === 0)", 'the dog has not reached anybody'),
+      MUST(41, "window.__hitlRender.pets.peek().some((q) => q.species === 'dog' && q.plan === 'petted')", 'nobody is petting the dog'),
+      ...CAMLOG(45),
     ],
     screenshots: [14],
-    out: [{ path: 'moments/dog.mp4', size: '1280x720', from: 11, seconds: 20, loop: 'none' }],
+    out: [{ path: 'moments/dog.mp4', size: '1280x720', from: 11, seconds: 33, loop: 'none' }],
     publish: true,
   },
 
