@@ -133,6 +133,8 @@ export const CUES = {
   'sfx.scene_treehouse_cheer': { bus: 'voice', files: ['sfx/cheer_whoo'], gain: 0.84, priority: 8, delivered: true },
   'sfx.scene_heart': { bus: 'sfx', files: ['sfx/scene_heart'], gain: 1.25, priority: 8, delivered: true },
   'sfx.scene_heart_cheer': { bus: 'voice', files: ['sfx/cheer_whoo'], gain: 0.74, priority: 8, delivered: true },
+  'sfx.scene_lighthouse': { bus: 'sfx', files: ['sfx/scene_lighthouse'], gain: 1.25, priority: 8, delivered: true },
+  'sfx.scene_lighthouse_cheer': { bus: 'voice', files: ['sfx/scene_lighthouse_cheer'], gain: 1.18, priority: 8, delivered: true },
   // The rocket's, one cue a sound.
   'sfx.rocket_press': { bus: 'sfx', files: ['sfx/launch_press'], gain: 0.69, priority: 8, delivered: true },
   'sfx.rocket_beep': { bus: 'sfx', files: ['sfx/rocket_beep'], priority: 8, delivered: true },
@@ -213,11 +215,15 @@ export const SCENE_CUES = {
     ['step', -0.05, 'sfx.scene_heart'],
     ['cheer', 0.05, 'sfx.scene_heart_cheer'],
   ],
+  trust: [
+    ['clap', 0, 'sfx.scene_lighthouse'],
+    ['cheer', 0, 'sfx.scene_lighthouse_cheer'],
+  ],
 };
 // A step's cheers. A person takes the recording of their voice set that their variant picks, or the set's other
 // one when that has been used for this step; with both used they cheer in silence, so no recording is heard
 // twice in one cheer. `unseen`: the gain of a step played out of the picture, and of its cheers.
-export const STEP_CHEER = { unseen: 0.4,ids: { fem: ['sfx.step_cheer_fem_1', 'sfx.step_cheer_fem_2'], masc: ['sfx.step_cheer_masc_1', 'sfx.step_cheer_masc_2'] } };
+export const STEP_CHEER = { unseen: 0.4, ids: { fem: ['sfx.step_cheer_fem_1', 'sfx.step_cheer_fem_2'], masc: ['sfx.step_cheer_masc_1', 'sfx.step_cheer_masc_2'] } };
 // How much before its announced length a filmed launch can end and still count as having run through.
 export const LAUNCH_END_SLACK_S = 0.25;
 // The launch sting answers the button press this long after it, so the press is heard on its own.

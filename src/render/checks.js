@@ -3228,7 +3228,7 @@ export async function runAmbitionChecks(R, S, { id = 'growth', dt = 1 / 30 } = {
 
 // The treehouse in each of the four views, with the close camera and without, and then in a company of five. At
 // the end as many heads look out as there are people for, and the founder's on top; none of them is to be seen
-// anywhere else in the office meanwhile, nor the founder once the house creaks; whoever watches stands in no
+// anywhere else in the office once their head is out, nor the founder once the house creaks; whoever watches stands in no
 // furniture, nor in the tree; the close camera goes through nothing; and once the ending is answered everybody
 // is back and nothing of it is left.
 export async function runTreeChecks(R, S, { dt = 1 / 30, few = 5 } = {}) {
@@ -3243,6 +3243,7 @@ export async function runTreeChecks(R, S, { dt = 1 / 30, few = 5 } = {}) {
     await setupAmbition(R, S, { id: 'people', close });
     const out = { frames: 0, inside: 0, piece: 0, through: null, twice: null, by: null }, { targets, drawn } = inTheWay(R), box = new THREE.Box3();
     const worst = (key, value, who) => { if (value > out[key]) { out[key] = value; if (value >= 0.01) out.by = who; } };
+    const inside = new Set();   // the extras who have looked out of the house
     let watchers = [], star = null, extras = 0, jumped = false;
     for (let i = 0; i < 30 * 110 && R.ambition.debug.phase !== 'settled' && R.ambition.wanted; i++) {
       frame();
@@ -3250,7 +3251,8 @@ export async function runTreeChecks(R, S, { dt = 1 / 30, few = 5 } = {}) {
       if (d.phase !== 'play' && d.phase !== 'settled') continue;
       out.frames++;
       watchers = R.ambition.cast.filter((c) => c.role === 'watcher'); star = R.ambition.cast.find((c) => c.role === 'star').id; extras = R.ambition.extras.length;
-      for (const r of R.ambition.extras) if (seen(r.id)) out.twice ??= `${r.id} at ${d.t.toFixed(2)} s`;
+      for (const { who } of R.ambition.scene.heads) if (who !== 'top') inside.add(who);
+      R.ambition.extras.forEach((r, i) => { if (inside.has(i) && seen(r.id)) out.twice ??= `${r.id} at ${d.t.toFixed(2)} s`; });
       if (d.t > TREE_BEATS.creak + dt && seen(star)) out.twice ??= `the founder at ${d.t.toFixed(2)} s`;
       if (R.swoop.active) {
         R.swoop.camera.getWorldPosition(pos);

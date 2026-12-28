@@ -58,8 +58,9 @@ export const HEART_SHOT = {
 };
 
 // The treehouse: everybody at its foot looks up, a head comes out of a window, soon there are many, the
-// house creaks and sags, nobody moves, the founder comes out on top, and everybody cheers.
-export const TREE_BEATS = { look: 0.9, first: 1.55, many: 3.2, creak: 4.42, hush: 5.15, top: 5.95, cheer: 6.5, settled: 7.9 };
+// house creaks and sags, nobody moves, the founder comes out on top, and everybody cheers. leap: seen from
+// overhead, where nothing hides how they got there, the founder jumps in over the roof, and that makes it creak.
+export const TREE_BEATS = { look: 0.9, first: 1.55, many: 3.2, leap: 3.76, creak: 4.42, hush: 5.15, top: 5.95, cheer: 6.5, settled: 7.9 };
 // When each head comes out, faster and faster.
 export const TREE_POPS = [1.45, 2.2, 2.7, 3.1, 3.42, 3.68, 3.9, 4.08, 4.24];
 

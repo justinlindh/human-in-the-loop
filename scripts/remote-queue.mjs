@@ -98,6 +98,13 @@ export function hungShards(jobs, at = Date.now(), after = 6 * 60000) {
     && j.steps?.length && !j.steps.some((s) => /^play$|remote-balance\.mjs ci shard/.test(s.name) && ['in_progress', 'completed'].includes(s.status)));
 }
 
+// The plan and join jobs that have sat `after` ms in one step other than their own command: these do
+// seconds of work around it, so such a step is hung.
+export function stuckJobs(jobs, at = Date.now(), after = 3 * 60000) {
+  return jobs.filter((j) => (j.name === 'plan' || j.name === 'join') && j.status === 'in_progress'
+    && j.steps?.some((s) => s.status === 'in_progress' && !/remote-balance\.mjs ci (plan|join)/.test(s.name) && at - Date.parse(s.startedAt) >= after));
+}
+
 // The playing jobs far past the longest of the finished ones, as { name, mins, longest } in minutes.
 export function slowShards(jobs, at = Date.now()) {
   const play = jobs.filter((j) => j.name.startsWith('play'));

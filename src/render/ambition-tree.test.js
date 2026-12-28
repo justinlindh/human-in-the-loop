@@ -124,11 +124,11 @@ function play() {
     const model = getModel('ambition_tree'), parts = {};
     model.traverse((o) => { if (o.name) parts[o.name] = o; });
     const scene = createTreeScene({ parent: R.scene, copy: (r) => createCharacter(r.staff.appearance, ROLE_COLORS[r.staff.role], { role: r.staff.role, seed: r.id }) });
-    const run = { t: 0, at: { x: 0, z: 0, yaw: house }, parts, yaw, flip: 1, star: rec(S.staff[0]), watchers: [], extras: S.staff.slice(first, first + 9).map(rec), done: {}, hidden: 0, say() {}, beat() {}, cheer() {}, openUp() {}, burst() {}, point: () => ({ x: 0, z: 0 }), hide() { run.hidden++; } };
+    const run = { t: 0, at: { x: 0, z: 0, yaw: house }, parts, yaw, flip: 1, star: rec(S.staff[0]), watchers: [], extras: S.staff.slice(first, first + 9).map(rec), done: {}, filmed: true, away: new Set(), say() {}, beat() {}, cheer() {}, openUp() {}, burst() {}, point: () => ({ x: 0, z: 0 }), hide(r) { run.away.add(r); } };
     scene.start(run);
     const to = (t) => { while (run.t < t) { run.t += 1 / 30; scene.step(run, 1 / 30); } };
     const one = { yaw, early: 0, touch: 0, who: null, wood: 0 };
-    to(1.2); one.early = scene.heads.length;
+    to(1.2); one.early = scene.heads.length + run.away.size;
     for (const t of [4.3, 5.6, 6.4, 7.5]) {
       to(t);
       const heads = scene.heads.map((h) => ({ who: h.who, p: points(h.root) }));
@@ -146,7 +146,7 @@ function play() {
         }
       }
     }
-    one.hidden = run.hidden;
+    one.hidden = run.away.size;
     out.runs.push(one);
     scene.end(run);
     one.left = (() => { let n = 0; R.scene.traverse((o) => { if (o.name === 'ambition_heads') n++; }); return n; })();
@@ -170,7 +170,7 @@ describe('the heads in the house', () => {
   }, 180000);
 
   it('are nine, and the founder on top in the end', () => {
-    for (const q of runs) expect(q).toMatchObject({ early: 0, 4.3: 9, 5.6: 9, 6.4: 10, 7.5: 10, skipped: 10, hidden: 1, left: 0 });
+    for (const q of runs) expect(q).toMatchObject({ early: 0, 4.3: 9, 5.6: 9, 6.4: 10, 7.5: 10, skipped: 10, hidden: 10, left: 0 });
     for (const q of runs) expect(q.top, 'the founder is above everybody').toBeGreaterThan(0.1);
   });
   it('are not in each other, hair and all, nor in the wood of a window', () => {

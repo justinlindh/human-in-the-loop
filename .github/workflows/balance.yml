@@ -29,6 +29,7 @@ env:
 jobs:
   plan:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
     steps:
@@ -69,10 +70,13 @@ jobs:
           name: part-${{ matrix.shard }}
           path: ${{ runner.temp }}/parts
           retention-days: 3
+          # A restarted shard may have uploaded before it was cancelled.
+          overwrite: true
 
   join:
     needs: [plan, play]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -92,3 +96,4 @@ jobs:
           name: result
           path: ${{ runner.temp }}/result
           retention-days: 14
+          overwrite: true
