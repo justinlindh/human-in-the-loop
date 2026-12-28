@@ -20,7 +20,7 @@ import { boxRevenue } from '../../sim/boxed.js';
 import { needsSignals } from '../../sim/needs.js';
 import { clockHeld } from '../../sim/clock.js';
 import { capacityOf } from '../content.js';
-import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, menuFor, beforeFirstProduct, firstWeekRows, arrived, menuHidden } from './model.js';
+import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, menuFor, beforeFirstProduct, firstWeekRows, arrived, menuHidden, nothingSaid } from './model.js';
 import { createTips } from './tips.js';
 import { createFigureTips } from './figureTips.js';
 import { goNeed } from '../needs.js';
@@ -181,14 +181,16 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     const small = root.dataset.size === 'phone' ? openSmall(getState())[0] : null;
     if (small) showPrompt(small.id); else showChat();
   };
-  const yakKey = h('button.hud-btn.hud-yakkey', { type: 'button', hidden: true, 'data-occludes': '', onclick: openChat }, yakPic, unreadKey);
+  const yakKey = h('button.hud-btn.hud-yakkey', { type: 'button', 'data-occludes': '', onclick: openChat }, yakPic, unreadKey);
   const chrome = createChatChrome({ yak, key: yakKey, keyPic: yakPic, mascot: (size) => img('yak', size, 'hud-mascot'), onReply: () => showChat() });
   const smallAsk = createSmallQuestion({
     answer: (id, i) => ui.answerPrompt(id, i),
     shown: (id) => ui.promptShown(id),
     secondsLeft: (id) => controls.openLeft?.('prompt', id) ?? null,
   });
-  yak.append(chrome.head, smallAsk.el, chatList, unreadBox);
+  const hush = h('div.hud-lines.hud-hush', { hidden: true, text: 'Nobody has said anything yet.' });
+  const replyKey = chrome.head.querySelector('button');
+  yak.append(chrome.head, smallAsk.el, chatList, hush, unreadBox);
 
   // An upright phone's sheet hides the needs list, so one line keeps the danger in sight.
   const redline = h('div.hud-redline', { hidden: true });
@@ -464,9 +466,10 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     const seen = seenYet.get(s) ?? seenYet.set(s, new Set()).get(s);
     for (const [k, yes] of Object.entries(here)) if (yes) seen.add(k);
     setHidden(incomeStat, !seen.has('income'));
-    // News that was worth keeping, and a chat the player opened, are never held back.
-    toggleClass(yak, 'hud-notyet', !seen.has('chat') && !layer.classList.contains('hud-chat') && !yak.querySelector('.hud-kept'));
-    setHidden(yakKey, !seen.has('chat') && !yak.querySelector('.hud-kept'));
+    // A chat nobody has written in says so, and offers no reply.
+    const silent = nothingSaid(s) && !chatList.childElementCount;
+    setHidden(hush, !silent);
+    setHidden(replyKey, silent);
     if (layer.classList.contains('hud-chat') || yakLevel() === 'off') unread = 0;
     for (const badge of [unreadKey, unreadBox]) { setHidden(badge, !unread); setText(badge, unread > 99 ? '99+' : unread); }
     for (const [m, part, key] of meters) {
@@ -591,8 +594,13 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
       for (const m of MENUS) toggleClass(items[m.id], 'hud-pointed', tips.menu === m.id);
       // It sits just above the menu bar, wherever this size puts that.
       // Where the chat stands in the tip's way (an upright phone, or a small window), the tip goes above the chat.
+      // A low window has no room up there, so the chat narrows to stand beside the tip.
+      yak.style.maxWidth = '';
       if (!tips.el.hidden) {
-        const tip = tips.el.getBoundingClientRect(), box = yak.offsetHeight ? yak.getBoundingClientRect() : null;
+        const tip = tips.el.getBoundingClientRect();
+        const room = tip.left - yak.getBoundingClientRect().left - 8;
+        if (innerHeight <= 500 && room >= 220) yak.style.maxWidth = `${room}px`;
+        const box = yak.offsetHeight ? yak.getBoundingClientRect() : null;
         const under = box && box.left < tip.right && box.right > tip.left;
         const floor = under ? Math.min(menu.offsetTop, yak.offsetTop) : menu.offsetTop;
         tips.el.style.bottom = `${root.offsetHeight - (calm.on ? Math.min(floor, menu.offsetTop - 52) : floor) + 10}px`;

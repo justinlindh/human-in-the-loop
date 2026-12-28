@@ -108,22 +108,16 @@ describe("a choice's hint", () => {
 });
 
 describe('what the screen shows yet', () => {
-  it('holds income, brand, chat and the two risk meters back from a new company', () => {
-    expect(arrived(createGame({ seed: 3 }))).toEqual({ income: false, brand: false, chat: false, ik: false, debt: false });
+  it('holds income, brand and the two risk meters back from a new company', () => {
+    expect(arrived(createGame({ seed: 3 }))).toEqual({ income: false, brand: false, ik: false, debt: false });
   });
 
   it('brings each in with what makes it matter', () => {
     const s = createGame({ seed: 3 });
     s.stats.launches = 1;
-    expect(arrived(s)).toMatchObject({ income: true, brand: true, chat: true, ik: false, debt: false });
+    expect(arrived(s)).toMatchObject({ income: true, brand: true, ik: false, debt: false });
     s.stats.incidents = 1;
     expect(arrived(s)).toMatchObject({ ik: true, debt: true });
-  });
-
-  it('brings the chat in with its first message, before anything has shipped', () => {
-    const s = createGame({ seed: 3 });
-    s.chatLog.push({ id: 'm1', week: 1, channel: 'general', from: 'Jules', text: 'Morning.' });
-    expect(arrived(s)).toMatchObject({ income: false, brand: false, chat: true });
   });
 
   it('holds the risk meters back on a start founded with Ops open', () => {
@@ -135,7 +129,7 @@ describe('what the screen shows yet', () => {
     s.comprehensionDebt = 45;
     s.institutionalKnowledge = 20;
     s.chatPrompts = [{ id: 'q', resolved: false }];
-    expect(arrived(s)).toMatchObject({ ik: true, debt: true, chat: true });
+    expect(arrived(s)).toMatchObject({ ik: true, debt: true });
   });
 });
 
