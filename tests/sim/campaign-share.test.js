@@ -1,8 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { B } from '../../src/sim/balance.js';
 import { campaignBrandShare, dispatch, tick } from '../../src/sim/index.js';
-import { campaignWeek } from '../../src/sim/audience.js';
-import { game, addStaff, snapshot } from './helpers.js';
+import { campaignWeek, releaseToAudience } from '../../src/sim/audience.js';
+import { marketingSystem } from '../../src/sim/marketing.js';
+import { makeCtx } from '../../src/sim/registry.js';
+import { game, addProduct, addStaff, snapshot } from './helpers.js';
 
 const { enabled } = B.audience;
 beforeEach(() => { B.audience.enabled = true; });
@@ -79,5 +81,72 @@ describe('campaignBrandShare', () => {
     expect(campaignBrandShare(s, p)).toBe(0.5);
     s.campaigns = s.campaigns.slice(-1);
     expect(campaignBrandShare(s, p)).toBe(null);
+  });
+});
+
+describe('what a launch campaign has brought', () => {
+  // The brand and hype a game has more of after this week than the same game without these campaigns, before they fade.
+  const worth = (s, p, ids) => {
+    const without = structuredClone(s);
+    without.campaigns = without.campaigns.filter((c) => !ids.includes(c.id));
+    const now = structuredClone(s);
+    for (const x of [without, now]) marketingSystem(makeCtx(x));
+    const hype = (x) => x.products.find((q) => q.id === p.id).hype / (1 - B.hypeDecay);
+    return { brand: (now.brand - without.brand) / (1 - B.brandDecayRate), hype: hype(now) - hype(without) };
+  };
+
+  it('adds up what the company really gained, by the product\'s health, and stays when it ends', () => {
+    const { s, p } = launched(90);
+    expect(p.audienceFit.brought).toEqual({ brand: expect.any(Number), hype: expect.any(Number) });
+    const [{ id }] = s.campaigns;
+    for (const [health, share] of [[90, 1], [40, 0.5], [10, 0]]) {
+      p.health = health;
+      const before = { ...p.audienceFit.brought };
+      const real = worth(s, p, [id]);
+      marketingSystem(makeCtx(s));
+      expect(p.audienceFit.brought.brand - before.brand).toBeCloseTo(real.brand, 6);
+      expect(p.audienceFit.brought.hype - before.hype).toBeCloseTo(real.hype, 6);
+      expect(real.brand > 0.01).toBe(share > 0);
+    }
+    for (let i = 0; i < 40; i++) week(s);
+    expect(s.campaigns).toEqual([]);
+    const { brought } = p.audienceFit;
+    const kept = { ...brought };
+    expect(kept.brand).toBeGreaterThan(0);
+    week(s);
+    expect(p.audienceFit.brought).toEqual(kept);
+  });
+
+  it('counts nothing that didn\'t fit under 100', () => {
+    const { s, p } = launched(90);
+    const before = { ...p.audienceFit.brought };
+    Object.assign(s, { brand: 100 });
+    p.hype = 100;
+    marketingSystem(makeCtx(s));
+    expect(p.audienceFit.brought).toEqual(before);
+  });
+
+  it('starts again with an update\'s own campaign, and the one before stays in the record', () => {
+    const { s, p } = launched(90);
+    week(s);
+    const launch = { ...p.audienceFit.brought };
+    release(s, { kind: 'update', productId: p.id });
+    const { brought } = p.audienceFit;
+    expect(brought.hype).toBeGreaterThan(0);
+    expect(brought.hype).toBeLessThan(launch.hype);
+    expect(p.release.before.audienceFit.brought.hype).toBeGreaterThanOrEqual(launch.hype);
+    const old = p.release.before.audienceFit.brought.hype;
+    week(s);
+    expect(p.release.before.audienceFit.brought.hype).toBe(old);
+  });
+
+  it('is null when the cash was short and no campaign ran', () => {
+    const s = game(1);
+    const p = addProduct(s, { audience: 'fans', launchedWeek: s.week });
+    s.cash = 10;
+    releaseToAudience(s, p, { first: true, price: 5000 });
+    expect(p.audienceFit).toMatchObject({ campaign: 'noCash', brought: null });
+    marketingSystem(makeCtx(s));
+    expect(p.audienceFit.brought).toBe(null);
   });
 });

@@ -352,6 +352,20 @@ const SPECS = {
       share('filmFace', 'face within 75 deg of the close camera', (x) => (x.film?.faceCam ?? 180) <= 75, 0.8),
     ] }],
   ])),
+  // The treehouse: the founder looks up at it from beside the windows, and whoever watches cheers at the end.
+  // The heads in it are measured in src/render/ambition-tree.test.js.
+  'ambition.tree_look': { moment: 'ambition', scenario: 'ambition_tree', beat: 'heads', role: 'star', rules: [
+    filmed,
+    share('atTree', 'face within 45 deg of the tree', (x) => x.targetAngle <= 45, 0.9),
+    share('framed', 'some of them in the picture', (x) => (x.film?.framed ?? 0) >= 0.2, 0.8),
+  ] },
+  'ambition.tree_crowd': { moment: 'ambition', scenario: 'ambition_tree', beat: 'cheer', role: 'watcher', rules: [
+    filmed,
+    share('celebrating', 'both arms up', (x) => x.anim === 'celebrate', 0.95),
+    share('beaming', 'a beaming face', (x) => x.face === 'beaming', 0.95),
+    share('filmFace', 'face within 75 deg of the close camera', (x) => (x.film?.faceCam ?? 180) <= 75, 0.8),
+    share('filmVisible', 'body >= 50% unblocked from the close camera, past the others', (x) => (x.film?.visible ?? 0) >= 0.5, 0.6),
+  ] },
   // The same without the close camera: turned to the player's own view.
   ...Object.fromEntries([['ambition_calm', ''], ['ambition_heart_calm', '_heart']].flatMap(([scenario, tag]) => [
     [`ambition.calm${tag}`, { moment: 'ambition', scenario, beat: 'cheer', role: 'star', rules: [
@@ -521,6 +535,20 @@ const SPECS = {
     share('celebrating', 'cheers throughout the beat', (x) => x.anim === 'celebrate', 0.9),
     share('armsUp', 'both hands up level with the eyes, within 0.12 m (typing hands sit 0.34 m below)', (x) => Math.min(x.handsRel[0][1], x.handsRel[1][1]) > -0.12, 0.8),
   ] },
+  // A step of what the company is for: whoever is near looks at the piece as it grows, then cheers with
+  // their face and both arms toward the player, from beside their chair or where they stopped.
+  ...Object.fromEntries(['ambition_step', 'ambition_step_hq'].flatMap((scenario) => ['seated', 'standing'].flatMap((role) => {
+    const who = { moment: 'ambition_step', scenario, role };
+    return [[`${scenario}.${role}_look`, { ...who, beat: 'look', rules: [
+      share('atThePiece', 'face within 45 deg of the piece before the look ends', (x) => x.targetAngle <= 45, 0.4),
+      share('visible', 'body >= 50% unblocked', (x) => x.visible >= 0.5, 0.8),
+    ] }], [`${scenario}.${role}`, { ...who, beat: 'cheer', rules: [
+      share('celebrating', 'cheers throughout the beat', (x) => x.anim === 'celebrate', 0.9),
+      share('armsUp', 'both hands up level with the eyes, within 0.12 m (typing hands sit 0.34 m below)', (x) => Math.min(x.handsRel[0][1], x.handsRel[1][1]) > -0.12, 0.8),
+      share('facingCamera', 'face within 60 deg of the camera', (x) => x.faceCam <= 60, 0.8),
+      share('visible', 'body >= 50% unblocked', (x) => x.visible >= 0.5, 0.8),
+    ] }]];
+  }))),
   'pet.turn': { moment: 'pet', beat: 'turn', role: 'dog', rules: [
     share('upright', 'stand upright before reaching', x => x.anim === 'idle', 1),
     share('petVisible', 'pet >= 60% unblocked', x => x.petVisible >= 0.6, 0.9), noFade,
@@ -827,8 +855,11 @@ const SCENARIOS = {
   // The giant check for the first $1M month (million.js): they walk to their place first.
   million: { query: 'mock=floor', patch: {}, seconds: 22, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupMillion(R, S)" },
   million_hq: { moment: 'million', query: 'mock=hq', patch: {}, seconds: 22, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupMillion(R, S)" },
+  // One of the earlier steps of what the company is for (ambition-step.js): the nearest few cheer beside the piece, with no scene.
+  ...Object.fromEntries([['ambition_step', 'floor'], ['ambition_step_hq', 'hq']].map(([id, mock]) => [id, { moment: 'ambition_step', query: `mock=${mock}`, patch: {}, seconds: 8, setup: "window.__advance(120); await (await import('/src/render/checks.js')).setupAmbitionStep(R, S, { passer: true })" }])),
   // The closing scenes of what the company is for (ambition-scene.js), filmed close and from above.
   ...Object.fromEntries([['ambition', 'growth'], ['ambition_heart', 'craft'], ['ambition_light', 'trust']].flatMap(([name, what]) => [['', 'floor', true], ['_hq', 'hq', true], ['_calm', 'hq', false]].map(([tag, mock, close]) => [`${name}${tag}`, { moment: 'ambition', query: `mock=${mock}`, patch: {}, seconds: 30, setup: `window.__advance(120); await (await import('/src/render/checks.js')).setupAmbition(R, S, { id: '${what}', close: ${close} })` }]))),
+  ambition_tree: { moment: 'ambition', query: 'mock=hq', patch: {}, seconds: 30, setup: "window.__advance(120); await (await import('/src/render/checks.js')).setupAmbition(R, S, { id: 'people' })" },
   // Promotions, career paths and legends at their own desk (growth-scene.js).
   growth_path: { moment: 'growth_scene', query: 'mock=floor', patch: {}, seconds: 9, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupGrowthScene(R, S)" },
   growth_legend: { moment: 'growth_scene', query: 'mock=floor', patch: {}, seconds: 10, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupGrowthScene(R, S, { kind: 'legend', nth: 1 })" },
@@ -1015,11 +1046,11 @@ const runHost = (task) => new Promise((resolve) => {
   let got = null, err = '';
   p.stderr.on('data', (d) => { err += d; });
   p.on('message', (m) => { got = m; for (const f of m.loaded ?? []) loadedByHosts.add(f); });
-  p.on('exit', (code, signal) => {
+  p.on('close', (code, signal) => {
     hosts.delete(p);
     const error = got?.error ?? `stage host exited ${code ?? signal}: ${err.trim().split('\n').slice(-3).join(' | ')}`;
     const result = got?.ok ? { res: got.res, errors: got.errors } : { res: { actors: [], samples: [], spots: {} }, errors: [error] };
-    resolve({ replied: !!got, signal, error, result });
+    resolve({ replied: !!got, signal, error, stderr: err, result });
   });
   p.send({ query: SCENARIOS[task.scenario].query, era: SCENARIOS[task.scenario].era ?? null, args: stageArgs(task) });
 });

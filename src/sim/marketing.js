@@ -80,10 +80,10 @@ function brandMaker(state) {
 }
 
 // The brand the running campaigns bring this week, before it fades.
-export const campaignBrand = (state) => brandMaker(state)(sum(state.campaigns, (c) => weekOf(c).brand));
+export const campaignBrand = (state) => brandMaker(state)(sum(state.campaigns, (c) => weekOf(c, findProduct(state, c.productId)).brand));
 
-// What a running campaign brings this week, before the marketers.
-const weekOf = (c) => (c.audience ? campaignWeek(c) : CHANNELS[c.channel]);
+// What a running campaign brings this week for its product (null while that is still being built), before the marketers.
+const weekOf = (c, product) => (c.audience ? campaignWeek(c, product) : CHANNELS[c.channel]);
 
 // The product the marketers work on each week, the newest without a campaign of its own, and the hype they add; null
 // when every product has one. The campaign that comes with a release doesn't count as one.
@@ -107,14 +107,17 @@ export function weeklyHype(state, running = state.campaigns) {
 // What the press calls a product whose hype is far above its score: only one built on an AI model can be a wrapper.
 export const hypeJab = (product) => (product.model ? 'just a wrapper' : 'all hype, no product');
 
+// The part of a gain that fits under 100, where brand and hype end.
+const under100 = (now, gain) => Math.max(0, Math.min(gain, 100 - now));
+
 export function marketingSystem(ctx) {
   const { state } = ctx;
   const { marketerMult, autoMult } = campaignMults(state);
   const asBrand = brandMaker(state);
 
   for (const c of state.campaigns) {
-    const week = weekOf(c);
     const product = c.productId ? findProduct(state, c.productId) : null;
+    const week = weekOf(c, product);
     const project = c.projectId ? state.projects.find((j) => j.id === c.projectId) : null;
     if ((product && product.killed) || (!product && !project)) {
       c.weeksLeft = 0;
@@ -123,9 +126,16 @@ export function marketingSystem(ctx) {
       continue;
     }
     const gain = week.hype * marketerMult * autoMult;
+    const brand = asBrand(week.brand);
+    // The campaign of the latest release is the last one in the list; an older one still running brings its share unrecorded.
+    const brought = c.audience && state.campaigns.filter((x) => x.audience && x.productId === c.productId).at(-1) === c ? product?.audienceFit?.brought : null;
+    if (brought) {
+      brought.brand += under100(state.brand, brand);
+      brought.hype += under100(product.hype, gain);
+    }
     if (product) product.hype += gain;
     else project.bankedHype = Math.min(100, project.bankedHype + gain);
-    state.brand += asBrand(week.brand);
+    state.brand += brand;
     c.weeksLeft--;
   }
   state.campaigns = state.campaigns.filter((c) => c.weeksLeft > 0);

@@ -42,6 +42,12 @@ export function pathFrames({ across, toward, turn, aspect, high, side, near }) {
   }
   return frames;
 }
+// When none of those will do, from any side: further away, and with them nearer the picture's left edge, where
+// the card leaves room for a plate on their right. An upright phone has the card along the bottom, so there they
+// stand a little to either side instead. [metres left of the middle, metres further away]
+const WIDER = [[0.75, 0.15], [0.95, 0.3], [1.15, 0.45]];
+const WIDER_UPRIGHT = [[0, 0.25], [0, 0.5], [0.25, 0.3], [-0.25, 0.3], [0.35, 0.5], [-0.35, 0.5]];
+export const widerFrames = ({ upright, near }) => (upright ? WIDER_UPRIGHT : WIDER).map(([side, away]) => ({ side, near: near + away, cut: 0 }));
 
 // Seconds from the start of a career path's scene: up from the desk with the plate held out, then onto
 // the desk with it (`put`), a pause, and the numbers: their work, and their pay when it is known.

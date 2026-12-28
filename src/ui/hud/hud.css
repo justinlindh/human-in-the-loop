@@ -279,6 +279,13 @@
 .hitl.has-hud .moment-cap { z-index: 6; bottom: calc(var(--hud-cap-up, var(--hud-menu-up, 100px)) + 8px); }
 /* A question holds the clock and takes the screen: the caption waits, so it lies over no choice. */
 .hitl.has-hud.hud-asking .moment-cap { visibility: hidden; }
+/* Below the desktop width the caption stands over the chat, so while Skip is up the news is put away: a line
+   arriving then would move Skip out from under the finger. Lines that are waiting to be read keep waiting. */
+.hitl.has-hud.s-spotcap.s-spotcap .hud[data-size="phone"] .hud-yak:not(.hud-small-open) { display: none; }
+.hitl.has-hud.s-spotcap.s-spotcap .hud[data-size="small"] .hud-yak:not(.hud-small-open) .hud-lines { display: none; }
+/* A tip stands where a scene's caption does, so it steps aside and returns once the caption has faded out. */
+.hitl .hud .hud-tip { transition: visibility 0s 0.4s; }
+.hitl.has-hud.s-capshow .hud .hud-tip { visibility: hidden; transition: none; }
 /* A phone's notices stand over the menu and whatever is in the row or news line above it, and over a
    scene's caption while there is one. */
 @media (max-width: 480px), (max-height: 500px) and (pointer: coarse) {
@@ -429,7 +436,7 @@
 .hitl .hud[data-size="small"] .hud-menu { bottom: 8px; left: 8px; transform: none; }
 .hitl .hud[data-size="small"] .hud-yak { left: 8px; bottom: 100px; width: auto; }
 .hitl .hud[data-size="small"] .hud-lines, .hitl .hud[data-size="small"] .hud-mascot { display: none; }
-.hitl .hud[data-size="small"] .hud-yak.hud-fresh .hud-lines { display: flex; width: 300px; min-height: 0; }
+.hitl .hud[data-size="small"] .hud-yak.hud-fresh:not(.hud-small-open) .hud-lines { display: flex; width: 300px; min-height: 0; }
 .hitl .hud[data-size="small"] .hud-yak.hud-fresh .hud-line:not(:last-child) { display: none; }
 .hitl .hud[data-size="small"] .hud-card { right: 8px; bottom: 8px; max-height: calc(100% - 128px); gap: var(--space-2); }
 .hitl .hud[data-size="small"] .hud-asker > :first-child { width: 36px; height: 36px; }
@@ -438,7 +445,13 @@
 
 /* ---------- upright tablet: the bar takes the width and the keys drop below it ---------- */
 /* Full meters and a weekly rate have to fit a 768 px tablet. */
-.hitl .hud.hud-narrow .hud-top { max-width: calc(100% - 16px); column-gap: 2px; padding-right: 2px; }
+.hitl .hud.hud-narrow .hud-top { width: calc(100% - 16px); max-width: calc(100% - 16px); justify-content: space-between; column-gap: 6px; padding-right: 6px; }
+/* The outage card stands on the right under the keys, clear of the needs list on the left. */
+@media (min-width: 481px) and (max-width: 1023px) and (min-height: 501px) and (orientation: portrait) {
+  .hitl.has-hud.s-small.s-small.s-small.s-small .inccard { right: 8px; top: var(--hud-under-keys, 15em); max-height: calc(100% - var(--hud-under-keys, 15em) - 96px); overflow-y: auto; touch-action: pan-y; }
+  /* A notice stops short of the card, also while something is being built. */
+  .hitl.has-hud.s-small.s-small.s-small.s-small.s-small.incident-open .toasts { right: calc(21em + 16px); }
+}
 .hitl .hud.hud-narrow .hud-company { max-width: 6.5em; padding-inline: var(--space-1); }
 .hitl .hud.hud-narrow .hud-mlabel { gap: 2px; }
 .hitl .hud.hud-narrow .hud-time { top: max(92px, var(--hud-bar-foot, 92px)); }
@@ -449,6 +462,16 @@
 .hitl .hud.hud-narrow .hud-stopped { position: absolute; right: calc(100% + 8px); top: 12px; white-space: nowrap; }
 @media (max-width: 699px) {
   .hitl .hud.hud-narrow .hud-stat.hud-s-extra { display: none; }
+}
+@media (max-width: 759px) {
+  .hitl .hud.hud-narrow .hud-company { max-width: 5.5em; }
+}
+/* The narrower tablets give up padding, so the longest figures keep inside the bar. */
+@media (max-width: 830px) {
+  .hitl .hud.hud-narrow .hud-top { column-gap: 4px; padding-right: 4px; }
+  .hitl .hud.hud-narrow .hud-money { padding-inline: var(--space-1); margin-inline: 0; }
+  .hitl .hud.hud-narrow .hud-counter { font-size: var(--text-number-s); padding-inline: var(--space-1); }
+  .hitl .hud.hud-narrow .hud-figrow .hud-runway { white-space: normal; max-width: 7em; line-height: 1.1; }
 }
 
 /* ---------- phone ---------- */

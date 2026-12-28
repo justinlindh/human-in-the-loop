@@ -62,11 +62,11 @@ export async function runGroups({ groups = ENGINE_GROUPS, rig = false, jobs = Ma
     let err = '', got = null;
     p.stderr.on('data', (d) => { err += d; });
     p.on('message', (m) => { got = m; });
-    p.on('exit', (code, signal) => {
+    p.on('close', (code, signal) => {
       running.delete(p);
       const tail = err.split('\n').filter((l) => l && !/^(BVH:|THREE\.WebGLRenderer: scene-engine: unsupported canvas context)/.test(l)).slice(-3).join(' | ');
       const error = `exited ${code ?? signal}${tail ? `: ${tail}` : ''}`;
-      done({ replied: !!got, signal, error, result: got ?? { error } });
+      done({ replied: !!got, signal, error, stderr: err, result: got ?? { error } });
     });
   });
   let next = 0;

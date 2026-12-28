@@ -25,9 +25,10 @@ describe('content pass', () => {
   });
 
   it('a finished campaign ends quietly', () => {
-    const s = game();
+    const s = Object.assign(game(), { officeStage: 2, era: { id: 'consolidation', since: 0 }, cash: 1e9 });
     const p = addProduct(s);
-    dispatch(s, { type: 'runCampaign', channel: 'producthunt', productId: p.id });
+    // The one campaign that lasts a single week.
+    expect(dispatch(s, { type: 'runCampaign', channel: 'big_game_ad', productId: p.id }).ok).toBe(true);
     const c = makeCtx(s);
     marketingSystem(c);
     expect(s.campaigns).toHaveLength(0);

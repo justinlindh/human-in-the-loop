@@ -144,6 +144,7 @@ commit resume; : >"$tmp/fail-beta"
 suite; rc=$?
 [ $rc -eq 1 ] && ! published && [ "$(ran)" = "alpha beta gamma" ] && calls | grep -q -- '--resume --sha' \
   || fail "the first run records a failed step and offers --resume: $rc $(ran) $(cat "$tmp/out")"
+told 'release: not enough earlier runs to say' || fail "the release reports on its step times: $(cat "$tmp/out")"
 rm "$tmp/fail-beta"; resume; rc=$?
 [ $rc -eq 0 ] && published && [ "$(ran)" = beta ] && told 'reused from run .*: alpha gamma' && told 'passed only on a second try: beta (failed in run' \
   || fail "one step failing then passing: only it runs again, and it is named: $rc ran=[$(ran)] $(cat "$tmp/out")"
@@ -311,11 +312,12 @@ judged redfull full 1; judged redfull exits 0; judged redfull balance 0; judged 
 judged band exits 1; grep -q "Error: preinternet balanced: 0 of 400 games against Classic's 196: outside its band" "$tmp/out" || fail "a rate outside its band is red: $(cat "$tmp/out")"
 judged nocounts exits 75; grep -q 'NOT JUDGED' "$tmp/out" || fail "games that are not all there are not judged: $(cat "$tmp/out")"
 judged pass exits 0
-for p in "for balanced, costs" "for sensible, is absorbed" "^(?!.*(for balanced, costs|for sensible, is absorbed))"; do
+for p in "dot-com handoff, for balanced" "dot-com handoff, for sensible" "^(?!.*(dot-com handoff, for balanced|dot-com handoff, for sensible))"; do
   grep -qF "preinternet-runway.full.test.js -t '$p'" "$tmp/remote" || fail "the runway file plays in three parts by name: $p"
 done
 # A renamed test falls to the third part, so the two named ones must still be names in the file.
-grep -q "'balanced', 'costs" "$HERE/../tests/sim/preinternet-runway.full.test.js" && grep -q "'sensible', 'is absorbed" "$HERE/../tests/sim/preinternet-runway.full.test.js" \
+runway_test="$HERE/../tests/sim/preinternet-runway.full.test.js"
+grep -qF "('the dot-com handoff, for %s, " "$runway_test" && grep -qF "['balanced', '" "$runway_test" && grep -qF "['sensible', '" "$runway_test" \
   || fail "the runway handoff tests are no longer named as release-remote.sh splits them"
 for s in classic preinternet; do
   grep -qF "INTERRUPTIONS_START=$s npx vitest run tests/sim/interruptions.full.test.js ;;" "$tmp/remote" || fail "the interruption check plays $s in a shard of its own"

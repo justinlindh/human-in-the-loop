@@ -128,7 +128,12 @@ export const CUES = {
   'sfx.deal_box': { bus: 'sfx', files: ['sfx/deal_box'], cooldown: 30, priority: 3, gain: 0.8, delivered: true },
   // The red button of a filmed launch.
   'sfx.launch_press': { bus: 'sfx', files: ['sfx/launch_press'], cooldown: 1, priority: 8, delivered: true },
-  // The rocket's closing scene (see ROCKET_CUES).
+  // The closing scenes (see SCENE_CUES). A scene's mix is one stereo file, its cheer apart on the voice volume.
+  'sfx.scene_treehouse': { bus: 'sfx', files: ['sfx/scene_treehouse'], gain: 1.25, priority: 8, delivered: true },
+  'sfx.scene_treehouse_cheer': { bus: 'voice', files: ['sfx/cheer_whoo'], gain: 0.84, priority: 8, delivered: true },
+  'sfx.scene_heart': { bus: 'sfx', files: ['sfx/scene_heart'], gain: 1.25, priority: 8, delivered: true },
+  'sfx.scene_heart_cheer': { bus: 'voice', files: ['sfx/cheer_whoo'], gain: 0.74, priority: 8, delivered: true },
+  // The rocket's, one cue a sound.
   'sfx.rocket_press': { bus: 'sfx', files: ['sfx/launch_press'], gain: 0.69, priority: 8, delivered: true },
   'sfx.rocket_beep': { bus: 'sfx', files: ['sfx/rocket_beep'], priority: 8, delivered: true },
   'sfx.rocket_launch': { bus: 'sfx', files: ['sfx/rocket_launch'], priority: 8, delivered: true },
@@ -137,6 +142,13 @@ export const CUES = {
   'sfx.rocket_thud': { bus: 'sfx', files: ['sfx/rocket_thud'], priority: 8, delivered: true },
   'sfx.rocket_popper': { bus: 'sfx', files: ['sfx/rocket_popper'], priority: 8, delivered: true },
   'sfx.rocket_cheer': { bus: 'voice', files: ['sfx/cheer_whoo'], gain: 0.45, priority: 8, delivered: true },
+  // A step toward what the company is for (hitl:ambitionStep, hitl:ambitionCheer): the piece's pop, and one
+  // voice for each person who cheers (see STEP_CHEER).
+  'sfx.step_pop': { bus: 'sfx', files: ['sfx/step_pop'], gain: 1.06, priority: 8, delivered: true },
+  'sfx.step_cheer_fem_1': { bus: 'voice', files: ['sfx/step_cheer_fem_1'], gain: 0.2, priority: 8, delivered: true },
+  'sfx.step_cheer_fem_2': { bus: 'voice', files: ['sfx/step_cheer_fem_2'], gain: 0.2, priority: 8, delivered: true },
+  'sfx.step_cheer_masc_1': { bus: 'voice', files: ['sfx/step_cheer_masc_1'], gain: 0.35, priority: 8, delivered: true },
+  'sfx.step_cheer_masc_2': { bus: 'voice', files: ['sfx/step_cheer_masc_2'], gain: 0.2, priority: 8, delivered: true },
   // The boombox: a button click when the radio goes on or off, a knob turn when the station changes.
   'sfx.radio_click': { bus: 'sfx', files: ['sfx/radio_click'], cooldown: 0.5, priority: 2, gain: 0.8, delivered: true },
   'sfx.radio_tune': { bus: 'sfx', files: ['sfx/radio_tune'], cooldown: 0.5, priority: 2, gain: 0.8, delivered: true },
@@ -176,20 +188,36 @@ export const DEAL_BOX = 'sfx.deal_box';
 // The longest a new office takes from its sim event to landing (a camera swoop on its way there holds it
 // back). A sting that waits for the others (AFTER_STINGERS) allows for it.
 export const OFFICE_LANDING_MAX_S = 3;
-// The rocket's closing scene (hitl:ambitionScene): each sound, the beat of the scene it lands on and
+// The closing scenes (hitl:ambitionScene), by ambition id: each sound, the beat of the scene it lands on and
 // the seconds it leads or trails that beat.
-export const ROCKET_CUES = [
-  ['press', 0, 'sfx.rocket_press'],
-  ['three', 0, 'sfx.rocket_beep'],
-  ['two', 0, 'sfx.rocket_beep'],
-  ['one', 0, 'sfx.rocket_beep'],
-  ['fire', 0, 'sfx.rocket_launch'],
-  ['tight', -0.05, 'sfx.rocket_cable'],
-  ['out', -0.03, 'sfx.rocket_powerdown'],
-  ['land', 0, 'sfx.rocket_thud'],
-  ['cheer', 0, 'sfx.rocket_popper'],
-  ['cheer', 0.05, 'sfx.rocket_cheer'],
-];
+export const SCENE_CUES = {
+  growth: [
+    ['press', 0, 'sfx.rocket_press'],
+    ['three', 0, 'sfx.rocket_beep'],
+    ['two', 0, 'sfx.rocket_beep'],
+    ['one', 0, 'sfx.rocket_beep'],
+    ['fire', 0, 'sfx.rocket_launch'],
+    ['tight', -0.05, 'sfx.rocket_cable'],
+    ['out', -0.03, 'sfx.rocket_powerdown'],
+    ['land', 0, 'sfx.rocket_thud'],
+    ['cheer', 0, 'sfx.rocket_popper'],
+    ['cheer', 0.05, 'sfx.rocket_cheer'],
+  ],
+  people: [
+    // The mix starts with the first face, which pops out just ahead of the `first` beat.
+    ['first', -0.1, 'sfx.scene_treehouse'],
+    ['cheer', 0.05, 'sfx.scene_treehouse_cheer'],
+  ],
+  craft: [
+    // The mix starts just ahead of the walk up.
+    ['step', -0.05, 'sfx.scene_heart'],
+    ['cheer', 0.05, 'sfx.scene_heart_cheer'],
+  ],
+};
+// A step's cheers. A person takes the recording of their voice set that their variant picks, or the set's other
+// one when that has been used for this step; with both used they cheer in silence, so no recording is heard
+// twice in one cheer. `unseen`: the gain of a step played out of the picture, and of its cheers.
+export const STEP_CHEER = { unseen: 0.4,ids: { fem: ['sfx.step_cheer_fem_1', 'sfx.step_cheer_fem_2'], masc: ['sfx.step_cheer_masc_1', 'sfx.step_cheer_masc_2'] } };
 // How much before its announced length a filmed launch can end and still count as having run through.
 export const LAUNCH_END_SLACK_S = 0.25;
 // The launch sting answers the button press this long after it, so the press is heard on its own.

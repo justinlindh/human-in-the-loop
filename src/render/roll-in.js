@@ -1,6 +1,6 @@
 // A cart that rolls in from the door for a scene (the waffles, the music night's speakers). It comes by a
 // way clear of furniture (cart-way.js), or pops up in its place where there is none, sets off when it will meet nobody, and turns into its place at the end.
-import { offCart, planCartWay } from './cart-way.js';
+import { offCart } from './cart-way.js';
 
 const { abs, cos, hypot, max, min, sin } = Math;
 const TURN_M = 0.4;
@@ -37,18 +37,16 @@ function line(pts) {
   } };
 }
 
-//   from, to   where it comes in and where it stands; yaw: the way it stands there
+//   way        its way from the door, [{ x, z, yaw }] (cart-way.js), or null when there is none
+//   to, yaw    where it stands, and the way it stands there
 //   half       { x, z }: its half sizes, x along its long side
-//   L, solid   the office's { W, D }, and the furniture's rectangles
-//   standing   [{ x, z }]: where anyone stands or will stand
 //   walkers    [{ x, z, path, speed }]: whoever is on their way somewhere
 //   seconds    how long it takes with nobody in its way
-//   reached    false when it is known that it can't get there (cart-way.js cartReach)
 // x, z and yaw are where it is now, wait how long it stays at the door first, and parked is true once it is
 // there. rolls is false when there is no way but through furniture: it then pops up in its place, and size, its
 // share of its full size, goes from 0 to 1.
-export function rollIn({ from, to, yaw, half, L, solid = [], standing = [], walkers = [], seconds, reached = true }) {
-  const way = reached ? planCartWay({ from, to, yaw, half, L, solid, standing }) : null, rolls = !!way;
+export function rollIn({ way, to, yaw, half, walkers = [], seconds }) {
+  const rolls = !!way;
   const { long, point: pose } = line(way ?? [{ x: to.x, z: to.z, yaw }]), cruise = long / max(0.5, seconds - SETTLE_S);
   const start = () => ({ ...pose(0), s: 0, v: 0, parked: false });
 
