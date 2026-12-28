@@ -29,7 +29,16 @@ case "$1 $2" in
   "run list") if [ -e "$DIR/listed" ] && [ -e "$DIR/tag" ]; then
       printf '[{"databaseId":7,"displayTitle":"balance %s","status":"queued"}]' "$(cat "$DIR/tag")"
     else echo '[]'; fi ;;
-  "run view") echo '{"status":"in_progress","url":"u","jobs":[{"name":"play (0)","status":"in_progress","startedAt":"2020-01-01T00:00:00Z","steps":[{"name":"Run actions/checkout@v7","status":"in_progress"}]}]}' ;;
+  "run cancel") touch "$DIR/cancelled" ;;
+  "run rerun") rm -f "$DIR/cancelled"; echo x >>"$DIR/reruns" ;;
+  "run view") reruns=$(cat "$DIR/reruns" 2>/dev/null | wc -l); attempt=$((reruns + 1))
+    job=\${JOB:-play (0)}
+    if [ -e "$DIR/cancelled" ]; then state='"status":"completed","conclusion":"cancelled"'
+    elif [ "$reruns" -ge "\${HEALS:-99}" ]; then state='"status":"completed","conclusion":"success"'
+    else state='"status":"in_progress"'; fi
+    step='"status":"in_progress","startedAt":"2020-01-01T00:00:00Z"'
+    echo "{$state,\\"url\\":\\"u\\",\\"attempt\\":$attempt,\\"jobs\\":[{\\"name\\":\\"$job\\",\\"startedAt\\":\\"2020-01-01T00:00:00Z\\",\\"status\\":\\"in_progress\\",\\"steps\\":[{\\"name\\":\\"Run actions/checkout@v7\\",$step}]}]}" ;;
+  "run download") while [ $# -gt 0 ]; do [ "$1" = --dir ] && { echo table >"$2/table.txt"; echo 0 >"$2/exit.txt"; }; shift; done ;;
 esac
 `);
 chmodSync(join(root, 'bin/gh'), 0o755);
@@ -49,16 +58,39 @@ async function interrupted(signal, ready, env = {}) {
   return { status: await closed, calls: calls() };
 }
 
-describe('scripts/remote-balance.mjs, a hung shard', () => {
-  it('cancels the run and names the shard when a job never reaches its play step', () => {
+describe('scripts/remote-balance.mjs, a hung job', () => {
+  const fetched = (env = {}) => {
     const dir = join(root, `case${++n}`);
     mkdirSync(join(dir, 'queue'), { recursive: true });
     const r = spawnSync(process.execPath, [join(repo, 'scripts/remote-balance.mjs'), 'exec', '--ref', 'main', '--fetch', '7', '--', 'true'], {
-      encoding: 'utf8', timeout: 60000, env: { ...process.env, PATH: `${join(root, 'bin')}:${process.env.PATH}`, DIR: dir, HITL_REMOTE_QUEUE: join(dir, 'queue') },
+      encoding: 'utf8', timeout: 60000, env: { ...process.env, PATH: `${join(root, 'bin')}:${process.env.PATH}`, DIR: dir, HOME: dir, HITL_REMOTE_QUEUE: join(dir, 'queue'), HITL_REMOTE_POLL_MS: '10', ...env },
     });
-    expect(r.status, r.stderr).toBe(1);
+    const calls = readFileSync(join(dir, 'calls'), 'utf8');
+    return { ...r, calls, restarts: calls.match(/^run rerun 7 --failed$/gm)?.length ?? 0 };
+  };
+
+  it('restarts a hung join and brings the run back', () => {
+    const r = fetched({ JOB: 'join', HEALS: '1' });
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(r.stdout).toContain('join stuck in a setup step');
+    expect(r.stdout).toContain('table');
+    expect(r.stderr).not.toContain('ended cancelled');
+    expect(r.restarts, r.calls).toBe(1);
+  }, 60000);
+
+  it('cancels the run when the join hangs again after two restarts', () => {
+    const r = fetched({ JOB: 'join' });
+    expect(r.status, r.stdout).toBe(1);
+    expect(r.restarts, r.calls).toBe(2);
+    expect(r.stderr).toContain('had a hung job and was cancelled');
+  }, 60000);
+
+  it('restarts a shard that never reaches its play step, then gives the run up', () => {
+    const r = fetched();
+    expect(r.status, r.stdout).toBe(1);
     expect(r.stdout).toContain('play (0) hung before its play step');
-    expect(readFileSync(join(dir, 'calls'), 'utf8')).toContain('run cancel 7');
+    expect(r.restarts, r.calls).toBe(2);
+    expect(r.calls).toContain('run cancel 7');
   }, 60000);
 });
 
