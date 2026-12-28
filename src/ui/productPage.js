@@ -9,6 +9,7 @@ import { fitCard, campaignNow, brandHeld, canPromote } from './audience.js';
 import { releaseBlock } from './releaseStats.js';
 import { ownerLine, productMoney, productTrend, weekMoney } from './panels/yourProducts.js';
 import { assignmentText, projectLabel } from './panels/common.js';
+import { openStartWork } from './panels/startWork.js';
 import { STRAIN_WARN, strainOf } from './v2content.js';
 import { customerChange, productCauses, CAUSE_JOBS } from '../sim/causes.js';
 import { brokenTime } from '../sim/products.js';
@@ -122,17 +123,23 @@ function actions(ctx, s, p, leave) {
   const updating = s.projects.some((j) => j.kind === 'update' && j.productId === p.id);
   return h('div.yp-acts', null,
     updating ? h('span.pill.good', { text: 'Updating...' })
-      : h('button.btn.blue', { type: 'button', onclick: () => { if (ctx.act({ type: 'startProject', kind: 'update', productId: p.id }).ok) ctx.sfx?.('confirm'); } }, 'Update'),
+      : h('button.btn.blue', { type: 'button', onclick: () => startUpdate(ctx, p) }, 'Update'),
     (!s.unlocks || s.unlocks.marketing != null) && canPromote(s) ? h('button.btn', { type: 'button', text: 'Promote', onclick: () => leave('marketing', { productId: p.id }) }) : null,
     h('span.spacer'),
     confirmButton('Kill', 'Really kill?', 'danger', () => ctx.act({ type: 'killProduct', productId: p.id })));
+}
+
+// The crew window stands in for this page, so both ways out of it come back here.
+function startUpdate(ctx, p) {
+  const again = () => ctx.productPage?.open(p.id);
+  openStartWork(ctx, { kind: 'update', productId: p.id }, { back: again, onStarted: again });
 }
 
 // The buttons for a cause that no person fixes.
 function fixButton(ctx, p, cause) {
   const button = (text, run) => h('button.btn', { type: 'button', text, onclick: run });
   switch (cause.fix) {
-    case 'update': return button('Update it', () => ctx.act({ type: 'startProject', kind: 'update', productId: p.id }));
+    case 'update': return button('Update it', ctx.update);
     case 'order': return button('Order copies', () => ctx.open('reports', { tab: 'inventory' }));
     case 'patch': return button('See the patch', () => ctx.open('reports', { tab: 'inventory' }));
     case 'migrate': return button('Plan the move', () => ctx.open('models'));
@@ -184,7 +191,7 @@ export function createProductPage(ctx) {
         h('div.hud-who', null, h('b', { text: c.label }), h('span', { text: c.detail }),
           causeCost(p, c) ? h('span.hud-cost', { text: causeCost(p, c) }) : null,
           !o && c.fix === 'staff' && c.helpers.length ? h('span.hud-above', { text: 'The people above can help' }) : null),
-        o && staffed.includes(c) ? choose(c) : fixButton({ act: ctx.act, open: leave }, p, c)),
+        o && staffed.includes(c) ? choose(c) : fixButton({ act: ctx.act, open: leave, update: () => startUpdate(ctx, p) }, p, c)),
       o && staffed.includes(c) && chosen.has(c.key) ? helpers(s, c, redraw) : null])
         : [h('p', { text: 'Nothing is costing it customers right now.' })]),
       rest.filter((c) => c.cost).length > 1 ? h('p.hud-overlap', { text: 'These overlap, so don\'t add them up.' }) : null) : null;

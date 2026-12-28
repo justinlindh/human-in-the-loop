@@ -13,6 +13,7 @@ import { picker, personOption } from '../picker.js';
 import { openStaffUp, staffUpPool, leavesNoMaintenance, NO_MAINTENANCE_NOTE } from './bulkAssign.js';
 import { createSquadStrip, commitPlan } from '../squadPick.js';
 import { openAddPeople } from './addPeople.js';
+import { openStartWork } from './startWork.js';
 import { pictureView } from './newPictures.js';
 import { fillInProduct } from '../../sim/fill-in.js';
 import { audienceFit, audienceCampaign } from '../../sim/audience.js';
@@ -391,6 +392,8 @@ export function buildPanel(ctx, arg) {
   }
 
   function startKind(action) {
+    // Work on a product asks who does it first.
+    if (action.productId) { openStartWork(ctx, action); return; }
     const res = ctx.act({ type: 'startProject', ...action });
     if (res.ok) ctx.sfx('confirm');
   }
