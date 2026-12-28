@@ -29,7 +29,9 @@
 .hitl .msg .who.link:hover { text-decoration: underline; color: var(--blue); }
 .hitl .msg.bot .who { color: #7a2f7b; }
 .hitl .msg .w { color: var(--ink-faint); font-size: 0.85em; }
-.hitl .msg .mtext { font-size: 0.84em; line-height: 1.25; }
+/* A word too long for the line breaks, and its column may be narrower than the word. */
+.hitl .msg > :not(.av) { min-width: 0; }
+.hitl .msg .mtext { font-size: 0.84em; line-height: 1.25; overflow-wrap: anywhere; }
 .hitl .msg.bot .mtext { color: var(--ink-soft); }
 .hitl .msg.reply { margin-left: 1.1em; padding-left: 0.5em; border-left: 0.16em solid #d5c4d6; }
 .hitl .msg.reply .av { width: 1.4em; height: 1.4em; }
