@@ -2,7 +2,8 @@
 # Keeps the RAM-backed /tmp from filling: removes agent session scratch directories
 # (<tmp>/claude-<uid>/<project>/<session>) that nothing has touched for TMP_CLEAN_HOURS (default 24),
 # leftover mktemp directories (<tmp>/tmp.*) older than that, then prunes git's records of worktrees
-# whose directories are gone. Run hourly by hitl-tmp-clean.timer.
+# whose directories are gone. Run hourly by hitl-tmp-clean.timer. The hours are hours the team worked
+# (scripts/tools/work-clock.mjs), so a stopped team loses nothing.
 # Usage: scripts/tmp-clean.sh [--dry-run]
 # Env: TMP_CLEAN_DIR (default /tmp), TMP_CLEAN_HOURS, TMP_CLEAN_REPO (the repo whose worktrees get pruned;
 #      default this script's).
@@ -10,10 +11,11 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 dry=0; [ "${1:-}" = --dry-run ] && dry=1
 TMP="${TMP_CLEAN_DIR:-/tmp}"
-MIN=$(( ${TMP_CLEAN_HOURS:-24} * 60 ))
 REPO="${TMP_CLEAN_REPO:-$(cd "$HERE/.." && pwd)}"
-# Untouched: nothing in it, at any depth, changed within the window.
-stale() { [ -z "$(find "$1" -mmin "-$MIN" -print -quit 2>/dev/null)" ]; }
+# Untouched: nothing in it, at any depth, changed since the cut-off. No cut-off, nothing is stale.
+CUT="$(node "$HERE/tools/work-clock.mjs" cutoff "${TMP_CLEAN_HOURS:-24}" --repo "$REPO")" || CUT=0
+[[ "$CUT" =~ ^[1-9][0-9]*$ ]] || { CUT=0; echo "tmp-clean: nothing is old enough (or the work history cannot be read)"; }
+stale() { [ "$CUT" -gt 0 ] && [ -z "$(find "$1" -newermt "@$CUT" -print -quit 2>/dev/null)" ]; }
 gone=0
 # Whether a checkout under an entry holds work that would be lost, printing which and why: loose
 # edits, a stash, commits no remote has, or one git cannot judge. A clone (its .git is a directory)

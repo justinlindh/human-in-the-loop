@@ -138,5 +138,31 @@ one 'a checkout that fails once is retried and judged' 1 'FAIL (test:balance)' "
 
 [ -e "$tmp/gh.calls" ] && fail "the guard should call gh for nothing: $(head -3 "$tmp/gh.calls")"
 
+# Old step logs and golden images go, but a blocked release's stay, and so does everything when the
+# issues or the work history cannot be read, or the team has not been back a day. gh here only answers
+# the release-red listing, and the work clock reads a seeded record.
+mkdir -p "$tmp/redbin" "$tmp/sessions"
+cat >"$tmp/redbin/gh" <<'GH'
+#!/usr/bin/env bash
+[ "$1 $2" = "issue list" ] && [ -z "${GH_FAIL:-}" ] && { echo 'release blocked at ccccccc1: test:full'; exit 0; }
+exit 1
+GH
+chmod +x "$tmp/redbin/gh"
+pruned() { # <name> <hours ago the work ended> <directories left> [env assignments...]
+  local name="$1" end=$(( $(date +%s) / 3600 - $2 )) want="$3" d; shift 3
+  new_case; mkdir -p "$case_root/main-guard"
+  for d in aaaaaaa-steps bbbbbbb-golden ccccccc-steps ccccccc-golden ddddddd-steps; do mkdir "$case_root/main-guard/$d"; done
+  for d in aaaaaaa-steps bbbbbbb-golden ccccccc-steps ccccccc-golden; do touch -d '20 days ago' "$case_root/main-guard/$d"; done
+  printf '{"scanned":%s000,"hours":[%s]}' "$(date +%s)" "$(seq -s, $((end - 100)) "$end")" >"$case_root/work-hours"
+  guard PATH="$tmp/redbin:$PATH" HITL_WORK_HOURS="$case_root/work-hours" HITL_WORK_TRANSCRIPTS="$tmp/sessions" "$@" -- --sha HEAD
+  local left; left="$(cd "$case_root/main-guard" && ls -d ./*-steps ./*-golden 2>/dev/null | sed 's|^\./||' | sort | paste -sd' ' -)"
+  [ "$left" = "$want" ] || fail "$name: left [$left], not [$want]"
+}
+all='aaaaaaa-steps bbbbbbb-golden ccccccc-golden ccccccc-steps ddddddd-steps'
+pruned 'old logs go, a blocked release keeps its own' 0 'ccccccc-golden ccccccc-steps ddddddd-steps'
+pruned 'nothing goes when the issues cannot be listed' 0 "$all" GH_FAIL=1
+pruned 'nothing goes when the sessions cannot be read' 0 "$all" HITL_WORK_TRANSCRIPTS="$tmp/none"
+pruned 'nothing goes while the team is stopped' 72 "$all"
+
 [ $fails -eq 0 ] && echo "main-guard: all cases pass" || echo "main-guard: $fails failing"
 [ $fails -eq 0 ]
