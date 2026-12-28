@@ -105,10 +105,10 @@ async function mainBaseline({ seeds, bots, startEra, startMode, jobs }) {
   }
 }
 
-// Places in the machine's game pool for up to `want` games at once, waiting in line for them. Loaded here and
-// not on GitHub, whose shards run this file in older trees that lack the pool.
+// Places in the machine's game pool for up to `want` games at once, waiting in line for them. Not loaded on
+// GitHub (unless HITL_GAME_POOL=on), whose shards run this file in older trees that lack the pool.
 async function takePlaces(want) {
-  if (process.env.GITHUB_ACTIONS) return { games: want, release() {} };
+  if (process.env.GITHUB_ACTIONS && process.env.HITL_GAME_POOL !== 'on') return { games: want, release() {} };
   const { takeGames } = await import('./tools/game-pool.mjs');
   try { return await takeGames(want); } catch (e) {
     console.error(`balance: ${e.message}`);
