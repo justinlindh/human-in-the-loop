@@ -54,4 +54,32 @@ describe('the outdoors', () => {
     expect(renderer.passes).toHaveLength(3);
     expect(renderer.getRenderTarget()).toBe(null);
   });
+
+  // The boxes that cast a shadow: the widths and tops of the offices and what they stand on.
+  function shadows(out, renderer) {
+    let boxes = null;
+    const draw = renderer.render;
+    renderer.render = (scene) => { boxes ??= scene.children.filter((o) => o.visible && o.geometry?.type === 'BoxGeometry').map((o) => { o.geometry.computeBoundingBox(); const { min, max } = o.geometry.boundingBox; return [max.x - min.x, +max.y.toFixed(2)]; }); };
+    out.update(1 / 30, { night: 0 });
+    out.draw(renderer);
+    renderer.render = draw;
+    return boxes;
+  }
+  const wide = (stage) => stageLayout(stage).W;
+
+  it.each([1, 2])('keeps the shadow of the old office until the new one is down (to office %i)', (stage) => {
+    const { out, renderer } = town(stage);
+    const home = shadows(out, renderer);
+    expect(home).toEqual([[wide(stage) + 0.5, 2.3]]);
+    out.setStage(stage, stageLayout(stage), stageLayout(stage - 1));
+    const during = shadows(out, renderer);
+    expect(during).toContainEqual([wide(stage - 1), 2.6]);
+    expect(during.filter(([w]) => w > wide(stage - 1)).every(([, top]) => top < -0.35)).toBe(true);
+    out.setQuality();
+    out.setEra(null);
+    out.landed();
+    expect(shadows(out, renderer)).toEqual(home);
+    out.landed();                                  // an expansion lands too, and changes nothing here
+    expect(shadows(out, renderer)).toBe(null);
+  });
 });

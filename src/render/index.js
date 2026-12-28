@@ -372,6 +372,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   // Once for every office move or expansion, as the new office is down (audio's landing sound):
   // window event hitl:officeLanded.
   function announceLanded() {
+    surroundings?.landed();
     if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('hitl:officeLanded'));
   }
   function sync(state) {
@@ -391,10 +392,10 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     if (another) { if (company) { swoops.cancel(); office.clearPlaced(); stageJustBuilt = true; } company = state; pendingUpgrade = false; swoops.setGame(state.seed); }
     const stage = state.officeStage ?? 0;
     const moving = !firstStage && pendingUpgrade;
-    const swoopIn = moving && stage !== office.current?.stage ? swoops.beforeMove() : null;
+    const swoopIn = moving && stage !== office.current?.stage ? swoops.beforeMove() : null, old = office.current?.L;
     if (office.setStage(stage, { animate: moving, expansion: state.office?.expansion ?? 0, ...swoopIn })) {
       stageJustBuilt = true;
-      surroundings?.setStage(stage, office.current.L);
+      surroundings?.setStage(stage, office.current.L, office.dropping ? old : null);
       rig.setBounds(office.bounds, true, moving);
       // The big HQ floor starts a little closer so seated staff read; the whole office is a scroll away.
       rig.setZoom(STAGE_ZOOM[stage] ?? 1, moving);
