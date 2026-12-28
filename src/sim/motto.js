@@ -83,7 +83,7 @@ export function mottoSystem(ctx) {
   // Ordinary posts in #general: a joke never lights the unread badge, which anything in #wins or #incidents does.
   const channel = 'general';
   joke.turns.forEach(([part, text], i) => emitChat(ctx, {
-    id: `motto-${joke.id}-${i}`, channel, person: who[part], text: mottoLine(text, values, motto), replyTo: i ? `motto-${joke.id}-0` : null,
+    id: `motto-${joke.id}-${i}`, channel, person: who[part], text: mottoLine(text, values, motto), replyTo: i ? `motto-${joke.id}-0` : null, rare: !i,
     reactions: reactionsFor(state, rng, channel, null, undefined, { reply: !!i }),
   }));
   state.flags.motto = { told: [...told, joke.id], next: state.week + B.motto.gapWeeks };

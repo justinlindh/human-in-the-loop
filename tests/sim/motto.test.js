@@ -70,6 +70,9 @@ describe('motto jokes', () => {
       roots.slice(1).forEach((e, i) => expect(e.week - roots[i].week).toBeGreaterThanOrEqual(B.motto.gapWeeks));
       // An important post, or any in #wins or #incidents, would light the unread badge.
       expect(out.filter(importantChat)).toEqual([]);
+      // The first line of a joke, and only that, asks the feed to start it before other ordinary conversations.
+      expect(out.filter((e) => e.rare === true)).toEqual(roots);
+      expect(out.filter((e) => e.replyTo && 'rare' in e)).toEqual([]);
       for (const e of out.filter((x) => x.replyTo)) expect(roots.map((r) => r.id)).toContain(e.replyTo);
       expect(run.state.flags.motto.told).toHaveLength(roots.length);
       const files = new Map();
