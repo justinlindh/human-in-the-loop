@@ -46,7 +46,8 @@ const MOVE_M = 0.3;
 // It runs beside the other checks' page loads, so it must not block this process's dev server.
 async function scannedTarget(where) {
   const args = [fileURLToPath(new URL('../../scripts/events/find.js', import.meta.url)), '--where', where, '--bot', 'balanced', '--seed', '1', '--limit', '1', '--json'];
-  const r = await new Promise((done) => execFile(process.execPath, args, { encoding: 'utf8', maxBuffer: 1 << 25 }, (error, stdout, stderr) => done({ status: error ? error.code : 0, stdout, stderr, error })));
+  // A check does not wait in line for the machine's game pool.
+  const r = await new Promise((done) => execFile(process.execPath, args, { encoding: 'utf8', maxBuffer: 1 << 25, env: { ...process.env, HITL_GAME_POOL: 'off' } },(error, stdout, stderr) => done({ status: error ? error.code : 0, stdout, stderr, error })));
   if (r.status !== 0 && r.status !== 1) throw new Error(`find.js: ${(r.stderr || r.stdout || r.error?.message || '').trim().slice(0, 200)}`);
   const [row] = JSON.parse(r.stdout || '[]');
   return row ? { file: row.snapshotFile, row } : null;

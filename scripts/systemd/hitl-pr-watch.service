@@ -6,6 +6,7 @@ Description=Human in the Loop: PR watcher
 [Service]
 Type=simple
 Nice=10
+CPUWeight=20
 Environment=HITL_WATCH_TREE=%h/.cache/hitl-ci/auto/worktree
 Environment=TMPDIR=%h/.cache/hitl-ci/tmp
 ExecStart=/bin/bash -c 'cd "$HITL_WATCH_TREE" && exec node scripts/tools/pr-watch-service.mjs'

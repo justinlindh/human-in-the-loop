@@ -6,6 +6,9 @@
 //   node scripts/remote-balance.mjs tests --pr <n>    (the balance and era exit tests, on the PR merged into main)
 //   either: [--shards N] [--min-shards N] [--start] [--fetch <run id>] [--workflow-ref <branch>]
 //
+// --wip (balance, pair, exec) plays a checkout as it stands, uncommitted rules included: it goes up as
+// a commit on a wip/remote-* branch that is deleted when the command ends.
+//
 // With fewer shards free than asked for, balance and pair take the free ones once they are at least half
 // (--min-shards moves that): their seeds are only split differently. exec takes fewer only with
 // --min-shards, since a command may depend on the count.
@@ -15,14 +18,14 @@
 // through balance.js or pair.js, so the table and JSON are the local tools' own.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseFields, compare, markdown } from './events/pair-report.js';
 import { SLOTS, clock, expectedEnd, hungShards, now, playing, shardsHeld, slowShards, stuckJobs, takeTurn, throughLimit } from './remote-queue.mjs';
 
 const HARNESS = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const USAGE = 'usage: node scripts/remote-balance.mjs <balance|pair|exec|tests --pr N> [options] [--shards N] [--min-shards N] [--start] [--fetch <run id>] [--workflow-ref <branch>] [-- <command>]';
+const USAGE = 'usage: node scripts/remote-balance.mjs <balance|pair|exec|tests --pr N> [options] [--shards N] [--min-shards N] [--start] [--fetch <run id>] [--workflow-ref <branch>] [--wip] [-- <command>]';
 const MAX_SHARDS = 20;
 const GAMES_PER_SHARD = 75;
 // What a shard runs from this checkout inside the ref's tree, so an older ref can still be sharded.
@@ -32,9 +35,10 @@ const fail = (message, code = 2) => { console.error(`remote-balance: ${message}`
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 27, ...opts }).trim();
 const git = (args, cwd = HARNESS) => run('git', args, { cwd, stdio: ['ignore', 'pipe', 'ignore'] });
 
-// Only commits on one of this repository's own branches are played.
-function onABranch(sha) {
-  try { return git(['branch', '-r', '--contains', sha]).split('\n').some((l) => l.trim().startsWith('origin/')); } catch { return false; }
+// Only commits on one of this repository's own branches are played. `lasting` leaves out the throwaway
+// wip/ branches, which another run deletes when it ends.
+function onABranch(sha, lasting = false) {
+  try { return git(['branch', '-r', '--contains', sha]).split('\n').map((l) => l.trim()).some((l) => l.startsWith('origin/') && !(lasting && l.startsWith('origin/wip/'))); } catch { return false; }
 }
 
 // A pull request's merge commit is on no branch, so it is played when both its sides are: main's, and a
@@ -43,7 +47,7 @@ function mergeOfBranches(sha) {
   try {
     try { git(['cat-file', '-e', `${sha}^{commit}`]); } catch { git(['fetch', '-q', 'origin', sha]); }
     const [, ...parents] = git(['rev-list', '--parents', '-n', '1', sha]).split(' ');
-    return parents.length === 2 && parents.every(onABranch);
+    return parents.length === 2 && parents.every((p) => onABranch(p));
   } catch { return false; }
 }
 
@@ -182,7 +186,7 @@ function parse(argv) {
     const cut = argv.indexOf('--');
     const command = cut < 0 ? [] : argv.slice(cut + 1);
     if (!command.length) fail(`exec wants -- and then the command\n${USAGE}`);
-    return { ...parseOptions(kind, argv.slice(0, cut), ['shards', 'min-shards', 'fetch', 'workflow-ref', 'ref', 'front','start-within', 'finish-within']), command };
+    return { ...parseOptions(kind, argv.slice(0, cut), ['shards', 'min-shards', 'fetch', 'workflow-ref', 'ref', 'front', 'wip', 'start-within', 'finish-within']), command };
   }
   if (kind === 'tests') {
     const got = parseOptions(kind, argv, ['pr', 'fetch', 'workflow-ref', 'start-within', 'finish-within']);
@@ -190,7 +194,7 @@ function parse(argv) {
     return got;
   }
   if (kind !== 'balance' && kind !== 'pair') fail(`the first argument is balance, pair, exec or tests\n${USAGE}`);
-  const common = ['seeds', 'bots', 'start-era', 'json', 'jobs', 'shards', 'min-shards', 'fetch', 'workflow-ref'];
+  const common = ['seeds', 'bots', 'start-era', 'json', 'jobs', 'shards', 'min-shards', 'fetch', 'workflow-ref', 'wip'];
   return parseOptions(kind, argv, [...common, ...(kind === 'balance' ? ['start-mode', 'set', 'baseline', 'ref'] : ['a', 'b', 'fields', 'screen', 'expect', 'timeout'])]);
 }
 
@@ -201,7 +205,7 @@ function parseOptions(kind, argv, names) {
     const name = /^--([a-z-]+)$/.exec(argv[i])?.[1];
     if (name === 'start') { got.start = true; continue; }
     if (!name || !known.has(name)) fail(`unrecognised argument ${argv[i]}\n${USAGE}`);
-    if (name === 'front') { got.front = true; continue; }
+    if (name === 'front' || name === 'wip') { got[name] = true; continue; }
     const value = argv[++i];
     if (value === undefined || value.startsWith('--')) fail(`--${name} needs a value`);
     if (name === 'set') got.sets.push(value); else got[name] = value;
@@ -209,11 +213,63 @@ function parseOptions(kind, argv, names) {
   return got;
 }
 
-// A ref, or a checkout's HEAD when the value is a directory, as a commit GitHub has.
-function commit(value, flag) {
+// Branches made for --wip, there only while this process runs.
+const throwaway = [];
+process.on('exit', () => {
+  for (const branch of throwaway.splice(0)) {
+    try { git(['push', '-q', '--no-verify', 'origin', `:refs/heads/${branch}`]); console.error(`remote-balance: deleted ${branch}`); } catch {
+      let there = true;
+      try { there = git(['ls-remote', '--heads', 'origin', branch]) !== ''; } catch { /* say it may be */ }
+      if (there) console.error(`remote-balance: could not delete ${branch}; delete it with: git push --no-verify origin :${branch}`);
+    }
+  }
+});
+
+// The checkout at `dir` as a commit GitHub has: its tracked files as they stand, and new files under
+// src, scripts and tests. Its own index is left alone. The pre-push tests are skipped, since rules being
+// tried need not pass them.
+function snapshot(dir) {
+  const top = git(['rev-parse', '--show-toplevel'], dir);
+  const scratch = mkdtempSync(join(tmpdir(), 'remote-wip-'));
   let sha;
-  if (existsSync(value) && statSync(value).isDirectory()) {
-    if (git(['status', '--porcelain', '--untracked-files=no', '--', 'src', 'scripts'], value)) fail(`${flag}: that checkout has uncommitted changes in src or scripts; commit and push them`);
+  try {
+    const index = join(scratch, 'index');
+    copyFileSync(resolve(top, git(['rev-parse', '--git-path', 'index'], top)), index);
+    const own = (args) => run('git', args, { cwd: top, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_INDEX_FILE: index } });
+    // -z, so a name git would quote comes through as it is.
+    const names = (args) => own([...args, '-z']).split('\0').filter(Boolean);
+    own(['add', '-u']);
+    const added = names(['ls-files', '--others', '--exclude-standard']).filter((f) => /^(src|scripts|tests)\//.test(f));
+    if (added.length) own(['add', '--', ...added]);
+    const left = names(['ls-files', '--others', '--exclude-standard']);
+    if (left.length) console.log(`remote-balance: --wip leaves out new files outside src, scripts and tests: ${left.slice(0, 10).join(', ')}${left.length > 10 ? ` and ${left.length - 10} more` : ''}`);
+    const tree = own(['write-tree']);
+    const changed = names(['diff', '--name-only', 'HEAD', tree]);
+    sha = changed.length ? own(['commit-tree', tree, '-p', 'HEAD', '-m', 'chore: a working copy for a remote run']) : own(['rev-parse', 'HEAD']);
+    if (changed.length) console.log(`remote-balance: --wip plays ${sha.slice(0, 8)}, HEAD with ${changed.length} file(s) changed: ${changed.slice(0, 10).join(', ')}${changed.length > 10 ? ' ...' : ''}`);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+  if (onABranch(sha, true)) return sha;
+  const branch = `wip/remote-${process.pid}-${Date.now().toString(36)}-${throwaway.length}`;
+  // Noted first, so an interrupted push is cleared too.
+  throwaway.push(branch);
+  try { run('git', ['push', '-q', '--no-verify', 'origin', `${sha}:refs/heads/${branch}`], { cwd: top, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) {
+    fail(`--wip could not push ${branch}: ${String(e.stderr ?? e.message).trim()}`, 1);
+  }
+  return sha;
+}
+
+const isCheckout = (value) => existsSync(value) && statSync(value).isDirectory();
+
+// A ref, or a checkout's HEAD when the value is a directory, as a commit GitHub has. With --wip a
+// checkout, or HEAD for this one, is taken as it stands.
+function commit(value, flag, wip) {
+  let sha;
+  const checkout = isCheckout(value);
+  if (wip && (checkout || value === 'HEAD')) return snapshot(checkout ? value : HARNESS);
+  if (checkout) {
+    if (git(['status', '--porcelain', '--untracked-files=no', '--', 'src', 'scripts'], value)) fail(`${flag}: that checkout has uncommitted changes in src or scripts; commit and push them, or pass --wip`);
     sha = git(['rev-parse', 'HEAD'], value);
   } else {
     try { sha = git(['rev-parse', `${value}^{commit}`]); } catch { fail(`${flag}: unknown ref ${value}`); }
@@ -230,10 +286,13 @@ const shardCount = (value, flag = '--shards') => {
 
 async function build(got) {
   if (got.kind === 'tests') return testsOfPr(got);
+  if (got.wip && got.start) fail('--wip cannot go with --start: its branch is deleted when this command ends');
+  const sides = got.kind === 'pair' ? [got.a ?? 'origin/main', got.b ?? 'HEAD'] : [got.ref ?? 'HEAD'];
+  if (got.wip && !sides.some((v) => v === 'HEAD' || isCheckout(v))) fail(`--wip: no side is this checkout or another (${sides.join(', ')}), so no working copy would be played; drop --wip, or give a checkout or HEAD`);
   if (got.kind === 'exec') {
     // Runs started together can collide on the fetch; the commit is still checked against origin's branches.
     try { git(['fetch', '-q', 'origin']); } catch { console.log('remote-balance: could not fetch origin; going by what is already here'); }
-    return { kind: 'exec',command: got.command, b: commit(got.ref ?? 'HEAD', '--ref'), shards: shardCount(got.shards ?? 1), options: {} };
+    return { kind: 'exec',command: got.command, b: commit(got.ref ?? 'HEAD', '--ref', got.wip), shards: shardCount(got.shards ?? 1), options: {} };
   }
   const { BOTS } = await import('../src/sim/bots.js');
   const seeds = Number(got.seeds ?? (got.kind === 'pair' ? 300 : 100));
@@ -245,12 +304,12 @@ async function build(got) {
   try { git(['fetch', '-q', 'origin']); } catch { fail('cannot fetch origin'); }
   const spec = { kind: got.kind, options: { seeds, bots, sets: got.sets, startMode: got['start-mode'] ?? 'garage', startEra: got['start-era'] ?? null, fields: got.fields ?? null } };
   if (got.kind === 'pair') {
-    spec.a = commit(got.a ?? 'origin/main', '--a');
-    spec.b = commit(got.b ?? 'HEAD', '--b');
+    spec.a = commit(got.a ?? 'origin/main', '--a', got.wip);
+    spec.b = commit(got.b ?? 'HEAD', '--b', got.wip);
   } else {
     if (got.baseline === 'main') spec.a = commit('origin/main', '--baseline main');
     else if (got.baseline && !existsSync(got.baseline)) fail('cannot read baseline JSON');
-    spec.b = commit(got.ref ?? 'HEAD', '--ref');
+    spec.b = commit(got.ref ?? 'HEAD', '--ref', got.wip);
   }
   const games = seeds * bots.length * (spec.a ? 2 : 1);
   spec.shards = shardCount(got.shards ?? Math.min(MAX_SHARDS, Math.ceil(games / GAMES_PER_SHARD)));

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Soup, Pools, OUT, APRON, seeded, hasPiece, sceneryMaterial, apronMaterial, poolMaterial, blobMaterial, createSunMap } from './outdoors-bake.js';
-import { ALL_TURNS, TURNS, ROAD, PAINT, freshPaint } from './outdoors-layout.js';
+import { ALL_TURNS, TURNS, ROAD, PAINT, OWN_TOP, freshPaint } from './outdoors-layout.js';
 
 // The world outside the office as meshes, from a layout (outdoors-stages.js): the still scenery, its
 // sun shadow, light on the ground at night, and the parts that move: cars, passers-by, birds. The
@@ -70,7 +70,8 @@ function blobMesh() {
 
 // parent: the group it is built into; scene and root: the whole scene and the surroundings' own
 // group, which is all the window picture shows.
-export function buildOutdoors(lay, { parent, scene, root }) {
+// from: the size { W, D } of the old office still standing here while the new one is on its way, or null.
+export function buildOutdoors(lay, { parent, scene, root, from = null }) {
   const { gy, lite, ext } = lay, group = new THREE.Group(), owned = [], sides = [], casters = [];
   group.name = 'outdoors';
   OUT.uHome.value.set(lay.hw, lay.hd, lay.up ? 0 : 0.7);   // upstairs, the glow stays above the street
@@ -99,10 +100,19 @@ export function buildOutdoors(lay, { parent, scene, root }) {
       casters.push({ geometry, of: o });
     }
   }
-  // The office itself, so its shadow falls on the ground outside.
-  const block = new THREE.BoxGeometry(2 * lay.hw, lay.up + 2.6, 2 * lay.hd).translate(0, gy + (lay.up + 2.6) / 2, 0);
-  owned.push(block);
-  casters.push({ geometry: block, of: null });
+  // The office itself, so its shadow falls on the ground outside. Until a new one lands the old, smaller
+  // one casts it, or the ground it stands on would lie in the shadow of an office that isn't there yet.
+  const home = { visible: !from }, old = { visible: !!from };
+  const block = (w, d, y0, y1, of) => {
+    const geometry = new THREE.BoxGeometry(w, y1 - y0, d).translate(0, (y0 + y1) / 2, 0);
+    owned.push(geometry);
+    casters.push({ geometry, of });
+  };
+  block(2 * lay.hw, 2 * lay.hd, gy, gy + lay.up + 2.6, home);
+  if (from) {
+    block(from.W, from.D, gy, 2.6, old);
+    if (lay.up) block(2 * lay.hw, 2 * lay.hd, gy, gy + lay.up - OWN_TOP, old);
+  }
   sunMap.set(casters, new THREE.Box3(new THREE.Vector3(ext.x0, gy, ext.z0), new THREE.Vector3(ext.x1, Math.min(topY, 16), ext.z1)), lite ? 1024 : 4096, lite ? 1200 : 6000);
   const pools = add(lay.pools.geometry(), poolMaterial());
   pools.renderOrder = 2;
@@ -253,6 +263,8 @@ export function buildOutdoors(lay, { parent, scene, root }) {
       undrawn = 0;
       drawView(renderer, now.night, now.windows);
     },
+    // The new office is down.
+    landed() { home.visible = true; old.visible = false; },
     dispose() { parent.remove(group); view.dispose(); sunMap.clear(); blobs.dispose(); for (const g of owned) g.dispose(); },
   };
 }

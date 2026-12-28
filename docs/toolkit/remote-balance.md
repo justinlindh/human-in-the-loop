@@ -1,8 +1,8 @@
 ---
-tool: `node scripts/remote-balance.mjs <balance|pair|exec|tests --pr N> [their options] [--shards N] [--start] [--fetch <run id>] [--workflow-ref <branch>]`, `.github/workflows/balance.yml`
+tool: `node scripts/remote-balance.mjs <balance|pair|exec|tests --pr N> [their options] [--shards N] [--start] [--fetch <run id>] [--workflow-ref <branch>] [--wip]`, `.github/workflows/balance.yml`
 section: sim
 who: sim, designer, integrator, reviewer
-covers: scripts/remote-balance.mjs scripts/remote-queue.mjs scripts/remote-queue.test.sh .github/workflows/balance.yml
+covers: scripts/remote-balance.mjs scripts/remote-queue.mjs scripts/remote-queue.test.sh scripts/remote-balance.test.sh .github/workflows/balance.yml
 ---
 A `npm run balance` or `pair.js` run played on GitHub's runners, so long bot runs don't fill this machine. The seeds are split over a matrix; each shard plays with the ref's own sim, and the join job reports through `balance.js` or `pair.js`, so the table and JSON are the local tools'. Use it for anything of 200 seeds or more. A short screen is quicker locally.
 
@@ -12,7 +12,9 @@ Run it with `run_in_background`: it waits for the run, prints the table and the 
 
 **A review's long tests run here, not on this machine.** `node scripts/remote-balance.mjs tests --pr <n>` plays the balance test and the era exit games in seven parts on eight shards, on the PR's head as GitHub merged it into main (`refs/pull/<n>/merge`), prints each shard's output, judges the exit counts together and exits with the highest code. It refuses a fork, an author outside main's `scripts/ci-trusted`, a PR that is not open and one GitHub has not merged yet (a conflict, or a push moments ago). The runner plays a merge commit only when both its parents are on this repository's branches.
 
-- Only commits pushed to a branch of this repository are played (and such a merge); a checkout with uncommitted changes in `src` or `scripts` is refused. `--ref` (balance) and `--a`/`--b` (pair) take a ref or a checkout directory. A branch may merge, and be deleted, while its run plays: the runner then finds the commit on main.
+**Rules you haven't committed: add `--wip`** (`balance`, `pair`, `exec`). `node scripts/remote-balance.mjs pair --seeds 150 --bots sensible --wip` plays origin/main against this checkout as it stands: its tracked files, plus new files under `src`, `scripts` and `tests` (other new files are named and left out). It goes up as a commit on a `wip/remote-*` branch of the public repository, without the pre-push tests, and the branch is deleted when the command ends, also on a failure or an interrupt. Deleting the branch doesn't remove the commit: whatever goes up stays readable on GitHub by its hash, so keep anything private out of the files that go. Your index and files are left alone. It needs a side that is a checkout or `HEAD`, and it can't go with `--start`. A command killed with `SIGKILL` leaves the branch: `git push --no-verify origin :<branch>`.
+
+- Without `--wip`, only commits pushed to a branch of this repository are played (and such a merge), and a checkout with uncommitted changes in `src` or `scripts` is refused. `--ref` (balance) and `--a`/`--b` (pair) take a ref or a checkout directory. A branch may merge, and be deleted, while its run plays: the runner then finds the commit on main.
 - Options are the local tools'. `--jobs`, `--timeout`, `--screen` and `--expect` are accepted and have no effect: the whole run is played.
 - `--baseline` takes `main` or a JSON file from an earlier run.
 - `--start` starts the run and exits; `--fetch <id>` (with the same options) waits for it and brings it back. An interrupted wait cancels the run it started, but not a fetched one. An interrupt that lands while the new run's id is still being looked up waits for the id, then cancels it; a second interrupt exits without waiting (once any `gh` call in flight returns) and names the run to cancel by hand.

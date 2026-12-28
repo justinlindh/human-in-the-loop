@@ -15,6 +15,7 @@ import { outageHeadline, rogueRisk } from '../sim/incidents.js';
 import { overseers } from '../sim/automation.js';
 import { jobAfterLeave } from '../sim/staff.js';
 import { chatAppName } from '../data/early-eras.js';
+import { releaseCrews } from './releaseCrew.js';
 
 // How long maintenance, and a person with nothing to do, stay off the list after "Leave it", whatever happens in
 // between: both clear and start again every time a project ends.
@@ -212,7 +213,23 @@ export function needList(s, { extra = [], left = () => false } = {}) {
       quick: many ? undefined : { label: `Give ${weeks(B.timeOffWeeks)} off`, action: { type: 'timeOff', staffId: p.id } },
     });
   }
-  const idle = idleStaff(s).filter((p) => !left(`idle:${p.id}`));
+  // A crew that has just shipped gets a few weeks, then one row for all of it.
+  const inCrew = new Set();
+  for (const { product, free, idle, fresh } of releaseCrews(s)) {
+    const who = idle.filter((p) => !inCrew.has(p.id) && !left(`idle:${p.id}`));
+    for (const p of idle) inCrew.add(p.id);
+    if (fresh || !who.length) continue;
+    const one = who.length === 1;
+    out.push({
+      // The button names whoever it picks, which can be more of the team than has nothing to do.
+      key: `crew:${product.id}`, icon: 'team', verb: free.length === 1 ? `New product with ${first(who[0])}` : one ? 'New product with that team' : 'New product with them',
+      leave: who.map((p) => `idle:${p.id}`), person: one ? who[0] : null,
+      text: one ? `${first(who[0])} is free after ${product.name}` : `The ${product.name} team is free`,
+      note: "They're resting, but you still pay them.",
+      go: ['build', { view: 'new', team: free.map((p) => p.id) }],
+    });
+  }
+  const idle = idleStaff(s).filter((p) => !inCrew.has(p.id) && !left(`idle:${p.id}`));
   if (idle.length) {
     const many = idle.length > 1;
     out.push({

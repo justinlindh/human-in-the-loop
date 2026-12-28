@@ -26,6 +26,7 @@ import { hasInventory } from './inventory.js';
 import { liveOnes, productList } from './yourProducts.js';
 import { projectLabel, KIND_LABEL, isAvailable, assignmentText, doingText, suggestName, automatedProject, NAME_MAX } from './common.js';
 import { testWork, testWait } from '../firstTest.js';
+import { releaseCrews } from '../releaseCrew.js';
 
 // Product stats as the player sees them (New ideas are stored as novelty).
 export const STAT_INFO = STATS.map((s) => ({ id: s.id, name: s.product, color: s.color, icon: s.icon }));
@@ -52,6 +53,8 @@ export function buildPanel(ctx, arg) {
   // The first tab lists the products once there is one; the form is a press from there.
   const hasProducts = () => liveOnes(ctx.getState()).length > 0;
   let asked = !!preset || arg?.view === 'new' || !hasProducts();
+  // Opened for a crew (the launch card, the needs list), the form has them picked.
+  if (arg?.team?.length) form.team = new Set(arg.team);
   const listing = () => !asked && hasProducts();
   const t = tabs([{ id: 'new', icon: 'new', label: 'New Product' }, { id: 'projects', icon: 'project', label: 'Projects' }, { id: 'research', icon: 'research', label: 'Internal tools' }], tab, (id) => { tab = id; asked = !hasProducts(); t.set(id); render(); });
   // Internal tools is marked on its tab until it has been looked at.
@@ -126,6 +129,11 @@ export function buildPanel(ctx, arg) {
   function refreshNew() { newView.update(ctx.getState(), true); }
 
   function renderNew(s, bind) {
+    // Within its few weeks, the crew of the newest release is who the form starts with.
+    if (!form.team) {
+      const crew = releaseCrews(s).find((c) => c.fresh);
+      if (crew) form.team = new Set(crew.free.map((p) => p.id));
+    }
     if (!form.team) {
       // Builders who are free, plus the founders; with nobody like that, whoever is idle.
       const free = (p) => isAvailable(p) && (p.assignment.type === 'idle' || (p.founder && p.assignment.type !== 'project'));
