@@ -10,6 +10,7 @@ import { lineChart, sample } from './charts.js';
 import { calendarWeek } from '../sim/util.js';
 import { endYear } from './storyEnd.js';
 import { clockHeld } from '../sim/clock.js';
+import { clampSpeed, oneSpeed } from './speeds.js';
 import { createToasts, toastCondition } from './toasts.js';
 import { createChat } from './chat.js';
 import { createMenu, MENU } from './menu.js';
@@ -120,6 +121,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     setSpeed(k) {
       // While time has not started there is no speed to choose, and nothing to remember for later.
       if (getState() && clockHeld(getState())) return;
+      k = clampSpeed(k);
       if (k > 0) lastSpeed = k;
       controls.setSpeed(k);
       sfx('click');
@@ -462,7 +464,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     // Continue goes straight back to the game: the title card already said what waits.
     onStart: () => {
       title.hide();
-      controls.setSpeed(settings.values.speed ?? 1);
+      controls.setSpeed(clampSpeed(settings.values.speed ?? 1));
     },
   });
 
@@ -511,8 +513,8 @@ export function createUI({ root, getState, dispatch, controls }) {
     if (e.key === 'Escape') { if (menu.close()) e.preventDefault(); return; }
     if (e.code === 'Space' && !pressesControl(e)) { e.preventDefault(); ui.togglePause(); return; }
     if (e.key === '1') return ui.setSpeed(1);
-    if (e.key === '2') return ui.setSpeed(2);
-    if (e.key === '3') return ui.setSpeed(4);
+    if (e.key === '2') return oneSpeed() ? undefined : ui.setSpeed(2);
+    if (e.key === '3') return oneSpeed() ? undefined : ui.setSpeed(4);
     if (e.key === 'c' || e.key === 'C') return chat.toggle();
     if (e.key === 'h' || e.key === 'H') return advisors.open();
     if ((e.key === 'i' || e.key === 'I') && mailOn(getState())) return menu.toggle('mail');

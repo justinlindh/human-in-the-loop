@@ -20,6 +20,7 @@ import { groupEffects } from '../effects.js';
 import { boxRevenue } from '../../sim/boxed.js';
 import { needsSignals } from '../../sim/needs.js';
 import { clockHeld } from '../../sim/clock.js';
+import { clampSpeed, oneSpeed } from '../speeds.js';
 import { capacityOf } from '../content.js';
 import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, menuFor, beforeFirstProduct, firstWeekRows, arrived, menuHidden, nothingSaid } from './model.js';
 import { createTips } from './tips.js';
@@ -126,6 +127,18 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     const cycles = !resumes && single && k > 0 && controls.getSpeed?.() === k;
     ui.setSpeed(cycles ? (k === 4 ? 1 : k * 2) : k);
   } }));
+  // At one speed the running key says play, and there is nothing faster to show.
+  let single = false;
+  function oneSpeedKeys(on) {
+    single = on;
+    speedBtns.forEach((b, i) => {
+      const [k, text, title] = SPEEDS[i];
+      if (k > 1) toggleClass(b, 'hud-nospeed', on);
+      if (k !== 1) return;
+      b.replaceChildren(on ? icon('speed.play') : text);
+      b.setAttribute('aria-label', on ? 'Play (1)' : title);
+    });
+  }
   const stopped = h('div.hud-stopped', { hidden: true, text: 'Stopped for your answer' });
   const mailCount = h('span.hud-badge', { hidden: true });
   const mail = h('button.hud-btn.hud-mail', { type: 'button', 'aria-label': 'Mail', hidden: true, onclick: () => open('mail') }, icon('mail', { size: 22 }), mailCount);
@@ -369,7 +382,9 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     if (money.getAttribute('aria-label') !== `Money: ${sum}`) money.setAttribute('aria-label', `Money: ${sum}`);
     toggleClass(cash, 'hud-neg', s.cash < 0);
     toggleClass(cash, 'hud-long', sum.length > 7);
-    const speed = controls.getSpeed?.() ?? 0;
+    if (oneSpeed() !== single) oneSpeedKeys(oneSpeed());
+    // With one running speed, any running clock lights the play key.
+    const speed = clampSpeed(controls.getSpeed?.() ?? 0);
     if (speed > 0) lastSpeed = speed;
     // Before time has started there is nothing to pause or hurry.
     const waiting = clockHeld(s);
