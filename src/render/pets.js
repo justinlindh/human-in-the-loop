@@ -31,9 +31,12 @@ function angleLerp(a, b, k) {
 }
 
 // Pivots in the game's frame (y up, front +z), matching how pets.py models each part.
-// Half the room a pet is given on the floor, how far ahead of its origin its middle is, and how far off
-// someone standing its way goes round them.
-const PET_R = 0.12, PET_MID = 0.12, PET_AVOID_M = 0.4;
+// The room a pet is given on the floor, a line along its body with `r` metres round it: how far ahead of
+// its origin the middle is, and how far the line goes from there to either side, to its nose and its tail.
+const PET_BODY = { dog: { r: 0.17, mid: 0.2, half: 0.34 }, cat: { r: 0.14, mid: 0.07, half: 0.3 } };
+// How near someone standing its way may pass at the least, and how far off it goes round them.
+// It looks this far ahead for somebody who has stopped there since.
+const PET_NEAR_M = 0.12, PET_AVOID_M = 0.45, PET_SEEN_M = 2;
 // A pet moved aside faster than this (metres a second) steps instead of sliding.
 const STEP_V = 0.12;
 const RIG = {
@@ -112,6 +115,8 @@ function buildPet(species, look) {
 // band (metres) a passer must be in, seconds before the same person stops again, and how often a
 // pet looks for passers.
 const PET_GREET = { petCooldownS: 18, minM: 0.56, maxM: 1.05, roomM: 0.7, staffCooldownS: 25, scanS: 0.15 };
+// Getting up for somebody: how far it goes when it has nowhere to be, metres, and how long nobody stops to pet it.
+const MAKE_WAY = { m: 1.6, quietS: 4 };
 // Visiting somebody: the pet sits looking at them, `m` metres off, the nearest of these that has room; the first
 // leaves its muzzle just short of them. sides: which way from where they face it looks for a place, radians, for the
 // dog (the cat starts on their other side). Furniture has to leave `room` metres at its feet and halfway to its nose,
@@ -171,17 +176,35 @@ export function createPets({ office, recs, emote: staffEmote, parent, getProps =
   // Whether it stays exactly where it is, for people to walk round: lying down or being petted.
   const staysPut = (r) => !!r.petter || (r.pose === 'lie' && !r.path.length);
 
-  // Each pet as a disc for crowd.js, round the middle of its body. One that is up and about makes
-  // room for people.
+  // Each pet's body for crowd.js. One that is up and about makes room for people.
   function bodies() {
     return [...pets.values()].map((r) => {
-      const b = r.body ??= { id: r, r: PET_R, light: true };
-      b.x = r.pos.x + Math.sin(r.yaw) * PET_MID; b.z = r.pos.z + Math.cos(r.yaw) * PET_MID;
+      const size = PET_BODY[r.species], b = r.body ??= { id: r, r: size.r, light: true };
+      const sx = Math.sin(r.yaw), sz = Math.cos(r.yaw);
+      b.x = r.pos.x + sx * size.mid; b.z = r.pos.z + sz * size.mid;
+      b.hx = sx * size.half; b.hz = sz * size.half;
       b.up = !!r.hop || r.y > 0.2;
       b.give = b.up || staysPut(r) ? 0 : 1;
       b.path = r.petter || r.hop ? null : r.path; b.pace = r.speed;
       return b;
     });
+  }
+
+  // The bodies of those that have settled somewhere on the floor, for people to walk round.
+  const settled = () => bodies().filter((b) => !b.up && (b.id.petter || !b.id.path.length));
+
+  // Gets one of them up and off somewhere else, out of the way of somebody who is not stopping to pet it: a few
+  // steps aside when it has no other plan.
+  function makeWay(r) {
+    if (r.petter || r.hop || r.path.length || !r.arrived) return;
+    r.cooldown = Math.max(r.cooldown ?? 0, clock + MAKE_WAY.quietS);
+    leave(r);
+    if (r.path.length || r.hop) return;
+    const nav = office.nav(), turn = chance() * Math.PI * 2;
+    for (let i = 0; i < 8; i++) {
+      const a = turn + i * Math.PI / 4, x = r.pos.x + Math.sin(a) * MAKE_WAY.m, z = r.pos.z + Math.cos(a) * MAKE_WAY.m;
+      if (!nav.isBlocked(x, z, VISIT.room)) { walkTo(r, x, z); return; }
+    }
   }
 
   // Draws a pet where crowd.js put it.
@@ -264,11 +287,35 @@ export function createPets({ office, recs, emote: staffEmote, parent, getProps =
     const bot = robotAt();
     const still = [...recs.values()].filter((w) => !w.hidden && !w.path.length && !w.char.seated).map((w) => w.pos);
     if (bot && !bot.way.length) still.push(bot);
-    const avoid = still.map((p) => ({ x: p.x, z: p.z, r: Math.min(PET_AVOID_M, Math.hypot(p.x - r.pos.x, p.z - r.pos.z) - 0.04, Math.hypot(p.x - x, p.z - z) - 0.04) })).filter((a) => a.r > PET_R);
-    const from = { x: r.pos.x, z: r.pos.z };
-    r.path = (avoid.length ? nav.path(from, { x, z }, undefined, { avoid }) : null) ?? nav.path(from, { x, z });
+    const circles = (list) => list.map((p) => ({ x: p.x, z: p.z, r: Math.min(PET_AVOID_M, Math.hypot(p.x - r.pos.x, p.z - r.pos.z) - 0.04, Math.hypot(p.x - x, p.z - z) - 0.04) })).filter((a) => a.r > PET_NEAR_M);
+    // Behind somebody's chair only where there is no other way.
+    const seated = circles([...recs.values()].filter((w) => !w.hidden && w.char.seated).map((w) => w.char.root.position));
+    const from = { x: r.pos.x, z: r.pos.z }, avoid = circles(still);
+    const round = (list) => (list.length ? nav.path(from, { x, z }, undefined, { avoid: list }) : null);
+    const way = (seated.length ? round([...avoid, ...seated]) : null) ?? round(avoid);
+    r.path = way ?? nav.path(from, { x, z });
     r.path.shift();
     r.speed = run ? RUN : SPEED[r.species];
+    return !!way || !avoid.length;
+  }
+
+  // Somebody has stopped on its way since it set off: it goes round them, or gives up and sits down where
+  // there is no way round. Looked for once per person and spot.
+  function lookAhead(r) {
+    for (const w of recs.values()) {
+      if (w.hidden || w.path.length || w.char.seated || w === r.who) continue;
+      const next = r.path[0], dx = next.x - r.pos.x, dz = next.z - r.pos.z, px = w.pos.x - r.pos.x, pz = w.pos.z - r.pos.z, far = Math.hypot(px, pz);
+      if (far > PET_SEEN_M || far < PET_AVOID_M) continue;
+      const k = Math.max(0, Math.min(1, (px * dx + pz * dz) / Math.max(1e-6, dx * dx + dz * dz)));
+      if (Math.hypot(px - dx * k, pz - dz * k) >= PET_AVOID_M - 0.05) continue;
+      const key = `${w.id},${w.pos.x.toFixed(1)},${w.pos.z.toFixed(1)}`;
+      if (r.passed === key) continue;
+      r.passed = key;
+      const end = r.path.at(-1), speed = r.speed, open = walkTo(r, end.x, end.z);
+      r.speed = speed;
+      if (!open && !['chase', 'flee'].includes(r.mode)) { r.path = []; r.mode = 'idle'; r.t = rnd(1, 2); r.who = null; r.perch = null; r.spot = null; }
+      return;
+    }
   }
 
   function petEmote(r, kind, s = 2) {
@@ -485,6 +532,7 @@ export function createPets({ office, recs, emote: staffEmote, parent, getProps =
           } else r.path = [];
         }
       }
+      if (!r.petter && !r.hop && r.path.length) lookAhead(r);
       if (r.petter) {
         const p = r.petter;
         p.age += dt;
@@ -618,15 +666,15 @@ export function createPets({ office, recs, emote: staffEmote, parent, getProps =
   }
 
   return {
-    sync, update, reset, bodies, shift, resting,
+    sync, update, reset, bodies, settled, makeWay, shift, resting,
     get count() { return pets.size; },
-    // Checks place an idle pet beside a walking route and can set the incoming headings.
+    // Checks place an idle pet beside a walking route and can set the incoming headings, and have it lie down.
     standAt(id, x, z, passer = null) {
       const r = pets.get(id);
       if (!r) return false;
       releasePetter(r);
       r.pos.set(x, 0, z); r.y = 0; r.hop = null; r.path = [];
-      r.mode = 'idle'; r.pose = 'sit'; r.t = 30; r.arrived = true; r.cooldown = 0; scanIn = 0;
+      r.mode = 'idle'; r.pose = passer?.pose ?? 'sit'; r.t = 30; r.arrived = true; r.cooldown = 0; scanIn = 0;
       if (passer?.yaw != null) recs.get(passer.id).yaw = passer.yaw;
       r.yaw = passer?.petYaw ?? r.yaw;
       return true;
