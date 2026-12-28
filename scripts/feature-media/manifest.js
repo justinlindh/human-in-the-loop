@@ -135,6 +135,19 @@ const SEEN_GUARD = (eventId, length) => [
   ...Array.from({ length: 2 * length - 4 }, (_, i) => ({ at: 0.5 + i / 2, js: `(() => { const s = window.__HITL.state; if (s.pendingDecision?.eventId === '${eventId}') { window.__pinSeen = true; s.scheduled = (s.scheduled ?? []).filter((x) => x.payload?.eventId !== '${eventId}'); } })()` })),
   { at: length - 1.5, js: `(() => { if (!window.__pinSeen) console.error('capture: the ${eventId} decision never opened'); })()` },
 ];
+// Fails the item unless the staged prop stood in the office at some point of the shot. A screens_* prop is
+// drawn as a takeover of the screens, not as an object.
+const PROP_GUARD = (prop, length) => [
+  ...Array.from({ length: 2 * length - 4 }, (_, i) => ({ at: 0.5 + i / 2, js: `(() => { const P = window.__hitlRender.props; if (${prop.startsWith('screens_') ? `P.overlay === '${prop.slice(8)}'` : `P.current().some((p) => p.prop === '${prop}')`}) window.__propSeen = true; })()` })),
+  { at: length - 1.5, js: `(() => { if (!window.__propSeen) console.error('capture: the ${prop} never stood in the office'); })()` },
+];
+// Fails the item unless the game's own camera took a shot of its own at some point, so a stored game that
+// no longer raises its scene does not film an ordinary office. `playing` is page JS that holds while the
+// scene does.
+const SCENE_GUARD = (length, playing = 'window.__hitlRender.spotlight()') => [
+  ...Array.from({ length: 2 * length - 4 }, (_, i) => ({ at: 0.5 + i / 2, js: `(() => { if (${playing}) window.__shot = true; })()` })),
+  { at: length - 1.5, js: `(() => { if (!window.__shot) console.error('capture: the scene never played'); })()` },
+];
 // Yak prompts the index reaches too rarely: a real game played into the situation that raises them (the weeks of
 // low cash are held up each week while the look-ahead runs), stopping the week before the prompt opens.
 const PINNED_PROMPTS = {
@@ -358,7 +371,7 @@ export const ITEMS = [
   },
   {
     // The agents arriving: the Office Floor in the agents era with its dials off, then turned all the way up.
-    id: 'office-agents', title: 'The office: agents at work', query: 'seed=1&speed=1&time=day', seconds: 14, warmup: 3,
+    id: 'office-agents', title: 'The office: agents at work', query: 'seed=10&speed=1&time=day', seconds: 14, warmup: 3,
     setup: `(async () => { await ${PLAY({ weeks: 600, until: "s.era.id === 'agents' && s.office.stage === 1", after: `${IN_OFFICE}${DROP_UNSTAFFED}${STAFF_IDLE} for (const fn of Object.keys(s.automation)) sim.dispatch(s, { type: 'setAutomation', fn, level: 0 }); s.cash = Math.max(s.cash, 1e8);` })}; ${CLEAN}; ${NO_CARD}; ${NO_SAY}; })()`,
     actions: [...CLEAR_EARLY, { at: 1.5, js: `(() => { for (const fn of Object.keys(window.__HITL.state.automation)) { const r = window.__HITL.dispatch({ type: 'setAutomation', fn, level: 1 }); if (r && r.ok === false) console.warn('agents: ' + fn + ' ' + r.reason); } if (!Object.values(window.__HITL.state.automation).some((a) => a.level > 0)) console.error('capture: no dial went up'); })()` }],
     // Held wide while they come up, then in on the bot with the most others round it.
@@ -732,7 +745,9 @@ export const ITEMS = [
       // Fumes: the card opens about 8 s in (the tick that raises it), so it is answered when it is up, not at a fixed time.
       // Any other decision that comes first (the pre-tick week can raise one) gets its first answer.
       ...(name === 'fumes' ? [...Array.from({ length: 2 * length }, (_, i) => ({ at: i / 2, js: `(() => { const H = window.__HITL, d = H.state.pendingDecision; if (d && d.eventId !== 'coffee_machine_broke') H.dispatch({ type: 'resolveDecision', choice: 0 }); })()` })), ...CHOOSE_WHEN('coffee_machine_broke', choice, 1, length, 1.5)] : PINNED_MOMENTS[name] ? [...SEEN_GUARD(PINNED_EVENT[name], length), ...CHOOSE_WHEN(null, choice, 1, length, 1.5)] : name === 'user-test' ? CHOOSE_WHEN('first_user_test', choice, 2, length - 2, 13) : [{ at: 6.5, js: KEY(String(choice + 1), `Digit${choice + 1}`) }]),
-      ...(name === 'user-test' ? [] : DISMISS_AT([7, 7.5, 9, 12], { escape: false })), ...CAMLOG(length)],
+      ...(name === 'user-test' ? [] : DISMISS_AT([7, 7.5, 9, 12], { escape: false })),
+      // A moment whose prop is drawn by name is checked for it; a pinned one for its decision, above.
+      ...(prop.startsWith('(') ? [] : PROP_GUARD(prop, length)), ...CAMLOG(length)],
     screenshots: [5],
     // The fumes clip ends before the next week's incident card raises its red alarm.
     out: [{ path: `moments/${name}.mp4`, size: '1280x720', from: name === 'fumes' ? 0.5 : 1.5, seconds: name === 'fumes' ? 9.8 : name === 'user-test' ? 25 : length - 4, loop: 'none' }],
@@ -753,7 +768,8 @@ export const ITEMS = [
     setup: `(async () => { ${PIN_PACING} await ${PIN_LOAD(name)}; ${CLEAN}; ${NO_SAY}; document.head.append(Object.assign(document.createElement('style'), { textContent: '#ui .callgrid { display: none !important; }' })); })()`,
     // A departure that arrives as a recruiter's offer is answered by letting them go (choice 1),
     // dispatched, not keyed: a key press counts as the player's hand and holds the moment's camera off.
-    actions: [...CLEAR_EARLY, ...(name === 'goodbye' ? Array.from({ length: 2 * length - 6 }, (_, i) => ({ at: 3 + i / 2, js: `(() => { const H = window.__HITL, d = H.state.pendingDecision; if (!d) { window.__held = 0; return; } if (++window.__held === 8) H.dispatch({ type: 'resolveDecision', choice: d.eventId === 'poached_by_bigco' ? 1 : 0 }); })()` })) : CHOOSE_WHEN(null, 0, 3, length - 2, name === 'first-alarm' ? 7 : 2)), ...CAMLOG(length)],
+    actions: [...CLEAR_EARLY, ...(name === 'goodbye' ? Array.from({ length: 2 * length - 6 }, (_, i) => ({ at: 3 + i / 2, js: `(() => { const H = window.__HITL, d = H.state.pendingDecision; if (!d) { window.__held = 0; return; } if (++window.__held === 8) H.dispatch({ type: 'resolveDecision', choice: d.eventId === 'poached_by_bigco' ? 1 : 0 }); })()` })) : CHOOSE_WHEN(null, 0, 3, length - 2, name === 'first-alarm' ? 7 : 2)), // The ending's camera move is not a spotlight, so it is checked by the run being over.
+      ...SCENE_GUARD(length, name === 'ending' ? 'window.__HITL.state.gameOver' : undefined), ...CAMLOG(length)],
     screenshots: [5],
     out: [{ path: `moments/${name}.mp4`, size: '1280x720', from, seconds: clip, loop: 'none' }],
     publish: true,
@@ -781,7 +797,8 @@ export const ITEMS = [
       // The "new things to place" card that a stage or era change raises would cover the item.
       document.getElementById('clean-shot').textContent += ' #ui .announce-back, #ui .modal-back, #ui .modal-dock { display: none !important; }';
     })()`,
-    actions: [...[0.2, 0.6, 1, 1.4, 1.8].map((at) => ({ at, js: CLEAR_CARDS })), ...(TABLE_SHOT[itemId] ? [{ at: TABLE_SHOT[itemId], js: STILL_PLAYING }] : [])],
+    actions: [...[0.2, 0.6, 1, 1.4, 1.8].map((at) => ({ at, js: CLEAR_CARDS })), ...(TABLE_SHOT[itemId] ? [{ at: TABLE_SHOT[itemId], js: STILL_PLAYING }] : []),
+      { at: (TABLE_SHOT[itemId] ?? 2) - 0.1, js: `(() => { let drawn = false; window.__hitlRender.scene.traverse((x) => { drawn ||= x.userData.itemId === ${JSON.stringify(itemId)}; }); if (!drawn) console.error('capture: the ${itemId} is not drawn'); })()` }],
     camera: [{ at: 0, target: { js: `(() => { let o = null; window.__hitlRender.scene.traverse((x) => { if (!o && x.userData.itemId === ${JSON.stringify(itemId)}) o = x; }); if (!o) return null; const v = o.getWorldPosition(new o.position.constructor()); return { x: v.x, z: v.z }; })()` }, zoom }],
     screenshots: [TABLE_SHOT[itemId] ?? 2],
     // The item sits at the middle of the frame; the 4K recording is cropped tight round it.
@@ -792,16 +809,19 @@ export const ITEMS = [
   // docs/features/company.md: an outage on the Office Floor. The game's own tick brings it, the game's
   // camera frames the scene, and it runs to its ending.
   {
-    id: 'moment-outage', title: 'Staged moment: an outage', query: 'seed=1&speed=1', seconds: 40, warmup: 1,
-    // One the team can fix within a week, so the scene reaches its green light; no question card over it,
-    // and no standup to call the responders away.
-    setup: `(async () => { await ${PRE_UNTIL({ weeks: 500, bot: 'balanced', prep: `${IN_OFFICE}; s.policies.daily_standups = false;`, hit: '(c) => c.office.stage === 1 && !!c.outage && c.outage.weeks === 0 && !c.outage.unrecoverable && c.outage.etaWeeks === 1 && !c.pendingDecision' })}; ${CLEAN}; })()`,
+    id: 'moment-outage', title: 'Staged moment: an outage', query: 'seed=1&speed=1', seconds: 40, warmup: 1, audio: true,
+    // A stored game the week before an outage the team fixes within a week, so the scene reaches its green
+    // light, with daily standups off so nobody is called away. A bot search for one stops holding when the
+    // balance moves, and then films an ordinary office.
+    setup: `(async () => { await ${PIN_LOAD('yak-outage')}; ${CLEAN}; })()`,
     // A decision freezes the scene, so any later card is answered once it has been up long enough to read.
     actions: [...OPEN(), ...Array.from({ length: 34 }, (_, i) => ({ at: i + 3, js: `(() => { for (const b of document.querySelectorAll('button')) if (b.getClientRects().length && ['Nice!', 'Onward', 'Got it'].includes(b.textContent.trim())) b.click(); })()` })), ...[13, 19, 25, 31].map((at) => ({ at, js: `(() => { const H = window.__HITL; if (H.state.pendingDecision) H.dispatch({ type: 'resolveDecision', choice: 0 }); })()` })),
       // Two of the named responders are at it together, and not in a standup.
-      ...[10, 14].map((at) => ({ at, js: `(() => { const R = window.__hitlRender, o = window.__HITL.state.outage; if (!o) return; const spots = []; R.scene.traverse((x) => { if (o.responderIds.includes(x.userData.staffId)) spots.push(x.parent.getWorldPosition(new x.position.constructor())); }); const paired = spots.some((a, i) => spots.some((b, j) => i < j && a.distanceTo(b) < 2.5)); if (R.stats.standup || !paired) console.error('capture: the responders are not at the desk', JSON.stringify(spots.map((p) => [p.x.toFixed(1), p.z.toFixed(1)]))); })()` })), ...CAMLOG(40)],
+      ...[10, 14].map((at) => ({ at, js: `(() => { const R = window.__hitlRender, o = window.__HITL.state.outage; if (!o) { console.error('capture: no outage is running'); return; } const spots = []; R.scene.traverse((x) => { if (o.responderIds.includes(x.userData.staffId)) spots.push(x.parent.getWorldPosition(new x.position.constructor())); }); const paired = spots.some((a, i) => spots.some((b, j) => i < j && a.distanceTo(b) < 2.5)); if (R.stats.standup || !paired) console.error('capture: the responders are not at the desk', JSON.stringify(spots.map((p) => [p.x.toFixed(1), p.z.toFixed(1)]))); })()` })),
+      // And it ends on camera, fixed.
+      { at: 31, js: `if (window.__HITL.state.outage) console.error('capture: the outage was not fixed by the end of the clip')` }, ...CAMLOG(40)],
     screenshots: [12, 24],
-    out: [{ path: 'moments/outage.mp4', size: '1280x720', from: 2, seconds: 30, loop: 'none' }],
+    out: [{ path: 'moments/outage.mp4', size: '1280x720', from: 5, seconds: 28, loop: 'none' }],
     publish: true,
   },
 
@@ -1262,7 +1282,7 @@ export const ITEMS = [
   // Agents era and the event is scheduled for the next week; the game's tick raises it and stages the pallets.
   {
     id: 'decision-oat_milk', title: 'Decision prop: the oat milk pallets', query: 'seed=1&speed=1', seconds: 14, warmup: 1,
-    setup: `(async () => { await ${PLAY({ weeks: 500, until: 's.week >= s.eraSchedule.agents + 2', after: `${IN_OFFICE}${DROP_UNSTAFFED}${STAFF_IDLE} s.scheduled.push({ id: 'sch_oat', week: s.week + 1, kind: 'event', payload: { eventId: 'oat_milk', subjectId: null } });` })}; await ${PRE_DECISION('oat_milk', 4)}; ${CLEAN}; ${NO_CARD}; ${NO_SAY}; })()`,
+    setup: `(async () => { await ${PLAY({ weeks: 500, until: 's.week >= s.eraSchedule.agents + 2', after: `${IN_OFFICE}${DROP_UNSTAFFED}${STAFF_IDLE} s.scheduled.push({ id: 'sch_oat', week: s.week + 1, kind: 'event', payload: { eventId: 'oat_milk', subjectId: null } });` })}; await ${PRE_DECISION('oat_milk', 16)}; ${CLEAN}; ${NO_CARD}; ${NO_SAY}; })()`,
     actions: [...OPEN(['oat_milk']), ...FOLLOW(['oat_milk'], 6, 0, 14, 0, true),
       { at: 11, js: `(() => { if (window.__HITL.state.pendingDecision?.eventId !== 'oat_milk') console.error('capture: the oat milk decision is not open'); })()` }],
     screenshots: [11],
@@ -1372,7 +1392,8 @@ export const ITEMS = [
       actions: [...OPEN(SMALL_PROP_DECISIONS.has(id) ? [prop] : undefined),
         ...(LEFT_BEHIND.has(id) && !quiet ? CHOOSE_WHEN(id, LEFT_BEHIND.get(id), 1, 8, 1.5) : []),
         ...(quiet ? [{ at: 8.5, js:`(() => { const R = window.__hitlRender; if (window.__HITL.state.pendingDecision?.eventId === '${id}') console.error('capture: ${id} opened a card, expected a quiet event'); else if (!R.props.current().some((p) => p.prop === '${prop}')) console.error('capture: the ${id} prop is not up'); })()` }] : []),
-        ...FOLLOW([prop], zoom, 0, LEFT_BEHIND.has(id) && !quiet ? 20 : 14, 0, center, SMALL_PROP_DECISIONS.has(id))],
+        ...FOLLOW([prop], zoom, 0, LEFT_BEHIND.has(id) && !quiet ? 20 : 14, 0, center, SMALL_PROP_DECISIONS.has(id)),
+        ...(quiet ? [] : [{ at: LEFT_BEHIND.has(id) ? 13.8 : 4.8, js: `(() => { if (!window.__hitlRender.props.current().some((p) => p.prop === '${prop}')) console.error('capture: the ${id} prop is not up at the still'); })()` }])],
       screenshots: [quiet ? 9 : LEFT_BEHIND.has(id) ? 14 : 5],
       out: [{ path: `decisions/${id}.webp`, size: '1280x720', from: quiet ? 9 : LEFT_BEHIND.has(id) ? 14 : 5 }],
       publish: true,
