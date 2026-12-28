@@ -45,7 +45,7 @@ export function occurrences(lines) {
   const weeks = lines.filter((l) => l.type === 'week');
   const names = [...new Set(weeks.flatMap((w) => Object.values(w.names ?? {})))]
     .flatMap((n) => [n, String(n).split(' ')[0]]).filter((n) => n && n.length > 2).sort((a, b) => b.length - a.length);
-  const out = [], last = new Map();
+  const out = [], last = new Map(), lineOf = new Map();
   for (const l of lines) {
     if (l.type !== 'seen') continue;
     // A chat or news line is redrawn as a new element, so its words are its identity.
@@ -56,7 +56,7 @@ export function occurrences(lines) {
     if (l.transition === 'hidden') { if (prev) { prev.goneAt = l.at; prev.goneRun = l.run; if (l.resolution) prev.resolution = l.resolution; } continue; }
     if (l.transition !== 'shown') continue;
     // The gap is in running play: time behind a card is not time the thing was gone.
-    if (prev && (prev.goneAt === null || l.run - prev.goneRun < (l.kind === 'mark' ? POPS_SECONDS : REDRAW_SECONDS))) { prev.goneAt = null; prev.pops++; continue; }
+    if (prev && (prev.goneAt === null || l.run - prev.goneRun < (l.kind === 'mark' ? POPS_SECONDS : REDRAW_SECONDS))) { prev.goneAt = null; prev.pops++; lineOf.set(l.sequence, prev.line); continue; }
     // A panel the player opened is not something that came to them; a notice answering their own press is kept apart.
     if (l.kind === 'panel' && l.origin === 'player') continue;
     const kind = l.kind === 'toast' && l.origin === 'player' ? 'confirmation' : l.kind;
@@ -66,9 +66,47 @@ export function occurrences(lines) {
       t: l.at, week: l.week, goneAt: null, pops: 0, company: l.company, text: l.text };
     out.push(o);
     last.set(key, o);
+    lineOf.set(l.sequence, o.line);
   }
   const end = Math.max(0, ...lines.map((l) => l.at ?? l.t ?? 0));
-  return { out, weeks, end, settled: settled(lines) };
+  return { out, weeks, end, settled: settled(lines), returns: returns(lines, lineOf) };
+}
+
+// The same demand for the same person or product: each time it took them up again, and how long it had been
+// gone, in running minutes and game weeks. Followed person by person, so a shared row changing its count is
+// not an answer, and somebody joining it is counted.
+export function returns(lines, lineOf) {
+  const lineRows = new Map(), gone = new Map(), here = new Set(), by = new Map();
+  for (const l of lines) {
+    if (l.type !== 'seen' || (l.transition !== 'shown' && l.transition !== 'hidden')) continue;
+    const line = lineOf.get(l.sequence);
+    if (!line) continue;
+    const rows = lineRows.get(line) ?? new Map();
+    lineRows.set(line, rows);
+    if (l.transition === 'hidden') {
+      const were = rows.get(l.sequence) ?? [];
+      rows.delete(l.sequence);
+      const still = new Set([...rows.values()].flat());
+      for (const id of were) if (!still.has(id) && here.delete(`${line}\t${id}`)) gone.set(`${line}\t${id}`, { run: l.run, week: l.week });
+      continue;
+    }
+    const who = ids(l.who);
+    rows.set(l.sequence, who);
+    for (const id of who) {
+      const key = `${line}\t${id}`;
+      if (here.has(key)) continue;
+      here.add(key);
+      const R = by.get(line) ?? { times: 0, again: 0, minutes: [], weeks: [], each: new Map() };
+      by.set(line, R);
+      const before = gone.get(key);
+      const redrawn = before && l.run - before.run < (l.kind === 'mark' ? POPS_SECONDS : REDRAW_SECONDS);
+      if (redrawn) continue;
+      R.times++;
+      R.each.set(id, (R.each.get(id) ?? 0) + 1);
+      if (before) { R.again++; R.minutes.push((l.run - before.run) / 60); R.weeks.push(l.week - before.week); }
+    }
+  }
+  return by;
 }
 
 // The people and products something is about; a bare number is a row's count, not anyone.
@@ -183,6 +221,17 @@ export function report(runs, { top = 40 } = {}) {
       ...shown.map((L) => [L.line.replace(/\|/g, '/'), ...names.map((b) => per(L[dim][b], b))]),
     ]);
   };
+  // One run's people are not another's, so each run's repeats are added up.
+  const comeBack = new Map();
+  for (const run of runs) for (const [line, R] of run.returns) {
+    const T = comeBack.get(line) ?? { times: 0, again: 0, minutes: [], weeks: [], most: 0 };
+    comeBack.set(line, T);
+    T.times += R.times; T.again += R.again; T.minutes.push(...R.minutes); T.weeks.push(...R.weeks);
+    T.most = Math.max(T.most, ...R.each.values());
+  }
+  const repeats = table(['kind', 'times it took somebody or something up', 'of those, the same one again', 'min of play the last answer lasted', 'weeks it lasted', 'most for one in a game'],
+    [...comeBack].filter(([line]) => shown.some((L) => L.line === line && asks(L))).sort((a, b) => b[1].again - a[1].again)
+      .map(([line, T]) => [line.replace(/\|/g, '/'), T.times, `${T.again} (${pct(T.again, T.times)})`, r1(median(T.minutes)), r1(median(T.weeks)), T.most]));
   const unasked = new Map();
   for (const run of runs) for (const [k, n] of run.settled) unasked.set(k, (unasked.get(k) ?? 0) + n);
   const office = table(['what happened with nobody asked', 'times', 'per hour', 'per game year'],
@@ -190,6 +239,7 @@ export function report(runs, { top = 40 } = {}) {
   return [`${runs.length} games, ${r1(hours)} hours of play, ${r1(years)} game years, ${A.lines.length} kinds seen.`, '',
     '## Settled or done without the player', '', office, '',
     '## By kind', '', byKind, '', '## What asks something of you (stops the game or sits in a list)', '', often(shown.filter(asks)), '',
+    '## Coming back for the same person or product', '', repeats, '',
     '## What passes by or only shows', '', often(shown.filter((L) => !asks(L))), '', '## By employees (per hour of play)', '', growth('people', PEOPLE_BANDS), '',
     '## By products (per hour of play)', '', growth('products', PRODUCT_BANDS), '',
     `## Afterwards (median change ${AFTER_WEEKS} weeks after it showed: what happened next, not what it caused)`, '', after, '',
