@@ -308,6 +308,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   let washT = 0;   // seconds the red takeover has been up
   let speedZero = false;
   let menuPaused = false;
+  let playing = true;
   let menuOpen = false;
   let firstSync = true;
 
@@ -493,6 +494,9 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     // Speed 0 or a menu pause freezes the diorama (camera and build mode keep working).
     setSpeed(k) { speedZero = k === 0; if (k > 0) staff?.setSpeed(k); },
     setPaused(on) { menuPaused = !!on; },
+    // Whether a game is being played. Behind the title and while founding a company the office holds still, as when
+    // paused, but the world outside goes on.
+    setPlaying(on) { playing = !!on; },
     // The player has a panel or dialog open, whether or not it stops the clock.
     setMenuOpen(on) { menuOpen = !!on; },
     get paused() { return speedZero || menuPaused; },
@@ -668,14 +672,16 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       // And a question that waits for a close-up doesn't hold the office still yet.
       // An ambition's ending opens over its closing scene, which goes on behind it.
       const paused = (speedZero || (menuPaused && !alarmHold())) && swoops.kind !== 'ending' && !staff?.ambition.showing;
-      const simDt = paused ? 0 : dt;
+      // simDt: for whatever lives, inside and outside, which all stops when the office does. stagedDt: for what a
+      // question stages, which plays on behind its card. dt itself is for the camera and for things being placed.
+      const simDt = paused ? 0 : dt, stagedDt = decisionOpen && !speedZero ? dt : simDt;
       held.tick(dt, paused);
       moveWave.update(dt);
-      office?.update(dt, { yaw: rig.yaw, env: lighting.env, inside, facing: swoops.facing, building: !!build?.mode });
-      nocT += dt;
+      office?.update(dt, { yaw: rig.yaw, env: lighting.env, inside, facing: swoops.facing, building: !!build?.mode, playDt: simDt });
+      nocT += simDt;
       paintNoc(office?.current?.dyn.noc?.look, !!noc?.alert && !screens.nocAllClear, nocT, q === 'low');
       surroundings?.setViewYaw(rig.yaw, inside);
-      surroundings?.update(dt, lighting.env);
+      surroundings?.update(playing ? simDt : dt, lighting.env);
       screens.setWindowView(surroundings?.windowView ?? null);
       // In first person and in a swoop nobody is hidden behind a column the way the overhead view hides
       // them (a swoop stops clear of columns), and a faded one reads as a ghost: all solid, but for any
@@ -686,8 +692,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
         office.fadeColumns(cam, whole ? [] : staff.positions(), dt, swooping ? swoops.passing : null);
         office.fadeBoards(cam, whole ? { standing: [], still: [] } : { standing: staff.standing(), still: staff.still() }, dt);
       }
-      // A screen takeover is a staged moment: it plays on behind a decision card.
-      screens.update(screens.overlay && !speedZero ? dt : simDt, lighting.env);
+      // A screen takeover is a staged moment.
+      screens.update(screens.overlay ? stagedDt : simDt, lighting.env);
       agents?.update(dt, simDt);
       // Before the lights on the racks, which are drawn where the finished piece stands in this frame.
       assembly.update(dt);
@@ -696,14 +702,14 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       lightHour();
       // After people's step: a launch is filmed only at someone already sat down.
       held.release(company, { decisionOpen, menuOpen, frozen: menuPaused, speedZero });
-      floating.update(simDt, decisionOpen && !speedZero ? dt : simDt);
+      floating.update(simDt, stagedDt);
       fx.update(simDt, dt);
-      loose.update(speedZero ? 0 : dt);   // what a staged moment throws lands behind a decision card too
-      props?.update(dt, simDt);
+      loose.update(stagedDt);   // what a staged moment throws lands behind its card too
+      props?.update(dt, simDt, stagedDt);
       build?.update(dt, scene);
       portraits.update(dt);
       feeds.update(dt);
-      washT = screens.overlay === 'red' ? washT + dt : 0;
+      washT = screens.overlay === 'red' ? washT + stagedDt : 0;
       const wash = washT ? RED_WASH.k * Math.min(1, washT * 2) * (1 - RED_WASH.pulse * (0.5 + 0.5 * Math.cos(washT * RED_WASH.hz * Math.PI * 2))) : 0;
       lighting.setAlarm(Math.max(fx.alarmLevel * (1 - NIGHT_CALM * lighting.env.night), wash));
       fx.setWash(wash * RED_WASH.edge);
