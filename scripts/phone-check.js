@@ -120,7 +120,7 @@ async function touchPlacement({ page, tap, touch, vp, shot, n0 }) {
   return fails;
 }
 
-const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'smallask', 'testline', 'captip', 'skip','nextskip', 'compare', 'costing', 'startbar', 'shortform', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score', 'stillcards', 'tabletbar', 'cardpress'];
+const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'smallask', 'testline', 'captip', 'skip','nextskip', 'compare', 'costing', 'startbar', 'shortform', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score', 'stillcards', 'tabletbar', 'cardpress', 'notices'];
 const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio', 'founding', 'cardpress']);
 // Open bugs a case runs into. A result that is exactly one of these is printed as KNOWN with its
 // issue and does not fail the run; anything else in the same case still does.
@@ -2375,6 +2375,66 @@ const CHECKS = {
     return { fails };
   },
 
+  // A notice says "more" only when words are cut off, and an incident notice leads to the incident: in
+  // the corner stack and docked in an open panel.
+  async notices({ page, shot, tap }) {
+    const fails = [];
+    const url = new URL(page.url());
+    url.searchParams.set('mock', 'floor');
+    await page.goto(url.href, { waitUntil: 'load', timeout: 90000 });
+    await waitForBoot(page, { timeout: 90000 });
+    await wait(page, 800);
+    await page.evaluate(() => {
+      document.querySelectorAll('.btn').forEach((b) => { if (/Skip tour/.test(b.textContent)) b.click(); });
+      window.__HITL.setSpeed(0);
+    });
+    await clearDecisions(page);
+    await clearCards(page);
+    await page.evaluate(() => window.__HITL_UI.freezeToasts(true));
+    const note = (text) => page.locator('.toasts .toast:not(.out), .dtoast', { hasText: text }).first();
+    const isCut = (el) => el.evaluate((e) => e.classList.contains('cut'));
+    const SHORT = 'Incident on Shippal (SEV4)';
+    const LONG = 'A very long message from the office that will not fit on one line of a panel or a phone, so it has to open in full when somebody taps it.';
+    for (const where of ['stack', 'panel']) {
+      if (where === 'panel') await page.evaluate(() => window.__HITL_UI.openStaff(window.__HITL.state.staff[0].id));
+      await wait(page, 500);
+      await page.evaluate((t) => window.__HITL_UI.toast(t, 'bad'), `${SHORT} ${where}`);
+      await wait(page, 600);
+      const short = note(`${SHORT} ${where}`);
+      if (!await short.count()) { fails.push(`${where}: the short notice never showed`); continue; }
+      await shot(`notice-short-${where}`);
+      if (await isCut(short)) fails.push(`${where}: a complete line says "more"`);
+      await page.evaluate((t) => window.__HITL_UI.toast(t, 'bad'), `${where}: ${LONG}`);
+      await wait(page, 600);
+      const long = note(`${where}: A very long`);
+      if (!await long.count()) { fails.push(`${where}: the long notice never showed`); continue; }
+      const fits = () => long.evaluate((e) => { const tt = e.querySelector('.tt'); return tt.scrollWidth <= tt.clientWidth + 1; });
+      if (!await fits()) {
+        if (!await isCut(long)) fails.push(`${where}: a cut notice has no "more"`);
+        else {
+          await tap(long);
+          await wait(page, 400);
+          if (!await fits()) fails.push(`${where}: "more" did not open the notice`);
+        }
+      } else if (await isCut(long)) fails.push(`${where}: a notice that wraps in full says "more"`);
+    }
+    await page.keyboard.press('Escape');
+    await wait(page, 400);
+    await page.evaluate(() => { const H = window.__HITL; H.emit([{ type: 'incident', kind: 'credential_stuffing', productId: H.state.products.at(-1).id, severity: 3, caught: false }]); });
+    await wait(page, 800);
+    const incident = note('(SEV3)');
+    if (!await incident.count()) fails.push('the incident notice never showed');
+    else {
+      // A cut one opens before it acts. A notice that takes no taps fails the tap, which is the finding.
+      try { if (await isCut(incident)) await tap(incident); await tap(incident); } catch { /* reported below */ }
+      await wait(page, 800);
+      await shot('notice-incident-tapped');
+      if (!await page.locator('.hitl .panel:visible').count()) fails.push('tapping the incident notice led nowhere');
+    }
+    await page.evaluate(() => window.__HITL_UI.freezeToasts(false));
+    return { fails };
+  },
+
   // A card that opens under a finger takes nothing from that press: no choice is lit, picked or taken. Both
   // a finger still down when the card comes up and one lifted just before it.
   async cardpress({ page, tap, touch, shot }) {
@@ -2481,7 +2541,7 @@ for (const d of deviceNames) for (const c of checks) {
   work.push({ d, c });
 }
 // fit is a desktop check, so a run that names no devices adds the desktop one for it.
-for (const c of ['fit', 'nextskip', 'compare', 'costing', 'nextmenu', 'stillcards']) if (checks.includes(c) && !deviceNames.includes('desktop') && !args.devices && !pairs) work.push({ d: 'desktop', c });
+for (const c of ['fit', 'nextskip', 'compare', 'costing', 'nextmenu', 'stillcards', 'notices']) if (checks.includes(c) && !deviceNames.includes('desktop') && !args.devices && !pairs) work.push({ d: 'desktop', c });
 // The title's screens are tightest on the smallest sideways phone, so a default run adds it.
 for (const c of ['founding', 'saves', 'score']) if (checks.includes(c) && !deviceNames.includes('iphone-se-land') && !args.devices && !pairs) work.push({ d: 'iphone-se-land', c });
 const done = new Array(work.length), lines = work.map(() => []);

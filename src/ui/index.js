@@ -47,6 +47,7 @@ import { createBuildMode } from './buildmode.js';
 import { createCamRotate } from './camrot.js';
 import { createFirstPerson } from './firstPerson.js';
 import { createIncidentCard, createResolutions, resolutionBlock, backUpTitle, recoveryText, fixedAfter } from './incident.js';
+import { outageHeadline } from '../sim/incidents.js';
 import { openTarget } from './openTarget.js';
 import { setPortraitSource } from './widgets.js';
 import { createAnnouncer } from './announce.js';
@@ -410,6 +411,16 @@ export function createUI({ root, getState, dispatch, controls }) {
   // The tray's outage card brings a hidden incident card back, else opens Ops.
   ui.showIncident = () => { if (incidentCard.hidden) incidentCard.reveal(); else menu.open('ops'); };
   ui.incidentHidden = () => incidentCard.hidden;
+  // Where an incident notice leads: the live card while that outage runs, else the log in Ops, or the
+  // product's page before Ops opens.
+  function showIncidentOf(productId) {
+    uncover(() => {
+      const live = productId != null && getState().outage?.productId === productId;
+      if (live && (incidentCard.hidden || menu.current)) { menu.close(); incidentCard.reveal(); }
+      else if (menu.isVisible('ops')) menu.open('ops');
+      else if (productId != null) ctx.productPage.open(productId);
+    });
+  }
   const hud = createHud({
     layer, getState, controls, ui, chatPanel: chat, running: () => !title.isOpen,
     resolutionFor: (d, s) => resolutions.forDecision(d, s),
@@ -723,7 +734,9 @@ export function createUI({ root, getState, dispatch, controls }) {
           if (routeAmbient(ambient, e, state)) break;
           if (launchToastCarded(carded, e.text)) break;
           if (growthToastCarded(state, growthCard.carded(state.week), e.text)) break;
-          hud.news(text, state, null, { urgent: e.tone === 'warn' || e.tone === 'bad', stillTrue: toastCondition(e.text, getState, e.subjectId) });
+          const out = state.outage;
+          const down = out && e.tone === 'bad' && e.text.startsWith(outageHeadline(state.products.find((x) => x.id === out.productId), out.kind));
+          hud.news(text, state, down ? () => showIncidentOf(out.productId) : null, { urgent: e.tone === 'warn' || e.tone === 'bad', stillTrue: toastCondition(e.text, getState, e.subjectId) });
           break;
         }
         case 'chat': chat.add(e, e.week ?? state.week); break;
@@ -759,7 +772,8 @@ export function createUI({ root, getState, dispatch, controls }) {
         case 'incident': {
           const p = state.products.find((x) => x.id === e.productId);
           if (routeAmbient(ambient, e, state)) break;
-          toasts.push(e.caught ? `Someone checking the ${agentsHere(state) ? 'agents' : 'work'} caught an incident${p ? ` on ${p.name}` : ''}!` : `Incident${p ? ` on ${p.name}` : ''} (SEV${6 - e.severity})`, e.caught ? 'good' : 'bad');
+          toasts.push(e.caught ? `Someone checking the ${agentsHere(state) ? 'agents' : 'work'} caught an incident${p ? ` on ${p.name}` : ''}!` : `Incident${p ? ` on ${p.name}` : ''} (SEV${6 - e.severity})`, e.caught ? 'good' : 'bad',
+            { action: () => showIncidentOf(e.productId) });
           break;
         }
         case 'award':
