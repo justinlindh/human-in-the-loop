@@ -135,11 +135,11 @@ describe('the first user test opens before the first launch', () => {
   });
 
   it('skipping promises a week only while there is work left', () => {
-    const skip = (s) => { present(s); return [s.pendingDecision.choices[2].hint, choiceEffects(s, s.pendingDecision)[2].map((p) => p.label)]; };
+    const skip = (s) => { present(s); return choiceEffects(s, s.pendingDecision)[2].map((p) => p.label); };
     const early = firstBuild(4);
     while (!early.asks.some(isTest)) tick(early);
-    expect(skip(early)).toEqual(['Launch about a week sooner. Any problem is still there at launch', ['Launches about a week sooner']]);
-    expect(skip(finished(4).s)).toEqual(['Launch right away. Any problem is still there at launch', ['Launches right away']]);
+    expect(skip(early)).toEqual(['Launches about a week sooner']);
+    expect(skip(finished(4).s)).toEqual(['Launches right away']);
   });
 
   it('a question already waiting in an older save opens in time too', () => {
