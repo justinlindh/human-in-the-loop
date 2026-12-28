@@ -13,7 +13,8 @@
 //                         one of the others, who has the part in run.partner. least, most: how many others
 //                         stand round it. extras: up to so many more people, in run.extras, whom the closing
 //                         is about first (closing.staffIds): out of sight from the first picture to the end
-//                         of the scene, for a scene that shows them somewhere else. run.hide(r) and
+//                         of the scene, for a scene that shows them somewhere else. stay: they are in sight
+//                         until the scene hides them. run.hide(r) and
 //                         run.show(r) do the same for anybody on the way. trod: where else the star or the
 //                         prop will be, from the piece's middle, so the others keep off it and out from
 //                         behind it. wide: how far to either side of its middle the piece hides somebody
@@ -292,13 +293,14 @@ export function createAmbitionScenes({ office, recs, walkTo, parent, spotlights,
     s.phase = 'play'; s.t = 0;
     s.leaving = new Set([...recs.values()].filter((r) => passing(r) && inShot(r.pos)));
     s.parts = office.stagePiece(true).parts;
-    const { extras = 0 } = s.scene.places, about = state.ambition.closing.staffIds, first = (r) => (about.includes(r.id) ? about.indexOf(r.id) : about.length);
+    const { extras = 0, stay } = s.scene.places, about = state.ambition.closing.staffIds, first = (r) => (about.includes(r.id) ? about.indexOf(r.id) : about.length);
     s.extras = [...recs.values()].filter((r) => here(r) && !cast().includes(r)).sort((a, b) => first(a) - first(b)).slice(0, extras);
-    for (const r of s.extras) s.hide(r);
+    if (!stay) for (const r of s.extras) s.hide(r);
     s.scene.start(s);
     // Pressed away on the way, the last picture has the clock and the camera in its turn. Pressed away once
-    // more, or let go by the game loop, it stands there without them.
-    const prop = s.point(s.layout.back ?? s.layout.star), right = (prop.x - x) * cos(getYaw()) - (prop.z - z) * sin(getYaw()), above = overhead(right, s.scene.places.high);
+    // more, or let go by the game loop, it stands there without them. With no prop, an upright one has the
+    // piece in its middle.
+    const prop = s.point(s.layout.back ?? { side: 0, deep: 0 }), right = (prop.x - x) * cos(getYaw()) - (prop.z - z) * sin(getYaw()), above = overhead(right, s.scene.places.high);
     const hold = (cut) => { s.key = spotlights.begin(KIND, cut, () => s.scene.beats.settled - min(s.t, s.scene.beats.settled), () => ({ x, z, wide: { x, z, ...above.wide }, upright: { x, z, ...above.upright } }), () => run === s); };
     hold(() => { if (s.phase === 'play') { settle(); hold(null); } });
     for (const r of cast()) { r.temp.keepPos = true; r.temp.tick = (o, dt) => { o.yaw += wrap(o.temp.faces - o.yaw) * (1 - exp(-dt * 9)); return false; }; }
@@ -409,7 +411,7 @@ export function createAmbitionScenes({ office, recs, walkTo, parent, spotlights,
     if (!due || run) { search = null; return; }
     if (!state?.ambition?.closing) { due = null; return; }
     due.t += dt; due.wait -= dt;
-    const at = home(), scene = sceneOf(), need = scene && needs(scene.places);
+    const at = home(), scene = sceneOf(), need = scene && needs(scene.places) + (scene.places.extras ? 1 : 0);
     if (!scene || (office.current && !at) || due.t >= LAST_CALL_S || state.staff.filter((p) => !p.remote).length < need) return over();
     // Nobody is called to where the piece no longer stands, or while something else has the floor.
     if (search && (!clear() || at?.group !== search.at.group || hypot(at.x - search.at.x, at.z - search.at.z) > 0.05 || getYaw() !== search.view)) { search = null; due.wait = 0; }

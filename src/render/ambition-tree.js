@@ -3,8 +3,8 @@
 // to move; and the founder comes up through the leaves on top of them all.
 //
 // createTreeScene({ parent, copy }) -> { id, places, beats, hits, start(run), step(run, dt), settle(run), end(run), dispose }
-//   run      ambition-scene.js's, with extras: the people whose heads look out, up to HEADS, who aren't at their
-//            desks meanwhile; hide(r) does the same for the founder
+//   run      ambition-scene.js's, with extras: the people whose heads look out, up to HEADS; hide(r) takes
+//            each away from their desk as their head comes out, and the founder once they are in the house
 //   copy(r)  a character that looks like somebody in the office
 
 import * as THREE from 'three';
@@ -57,6 +57,15 @@ export function turnsFor(people) {
   return turns;
 }
 
+// The founder's jump into the house, `t` seconds in: { k, y, size }. k: how much of the way to the trunk is
+// behind them; y: how high their feet are, over the heads on the roof and down through its leaves; size: a
+// little smaller by then, as the heads in the house are.
+const LEAP = { into: 1.5, arc: 2.05, size: 0.8 };
+export function leapAt(t) {
+  const k = clamp((t - BEATS.leap) / (BEATS.creak - BEATS.leap));
+  return { k, y: LEAP.into * k + 4 * LEAP.arc * k * (1 - k), size: 1 - (1 - LEAP.size) * ease((k - 0.5) / 0.5) };
+}
+
 // How far the house is pressed down, `t` seconds in: a little with every head, then all at once at the creak.
 export function sagAt(t, turns = []) {
   const bump = turns.reduce((n, { t: at }) => n + (t > at ? 0.012 * exp(-(t - at) * 8) * sin((t - at) * 26) : 0), 0);
@@ -86,7 +95,7 @@ export function foldNeck(geometry) {
 }
 
 export function createTreeScene({ parent, copy }) {
-  let house = null, heads = [], top = null, turns = [], slots = [], leaf = null, root = null;
+  let house = null, heads = [], top = null, turns = [], slots = [], leaf = null, root = null, from = null;
   const q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), box = new THREE.Box3(), size = new THREE.Vector3();
 
   // Somebody's head, for the house: { char, mid, high, scale }. mid: its middle from the character's own root;
@@ -178,6 +187,25 @@ export function createTreeScene({ parent, copy }) {
     leaf.rotation.set(0.25, view, 0.15 + 0.4 * rock);
   }
 
+  // Where the founder is on the way into the house, from where they stood.
+  function leap(run) {
+    const { star, at } = run, { k, y, size } = leapAt(run.t);
+    star.pos.x = from.x + (at.x - from.x) * k; star.pos.z = from.z + (at.z - from.z) * k;
+    star.temp.lift = y;
+    star.char.root.position.set(star.pos.x, y, star.pos.z);
+    star.char.root.scale.setScalar(from.scale * size);
+  }
+  // On the floor again, where they can walk from.
+  function land() {
+    if (!from) return;
+    const { r } = from;
+    r.pos.x = from.x; r.pos.z = from.z;
+    if (r.temp) r.temp.lift = 0;
+    r.char.root.position.set(from.x, 0, from.z);
+    r.char.root.scale.setScalar(from.scale);
+    from = null;
+  }
+
   const FACES = ['beaming', 'delighted', 'beaming', 'delighted', 'beaming', 'delighted', 'awed', 'delighted', 'beaming'];
   const say = (head, face, hold) => head.char.express(face, { hold });
   function step(run, dt) {
@@ -185,10 +213,20 @@ export function createTreeScene({ parent, copy }) {
     call(run);
     const once = (key, fn, at = BEATS[key]) => { if (!run.done[key] && run.t >= at) { run.done[key] = true; fn(); } };
     once('look', () => { run.say(star, 'questioning', 1); for (const r of watchers) run.say(r, 'questioning', 1); });
-    turns.forEach((turn, i) => once(`pop${i}`, () => { if (heads[turn.who]) say(heads[turn.who], FACES[turn.slot], 9); }, turn.t));
+    turns.forEach((turn, i) => once(`pop${i}`, () => { if (heads[turn.who]) say(heads[turn.who], FACES[turn.slot], 9); run.hide(run.extras[turn.who]); }, turn.t));
     once('first', () => { run.beat('heads'); for (const r of foot) run.say(r, 'delighted', 1.6); });
     once('many', () => { for (const r of foot) run.say(r, 'awed', 1.4); });
-    once('creak', () => { run.beat('creak'); for (const h of heads) say(h, 'shocked', 0.8); for (const r of foot) run.say(r, 'shocked', 0.8); run.hide(star); });
+    // The close camera cuts to the house as they leave.
+    if (!run.filmed) once('leap', () => { from = { r: star, x: star.pos.x, z: star.pos.z, scale: star.char.root.scale.x }; star.temp.anim = 'celebrate'; run.say(star, 'beaming', 1); });
+    once('creak', () => {
+      run.beat('creak');
+      land();
+      star.temp.anim = 'idle';
+      for (const h of heads) say(h, 'shocked', 0.8);
+      for (const r of foot) run.say(r, 'shocked', 0.8);
+      for (const r of [star, ...run.extras]) run.hide(r);
+    });
+    if (from) leap(run);
     once('hush', () => { run.beat('hush'); for (const h of heads) say(h, 'flat', 1); for (const r of watchers) run.say(r, 'flat', 1); });
     once('top', () => { run.beat('top'); if (top) say(top, 'beaming', 60); for (const h of heads) say(h, 'shocked', 0.5); for (const r of watchers) run.say(r, 'shocked', 0.5); });
     once('cheer', () => {
@@ -204,20 +242,22 @@ export function createTreeScene({ parent, copy }) {
   // The last picture, which goes on for as long as the player looks at it.
   function settle(run) {
     call(run, true);
-    for (const key of ['look', 'first', 'many', 'hush']) run.done[key] = true;
+    for (const key of ['look', 'first', 'many', 'leap', 'hush']) run.done[key] = true;
     turns.forEach((_, i) => { run.done[`pop${i}`] = true; });
     if (run.t < BEATS.settled) { run.t = BEATS.settled; step(run, 0); }
   }
   function end() {
+    land();
     for (const h of [...heads, ...(top ? [top] : [])]) { h.char.root.removeFromParent(); h.char.dispose?.(); }
     heads = []; top = null; house = null; turns = [];
     root?.removeFromParent();
   }
   function dispose() { end(); leaf?.geometry.dispose(); leaf = root = null; }
   return {
-    id: 'people', beats: BEATS, start, step, settle, end, dispose,
-    // The founder stands to one side of the windows in the picture, and looks at the tree.
-    places: { star: { side: 0.95, deep: 1.35 }, look: { side: -0.95, deep: -1.35 }, least: 0, most: 3, extras: HEADS },
+    id: 'people', beats: BEATS, start, step, posed(run) { if (from) leap(run); }, settle, end, dispose,
+    // The founder stands to one side of the windows in the picture, and looks at the tree. high: up to the leaf on
+    // their head at the end.
+    places: { star: { side: 0.95, deep: 1.35 }, look: { side: -0.95, deep: -1.35 }, least: 0, most: 3, extras: HEADS, stay: true, high: 3.4 },
     hits: [[BEATS.creak, 1.2], [BEATS.top, 0.6]],
     // Checks: the heads as they are now, [{ who, slot, root, half }], the founder's last.
     get heads() { return [...heads.map((h, who) => ({ who, h })), ...(top ? [{ who: 'top', h: top }] : [])].filter(({ h }) => h.char.root.visible).map(({ who, h }) => ({ who, root: h.char.root, half: h.half })); },
