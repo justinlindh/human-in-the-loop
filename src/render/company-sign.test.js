@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { contrast, fitText, inkOn, signOf, signPlaces } from './company-sign.js';
+import { contrast, fitText, lettersOn, signOf, signPlaces } from './company-sign.js';
 import { LOGO_COLORS } from '../ui/v2content.js';
 
 describe('the texts on the sign', () => {
@@ -11,9 +11,13 @@ describe('the texts on the sign', () => {
     expect(signOf({ name: 'x'.repeat(99), motto: 'y'.repeat(99) }).name.length).toBeLessThan(30);
   });
 
-  // 3 to 1 is what large bold letters need.
+  // Against what is around the letters: the color, or their own dark edge.
   it('reads on every color a company can have', () => {
-    for (const c of LOGO_COLORS) expect(contrast(c, inkOn(c)), c).toBeGreaterThan(3);
+    for (const c of LOGO_COLORS) {
+      const { fill, edge } = lettersOn(c);
+      expect(contrast(fill, edge ?? c), c).toBeGreaterThan(edge ? 4 : 2.6);
+    }
+    expect(LOGO_COLORS.filter((c) => lettersOn(c).edge)).toEqual(['#4f8cff', '#9b6bff', '#e5484d']);
   });
 
   it('breaks a long text over two lines and keeps a short one on one, inside its space', () => {

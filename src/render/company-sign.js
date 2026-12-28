@@ -28,10 +28,14 @@ const GAP = 0.12;                               // metres to a window or whateve
 
 const channel = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 const bright = (hex) => { const n = parseInt(hex.slice(1), 16); return 0.2126 * channel(((n >> 16) & 255) / 255) + 0.7152 * channel(((n >> 8) & 255) / 255) + 0.0722 * channel((n & 255) / 255); };
-export const contrast = (a, b) => { const [p, q] = [bright(a), bright(b)]; return (Math.max(p, q) + 0.05) / (Math.min(p, q) + 0.05); };
-// The ink or the paper, whichever reads better on a color.
-export const inkOn = (color) => (contrast(color, P.ink) >= contrast(color, P.paper) ? P.ink : P.paper);
+// How much of its light a painted color keeps on an office wall. Dark letters lose the most by it.
+const ON_WALL = 0.28;
+// The contrast of two colors painted on a wall.
+export const contrast = (a, b) => { const [p, q] = [bright(a) * ON_WALL, bright(b) * ON_WALL]; return (Math.max(p, q) + 0.05) / (Math.min(p, q) + 0.05); };
 const mixed = (a, b, k) => `#${new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString()}`;
+// Letters on a painted color: ink, or paper with a dark edge where that reads better.
+export const lettersOn = (color) => (contrast(color, P.ink) >= contrast(color, P.paper) ? { fill: P.ink, edge: null } : { fill: P.paper, edge: mixed(color, P.ink, 0.75) });
+export const EDGE = 0.14;                       // the width of the edge's stroke, in letter sizes
 
 const words = (v, most) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, most);
 const hex = (v) => (/^#[0-9a-f]{6}$/i.test(v ?? '') ? v : PLAIN);
@@ -50,7 +54,7 @@ export function fitText(measure, text, w, h, most = Infinity) {
   }
   return best;
 }
-function write(g, text, x, y, w, h, { weight = 700, most, fill, glow = null, tilt = 0 }) {
+function write(g, text, x, y, w, h, { weight = 700, most, fill, edge = null, glow = null, tilt = 0 }) {
   const font = (px) => `${weight} ${px}px ${FONT}`;
   g.font = font(100);
   const { lines, px } = fitText((t) => (g.measureText(t)?.width ?? 0) / 100, text, w, h, most);
@@ -60,6 +64,7 @@ function write(g, text, x, y, w, h, { weight = 700, most, fill, glow = null, til
   lines.forEach((line, i) => {
     const at = (i - (lines.length - 1) / 2) * px * 1.08 + px * 0.05;
     if (glow) { g.fillStyle = glow; g.fillText(line, px * 0.035, at + px * 0.05); }
+    if (edge) { g.strokeStyle = edge; g.lineWidth = px * EDGE; g.lineJoin = 'round'; g.strokeText(line, 0, at); }
     g.fillStyle = fill; g.fillText(line, 0, at);
   });
   g.restore();
@@ -85,7 +90,7 @@ function boards(g, W, H, { name, color, motto }) {
   for (let i = 1; i < rows; i++) g.fillRect(0, i * high - 3, W, 6);
   g.fillStyle = P.metal_dark;
   for (let i = 0; i < rows; i++) for (const x of [15, W - 15]) { g.beginPath(); g.arc(x, (i + 0.5) * high, 6, 0, Math.PI * 2); g.fill(); }
-  write(g, name, W / 2, (26 + foot) / 2, W - 110, foot - 60, { fill: inkOn(color), tilt: -0.012 });
+  write(g, name, W / 2, (26 + foot) / 2, W - 110, foot - 60, { ...lettersOn(color), tilt: -0.012 });
   if (motto) write(g, motto, W / 2, (foot + H) / 2 - 2, W - 90, H - foot - 26, { fill: P.ink, weight: 600, most: 66, tilt: 0.006 });
 }
 // A plate of the company's color, the motto on a paper strip along its foot.
@@ -93,9 +98,9 @@ function enamel(g, W, H, { name, color, motto }) {
   const foot = motto ? H * 0.62 : H;
   g.fillStyle = color; g.fillRect(0, 0, W, H);
   if (motto) { g.fillStyle = P.paper; g.fillRect(0, foot, W, H - foot); }
-  const ink = inkOn(color);
-  g.strokeStyle = ink; g.globalAlpha = 0.55; g.lineWidth = 6; g.beginPath(); g.roundRect(18, 18, W - 36, foot - 36, 22); g.stroke(); g.globalAlpha = 1;
-  write(g, name, W / 2, foot / 2, W - 120, foot - 84, { fill: ink });
+  const how = lettersOn(color);
+  g.strokeStyle = how.fill; g.globalAlpha = 0.55; g.lineWidth = 6; g.beginPath(); g.roundRect(18, 18, W - 36, foot - 36, 22); g.stroke(); g.globalAlpha = 1;
+  write(g, name, W / 2, foot / 2, W - 120, foot - 84, how);
   if (motto) write(g, motto, W / 2, (foot + H) / 2, W - 70, H - foot - 24, { fill: P.ink, weight: 600, most: 72 });
 }
 // Letters that shine in the company's color on a dark panel.
