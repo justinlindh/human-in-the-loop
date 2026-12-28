@@ -8,6 +8,7 @@ import { POLICIES } from '../data/policies.js';
 import { OFFICE_STAGES } from '../data/office.js';
 import { raiseDecision } from './events.js';
 import { boxRevenue } from './boxed.js';
+import { pensionCost } from './dotcom.js';
 import { checkingCostMult } from './automation.js';
 
 // Dollars per customer per month for a product on this model, including price hikes.
@@ -56,6 +57,7 @@ export function weeklyCosts(state) {
     tooling: state.security.tooling ? B.toolingWeekly : 0,
     overhead: Math.max(0, state.staff.length - B.overheadFreeHeadcount) * B.overheadPerHead,
     moonshot: state.flags.moonshot?.active && !state.flags.moonshot.unveiling ? state.flags.moonshot.weekly : 0,
+    pension: pensionCost(state),
   };
 }
 
