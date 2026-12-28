@@ -141,10 +141,10 @@ const PROP_GUARD = (prop, length) => [
   ...Array.from({ length: 2 * length - 4 }, (_, i) => ({ at: 0.5 + i / 2, js: `(() => { const P = window.__hitlRender.props; if (${prop.startsWith('screens_') ? `P.overlay === '${prop.slice(8)}'` : `P.current().some((p) => p.prop === '${prop}')`}) window.__propSeen = true; })()` })),
   { at: length - 1.5, js: `(() => { if (!window.__propSeen) console.error('capture: the ${prop} never stood in the office'); })()` },
 ];
-// Fails the item unless the game's own camera took a shot of its own at some point, so a stored game that
-// no longer raises its scene does not film an ordinary office. `playing` is page JS that holds while the
-// scene does.
-const SCENE_GUARD = (length, playing = 'window.__hitlRender.spotlight()') => [
+// Fails the item unless its own scene played at some point, so a stored game that no longer raises it does
+// not film an ordinary office. `playing` is page JS that holds while that scene does, and no other: one
+// stored game can film more than one scene.
+const SCENE_GUARD = (length, playing) => [
   ...Array.from({ length: 2 * length - 4 }, (_, i) => ({ at: 0.5 + i / 2, js: `(() => { if (${playing}) window.__shot = true; })()` })),
   { at: length - 1.5, js: `(() => { if (!window.__shot) console.error('capture: the scene never played'); })()` },
 ];
@@ -769,7 +769,7 @@ export const ITEMS = [
     // A departure that arrives as a recruiter's offer is answered by letting them go (choice 1),
     // dispatched, not keyed: a key press counts as the player's hand and holds the moment's camera off.
     actions: [...CLEAR_EARLY, ...(name === 'goodbye' ? Array.from({ length: 2 * length - 6 }, (_, i) => ({ at: 3 + i / 2, js: `(() => { const H = window.__HITL, d = H.state.pendingDecision; if (!d) { window.__held = 0; return; } if (++window.__held === 8) H.dispatch({ type: 'resolveDecision', choice: d.eventId === 'poached_by_bigco' ? 1 : 0 }); })()` })) : CHOOSE_WHEN(null, 0, 3, length - 2, name === 'first-alarm' ? 7 : 2)), // The ending's camera move is not a spotlight, so it is checked by the run being over.
-      ...SCENE_GUARD(length, name === 'ending' ? 'window.__HITL.state.gameOver' : undefined), ...CAMLOG(length)],
+      ...SCENE_GUARD(length, name === 'ending' ? 'window.__HITL.state.gameOver' : `window.__hitlRender.spotlight()?.kind === '${name.replace('-', '_')}'`), ...CAMLOG(length)],
     screenshots: [5],
     out: [{ path: `moments/${name}.mp4`, size: '1280x720', from, seconds: clip, loop: 'none' }],
     publish: true,
