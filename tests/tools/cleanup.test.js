@@ -22,7 +22,8 @@ const team = (...names) => {
   mkdirSync(at('teams/session-a'), { recursive: true });
   writeFileSync(at('teams/session-a/config.json'), JSON.stringify({ members: [{ name: 'team-lead', cwd: repo }, ...names.map((name) => ({ name }))] }));
 };
-const run = (...args) => spawnSync(process.execPath, [TOOL, '--repo', repo, '--cache', cache, '--days', '0', '--scratch-hours', '0', ...args], { encoding: 'utf8', env: { ...process.env, GH: gh, HITL_TEAMS_DIR: at('teams') } });
+const environment = (more) => ({ ...process.env, GH: gh, HITL_TEAMS_DIR: at('teams'), HITL_WORK_TRANSCRIPTS: at('sessions'), HITL_WORK_HOURS: at('work-hours'), ...more });
+const run = (...args) => spawnSync(process.execPath, [TOOL, '--repo', repo, '--cache', cache, '--days', '0', '--scratch-hours', '0', ...args], { encoding: 'utf8', env: environment() });
 
 beforeEach(() => {
   root = makeTemp('cleanup-test-');
@@ -42,6 +43,7 @@ beforeEach(() => {
   git(repo, 'commit', '-qm', 'base');
   git(repo, 'push', '-q', 'origin', 'HEAD:main');
   mkdirSync(join(cache, 'tmp'), { recursive: true });
+  mkdirSync(at('sessions'));
   team();
 });
 
@@ -106,6 +108,59 @@ describe('cleanup', () => {
     expect(r.stdout).toContain(`kept ${s.busy}: in use`);
   });
 
+  // Sessions that answered in each of these hours before now; a `refused` one holds only a limit's reply.
+  const sessions = (hoursAgo, { refused = false } = {}) => {
+    const dir = at(join('sessions', `${repo.replace(/[^a-zA-Z0-9]/g, '-')}-art`, 'run', 'subagents'));
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, refused ? 'refused.jsonl' : 'work.jsonl'), hoursAgo.map((h) => JSON.stringify({
+      type: 'assistant', timestamp: new Date(Date.now() - h * 3600e3).toISOString(),
+      message: { model: refused ? '<synthetic>' : 'a-model' }, ...(refused ? { isApiErrorMessage: true } : {}),
+    })).join('\n'));
+  };
+  const hours = (from, to) => Array.from({ length: from - to + 1 }, (_, i) => from - i);
+  const worked = () => spawnSync(process.execPath, [TOOL, '--repo', repo, '--cache', cache, '--days', '14', '--scratch-hours', '24', '--apply'], { encoding: 'utf8', env: environment() });
+  const scratchFolder = (hoursOld) => {
+    const dir = join(cache, 'tmp', 'notes');
+    file(join(dir, 'draft'), 10, hoursOld / 24);
+    age(dir, hoursOld / 24);
+    return dir;
+  };
+
+  it('keeps scratch through a three-day stop, limit refusals and all, and for a day of work after it', () => {
+    const dir = scratchFolder(80);
+    sessions(hours(120, 73));
+    sessions(hours(72, 0), { refused: true });
+    const stopped = worked();
+    expect(stopped.status, stopped.stderr).toBe(0);
+    expect(existsSync(dir), stopped.stdout).toBe(true);
+    sessions(hours(5, 0));
+    const back = worked();
+    expect(existsSync(dir), back.stdout).toBe(true);
+  });
+
+  it('removes no scratch when the work history cannot be read, and starts the record again after a bad one', () => {
+    const dir = scratchFolder(80);
+    sessions(hours(30, 0));
+    writeFileSync(at('work-hours'), 'not a record');
+    const bad = worked();
+    expect(existsSync(dir), bad.stdout).toBe(true);
+    expect(bad.stdout).toContain('work history cannot be read');
+    rmSync(at('sessions'), { recursive: true });
+    const none = worked();
+    expect(existsSync(dir), none.stdout).toBe(true);
+    sessions(hours(30, 0));
+    const again = worked();
+    expect(existsSync(dir), again.stdout).toBe(false);
+  });
+
+  it('removes scratch once a day has been worked since it changed', () => {
+    const dir = scratchFolder(80);
+    sessions(hours(30, 0));
+    const r = worked();
+    expect(r.status, r.stderr).toBe(0);
+    expect(existsSync(dir), r.stdout).toBe(false);
+  });
+
   it('keeps what is newer than the age limit', () => {
     const s = scene();
     const r = run('--apply', '--days', '14', '--scratch-hours', '96');
@@ -122,10 +177,36 @@ describe('cleanup', () => {
     file(clone, 2e6, 30);
     const record = join(cache, 'clip', 'a.pass');
     file(record, 10, 30);
+    const kept = join(cache, 'keep', 'draft');
+    file(kept, 2e6, 30);
     const r = run('--apply', '--cache-gb', '0.005');
     expect(r.status, r.stderr).toBe(0);
     expect(existsSync(old)).toBe(false);
-    for (const path of [newer, recent, clone, record]) expect(existsSync(path), `${path}\n${r.stdout}`).toBe(true);
+    for (const path of [newer, recent, clone, record, kept]) expect(existsSync(path), `${path}\n${r.stdout}`).toBe(true);
+  });
+
+  it('keeps the guard logs of a commit a release-red issue names and of the newest release run', () => {
+    const [titled, commented, latest, earlier, other] = ['aaaaaaa', 'bbbbbbb', 'ccccccc', 'ddddddd', 'eeeeeee'];
+    const issue = { title: `release blocked at ${titled}1: test:full`, body: '', comments: [{ body: `failed on \`${commented}2\`` }] };
+    writeFileSync(gh, `#!/bin/sh\n[ "$1" = issue ] && echo '${JSON.stringify([issue]).replaceAll('`', '')}' && exit\necho '[]'\n`);
+    file(join(cache, 'release', `${earlier}${'0'.repeat(33)}.tsv`), 10, 5);
+    file(join(cache, 'release', `${latest}${'0'.repeat(33)}.tsv`), 10, 3);
+    const logs = (sha) => [`${sha}-steps`, `strict-${sha}`].map((n) => join(cache, 'main-guard', n));
+    for (const sha of [titled, commented, latest, earlier, other]) for (const dir of logs(sha)) { file(join(dir, 'test.log'), 2e6, 9); age(dir, 9); }
+    const r = run('--apply', '--cache-gb', '0');
+    expect(r.status, r.stderr).toBe(0);
+    for (const sha of [titled, commented, latest]) for (const dir of logs(sha)) expect(existsSync(dir), `${dir}\n${r.stdout}`).toBe(true);
+    for (const sha of [earlier, other]) for (const dir of logs(sha)) expect(existsSync(dir), `${dir}\n${r.stdout}`).toBe(false);
+  });
+
+  it('removes nothing when the release-red issues cannot be listed', () => {
+    const s = scene();
+    writeFileSync(gh, '#!/bin/sh\n[ "$1" = issue ] && exit 1\necho \'[]\'\n');
+    const r = run('--apply');
+    expect(r.status).toBe(1);
+    expect(r.stdout).toContain('release-red issues cannot be listed');
+    expect(existsSync(s.done)).toBe(true);
+    expect(existsSync(s.finished)).toBe(true);
   });
 
   it('leaves a large cache entry holding a read-only folder', () => {
@@ -308,7 +389,7 @@ describe('cleanup', () => {
     mkdirSync(bin);
     writeFileSync(join(bin, 'cp'), '#!/bin/sh\n/bin/cp "$@"\n[ "$1" = -al ] && kill -9 $PPID\n');
     chmodSync(join(bin, 'cp'), 0o755);
-    const killed = spawnSync(process.execPath, [TOOL, '--repo', repo, '--cache', cache, '--days', '0', '--scratch-hours', '0', '--apply'], { encoding: 'utf8', env: { ...process.env, GH: gh, HITL_TEAMS_DIR: at('teams'), PATH: `${bin}:${process.env.PATH}` } });
+    const killed = spawnSync(process.execPath, [TOOL, '--repo', repo, '--cache', cache, '--days', '0', '--scratch-hours', '0', '--apply'], { encoding: 'utf8', env: environment({ PATH: `${bin}:${process.env.PATH}` }) });
     expect(killed.signal).toBe('SIGKILL');
     expect(git(lane, 'status', '--porcelain')).toBe('');
     // Killed between the two renames: no install in place, the old one set aside.
@@ -366,6 +447,15 @@ describe('cleanup', () => {
   it('refuses a bad argument', () => {
     const r = run('--aply');
     expect(r.status).toBe(2);
+    expect(r.stderr).toContain('usage:');
+  });
+
+  // A caller passes the age from a variable and deletes what is older than the printed time.
+  it.each(['', ' ', '0', '-1', 'soon', '1e3', 'Infinity', undefined])('work-clock prints 0 and exits 2 for the age %j', (value) => {
+    const args = [resolve(__dirname, '../../scripts/tools/work-clock.mjs'), 'cutoff', ...(value === undefined ? [] : [value])];
+    const r = spawnSync(process.execPath, args, { encoding: 'utf8', env: { ...process.env, HITL_WORK_TRANSCRIPTS: at('sessions'), HITL_WORK_HOURS: at('work-hours') } });
+    expect(r.status, r.stdout).toBe(2);
+    expect(r.stdout).toBe('0\n');
     expect(r.stderr).toContain('usage:');
   });
 });

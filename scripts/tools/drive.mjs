@@ -17,6 +17,7 @@
 //          --play and --setup: frame and response times as a slower device would give them
 // Steps:   --steps '<json array>' | --steps-file <f>, run in order at every size:
 //   {"click": "<css>", "text": "<regex>", "nth": 0, "optional": true, "timeout": ms}   the visible matches; tap on touch, click otherwise
+//       "force": true presses at the match's centre without waiting for it to be uncovered; whatever is on top there gets it
 //   {"dismiss": true} closes toasts and info cards and takes an open decision's first choice
 //   {"menu": "build|staff|office|reports|models|..."}   opens that menu's panel
 //   {"answer": n}   presses choice n (0 first) on the open question card, and Agree where it asks for it
@@ -31,6 +32,7 @@ import { createServer } from 'vite';
 import { chromium } from 'playwright';
 import { PAGE_LOAD_TIMEOUT, glMode, holdRenderLock, launchChromium } from '../lib/gl.js';
 import { waitForBoot } from '../lib/boot.js';
+import { guardCrash } from '../studio/crash-retry.mjs';
 import { MENUS, SURFACES, openMenu } from './ui-surfaces.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -68,6 +70,7 @@ export function checkSteps(steps) {
   steps.forEach((st, i) => {
     if (!st || !STEP_KEYS.some((k) => k in st && !(NEEDS_VALUE.has(k) && !st[k]))) throw new Error(`drive: step ${i} (${JSON.stringify(st)}) has none of ${STEP_KEYS.join(', ')}`);
     if (st.menu && !MENUS.includes(st.menu)) throw new Error(`drive: step ${i}: unknown menu "${st.menu}"; one of ${MENUS.join(', ')}`);
+    if ('force' in st && !(st.click && typeof st.force === 'boolean')) throw new Error(`drive: step ${i}: force is true or false, on a click step`);
     if ('answer' in st && !(Number.isInteger(st.answer) && st.answer >= 0)) throw new Error(`drive: step ${i}: answer wants a choice number, 0 first, got ${JSON.stringify(st.answer)}`);
   });
   return steps;
@@ -126,7 +129,7 @@ async function runStep(page, st, ctx) {
     if (st.text) loc = loc.filter({ hasText: new RegExp(st.text) });
     loc = loc.nth(st.nth ?? 0);
     if (st.optional && !(await loc.count())) return;
-    const to = { timeout: st.timeout ?? 10000 };
+    const to = { timeout: st.timeout ?? 10000, force: st.force === true };
     if (ctx.touch) await loc.tap(to); else await loc.click(to);
     await page.waitForTimeout(st.after ?? 300);
   } else if (st.menu) {
@@ -182,6 +185,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   } catch (e) { console.error(e.message); process.exit(2); }
   const GL = glMode();
   holdRenderLock(GL);
+  await guardCrash('drive');
   const q = new URLSearchParams(args.seed ? { seed: String(args.seed) } : { mock: String(args.mock ?? 'floor') });
   q.set('quality', String(args.quality ?? 'high'));
   if (typeof args.query === 'string') for (const [k, v] of new URLSearchParams(args.query)) q.set(k, v);

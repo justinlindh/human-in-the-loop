@@ -12,18 +12,20 @@ import { fileURLToPath } from 'node:url';
 import { retryCrash } from '../../scripts/studio/crash-retry.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
-const startChild = () => spawn(process.execPath, [SELF], { stdio: ['ignore', 'inherit', 'inherit', 'ipc'], detached: true });
+const startChild = () => spawn(process.execPath, [SELF], { stdio: ['ignore', 'inherit', 'pipe', 'ipc'], detached: true });
 
 export async function seedInChild(options, { reap = () => {}, start = startChild, warn } = {}) {
   const got = await retryCrash(() => new Promise((resolve, reject) => {
     const child = start();
     reap(child.pid);
-    let reply = null;
+    let reply = null, err = '';
+    // Kept as well as shown: what a child wrote says whether it ran out of memory.
+    child.stderr?.on('data', (d) => { process.stderr.write(d); err = (err + d).slice(-65536); });
     child.on('message', (m) => { reply = m; });
     child.on('error', reject);
-    child.on('exit', (code, signal) => {
+    child.on('close', (code, signal) => {
       const error = signal ? `signal ${signal}` : `exit ${code}`;
-      resolve({ replied: !!reply, signal, error, result: { reply, error, pid: child.pid } });
+      resolve({ replied: !!reply, signal, error, stderr: err, result: { reply, error, pid: child.pid } });
     });
     child.send(options);
   }), `sweep: seed ${options.seed}`, warn);

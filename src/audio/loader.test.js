@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { readdirSync } from 'node:fs';
 import { createLoader, shortSounds, ASSETS, VOICE_RATE } from './loader.js';
 
 const buf = (rate, seconds, ch = 1) => ({ length: Math.round(rate * seconds), numberOfChannels: ch, sampleRate: rate, duration: seconds });
@@ -17,12 +18,22 @@ afterEach(() => { delete globalThis.OfflineAudioContext; delete globalThis.fetch
 const voiceId = `voice/${Object.keys(ASSETS.voice ?? {})[0]}`;
 const musicIds = Object.entries(ASSETS.music ?? {}).map(([era, m]) => `music/${era}/${m.beds[0].id}`);
 
+describe('delivered files', () => {
+  it('gives every Ogg its .m4a twin, for browsers that cannot play Opus', () => {
+    const files = readdirSync(new URL('../../public/audio', import.meta.url), { recursive: true });
+    const names = new Set(files);
+    const oggs = files.filter((f) => f.endsWith('.ogg'));
+    expect(oggs.length).toBeGreaterThan(100);
+    expect(oggs.filter((f) => !names.has(`${f.slice(0, -4)}.m4a`))).toEqual([]);
+  });
+});
+
 describe('sounds loaded up front', () => {
-  it('covers every effect and interface sound but the training ones', () => {
+  it('covers every effect and interface sound but the training and closing scene ones', () => {
     const ids = shortSounds();
     expect(ids).toEqual(expect.arrayContaining(['sfx/fridge_open', 'sfx/fridge_close', 'sfx/cooler_glug', 'sfx/stapler', 'sfx/memo', 'ui/click']));
-    expect(ids.some((id) => id.startsWith('sfx/train_'))).toBe(false);
-    const all = Object.keys(ASSETS.sfx).filter((n) => !n.startsWith('train_')).length + Object.keys(ASSETS.ui).length;
+    expect(ids.some((id) => id.startsWith('sfx/train_') || id.startsWith('sfx/scene_'))).toBe(false);
+    const all = Object.keys(ASSETS.sfx).filter((n) => !n.startsWith('train_') && !n.startsWith('scene_')).length + Object.keys(ASSETS.ui).length;
     expect(ids).toHaveLength(all);
   });
 });

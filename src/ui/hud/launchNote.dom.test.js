@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { createLaunchNote, notedLaunches } from './launchNote.js';
+import { B } from '../content.js';
 
 vi.hoisted(() => vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({}) }))));
 afterAll(() => vi.unstubAllGlobals());
@@ -63,12 +64,34 @@ describe('the note a launch leaves', () => {
     expect(note.el.hidden).toBe(true);
   });
 
+  it('says how its audience took it, or in red that the campaign never ran', () => {
+    const was = B.audience.enabled;
+    B.audience.enabled = true;
+    const took = (campaign) => product('A', { audience: 'companies', audienceFit: { met: 2, asks: [], campaign, name: 'Trade Show', cost: 5000 } });
+    const m = mount();
+    const line = () => m.note.el.querySelector('.hud-lnfit');
+    m.note.update({ products: [took('ran')] });
+    expect([line().textContent, line().classList.contains('hud-low')]).toEqual(['Companies like it: 2 of 3', false]);
+    m.note.update({ products: [took('noCash')] });
+    expect(line().textContent).toContain('didn\u2019t run: no cash. Nothing charged.');
+    expect(line().classList.contains('hud-low')).toBe(true);
+    B.audience.enabled = was;
+  });
+
+  it('is red for an update only when the score fell, and for a first launch that scored low', () => {
+    const update = (before, score) => product('Up', { score, release: { week: 30, version: 2, score, stats: {}, before: { score: before, stats: {} } } });
+    const red = (p) => { const m = mount(); m.note.update({ products: [p] }); return m.note.el.querySelector('.hud-low:not([hidden])') !== null; };
+    expect([update(4.8, 6.1), update(6, 6), update(9.2, 8)].map(red)).toEqual([false, false, true]);
+    expect([product('New', { score: 6.1 }), product('Fine', { score: 7 })].map(red)).toEqual([true, false]);
+  });
+
   it('says what an update changed, and one press puts every note away', () => {
     const stats = (polish, reliability) => ({ features: 100, polish, reliability, novelty: 40 });
     const update = { week: 30, version: 3, score: 7.4, stats: stats(176, 89), before: { score: 6.9, stats: stats(136, 140) } };
     const m = mount();
     m.note.update({ products: [product('A'), product('Notely', { score: 7.4, release: update })] });
-    expect(m.text()).toContain('Notely v36.9 \u2192 7.4Polish +40Reliability -51');
+    expect(m.text()).toContain('Notely v36.9 \u2192 7.4Weaker work than last time');
+    expect(m.text()).not.toContain('Reliability');
     m.press('.hud-lnall');
     expect(m.calls).toEqual([['dismiss', 'Notely'], ['dismiss', 'A']]);
   });

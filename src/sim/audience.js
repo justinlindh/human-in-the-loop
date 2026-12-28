@@ -55,13 +55,13 @@ function brandShare(product) {
   return clamp((product.health - none) / (all - none), 0, 1);
 }
 
-// What a running audience campaign brings this week, before the marketers.
-export function campaignWeek(c) {
+// What a running audience campaign brings this week for its product, before the marketers.
+export function campaignWeek(c, product) {
   const { hypeWeeks, brandWeeks, hype, brand } = B.audience;
   const gone = longest() - c.weeksLeft;
   return {
     hype: gone < hypeWeeks ? c.strength * hype[c.audience] / hypeWeeks : 0,
-    brand: gone < brandWeeks ? c.strength * brand[c.audience] / brandWeeks : 0,
+    brand: gone < brandWeeks ? c.strength * brand[c.audience] / brandWeeks * (product ? brandShare(product) : 1) : 0,
   };
 }
 
@@ -85,7 +85,8 @@ export function releaseToAudience(state, product, { first, price = null }) {
   const { name } = audienceCampaign(state, audience);
   const cost = first ? price ?? 0 : 0;
   const ran = state.cash >= cost || cost === 0;
-  product.audienceFit = { met, asks, campaign: !ran ? 'noCash' : first ? 'ran' : 'update', name, cost };
+  // brought: the brand and hype the campaign has really added so far, before they fade (marketingSystem counts them).
+  product.audienceFit = { met, asks, campaign: !ran ? 'noCash' : first ? 'ran' : 'update', name, cost, brought: ran ? { brand: 0, hype: 0 } : null };
   if (!ran) return;
   state.cash -= cost;
   const { campaign, update, hypeWeeks, brandWeeks } = B.audience;

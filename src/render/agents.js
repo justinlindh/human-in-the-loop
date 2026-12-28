@@ -47,6 +47,7 @@ const W = 0.5;                           // a station's floor, square, as it tur
 const PITCH = 0.62;                      // from one to the next in a row
 const ROW_MAX = 5;
 const GRID = 0.25;
+const STEP_ROWS = 12;                    // how many rows of the grid one step of the search looks at
 const MARGIN = 0.12;                     // how far walkers keep from it, as from furniture
 const GAP = 0.1;                         // clear floor to the nearest furniture
 const DOOR_M = 1.6, ZONE_M = 0.8;
@@ -95,7 +96,14 @@ const TURNED_COST = 0.3;                 // per seat it hides in one of the turn
 // to the default camera. No place may cut any floor off from the door. L: the stage's layout; nav: its walk grid
 // without stations; rects: what stands on the floor; door and keep: points that stay open; seats: where people
 // sit, who stay in view, as do boards (points along what is written on them); size: how big a station is.
-export function planStations({ L, nav, rects, door, keep = [], seats = [], boards = [], most = MOST, size = 1 }) {
+export function planStations(floor) {
+  const steps = planning(floor);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+// The same in short steps, since it is a long search: the generator returns the places.
+function* planning({ L, nav, rects, door, keep = [], seats = [], boards = [], most = MOST, size = 1 }) {
   const { nx, nz, cell } = nav, taken = Uint8Array.from(nav.blocked), chosen = [], pitch = PITCH * size;
   const center = (i, k) => ({ x: -L.W / 2 + (i + 0.5) * cell, z: -L.D / 2 + (k + 0.5) * cell });
   const cellsIn = (r) => {
@@ -109,10 +117,12 @@ export function planStations({ L, nav, rects, door, keep = [], seats = [], board
   };
   const start = (() => {
     let best = -1, bd = Infinity;
-    for (let n = 0; n < taken.length; n++) {
-      if (taken[n]) continue;
-      const c = center(n % nx, Math.floor(n / nx)), d = Math.hypot(c.x - door.x, c.z - door.z);
-      if (d < bd) { bd = d; best = n; }
+    for (let k = 0, n = 0; k < nz; k++) {
+      const z = -L.D / 2 + (k + 0.5) * cell - door.z;
+      for (let i = 0; i < nx; i++, n++) {
+        const x = -L.W / 2 + (i + 0.5) * cell - door.x, d = x * x + z * z;
+        if (d < bd && !taken[n]) { bd = d; best = n; }
+      }
     }
     return best;
   })();
@@ -188,20 +198,26 @@ export function planStations({ L, nav, rects, door, keep = [], seats = [], board
     return Math.min(3, n);
   };
   const seeds = [];
-  for (let x = -L.W / 2 + 0.4; x < L.W / 2 - 0.4; x += GRID) for (let z = -L.D / 2 + 0.4; z < L.D / 2 - 0.4; z += GRID) {
-    if (!clear(x, z)) continue;
-    const base = (shut(x, z) ? HIDDEN_COST : 0) + TURNED_COST * turned(x, z);
-    for (const yaw of [0, Math.PI / 2]) {
-      let run = 1;
-      const along = (s) => (yaw ? clear(x, z + s) : clear(x + s, z));
-      for (const dir of [-1, 1]) for (let n = 1; n < ROW_MAX && along(dir * n * pitch); n++) run++;
-      seeds.push({ x, z, yaw, score: Math.min(run, ROW_MAX) - BEHIND_COST * Math.min(2, behind(x, z, yaw)) - base });
+  let row = 0;
+  for (let x = -L.W / 2 + 0.4; x < L.W / 2 - 0.4; x += GRID) {
+    if (row++ % STEP_ROWS === 0) yield;
+    for (let z = -L.D / 2 + 0.4; z < L.D / 2 - 0.4; z += GRID) {
+      if (!clear(x, z)) continue;
+      const base = (shut(x, z) ? HIDDEN_COST : 0) + TURNED_COST * turned(x, z);
+      for (const yaw of [0, Math.PI / 2]) {
+        let run = 1;
+        const along = (s) => (yaw ? clear(x, z + s) : clear(x + s, z));
+        for (const dir of [-1, 1]) for (let n = 1; n < ROW_MAX && along(dir * n * pitch); n++) run++;
+        seeds.push({ x, z, yaw, score: Math.min(run, ROW_MAX) - BEHIND_COST * Math.min(2, behind(x, z, yaw)) - base });
+      }
     }
   }
+  yield;
   seeds.sort((a, b) => b.score - a.score || a.yaw - b.yaw || a.z - b.z || a.x - b.x);
   for (const s of seeds) {
     if (chosen.length >= most) break;
     if (!take(s.x, s.z, s.yaw)) continue;
+    yield;
     let n = 1;
     for (const dir of [1, -1]) {
       for (let i = 1; n < ROW_MAX && chosen.length < most; i++, n++) {
@@ -270,6 +286,7 @@ const POP_S = 0.45, WAKE_S = 0.35, SINK_S = 0.3;
 const TURN_RATE = 7;         // how fast they come round when the view turns
 const GLANCE_S = 11;         // from one look over at a station to the next
 const LOOK_S = 0.12;         // from one look at who is coming to the next
+const LATER = 3;             // frames from new furniture to where the stations stand among it
 const BACK_S = 0.8;          // how long its place stays clear before a station that ducked is back
 const pop = (k) => 1 + 2.4 * (k - 1) ** 3 + 1.4 * (k - 1) ** 2;
 const HALF_TURN = Math.PI, QUARTER = Math.PI / 2;
@@ -283,6 +300,9 @@ export function createAgents({ office, parent, screens, low = () => false, view 
   const white = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
   let parts = null, plan = [], planKey = '', first = true, clock = 0, count = 0, lastStage = null, board = null, size = 1, warming = false;
   let places = new Map(), sitters = new Set(), lookIn = GLANCE_S, looked = 0, wayIn = 0;
+  // The furniture has changed: the state to go by and the frames until the search for new places starts, and that
+  // search: { key (what it is for), floor (what planStations takes), steps }.
+  let later = null, making = null;
   // place id -> { place, desk, fn, k (0..1 there), wake, wait, going, turn, clear (s its place stays clear), duck (0..1) }
   const units = new Map();
 
@@ -332,16 +352,29 @@ export function createAgents({ office, parent, screens, low = () => false, view 
     return [-0.5, 0, 0.5].map((m) => ({ x: t.x + along[0] * m, z: t.z + along[1] * m }));
   });
 
-  function replan() {
+  // Works out the stations again where the furniture has changed. now: at once; else false until `making` is done.
+  function replan(now) {
     const cur = office.current, rects = office.obstacles().filter((o) => o.by !== 'prop' && o.by !== 'floor');
     const key = `${cur.stage}|${rects.map((r) => [r.x0, r.x1, r.z0, r.z1].map((v) => v.toFixed(2)).join()).join('|')}`;
-    if (key === planKey) return;
-    planKey = key;
-    const z = cur.zones;
-    plan = planStations({
+    if (key === planKey) return true;
+    const z = cur.zones, floor = () => ({
       L: cur.L, nav: office.furnitureNav(), rects, door: z.door, keep: [z.coffee, z.whiteboard, ...(z.lounge ?? [])].filter(Boolean),
       seats: cur.desks.map((d) => d.seat), boards: boards(), most: MOST + ROW_MAX, size,
     });
+    if (now) { plan = planStations(floor()); planKey = key; return true; }
+    if (making?.key !== key) making = { key, floor, steps: null };
+    return false;
+  }
+  // One step of it a frame, and not in the frames in which the furniture itself is built.
+  function makePlan() {
+    if (--later.frames > 0) return;
+    making.steps ??= planning(making.floor());
+    const { done, value } = making.steps.next();
+    if (!done) return;
+    const { state } = later;
+    plan = value; planKey = making.key;
+    later = making = null;
+    sync(state);
   }
 
   // afresh: another company than last time, whose agents are there from the start.
@@ -357,7 +390,8 @@ export function createAgents({ office, parent, screens, low = () => false, view 
       first = false;
       return;
     }
-    replan();
+    if (!replan(first)) { later = { state, frames: later?.frames ?? LATER }; return; }
+    later = making = null;
     screens.setAgentsRed(!!state.outage);
     sitters = new Set(seatsOf(state, office.deskById).values());
     const desks = stage.desks.filter((d) => !sitters.has(d.id));
@@ -401,6 +435,7 @@ export function createAgents({ office, parent, screens, low = () => false, view 
   // dt: real seconds, for coming and going; simDt: seconds the office lives through, for the work.
   function update(dt, simDt) {
     if (parts?.lo !== low()) build(low());
+    if (later) makePlan();
     if (!units.size && (warming || !parts.body.count)) return;
     clock += simDt;
     look(simDt);

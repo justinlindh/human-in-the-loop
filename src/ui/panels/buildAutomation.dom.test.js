@@ -17,6 +17,9 @@ function open(level) {
   panel.update(state, true);
   document.querySelectorAll('.picker .on').forEach((x) => x.click());
   panel.update(state, true);
+  // With the audience rule on, the form also asks who it is for.
+  document.querySelector('.whotiles button')?.click();
+  panel.update(state, true);
   return { state, panel };
 }
 const blockwhy = () => document.querySelector('.blockwhy').textContent;

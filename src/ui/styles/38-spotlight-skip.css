@@ -6,7 +6,8 @@
 .hitl .moment-cap.spot .mcap-skip { display: inline-flex; }
 .hitl .moment-cap.bare { padding: 0.3em; background: transparent; box-shadow: none; }
 .hitl .moment-cap:not(.show) .mcap-skip { pointer-events: none; }
-/* Skip on its own sits at the foot of a wide window, under the shot, whatever stands in the corners. */
+/* The small desktop HUD keeps its menu in the corner, so Skip on its own sits at the foot, under the shot
+   and its cards. An open drawer brings the menu under it, and Skip goes above the menu then. */
 @media (min-width: 900px) and (min-height: 501px) {
-  .hitl.has-hud .moment-cap.spot.bare { bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); }
+  .hitl.has-hud:has(.hud[data-size="small"]):not(.s-drawer) .moment-cap.spot.bare { bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); }
 }

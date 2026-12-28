@@ -13,22 +13,22 @@ const said = (r) => [r.cause, r.effect, r.text];
 describe('issue #2814: why a new product scored what it did', () => {
   it('at 8 or more it names what helped most', () => {
     expect(said(newReason(8, parts({ quality: 1.6 })))).toEqual(['work', 'helped', 'A skilled team built it']);
-    expect(said(newReason(8.4, parts({ combo: 1.4 })))).toEqual(['category', 'helped', 'Great fit for its category']);
+    expect(said(newReason(8.4, parts({ combo: 1.4 })))).toEqual(['category', 'helped', 'Category and approach click']);
     expect(said(newReason(8.4, parts({ combo: 1.1, trend: 1.4 })))).toEqual(['trend', 'helped', 'Right on trend']);
     // Even when something else held it back.
-    expect(said(newReason(9, parts({ combo: 1.4, low: ['polish'] })))).toEqual(['category', 'helped', 'Great fit for its category']);
+    expect(said(newReason(9, parts({ combo: 1.4, low: ['polish'] })))).toEqual(['category', 'helped', 'Category and approach click']);
   });
 
   it('under 8 it names what held it back most', () => {
     expect(said(newReason(5, parts({ quality: 0.9, bar: 1 })))).toEqual(['work', 'hurt', 'The team needs more skill']);
     expect(said(newReason(6, parts({ quality: 1.1, bar: 1.5 })))).toEqual(['bar', 'hurt', 'Reviewers expect more by now']);
-    expect(said(newReason(6, parts({ combo: 0.7 })))).toEqual(['category', 'hurt', 'Poor fit for its category']);
+    expect(said(newReason(6, parts({ combo: 0.7 })))).toEqual(['category', 'hurt', 'Category and approach clash']);
     expect(said(newReason(6, parts({ trend: 0.7 })))).toEqual(['trend', 'hurt', 'The trend is against it']);
     expect(said(newReason(6, parts({ low: ['reliability', 'polish'] })))).toEqual(['reliability', 'hurt', 'Not enough reliability']);
   });
 
   it('names what helped when nothing cost 0.3 points, and says so when nothing stands out', () => {
-    expect(said(newReason(7.9, parts({ quality: 1.15, combo: 1.2 })))).toEqual(['category', 'helped', 'Great fit for its category']);
+    expect(said(newReason(7.9, parts({ quality: 1.15, combo: 1.2 })))).toEqual(['category', 'helped', 'Category and approach click']);
     expect(said(newReason(6.1, parts()))).toEqual(['none', 'helped', 'Nothing special about it yet']);
   });
 
@@ -77,10 +77,10 @@ describe('issue #2814: why an update scored what it did', () => {
 
   it('with nothing kept from the last version it is judged alone, in the direction the score went', () => {
     const alone = (score, prevScore, now) => said(updateReason(score, prevScore, parts(now), null, 2));
-    expect(alone(5, 7, { combo: 0.7 })).toEqual(['category', 'hurt', 'Poor fit for its category']);
+    expect(alone(5, 7, { combo: 0.7 })).toEqual(['category', 'hurt', 'Category and approach clash']);
     expect(alone(8.4, 9, { quality: 1.8, low: ['polish'] })).toEqual(['polish', 'hurt', 'Not enough polish this time']);
     expect(alone(8.4, 9, { quality: 1.8 })).toEqual(['none', 'hurt', 'Reviewers were pickier']);
-    expect(alone(6, 5, { combo: 1.2, low: ['polish'] })).toEqual(['category', 'helped', 'Great fit for its category']);
+    expect(alone(6, 5, { combo: 1.2, low: ['polish'] })).toEqual(['category', 'helped', 'Category and approach click']);
     expect(alone(6, 5, {})).toEqual(['none', 'helped', 'Reviewers liked it more']);
     expect(said(updateReason(7.1, 7, parts({ combo: 0.7 }), null, 2))).toEqual(['none', 'same', 'About as good as v1']);
   });

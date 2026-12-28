@@ -109,6 +109,8 @@ fi
 [ -z "$reused" ] || echo "$reused"
 [ -z "$second" ] || echo "release: passed only on a second try: $second"
 [ -z "$machine" ] || echo "release: failures of the machine on this commit: $machine"
+# Only a report: it never changes how the release ends.
+[ -z "$ledger" ] || timeout 60 node "$here/tools/release-times.mjs" --run "$run_id" --state "$state" --sha "$sha" --remote "${remote:-none}" 2>&1 || true
 verdict=""
 if grep -q "another guard is running" "$log"; then echo "release: the main guard is running; wait for it to finish" >&2; exit 2
 elif [ $rc -eq 0 ] && grep -q " PASS in " "$log"; then verdict=pass
@@ -215,7 +217,6 @@ if [ "$verdict" = pass ]; then
     echo "release: dry run: would set release-gate and dispatch release.yml for $short"
     dispatch true; rc=$?
     [ $rc -eq 0 ] && echo "release: the workflow's dry run finished (${run_url:-no url}); it names the next version" || echo "release: the workflow's dry run did not finish cleanly (exit $rc)" >&2
-    warm
     exit $rc
   fi
   gh api "repos/$slug/statuses/$sha" -f state=success -f context=release-gate -f description="The whole suite passed in ${secs}s" >/dev/null \

@@ -12,7 +12,8 @@ import { eraArtActive, eraArtCrt, throwbackCrt } from './era-art.js';
 import { createLedBatch } from './led-batch.js';
 import { crateFloor } from './crate-floor.js';
 import { PIECE, pieceOf, lookKey, buildPiece, openPiece, movePiece, piecePanel, hidesFace, setSign, trophyPieces } from './ambition.js';
-import { SEEN_THROUGH, seeThrough, boardPanel, screenPanel, hidesSomeone, stepPanel, createBoardSheets } from './see-through.js';
+import { solidTester } from './solid-hits.js';
+import { SEEN_THROUGH, seeThrough, ownBox, boardPanel, screenPanel, hidesSomeone, stepPanel, createBoardSheets } from './see-through.js';
 
 const T = 0.2;            // wall thickness
 const SILL_Z = 0.18;       // a window sill's centre, out from the wall's centre line (0.15 m into the room)
@@ -1263,25 +1264,47 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     trophies = won;
     if (cur) updatePoster();
   }
+  const pieceEntry = () => [...placed.values()].find((q) => q.itemId === PIECE);
+  // For a scene about the piece that starts in a moment, so that stagePiece has nothing left to merge or to send to
+  // the graphics card: the furniture is merged again without the piece, while what is drawn stays, and the piece
+  // with its parts apart is already in its place, too small to see. Returns those parts, or null when none stands
+  // there. stagePiece(false) takes it back.
+  function readyPiece() {
+    const e = pieceEntry();
+    if (!e || !cur.ambition) return null;
+    if (e.open || e.next) return (e.open ?? e.next).parts;
+    e.next = openPiece(pieceLook);
+    e.next.group.scale.setScalar(0.001);
+    e.obj.add(e.next.group);
+    e.apart = true;
+    if (batch) startBatch();
+    return e.next.parts;
+  }
   // For a scene about the piece: it stands there whole with its parts apart, whoever is behind it, and moves only
   // as the scene moves it. Returns office.current.ambition, whose `parts` are then every part of the model by name
   // (those of other stages hidden), or null when none stands there. false puts it back.
   function stagePiece(on = true) {
-    const e = [...placed.values()].find((q) => q.itemId === PIECE);
+    const e = pieceEntry();
     if (!e || !cur.ambition) return null;
+    if (!on && e.next) { e.next.group.removeFromParent(); e.next = null; }
     if (on !== !!e.open) {
-      dropBatch();
       if (on) {
+        // Merged without it by now, or in one go; the separate pieces only when that was never begun.
+        if (e.apart && coming && !coming.waiting) finishBatch();
+        e.apart = true;
+        if (batch?.owners.includes(e.obj)) dropBatch();
         if (e.panel) {
           for (const m of e.panel.meshes) m.visible = true;
           e.panel.skin(1);
           Object.assign(e.panel, { fade: 1, goal: 1, t: 0, whole: true });
         }
-        e.open = openPiece(pieceLook);
+        e.closed = e.obj.children.filter((m) => m.visible && m !== e.next?.group);
+        for (const m of e.closed) m.visible = false;
+        e.open = e.next ?? openPiece(pieceLook);
+        e.next = null;
         const heart = e.obj.getObjectByName('piece_heart');
         if (heart) e.open.parts.heart.rotation.copy(heart.rotation);
-        e.closed = e.obj.children.filter((m) => m.visible);
-        for (const m of e.closed) m.visible = false;
+        e.open.group.scale.setScalar(1);
         e.obj.add(e.open.group);
       } else {
         e.open.group.removeFromParent();
@@ -1290,6 +1313,13 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       }
       ledCache = null;
       cur.ambition.parts = e.open?.parts ?? null;
+    }
+    if (!on && e.apart) {
+      // Back in with the rest at the next merge; until then it draws by itself.
+      e.apart = false;
+      dropComing();
+      if (batch) batch.stale = true;
+      idleT = 0;
     }
     return cur.ambition;
   }
@@ -1487,20 +1517,22 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     dropBatch();
     if (dressing) { dressing.removeFromParent(); disposeDressing(dressing); dressing = null; }
     if (!cur) return;
-    const around = hungSpans();
-    dressing = eraDressing(cur.L, era, wallBlockers().concat(around), artEra, trophies);
-    dressing.userData.around = around;
+    const hung = hungSpans(), signs = signSpans();
+    dressing = eraDressing(cur.L, era, wallBlockers().concat(hung), artEra, trophies, signs);
+    dressing.userData.around = hung.concat(signs);
     cur.root.add(dressing);
     setQuality();
   }
   // What stories and rewards have hung on the back walls ({ wall, a, b }), which the era's pieces keep
-  // clear of. The rival's board isn't in it: it finds itself a new place (rival.js).
+  // clear of. The rival's board and the company's sign aren't in it: they find themselves a new place
+  // (rival.js, company-sign.js).
   const hungSpans = () => (cur?.root.children ?? []).filter((o) => o.userData.span && !o.userData.movesOver).map((o) => o.userData.span);
+  const signSpans = () => (cur?.root.children ?? []).filter((o) => o.userData.sign).map((o) => o.userData.span);
   // Call after hanging something on a wall or taking it down: the era's pieces move over when it covers
   // one, and spread out again once it has gone.
   function settleWalls() {
     if (!dressing) return;
-    const now = hungSpans();
+    const now = hungSpans().concat(signSpans());
     const covered = now.some((s) => dressing.userData.spans.some((d) => spansMeet(s, d)));
     if (covered || dressing.userData.around.some((s) => !now.includes(s))) updatePoster();
   }
@@ -1509,6 +1541,12 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
   let blockKey = '';
   // Stretches of the back walls hidden behind tall furniture, so wall pieces hang where they show.
   function wallBlockers() {
+    const out = tallAgainst().filter((o) => o.wall === 'x' || o.wall === 'z');
+    blockKey = out.map((o) => `${o.wall}${o.a.toFixed(1)},${o.b.toFixed(1)}`).sort().join('|');
+    return out;
+  }
+  // The same of all four walls.
+  function tallAgainst() {
     const out = [];
     for (const e of placed.values()) {
       const b = localBox(e);
@@ -1521,8 +1559,9 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       }
       if (x0 < -cur.L.W / 2 + 0.8) out.push({ wall: 'x', a: z0 - 0.1, b: z1 + 0.1 });
       if (z0 < -cur.L.D / 2 + 0.8) out.push({ wall: 'z', a: x0 - 0.1, b: x1 + 0.1 });
+      if (x1 > cur.L.W / 2 - 0.8) out.push({ wall: 'px', a: z0 - 0.1, b: z1 + 0.1 });
+      if (z1 > cur.L.D / 2 - 0.8) out.push({ wall: 'pz', a: x0 - 0.1, b: x1 + 0.1 });
     }
-    blockKey = out.map((o) => `${o.wall}${o.a.toFixed(1)},${o.b.toFixed(1)}`).sort().join('|');
     return out;
   }
 
@@ -1656,7 +1695,8 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     // What the batch being replaced draws is hidden, and still part of the office.
     const shows = (m) => m.visible || m.userData.drawnByBatch;
     for (const e of placed.values()) {
-      if (!(e.obj.visible || (waiting && unshown.has(e.obj))) || e.sliding) continue;
+      // apart: about to be a scene's (readyPiece), or in one.
+      if (!(e.obj.visible || (waiting && unshown.has(e.obj))) || e.sliding || e.apart) continue;
       owners.push(e.obj);
       for (const m of e.obj.children) {
         if (!m.isMesh || !shows(m) || (e.panel?.loose && e.panel.meshes.includes(m))) continue;
@@ -1770,8 +1810,9 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
 
   const camDir = new THREE.Vector2();
   // inside: a first-person view, which sees every wall (no cutaway). facing: a wall the close camera
-  // looks at, which shows as well. building: build mode is on.
-  function update(dt, { yaw = Math.PI / 4, env, inside = false, facing = null, building = false } = {}) {
+  // looks at, which shows as well. building: build mode is on. playDt: seconds the office lives through, 0 while
+  // it is paused, for what turns by itself.
+  function update(dt, { yaw = Math.PI / 4, env, inside = false, facing = null, building = false, playDt = dt } = {}) {
     if (!cur) return;
     buildMode = building;
     if (eraQueue.length) rebuildForEra();
@@ -1803,7 +1844,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     }
     const k = 1 - Math.exp(-dt * 10);
     for (const e of placed.values()) {
-      if (e.itemId === PIECE && !e.open) movePiece(e.obj, dt, inside ? null : yaw);
+      if (e.itemId === PIECE && !e.open) movePiece(e.obj, playDt, inside ? null : yaw);
       if (!e.sliding) continue;
       const o = e.obj;
       o.position.x += (e.target.x - o.position.x) * k;
@@ -1883,7 +1924,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     sightBlockers,
     // All those signs as one mesh, or null for none.
     setPlates(mesh) { deskPlates = mesh; },
-    hungSpans, settleWalls, setStage, dropNow, setAmbition, stagePiece, setPlaced, clearPlaced, freeChair, setDeskScreen, startDeskGame, setDeskSign, setDeskRole, setEra, setThrowback, setQuality, leds, drawLeds, update, nav, tuckMeetingChairs, deskById, deskMouse,
+    hungSpans, settleWalls, setStage, dropNow, setAmbition, readyPiece, stagePiece, setPlaced, clearPlaced, freeChair, setDeskScreen, startDeskGame, setDeskSign, setDeskRole, setEra, setThrowback, setQuality, leds, drawLeds, update, nav, tuckMeetingChairs, deskById, deskMouse,
     get era() { return era; },
     get current() { return cur; },
     // A new office is on its way down.
@@ -1892,7 +1933,13 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     setWaiting,
     mergeWaiting() { startBatch({ waiting: true }); },
     stand: (id) => waits.delete(id),
-    waiting: (id) => waits.has(id),
+    // Not there to be seen, so nothing may stand on it: still being put up, or given way to a picture (clearFor).
+    waiting: (id) => waits.has(id) || !!placed.get(id)?.yields,
+    // Whether somebody at p, on the floor, is at something that has given way: in its chair, on it or right by it.
+    gaveWay(p, by = 0.5) {
+      for (const { yields, target: t } of placed.values()) if (yields && Math.abs(p.x - t.x) < t.w / 2 + by && Math.abs(p.z - t.z) < t.h / 2 + by) return true;
+      return false;
+    },
     // A placed item's model again, before its meshes are merged.
     unmerged(id) { const e = placed.get(id); return e ? buildPlacedModel(e, cur.stage, screens, e.seed, era, artEra) : null; },
     // Builders for these items (an item id, or a model name with its level) as they would look bought now,
@@ -1911,7 +1958,20 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     get wallBusy() {
       if (!cur) return [];
       const ops = cur.L.openings.filter((o) => o.wall === 'x' || o.wall === 'z').map((o) => ({ wall: o.wall, a: o.at - o.width / 2, b: o.at + o.width / 2 }));
-      return ops.concat((dressing?.userData.spans ?? []).map((b) => ({ ...b, decor: true })), wallBlockers());
+      return ops.concat((dressing?.userData.spans ?? []).concat(signSpans()).map((b) => ({ ...b, decor: true })), wallBlockers());
+    },
+    // The same of all four walls, with what the building itself has standing at them. Of the era's pieces
+    // only the countdown clock is in it: the others make room for what is hung.
+    wallsTaken() {
+      if (!cur) return [];
+      const { W, D, openings, blocked } = cur.L, own = [];
+      for (const [x, y] of blocked) {
+        const a = { x: x - W / 2 - 0.1, z: y - D / 2 - 0.1 }, b = { x: a.x + 1.2, z: a.z + 1.2 };
+        for (const wall of [...(x === 0 ? ['x'] : []), ...(x === W - 1 ? ['px'] : [])]) own.push({ wall, a: a.z, b: b.z });
+        for (const wall of [...(y === 0 ? ['z'] : []), ...(y === D - 1 ? ['pz'] : [])]) own.push({ wall, a: a.x, b: b.x });
+      }
+      if (dressing?.userData.clock) own.push(dressing.userData.clock);
+      return own.concat(openings.map((o) => ({ wall: o.wall, a: o.at - o.width / 2, b: o.at + o.width / 2 })), tallAgainst());
     },
     // The countdown clock on the wall, { wall, x, y, z, rotY, up }, or null. up: its wall is showing.
     get clock() {
@@ -1996,7 +2056,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
         // `leaf`: a door that stands open (fridge.js), where it is now.
         const people = e.tall ? still : standing;
         const covers = () => p.boxes ? hidesFace(p.boxes, e.obj, camera, people) : hidesSomeone(p.box, e.obj, camera, people, p.reach) || (!!p.leaf && hidesSomeone(p.leaf.box, p.leaf, camera, people));
-        const hides = settled && thin.length < cur.sheets.most && covers();
+        const hides = settled && thin.length < cur.sheets.most && (!!e.yields || (!p.only && covers()));
         if (!settled) Object.assign(p, { fade: 1, goal: 1, t: 0 });
         const less = settled && stepPanel(p, hides, dt);
         if (p.skin) p.skin(less ? p.fade : 1); else if (less) thin.push(e);
@@ -2007,8 +2067,32 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
         if (less && !p.loose) { p.loose = true; dropBatch(); }
         for (const m of p.meshes) m.visible = p.whole;
         if (e.obj.userData.noc) e.obj.userData.noc.lampOff = !p.whole;
+        if (p.only && p.whole && !e.yields) e.panel = null;
       }
       cur.sheets.show(thin);
+    },
+    // Whatever stands between any of the `lenses` and any of the `points` ([x, y, z] each) gives way like a
+    // board, all of it, until the next call: for a picture that has to show them. but: the item it is of.
+    clearFor(lenses = [], points = [], but = null) {
+      const drawn = lenses.length && sightBlockers().drawn, ray = new THREE.Raycaster(), from = new THREE.Vector3(), way = new THREE.Vector3();
+      for (const e of placed.values()) {
+        e.yields = false;
+        if (!drawn || e.obj === but || !e.obj.visible) continue;
+        const meets = solidTester(e.obj, drawn);
+        e.yields = lenses.some((l) => points.some((p) => {
+          way.set(...p).sub(from.set(...l));
+          ray.far = way.length();
+          ray.set(from, way.normalize());
+          return meets(ray);
+        }));
+        if (!e.yields || e.panel) continue;
+        const meshes = [];
+        e.obj.traverse((m) => { if (m.isMesh && drawn(m)) meshes.push(m); });
+        const sized = (m) => { m.geometry.computeBoundingBox(); const s = m.geometry.boundingBox.getSize(way); return s.x * s.y * s.z; };
+        const main = meshes.reduce((a, b) => (sized(b) > sized(a) ? b : a));
+        // only: it has no other reason to give way.
+        e.panel = { meshes, box: ownBox(e.obj), color: main.material.color ?? color('wood_honey'), fade: 1, t: 0, whole: true, loose: false, only: true };
+      }
     },
     // Columns standing in front of anyone (on screen, nearer the camera) fade to SEEN_THROUGH. `passing`:
     // (x, z, height) -> how much the camera is flying right by one there, 0 to 1; at 1 it clears away altogether.
@@ -2152,7 +2236,23 @@ for (const [era, disc] of typeof Image === 'undefined' || typeof document === 'u
   emblemTex.set(era, t);
 }
 const emblemTexture = (era) => emblemTex.get(era) ?? emblemTex.get('classic') ?? null;
-function eraDressing(L, era, blockers = [], artEra = era, trophies = []) {
+// Each piece into the wall stretch with the most room left, then spaced out evenly within their stretch:
+// [{ pc, wall, a, b }].
+function spread(L, pieces, blockers) {
+  const slots = wallSlots(L, blockers).map((sl) => ({ ...sl, left: sl.len - 0.3, got: [] }));
+  for (const pc of pieces) {
+    const sl = slots.reduce((a, b) => (b.left > a.left ? b : a), slots[0]);
+    if (!sl || sl.left < pc.w) continue;
+    sl.got.push(pc);
+    sl.left -= pc.w + 0.4;
+  }
+  return slots.flatMap((sl) => {
+    const gap = (sl.len - sl.got.reduce((n, pc) => n + pc.w, 0)) / (sl.got.length + 1);
+    let at = sl.at - sl.len / 2 + gap;
+    return sl.got.map((pc) => { const a = at; at += pc.w + gap; return { pc, wall: sl.wall, a, b: a + pc.w }; });
+  });
+}
+function eraDressing(L, era, blockers = [], artEra = era, trophies = [], signs = []) {
   const g = new THREE.Group();
   g.name = 'era';
   g.userData.spans = [];
@@ -2167,29 +2267,19 @@ function eraDressing(L, era, blockers = [], artEra = era, trophies = []) {
       g.add(mesh(roundedBox(along ? len : 0.05, 0.05, along ? 0.05 : len, 0.012, 1), rail, x, BAND_H, z, { cast: false }));
     }
   }
-  // The era's signature wall pieces and its emblem, each into the wall stretch with the most room
-  // left, then spaced out evenly within their stretch.
+  // The era's signature wall pieces and its emblem.
   const reviewPieces = eraArtActive() ? eraArtPieces(artEra) : [];
   const pieces = [...trophyPieces(trophies), ...reviewPieces, ...(ERA_PIECES[era] ?? []), ...(emblemTexture(era) ? [piece(0.8, 0.8, 1.85, () => emblemTexture(era))] : [])];
-  const slots = wallSlots(L, blockers).map((sl) => ({ ...sl, left: sl.len - 0.3, got: [] }));
-  for (const pc of pieces) {
-    const sl = slots.reduce((a, b) => (b.left > a.left ? b : a), slots[0]);
-    if (!sl || sl.left < pc.w) continue;
-    sl.got.push(pc);
-    sl.left -= pc.w + 0.4;
-  }
+  // The countdown clock hangs as if there were no company sign: the team lines up in front of it, and the
+  // sign goes round it.
+  const clock = pieces.some((pc) => pc.clock) ? spread(L, pieces, blockers).find((p) => p.pc.clock) : null;
+  const laid = clock ? [clock, ...spread(L, pieces.filter((pc) => pc !== clock.pc), blockers.concat(signs, { wall: clock.wall, a: clock.a - 0.2, b: clock.b + 0.2 }))] : spread(L, pieces, blockers.concat(signs));
   const hung = { z: new THREE.Group(), x: new THREE.Group() };
-  for (const sl of slots) {
-    const total = sl.got.reduce((n, pc) => n + pc.w, 0);
-    const gap = (sl.len - total) / (sl.got.length + 1);
-    let at = sl.at - sl.len / 2 + gap;
-    for (const pc of sl.got) {
-      const made = pc.make(L, { wall: sl.wall, at: at + pc.w / 2 });
-      hung[sl.wall].add(made);
-      if (pc.clock) g.userData.clock = { wall: sl.wall, x: made.position.x, y: made.position.y, z: made.position.z, rotY: made.rotation.y };
-      g.userData.spans.push({ wall: sl.wall, a: at, b: at + pc.w });
-      at += pc.w + gap;
-    }
+  for (const { pc, wall, a, b } of laid) {
+    const made = pc.make(L, { wall, at: a + pc.w / 2 });
+    hung[wall].add(made);
+    if (pc.clock) g.userData.clock = { wall, a, b, x: made.position.x, y: made.position.y, z: made.position.z, rotY: made.rotation.y };
+    g.userData.spans.push({ wall, a, b });
   }
   // Nothing on the wall moves, so the bands and rails draw as one mesh per material, and so do each
   // wall's pieces. Those are apart because they go with their wall when it is cut away; the bands stay,

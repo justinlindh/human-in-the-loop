@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { it, expect } from 'vitest';
+import { it, expect, vi } from 'vitest';
 import { createSwoopFade } from './swoop.js';
 import { createToasts } from './toasts.js';
 import { pTick, pReset } from './pclock.js';
@@ -26,6 +26,54 @@ it('fades the interface for a swoop and never hides a card', () => {
 
   swoop(true);
   expect(layer.classList.contains('swooping')).toBe(false);
+});
+
+it('steps aside for a swoop that starts while the answered card is still closing', () => {
+  const layer = document.createElement('div');
+  let card = true;
+  const fade = createSwoopFade(layer, () => card);
+
+  swoop(true);
+  expect(layer.classList.contains('swooping')).toBe(false);
+  card = false;
+  fade.update();
+  expect(layer.classList.contains('swooping')).toBe(true);
+  swoop(false);
+  fade.update();
+  expect(layer.classList.contains('swooping')).toBe(false);
+});
+
+it('steps aside again once a card that came up during a swoop has closed, and never after it ends', () => {
+  const layer = document.createElement('div');
+  let card = false;
+  const fade = createSwoopFade(layer, () => card);
+
+  swoop(true);
+  card = true;
+  fade.update();
+  card = false;
+  fade.update();
+  expect(layer.classList.contains('swooping')).toBe(true);
+  card = true;
+  fade.update();
+  swoop(false);
+  card = false;
+  fade.update();
+  expect(layer.classList.contains('swooping')).toBe(false);
+});
+
+it('forgets a swoop behind a card that never says it ended', () => {
+  vi.useFakeTimers();
+  const layer = document.createElement('div');
+  let card = true;
+  const fade = createSwoopFade(layer, () => card);
+
+  swoop(true);
+  vi.advanceTimersByTime(13000);
+  card = false;
+  fade.update();
+  expect(layer.classList.contains('swooping')).toBe(false);
+  vi.useRealTimers();
 });
 
 it('holds notices while the interface is away, and they keep their time', () => {

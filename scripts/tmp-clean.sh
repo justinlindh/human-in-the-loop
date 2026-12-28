@@ -2,7 +2,9 @@
 # Keeps the RAM-backed /tmp from filling: removes agent session scratch directories
 # (<tmp>/claude-<uid>/<project>/<session>) that nothing has touched for TMP_CLEAN_HOURS (default 24),
 # leftover mktemp directories (<tmp>/tmp.*) older than that, then prunes git's records of worktrees
-# whose directories are gone. Run hourly by hitl-tmp-clean.timer.
+# whose directories are gone. Run hourly by hitl-tmp-clean.timer. The hours are hours the team worked
+# (scripts/tools/work-clock.mjs), so a stopped team loses nothing, except in a /tmp that is more than
+# half full, where they are the clock's hours.
 # Usage: scripts/tmp-clean.sh [--dry-run]
 # Env: TMP_CLEAN_DIR (default /tmp), TMP_CLEAN_HOURS, TMP_CLEAN_REPO (the repo whose worktrees get pruned;
 #      default this script's).
@@ -10,10 +12,22 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 dry=0; [ "${1:-}" = --dry-run ] && dry=1
 TMP="${TMP_CLEAN_DIR:-/tmp}"
-MIN=$(( ${TMP_CLEAN_HOURS:-24} * 60 ))
 REPO="${TMP_CLEAN_REPO:-$(cd "$HERE/.." && pwd)}"
-# Untouched: nothing in it, at any depth, changed within the window.
-stale() { [ -z "$(find "$1" -mmin "-$MIN" -print -quit 2>/dev/null)" ]; }
+# Untouched: nothing in it, at any depth, changed since the cut-off. No cut-off, nothing is stale.
+HOURS="${TMP_CLEAN_HOURS:-24}"
+CUT="$(node "$HERE/tools/work-clock.mjs" cutoff "$HOURS" --repo "$REPO")" || CUT=0
+[[ "$CUT" =~ ^[1-9][0-9]*$ ]] || { CUT=0; echo "tmp-clean: nothing is old enough (or the work history cannot be read)"; }
+# /tmp is shared memory that other projects fill too, so once it is more than half full, by space or
+# by file count, its own cut-off is the clock's and no longer waits for the team.
+TMP_CUT="$CUT"
+full="$(df --output=pcent,ipcent "$TMP" 2>/dev/null | tail -n 1 | tr -d '%' | awk '$1 + 0 > 50 || $2 + 0 > 50 { print "yes" }')"
+if [ "$full" = yes ] && [[ "$HOURS" =~ ^[0-9]+$ ]] && [ "$HOURS" -gt 0 ]; then
+  TMP_CUT=$(( $(date +%s) - HOURS * 3600 ))
+  echo "tmp-clean: $TMP is more than half full, so there the hours are the clock's"
+fi
+stale() { # <entry> <cut-off>
+  [ "$2" -gt 0 ] && [ -z "$(find "$1" -newermt "@$2" -print -quit 2>/dev/null)" ]
+}
 gone=0
 # Whether a checkout under an entry holds work that would be lost, printing which and why: loose
 # edits, a stash, commits no remote has, or one git cannot judge. A clone (its .git is a directory)
@@ -51,12 +65,12 @@ drop() { # <dir>
 for d in "$TMP"/claude-*/*/*/ ; do
   [ -d "$d" ] || continue
   d="${d%/}"; [ -O "$d" ] || continue
-  stale "$d" && drop "$d"
+  stale "$d" "$TMP_CUT" && drop "$d"
 done
 for d in "$TMP"/tmp.*/ ; do
   [ -d "$d" ] || continue
   d="${d%/}"; [ -O "$d" ] || continue
-  stale "$d" && drop "$d"
+  stale "$d" "$TMP_CUT" && drop "$d"
 done
 # The team's disk temp directory (TMPDIR for CI, the guard and the test scripts): entries nothing has
 # touched within the window go, files and directories alike.
@@ -65,7 +79,7 @@ if [ -d "$DISK" ]; then
   for d in "$DISK"/* "$DISK"/.[!.]*; do
     [ -e "$d" ] || continue
     [ -O "$d" ] || continue
-    stale "$d" || continue
+    stale "$d" "$CUT" || continue
     if foreign "$d"; then echo "kept $d: not from this repo (it holds read-only folders)"; continue; fi
     if work="$(holds_work "$d")"; then echo "kept $work"; continue; fi
     drop "$d"

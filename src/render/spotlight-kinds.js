@@ -28,7 +28,7 @@ export const MOMENT_KINDS = {
   million: { spotlight: true, holds: true, seconds: 5, zoom: 2.2 },
   // The last step of what the company is for: the piece in the office does what it was built for
   // (ambition-scene.js), and the clock stands still until the player has answered its ending.
-  ambition: { spotlight: true, holds: true, seconds: 8, zoom: 2.2 },
+  ambition: { spotlight: true, holds: true, seconds: 8.5, zoom: 2.2 },
   // The company's first launch, while a swoop films it (launch.js).
   launch: { spotlight: true, seconds: 5.5 },
   // A later one's short scene: it keeps no other staged moment away.

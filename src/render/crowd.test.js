@@ -115,6 +115,29 @@ describe('crowd', () => {
     expect(resting.bodies[1].ox).toBe(0);
   });
 
+  it('keeps people off the whole length of a pet', () => {
+    // A long body lying across their way, met near its nose, and one along it, met head-on.
+    const pet = { r: 0.12, light: true, x: 0, z: 0, give: 0 }, half = 0.25;
+    const across = play([{ x: -3, z: 0.3, vx: 1.25 }, { ...pet, hx: 0, hz: half }], 2.4);
+    const at = across.bodies[0];
+    expect(at.z + at.oz - half).toBeGreaterThan(0.35);
+    const crowd = createCrowd(), who = { id: 'who', x: -3, z: 0.02, give: 1 }, lying = { id: 'pet', ...pet, hx: half, hz: 0 };
+    let nearest = Infinity;
+    for (let t = 0; t < 4.5; t += DT) {
+      who.x += 1.25 * (who.slow ?? 1) * DT;
+      crowd.step([who, lying], DT);
+      const x = who.x + who.ox, z = who.z + who.oz;
+      nearest = Math.min(nearest, Math.hypot(x - Math.max(-half, Math.min(half, x)), z));
+    }
+    expect(nearest).toBeGreaterThan(0.35);
+  });
+
+  it('has somebody walk round a pet that has settled, though it could move', () => {
+    const { nearest, bodies } = play([{ x: -3, z: 0, vx: 1.25 }, { r: 0.12, light: true, x: 0, z: 0 }], 2.4, { routes: true });
+    expect(nearest).toBeGreaterThan(0.35);
+    expect(Math.hypot(bodies[0].ox, bodies[0].oz)).toBeGreaterThan(Math.hypot(bodies[1].ox, bodies[1].oz) * 2);
+  });
+
   it('keeps pets off the robot, and leaves people to their own rules for it', () => {
     const robot = { x: 0, z: 0, give: 0, r: 0.28, petsOnly: true };
     expect(play([{ x: -3, z: 0, vx: 1.25, r: 0.12, light: true }, robot], 4).nearest).toBeGreaterThan(0.38);

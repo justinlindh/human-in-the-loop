@@ -17,6 +17,13 @@ eq "the free cores shared by three runs" "$(vitest_workers 32 20 3)" 4
 eq "an overloaded machine still gets 2" "$(vitest_workers 32 45 3)" 2
 eq "a small machine gets 2" "$(vitest_workers 4 0 1)" 2
 
+# ci-local's fast_workers <given> <share>: a release's test:fast takes the cap, everything else the share.
+eval "$(sed -n '/^fast_workers() {/,/^}/p' "$HERE/ci-local.sh")"
+cap="$(vitest_workers "$(nproc)" 0 1)"
+eq "a release on a busy machine takes the cap" "$(CI_FULL=1 fast_workers "" 1)" "$cap"
+eq "a lane's run keeps its share" "$(CI_FULL='' fast_workers "" 1)" 1
+eq "VITEST_WORKERS still overrides a release" "$(CI_FULL=1 fast_workers 3 3)" 3
+
 # Run slots: two held elsewhere, so a third run waits and gives up; one freed, it gets in.
 mkdir -p "$HITL_LOCK_DIR"
 for i in 1 2; do bash -c 'exec 5>"$1"; flock 5; exec sleep 60' _ "$HITL_LOCK_DIR/ci-run-$i.lock" & holders+=($!); done

@@ -2,18 +2,28 @@
 // rocket shakes, smokes and rises 30 cm, which is as far as its cable reaches. The plug comes out, it drops
 // back on its pad with its lights out, and everybody cheers all the same.
 //
-// createRocketScene({ parent, agent, low }) -> { id, beats, hits, start(run), step(run), settle(run), end(run), dispose }
+// createRocketScene({ parent, agent, low }) -> { id, beats, places, hits, prepare(run), start(run), step(run), settle(run), end(run), dispose }
 //   run      ambition-scene.js's: { t, at, parts, yaw, front, flip, star, prop, watchers, turnTo(r, x, z), roomy(r), say(r, face, hold), beat(name), burst(p), cheer() }
 //   agent()  the shapes of an agent's station, { body, trim }
 //   hits     when the camera is knocked, and how hard
 
 import * as THREE from 'three';
-import { createRocket, createButtonAgent, pop } from './ambition-pieces.js';
+import { createRocket, createButtonAgent, pop, REACH } from './ambition-pieces.js';
 import { ROCKET_BEATS as BEATS } from './ambition-beats.js';
 import { PUSH } from './character.js';
 import { mat } from './materials.js';
 
-const { sin, cos, min, max, PI, atan2, exp, abs } = Math;
+const { sin, cos, min, max, PI, atan2, exp, abs, hypot } = Math;
+// Who stands where (ambition-scene.js `places`). The star and the agent face each other, both opened toward
+// the camera, with the button where the star's hand on the camera's side comes down. Once that is done with,
+// the agent goes straight back from the star, who needs the room to turn round and throw both arms up.
+const STAR = { side: 0.8, deep: 1 }, OPEN = { star: (25 * PI) / 180, agent: (30 * PI) / 180 }, HAND = { ahead: 0.25, out: 0.29 }, BACK_M = 0.24;
+const BUTTON = { side: cos(OPEN.star) * HAND.ahead - sin(OPEN.star) * HAND.out, deep: sin(OPEN.star) * HAND.ahead + cos(OPEN.star) * HAND.out };
+const AGENT = { side: BUTTON.side + cos(OPEN.agent) * REACH, deep: BUTTON.deep - sin(OPEN.agent) * REACH }, AWAY = 1 + BACK_M / hypot(AGENT.side, AGENT.deep);
+export const ROCKET_PLACES = {
+  star: STAR, look: { side: cos(OPEN.star), deep: sin(OPEN.star) },
+  prop: AGENT, back: { side: AGENT.side * AWAY, deep: AGENT.deep * AWAY }, button: BUTTON, room: 0.37,
+};
 export const RISE = 0.3;             // metres: as far as its cable lets it
 const PUFFS = 110, LATE = 30, PUFF_S = [0.8, 1.4];
 const clamp = (x) => min(1, max(0, x));
@@ -43,22 +53,40 @@ export function screenAt(t) {
 }
 
 export function createRocketScene({ parent, agent, low = () => false }) {
-  let piece = null, bot = null, smoke = null;
+  let piece = null, made = null, bot = null, smoke = null;
   const m = new THREE.Matrix4(), spot = new THREE.Vector3(), size = new THREE.Vector3(), flat = new THREE.Quaternion();
 
-  function start(run) {
-    piece = createRocket(run.parts);
-    bot ??= createButtonAgent(agent());
+  // What takes a while to build and to draw for the first time, while they walk over: the agent is already in its
+  // place, too small to see.
+  function prepare(run) {
+    bot ??= createButtonAgent(agent(), { low: low() });
     parent.add(bot.root);
     bot.root.position.set(run.prop.x, 0, run.prop.z);
     bot.root.scale.setScalar(0.001);
     if (!smoke) {
-      smoke = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, low() ? 1 : 2), mat('paper'), PUFFS);
+      // White twice over, on each corner and each puff, as the agents' stations are colored: it needs no shader
+      // of its own then.
+      const puff = new THREE.IcosahedronGeometry(1, low() ? 1 : 2), paper = mat('paper').clone(), white = new THREE.Color(1, 1, 1);
+      puff.setAttribute('color', new THREE.BufferAttribute(new Float32Array(puff.attributes.position.count * 3).fill(1), 3));
+      paper.vertexColors = true;
+      smoke = new THREE.InstancedMesh(puff, paper, PUFFS);
+      for (let i = 0; i < PUFFS; i++) smoke.setColorAt(i, white);
       smoke.name = 'ambition_smoke';
       smoke.frustumCulled = false; smoke.castShadow = false; smoke.receiveShadow = true;
     }
     smoke.count = 0;
     parent.add(smoke);
+    if (run.parts.rocket) rocket(run.parts);
+  }
+  // Its cable, flame and lights, on this opened model: another one when the furniture was put up again meanwhile.
+  function rocket(parts) {
+    if (piece && made === parts) return;
+    piece?.dispose();
+    piece = createRocket(parts);
+    made = parts;
+  }
+  function start(run) {
+    prepare(run);
   }
 
   // Puffs roll out over the floor from under the engine, swell, and are gone.
@@ -148,11 +176,11 @@ export function createRocketScene({ parent, agent, low = () => false }) {
   }
   function dispose() {
     end();
-    bot?.dispose(); smoke?.geometry.dispose(); smoke?.dispose();
+    bot?.dispose(); smoke?.geometry.dispose(); smoke?.material.dispose(); smoke?.dispose();
     bot = smoke = null;
   }
   return {
-    id: 'growth', beats: BEATS, start, step, settle, end, dispose,
+    id: 'growth', beats: BEATS, places: ROCKET_PLACES, prepare, start, step, settle, end, dispose,
     hits: [[BEATS.press, 0.5], [BEATS.fire, 1], [BEATS.fire + 0.28, 0.8], [BEATS.tight, 1], [BEATS.land, 1.4]],
     // Checks: the button a hand has to meet, in the office's space, and how high the rocket is.
     get button() { return bot ? bot.root.localToWorld(bot.button.clone()) : null; },

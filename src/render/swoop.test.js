@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as THREE from 'three';
-import { createSwoop, askSwoop, route, curve, slopes, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, y2kShot, endShot, MOVE, SMASH, LAUNCH, AGAIN, GOODBYE, RESTS_S, ALARM, Y2K, ENDING, buttonAt } from './swoop.js';
+import { createSwoop, askSwoop, route, curve, slopes, stretches, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, y2kShot, endShot, MOVE, SMASH, LAUNCH, AGAIN, GOODBYE, RESTS_S, ALARM, Y2K, ENDING, buttonAt, lensHalf, offLine } from './swoop.js';
 import { createSwoops } from './swoops.js';
 import { createCameraRig } from './camera.js';
 import { createMomentCamera } from './momentcam.js';
@@ -86,6 +86,37 @@ describe('a way in and out', () => {
 
   it('is none when no way in, no way out or the middle itself is not clear', () => {
     for (const stretch of [0, 1, 3]) expect(route({ body, ins, outs, fly: (keys, from) => from !== stretch })).toBe(null);
+  });
+});
+
+describe('a cut', () => {
+  // Along the floor on one side for two seconds, then a cut to a slow drift 8 m away.
+  const near = (t, x) => ({ t, pos: [x, 1, 0], look: [x, 1, 4], fov: 40 }), far = (t, z, more) => ({ t, pos: [8, 2, z], look: [0, 1, z], fov: 30, ...more });
+  const keys = [near(0, 0), near(1.5, 1), far(2, 0, { cut: true }), far(4, 0.4)];
+  const s = createSwoop({ rig: fakeRig() });
+
+  it('stands at the last key before it, and is at the next one from its first moment', () => {
+    const at = s.along(keys, [1.5, 1.8, 1.9999, 2, 4]).map((k) => k.pos.map((v) => +v.toFixed(3)));
+    expect(at).toEqual([[1, 1, 0], [1, 1, 0], [1, 1, 0], [8, 2, 0], [8, 2, 0.4]]);
+    const [only] = s.along([near(0, 0), far(1, 0, { cut: true })], [3]);
+    expect(only.pos.map((v) => +v.toFixed(3))).toEqual([8, 2, 0]);
+  });
+
+  it('is no flight: what stands between its two sides is not on the way', () => {
+    const parts = stretches(keys, 0, 4);
+    expect(parts).toEqual([[0, expect.closeTo(2, 3)], [2, 4]]);
+    for (const [from, to] of parts) for (let t = from; t <= to; t += 0.01) {
+      const [{ pos: [x] }] = s.along(keys, [t]);
+      expect(x < 1.01 || x > 7.99).toBe(true);
+    }
+    expect(stretches(keys, 2, 4)).toEqual([[2, 4]]);
+    expect(stretches(keys, 0, 1)).toEqual([[0, 1]]);
+  });
+
+  it('counts for nothing in how fast the camera flies, nor for a pillar it jumps past', () => {
+    const c = createSwoop({ rig: fakeRig() });
+    c.play('ending', keys);
+    while (c.step(1 / 60)) if (Math.abs(c.t - 2) < 0.3) expect([c.pace, c.passing(4, 0, 2.8)]).toEqual([0, 0]);
   });
 });
 
@@ -183,6 +214,56 @@ describe('the printer from every side', () => {
         expect((k.pos[0] * bat.x + k.pos[2] * bat.z) / (Math.hypot(k.pos[0], k.pos[2]) * 0.9)).toBeLessThan(0.35);
       }
     }
+  });
+});
+
+describe('the printer in a narrow window', () => {
+  const PHONES = [390 / 844, 360 / 740], c = { x: 0, z: 0 };
+  const bats = Array.from({ length: 16 }, (_, i) => (i / 16) * 2 * Math.PI).map((w) => ({ x: Math.sin(w) * 0.9, z: Math.cos(w) * 0.9 }));
+  const close = (keys) => keys.filter((k) => k.t === SMASH.in || k.t === SMASH.in + SMASH.hold);
+  // How far out to the sides something `r` wide each way round p reaches (1 is the picture's edge), for
+  // the window's own lens.
+  const out = (k, aspect, p, r) => {
+    const cam = new THREE.PerspectiveCamera((Math.atan(lensHalf(k.fov, aspect)) * 360) / Math.PI, aspect, 0.05, 50);
+    cam.position.set(...k.pos); cam.lookAt(...k.look); cam.updateMatrixWorld();
+    const side = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
+    return Math.max(...[-r, r].map((d) => Math.abs(new THREE.Vector3(p.x, 0.45, p.z).addScaledVector(side, d).project(cam).x)));
+  };
+
+  it('has the printer and whoever swings in the picture on an upright phone', () => {
+    for (const aspect of PHONES) for (const bat of bats) for (const yaw of VIEWS) for (const k of close(smashShot({ c, bat, yaw, aspect }))) {
+      expect(out(k, aspect, c, 0.55)).toBeLessThan(1);
+      expect(out(k, aspect, bat, 0.45)).toBeLessThan(1);
+    }
+  });
+
+  it('keeps the shot as it is in every window that is wide enough', () => {
+    for (const aspect of [1.3, 4 / 3, 844 / 390]) for (const bat of bats) expect(smashShot({ c, bat, yaw: Math.PI / 4, aspect, watchers: [{ x: 1.2, z: 1.2 }] })).toEqual(smashShot({ c, bat, yaw: Math.PI / 4 }));
+  });
+
+  it('films from a side where nobody who watches stands in front of them', () => {
+    const bat = { x: 0.9, z: 0 }, args = { c, bat, yaw: Math.PI / 4, aspect: PHONES[0] };
+    const at = close(smashShot(args))[0].pos, w = { x: at[0] / 2, z: at[2] / 2 };
+    const near = (keys) => Math.min(...close(keys).map((k) => offLine(w, { x: k.pos[0], z: k.pos[2] }, c)));
+    expect(near(smashShot(args))).toBeLessThan(0.1);
+    expect(near(smashShot({ ...args, watchers: [w] }))).toBeGreaterThan(0.5);
+  });
+
+  it('sees the face of whoever swings, also when those who watch stand on the side it would come to', () => {
+    // 0 looks straight into their face, 90 from their side.
+    const off = (p, bat) => THREE.MathUtils.radToDeg(new THREE.Vector2(p[0] - bat.x, p[2] - bat.z).angleTo(new THREE.Vector2(-bat.x, -bat.z)));
+    for (const aspect of PHONES) for (const bat of bats) for (const yaw of VIEWS) {
+      const free = close(smashShot({ c, bat, yaw, aspect })), w = { x: free[0].pos[0] / 2, z: free[0].pos[2] / 2 };
+      for (const k of [...free, ...close(smashShot({ c, bat, yaw, aspect, watchers: [w] }))]) {
+        expect(off(k.pos, bat)).toBeGreaterThan(35);
+        expect(off(k.pos, bat)).toBeLessThan(90);
+      }
+    }
+  });
+
+  it('stands nearer when there is no room further back', () => {
+    const keys = smashShot({ c, bat: bats[0], yaw: Math.PI / 4, aspect: PHONES[0], ok: (p) => Math.hypot(p[0], p[2]) < 1.8 });
+    for (const k of close(keys)) expect(Math.hypot(k.pos[0], k.pos[2])).toBeLessThan(1.8);
   });
 });
 

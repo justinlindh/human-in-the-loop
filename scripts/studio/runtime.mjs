@@ -38,6 +38,18 @@ export async function createRuntime({ state, mock = 'floor', quality = 'low', ri
   }
   // The label layer sits under body, as the page's does, so a check that queries the document finds it.
   const R = createRenderer({ canvas: document.body.appendChild(canvas), labelsEl: document.body.appendChild(new Element()), quality });
+  // The game draws some meshes once at no size to compile their shaders, and hides them in the after-draw
+  // callback. A frame stepped without drawing runs those callbacks, so the scene holds what a drawn page's does.
+  const { Object3D } = await import('three');
+  const render = R.render.bind(R);
+  R.render = (dt, options) => {
+    render(dt, options);
+    if (options?.draw !== false) return;
+    R.scene.traverseVisible((o) => {
+      if (o.onAfterRender !== Object3D.prototype.onAfterRender) o.onAfterRender();
+      if (o.castShadow && o.onAfterShadow !== Object3D.prototype.onAfterShadow) o.onAfterShadow();
+    });
+  };
   const { loadModels } = await import('../../src/render/models.js');
   await loadModels();
   for (let attempts = 0; !R.ready && attempts < 1000; attempts++) await new Promise(resolve => setTimeout(resolve, 1));

@@ -11,7 +11,9 @@ const HELP = {
   reliability: 'How rarely it breaks. A new product with more of it starts healthier, and companies ask for this.',
   novelty: 'How fresh a new product feels. Fans ask for this.',
 };
-const EVERY = 'Every point counts the same for the reviews. With too little Features, Polish or Reliability, the score drops.';
+const EVERY = 'Every point counts the same for the reviews.';
+const UPDATED = 'An update replaces some of the old work, so the total often drops. That costs nothing: reviews judge the new work.';
+const SHORT = 'With too little Features, Polish or Reliability, the score drops.';
 // A change under this share of what was there is shown, and does not stand out.
 const SMALL = 0.05;
 
@@ -36,19 +38,15 @@ export function statChanges(release) {
 export const releaseScore = (release) => (release.before
   ? `${release.before.score.toFixed(1)} \u2192 ${release.score.toFixed(1)}` : release.score.toFixed(1));
 
-// The biggest rise and the biggest drop, as the note says them: ["Polish +40", "Reliability -51"].
-export function movers(release) {
-  const rows = statChanges(release).filter((r) => r.way);
-  const pick = (way) => rows.filter((r) => r.way === way).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff))[0];
-  return ['up', 'down'].map(pick).filter(Boolean).map((r) => ({ way: r.way, text: `${r.stat.product} ${signed(r.diff)}` }));
-}
+// Whether an update's score came out lower, as shown.
+export const scoreFell = (release) => Boolean(release.before) && Number(release.score.toFixed(1)) < Number(release.before.score.toFixed(1));
 
 // The rows of a product's last release, under the score's change for an update. Null before it has one.
 export function releaseBlock(product, s, { head = true } = {}) {
   const release = product.release;
   if (!release) return null;
   return h('div.relblock', null,
-    head && release.before ? h('div.relscore', null, h('b', { text: `v${release.version}: ${releaseScore(release)}` }),
+    head && release.before ? h('div.relscore', null, h(`b${scoreFell(release) ? '.fell' : ''}`, { text: `v${release.version}: ${releaseScore(release)}` }),
       product.scoreReason ? h('span.small', { text: product.scoreReason.text }) : null) : null,
     statRows(release, { plateau: s?.era?.id === 'plateau' }));
 }
@@ -63,7 +61,7 @@ export function statRows(release, { asked = null, art = null, plateau = false } 
   const press = (id) => {
     open = open === id ? null : id;
     help.hidden = !open;
-    if (open) help.textContent = `${HELP[id]}${id === 'polish' && plateau ? ' It sells more now.' : ''} ${EVERY}`;
+    if (open) help.textContent = `${HELP[id]}${id === 'polish' && plateau ? ' It sells more now.' : ''} ${release.before ? UPDATED : EVERY} ${SHORT}`;
   };
   return h(`div.relstats${release.before ? '.changed' : ''}`, null,
     ...rows.map(({ stat, now, was, diff, way, biggest }) => h(`button.relrow${biggest ? '.biggest' : ''}`,

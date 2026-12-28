@@ -29,6 +29,7 @@ env:
 jobs:
   plan:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
     steps:
@@ -59,7 +60,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ inputs.node }}
-      - env:
+      # scripts/remote-balance.mjs takes a job that has not reached the step of this name for hung.
+      - name: play
+        env:
           SHARD: ${{ matrix.shard }}
         run: node scripts/remote-balance.mjs ci shard "$SHARD"
       - uses: actions/upload-artifact@v7
@@ -67,10 +70,13 @@ jobs:
           name: part-${{ matrix.shard }}
           path: ${{ runner.temp }}/parts
           retention-days: 3
+          # A restarted shard may have uploaded before it was cancelled.
+          overwrite: true
 
   join:
     needs: [plan, play]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -90,3 +96,4 @@ jobs:
           name: result
           path: ${{ runner.temp }}/result
           retention-days: 14
+          overwrite: true
