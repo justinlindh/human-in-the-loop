@@ -33,6 +33,20 @@ describe('launch cards', () => {
     expect(launchToastCarded([], text)).toBe(false);
   });
 
+  it('offers the next version on the card only when the office does not offer it itself', () => {
+    const was = B.pace.enabled;
+    onTestFinished(() => { B.pace.enabled = was; });
+    for (const enabled of [false, true]) {
+      B.pace.enabled = enabled;
+      document.body.replaceChildren();
+      const { layer, p } = setup();
+      p.queueLaunch(1);
+      p.update(state());
+      expect(layer.querySelector('.lnew').textContent).toContain('New product');
+      expect(layer.querySelector('.lnext').textContent.includes('Start v2')).toBe(!enabled);
+    }
+  });
+
   it('leaves Enter and Space to a focused button on the card, and closes on them otherwise', () => {
     const { layer, p } = setup();
     p.queueLaunch(1);

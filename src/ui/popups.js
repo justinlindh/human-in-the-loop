@@ -110,7 +110,8 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
       row.append(h('button.btn.go.lnew', { onclick: () => { closeLaunch(); ctx.open('build', { view: 'new', team: ids }); } },
         icon('new', { size: 14 }), ids.length ? ' New product with the same team' : ' New product'));
     }
-    if (!p.killed && !updating) {
+    // At the calmer pace the office offers new versions itself, so the card doesn't.
+    if (!p.killed && !updating && !B.pace?.enabled) {
       const free = (st) => (crew?.[1].team ?? []).map((id) => st.staff.find((x) => x.id === id)).filter((x) => x && x.assignment?.type !== 'project');
       const n = free(s).length;
       const btn = h('button.btn', { onclick: () => {
