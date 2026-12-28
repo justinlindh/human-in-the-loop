@@ -7,6 +7,7 @@ import { eraAllowsText, currentEra, eraIndex } from './eras.js';
 import { seatOf } from './office.js';
 import { menteeOf, mentorOf } from './staff.js';
 import { packOn } from './packs.js';
+import { soundsCoasting, soundsTired } from './pace.js';
 import { TALK, SAY_SOLO, RUNNING_JOKES, CAST_SPECS, SITUATIONS, AT_CHANNEL, AT_CHANNEL_WARRANTED } from '../data/talk.js';
 import { CATEGORIES } from '../data/categories.js';
 import { MODELS } from '../data/models.js';
@@ -59,9 +60,9 @@ function candidates(state, spec, { a = null, used, context, stream }) {
     }
     case 'newhire': return pool.filter((p) => !p.founder && state.week - p.hiredWeek <= 8);
     case 'veteran': return pool.filter((p) => p.founder || state.week - p.hiredWeek >= 104);
-    case 'coasting': return pool.filter((p) => p.mood === 'coasting');
+    case 'coasting': return pool.filter(soundsCoasting);
     case 'burnout': return pool.filter((p) => p.mood === 'burnout');
-    case 'tired': return pool.filter((p) => (p.strain ?? 0) > B.strainWarn);
+    case 'tired': return pool.filter(soundsTired);
     case 'happy': return pool.filter((p) => p.mood === 'ok' && p.meaning >= 60);
     case 'automated': return pool.filter((p) => automationExposure(state, p) > 0.5);
     case 'overseer': return pool.filter((p) => p.assignment.type === 'oversight');
@@ -257,8 +258,8 @@ function soloLine(ctx, talk, h) {
 function soloKeys(state, p, h) {
   const keys = [];
   if (p.mood === 'burnout') keys.push('burnout');
-  if ((p.strain ?? 0) > B.strainWarn) keys.push('tired');
-  if (p.mood === 'coasting') keys.push('coasting');
+  if (soundsTired(p)) keys.push('tired');
+  if (soundsCoasting(p)) keys.push('coasting');
   if (h.beats.outage) keys.push('outage');
   if (p.assignment.type === 'project') keys.push('building');
   keys.push(p.role);

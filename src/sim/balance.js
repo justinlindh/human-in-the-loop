@@ -376,13 +376,16 @@ export const B = {
     // What customers pay, as a share of the category's price, and what replaces a start's exitMrrMult, healthRecovery
     // and B.y2k.onCallQuarter.
     prices: 0.82, exitMrrMult: { classic: 0.98, chatgbt: 0.81, agents: 0.78, consolidation: 0.72 }, healthRecovery: 3, onCallQuarter: 3,
-    // The office's chores: at most awayShare of the company is away at once when it sends home the tired and then
-    // those under lowMeaning Meaning. The warning about short maintenance stays until it has been solved for
+    // The office's chores: at most awayShare of the company is away at once when it sends home those with tiredFrom
+    // strain or more and then those under lowMeaning Meaning. People talk as if they were tired over soundsTiredOver
+    // strain, and as if they were coasting under soundsCoastingBelow Meaning: before the office steps in, or nobody
+    // would hear it. The warning about short maintenance stays until it has been solved for
     // solvedWeeks. Weak products too small for a row of their own set it off once there are weakCount of them and
-    // they are weakShare of all products. Under speaksUpBelow Meaning a founder can run out (founder_burnout) and
-    // somebody asks in Yak what the work is for (coasting_check): above lowMeaning, or they'd be home before they could.
+    // they are weakShare of all products. Under speaksUpBelow Meaning a founder can run out (founder_burnout),
+    // somebody asks in Yak what the work is for (coasting_check), and the first letter of resignation can come:
+    // above lowMeaning, or they'd be home before they could.
     // Switching Crunch Mode gets at most one line in Yak in crunchNoteWeeks.
-    chores: { awayShare: 0.25, lowMeaning: 45, speaksUpBelow: 48, solvedWeeks: 8, weakCount: 3, weakShare: 0.2, crunchNoteWeeks: 13 },
+    chores: { awayShare: 0.25, tiredFrom: 60, lowMeaning: 45, soundsTiredOver: 55, soundsCoastingBelow: 46, speaksUpBelow: 48, solvedWeeks: 8, weakCount: 3, weakShare: 0.2, crunchNoteWeeks: 13 },
     // What a product and each customer need in maintenance is multiplied by these. Covered maintenance takes
     // `keepsFresh` off how fast products age.
     upkeep: { product: 1, customer: 1, keepsFresh: 0.5 },

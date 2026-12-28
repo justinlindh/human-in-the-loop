@@ -4,6 +4,7 @@ import { registerSystem } from './registry.js';
 import { emitChat } from './chat.js';
 import { menteeOf, mentorOf } from './staff.js';
 import { idleSaidEnough } from './idle.js';
+import { soundsCoasting } from './pace.js';
 import { STANDUP, STANDUP_EXCHANGES } from '../data/standup.js';
 import { eraAllowsText, eraLines } from './eras.js';
 
@@ -33,7 +34,7 @@ function lineFor(ctx, p, outageSpeakers, quiet) {
     return t;
   };
   if (p.mood === 'burnout') return '';
-  if (p.mood === 'coasting') return choose('coasting');
+  if (soundsCoasting(p)) return choose('coasting');
   const others = state.staff.filter((x) => x.id !== p.id && x.mood !== 'away' && first(x) !== first(p));
   const fill = (text, vars = {}) => text
     .replaceAll('{coworker}', others.length ? first(pick(rng, others)) : 'the team')

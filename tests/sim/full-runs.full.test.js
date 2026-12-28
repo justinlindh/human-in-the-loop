@@ -76,7 +76,7 @@ describe('Crunch Mode', () => {
     // Seeds whose reckless company lasts at either pace: one that is broke within a year has no time to burn out.
     const reckless = [1, 2, 3, 5].map((seed) => weeks('recklessHumans', seed));
     const careful = [1, 3].map((seed) => weeks('sensible', seed));
-    expect(Math.min(...reckless)).toBeGreaterThanOrEqual(1);
+    expect(Math.min(...reckless)).toBeGreaterThanOrEqual(100);
     expect(Math.max(...careful)).toBeLessThan(Math.min(...reckless));
   }, 180000);
 });

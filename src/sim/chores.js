@@ -23,7 +23,7 @@ const awayNow = (state, p) => p.mood === 'away' || leavingNow(state, p) || !!sta
 // Sends the most tired home, then those lowest on Meaning, at most B.pace.chores.awayShare of the company at once.
 // Returns who went.
 function rest(state) {
-  const { awayShare, lowMeaning } = B.pace.chores;
+  const { awayShare, tiredFrom, lowMeaning } = B.pace.chores;
   let room = Math.max(1, Math.floor(state.staff.length * awayShare)) - state.staff.filter((p) => awayNow(state, p)).length;
   const gone = [];
   const sendHome = (needsIt, byNeed) => {
@@ -35,7 +35,7 @@ function rest(state) {
     }
   };
   // Crunch Mode keeps tired people at work until they are burnt out.
-  sendHome((p) => (state.policies.crunch ? p.mood === 'burnout' : (p.strain ?? 0) >= B.strainWarn), (a, b) => b.strain - a.strain);
+  sendHome((p) => (state.policies.crunch ? p.mood === 'burnout' : (p.strain ?? 0) >= tiredFrom), (a, b) => b.strain - a.strain);
   sendHome((p) => p.meaning < lowMeaning, (a, b) => a.meaning - b.meaning);
   return gone;
 }

@@ -25,7 +25,7 @@ import { deliversAsMail, mailSlotFree, openEventMail, mailEventNotice } from './
 import { preinternetChoiceReason } from './boxed.js';
 import { askQueueOn, queueDecision, queuePrompt, queueEventLetter, defaultChoiceOf, isEmergency, mustAsk } from './asks.js';
 import { sensibleValue, founderCall, playedQuietly, takesOffJob, costsMoney, letsGo, LEAST_BAD } from './value.js';
-import { paceOn } from './pace.js';
+import { paceOn, soundsCoasting } from './pace.js';
 import { asksFirst, firstAskWaiting, noteFirstAskSeen } from './first-asks.js';
 import { cashWarning } from './needs.js';
 import { decisionSize } from './sizes.js';
@@ -241,14 +241,17 @@ export function resolveSubjects(state, ev) {
   const canLeave = (ev.choices ?? [{ effects: ev.auto }]).some((c) => hasResign(c.effects));
   const people = (canLeave ? present.filter((p) => !p.founder) : present)
     .filter((p) => ev.stage?.anchor !== 'subjectDesk' || !p.remote);
+  // At the calmer pace hardly anybody burns out or coasts, so until the player has been shown the question once, it also
+  // comes from somebody who is only close to it.
+  const early = paceOn() && ev.choices && !(state.asksSeen ?? []).includes(ev.id);
   switch (ev.subject) {
     case null: case undefined: return [];
     case 'randomStaff': return people;
     case 'seniorStaff': return people.filter((p) => p.seniority === 'senior');
     case 'juniorStaff': return people.filter((p) => p.seniority === 'junior');
     case 'unmentoredJunior': return people.filter((p) => p.seniority === 'junior' && !hasMentor(state, p));
-    case 'burnoutStaff': return people.filter((p) => p.mood === 'burnout');
-    case 'coastingStaff': return people.filter((p) => p.mood === 'coasting');
+    case 'burnoutStaff': return people.filter((p) => p.mood === 'burnout' || (early && p.meaning < B.pace.chores.speaksUpBelow));
+    case 'coastingStaff': return people.filter((p) => p.mood === 'coasting' || (early && soundsCoasting(p)));
     case 'workingStaff': return people.filter((p) => !p.founder && p.assignment.type !== 'idle');
     case 'automatedSenior': return people.filter((p) => p.seniority === 'senior' && automationExposure(state, p) >= 0.5);
     case 'mentorStaff': return people.filter((p) => menteeOf(state, p));

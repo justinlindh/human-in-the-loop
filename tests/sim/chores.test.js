@@ -34,10 +34,10 @@ const project = (s, over = {}) => { const j = { id: 'j1', kind: 'new', name: 'In
 describe('issue #3192: the office sends worn out people home', () => {
   it('the most tired first, for two weeks, and at most its share of the company at once', () => {
     const s = company({ people: 8 });
-    s.staff.slice(1, 5).forEach((p, i) => { p.strain = B.strainWarn + i; });
+    s.staff.slice(1, 5).forEach((p, i) => { p.strain = B.pace.chores.tiredFrom + i; });
     chores(s);
     const most = Math.floor(8 * B.pace.chores.awayShare);
-    expect(away(s).map((p) => p.strain).sort()).toEqual([B.strainWarn + 2, B.strainWarn + 3]);
+    expect(away(s).map((p) => p.strain).sort()).toEqual([B.pace.chores.tiredFrom + 2, B.pace.chores.tiredFrom + 3]);
     expect(away(s)).toHaveLength(most);
     expect(away(s).every((p) => p.sabbaticalWeeksLeft === B.timeOffWeeks)).toBe(true);
     chores(s);
@@ -46,10 +46,10 @@ describe('issue #3192: the office sends worn out people home', () => {
 
   it('one at a time in a small company, and nobody who is still fine', () => {
     const s = company({ people: 3 });
-    s.staff[1].strain = B.strainWarn - 1;
+    s.staff[1].strain = B.pace.chores.tiredFrom - 1;
     chores(s);
     expect(away(s)).toEqual([]);
-    for (const p of s.staff) p.strain = B.strainWarn;
+    for (const p of s.staff) p.strain = B.pace.chores.tiredFrom;
     chores(s);
     expect(away(s)).toHaveLength(1);
   });
@@ -95,7 +95,7 @@ describe('issue #3192: the office sends people home who are low on Meaning', () 
   it('after the tired, within the same share of the company', () => {
     const s = company({ people: 8 });
     const [, a, b, c] = s.staff;
-    a.meaning = low() - 20; b.meaning = low() - 10; c.strain = B.strainWarn;
+    a.meaning = low() - 20; b.meaning = low() - 10; c.strain = B.pace.chores.tiredFrom;
     chores(s);
     expect(away(s).map((p) => p.id).sort()).toEqual([a.id, c.id].sort());
   });
@@ -103,7 +103,7 @@ describe('issue #3192: the office sends people home who are low on Meaning', () 
   it('never anyone who is on an outage, and somebody in a workshop only once', () => {
     const s = company({ people: 8 });
     const [, a, b] = s.staff;
-    a.meaning = 10; b.meaning = 10; b.strain = B.strainWarn;
+    a.meaning = 10; b.meaning = 10; b.strain = B.pace.chores.tiredFrom;
     b.training = { program: 'workshop', weeksLeft: 3 };
     s.outage = { productId: s.products[0].id, weeks: 1, responderIds: [a.id] };
     const text = chores(s).find((e) => e.type === 'chat').text;

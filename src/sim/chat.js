@@ -13,6 +13,7 @@ import { eraLines } from './eras.js';
 import { talkSystem } from './talk.js';
 import { menteeOf, mentorOf } from './staff.js';
 import { idleSaidEnough } from './idle.js';
+import { soundsCoasting } from './pace.js';
 
 const REACTIONS = {
   win: ['🎉', '🚀', '👏', '🔥', '💯'],
@@ -126,7 +127,7 @@ function chatterKey(state, p) {
   if (menteeOf(state, p)) return 'mentor';
   if (p.seniority === 'junior' && mentorOf(state, p)) return 'junior';
   if (p.assignment.type === 'oversight') return 'overseer';
-  if (p.mood === 'coasting') return 'coasting';
+  if (soundsCoasting(p)) return 'coasting';
   if (p.mood === 'burnout') return 'burnout';
   return p.assignment.type === 'idle' ? 'idle' : 'happy';
 }
