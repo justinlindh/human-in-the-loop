@@ -38,7 +38,7 @@ export const SLAP_AT = 0.5;
 
 const ANIMS = ['idle', 'typing', 'walk', 'run', 'slumped', 'burnout', 'celebrate', 'sip', 'cupsip', 'eat', 'recoil', 'peer', 'shoulder', 'swing', 'sigh', 'fan', 'despair', 'readpaper', 'readpapersit', 'slump', 'fanfrantic', 'carryhold', 'shoulderwalk', 'batswing', 'hide', 'flinch', 'pointscreen', 'wave', 'carry',
   'lie', 'sit', 'sprawl', 'play', 'paddle', 'browse', 'water', 'groan', 'playsit', 'read', 'study', 'nap', 'tired', 'desknap', 'point', 'press', 'whisper', 'shake', 'facepalm', 'facepalmsit', 'pet', 'fidget', 'dilemma',
-  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'push', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare', 'reachbag', 'studyup', 'showplate', 'putplate', 'holdcheck', 'holdcheckwalk', 'bouncecheck', 'headshake', 'gotit', 'shrug', 'nodsit', 'fridgepull', 'fridgepush', 'fridgestare', 'fridgetake', 'suspect', 'cower', 'hoistl', 'hoistr', 'holddip', 'boost', 'bring'];
+  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'push', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare', 'reachbag', 'studyup', 'showplate', 'putplate', 'holdcheck', 'holdcheckwalk', 'bouncecheck', 'headshake', 'gotit', 'shrug', 'nodsit', 'fridgepull', 'fridgepush', 'fridgestare', 'fridgetake', 'suspect', 'cower', 'hoistl', 'hoistr', 'holddip', 'boost', 'bring', 'clapoff', 'lookoutl', 'lookoutr'];
 // Dances always play their authored clips (rig on or off); the procedural pose is a stand-in bounce
 // for the moment before the rig model has loaded.
 const ALWAYS_CLIP = /^dance_/;
@@ -129,12 +129,14 @@ const HEAD_FREE = new Set(['idle', 'typing', 'walk', 'sit', 'tablesit']);
 // 'batswing': arm pitch at the top and at the blow, the lean at the top, and the arms' outward spread
 // at the top and at the blow (negative brings the hands in).
 const BAT_SWING = [-2.7, -1.75, -0.12, 0.2, -0.1];
-const ROLL_SWING_S = 1.2;          // seconds the eye-roll's side swing takes
+const CLAP_OFF = { at: [0.3, 0.8], reach: 1.85, open: -0.75, shut: 0.8 };   // seconds into it each clap lands, and the arms' angles
+const LOOKOUT = [-2.52, 0.2, 0.07];             // the arm's angles, with the elbow out so that it shows from behind
+const ROLL_SWING_S = 1.2;         // seconds the eye-roll's side swing takes
 // The head toward a lookAt target: radians it turns either way and tips up at most, the angle past
 // which a target counts as right behind, and how fast it follows and eases in and out, per second.
 const HEAD_LOOK = { yaw: 0.7, up: 0.25, behind: 2.6, follow: 7, ease: 9 };
 // Poses that need the head where they put it: asleep, or something held to the face or a hand under it.
-const HEAD_BUSY = new Set(['lie', 'nap', 'desknap', 'tired', 'sprawl', 'hide', 'flinch', 'cower', 'facepalm', 'facepalmsit', 'despair', 'sip', 'cupsip', 'eat', 'browse', 'whisper', 'dilemma']);
+const HEAD_BUSY = new Set(['lie', 'nap', 'desknap', 'tired', 'sprawl', 'hide', 'flinch', 'cower', 'facepalm', 'facepalmsit', 'despair', 'sip', 'cupsip', 'eat', 'browse', 'whisper', 'dilemma', 'lookoutl', 'lookoutr']);
 // Squeezing past someone (setPass), at its tightest: radians the shoulders turn, the body leans
 // sideways and forward or back, and the head turns on top of the shoulders; the share of the sideways
 // lean the head keeps out of; where the near arm goes; and how fast it all follows, per second, and
@@ -1154,6 +1156,22 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         tgt.lean = -0.1;
         tgt.headX = -0.1; tgt.headZ = 0.2;
         break;
+      case 'clapoff': {
+        // Two claps up beside the face, as for a lamp that listens: CLAP_OFF.at seconds in, and again.
+        const near = Math.max(...CLAP_OFF.at.map((k) => Math.exp(-(((animT - k) / 0.08) ** 2))));
+        tgt.armLX = tgt.armRX = -CLAP_OFF.reach;
+        tgt.armLZ = CLAP_OFF.open + (CLAP_OFF.shut - CLAP_OFF.open) * near; tgt.armRZ = -tgt.armLZ;
+        tgt.headX = -0.08; tgt.bodyY = near * 0.015;
+        break;
+      }
+      case 'lookoutl': case 'lookoutr': {
+        // Looking out over something, a flat hand (the left or the right) over the eyes against the light.
+        const [x, y, z] = LOOKOUT;
+        if (anim === 'lookoutr') { tgt.armRX = x; tgt.armRY = y; tgt.armRZ = z; tgt.armLX = -0.1; tgt.armLZ = 0.14; } else { tgt.armLX = x; tgt.armLY = y; tgt.armLZ = -z; tgt.armRX = -0.1; tgt.armRZ = -0.14; }
+        tgt.lean = 0.1;
+        tgt.headX = -0.06; tgt.headY = s(t * 1.7) * 0.12;
+        break;
+      }
       case 'carryhold':
         // Standing with something held low in front in both arms (the walking version is 'carry').
         tgt.armLX = tgt.armRX = -1.05;

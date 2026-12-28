@@ -24,6 +24,7 @@ import { createMillion } from './million.js';
 import { createAmbitionScenes } from './ambition-scene.js';
 import { createRocketScene } from './ambition-rocket.js';
 import { createHeartScene } from './ambition-heart.js';
+import { createLightScene } from './ambition-light.js';
 import { createTreeScene } from './ambition-tree.js';
 import { createAmbitionSteps } from './ambition-step.js';
 import { bodyGeometry, trimGeometry } from './agents.js';
@@ -181,7 +182,7 @@ function angleLerp(a, b, k) {
   return a + d * k;
 }
 
-export function createStaffSync({ office, parent, labels, fx, loose = null, rig, caricature = () => null, setDim = () => {}, setAccent = () => {}, setPictureLight = () => {}, getProps = () => null, agentScreen = () => null, low = () => false }) {
+export function createStaffSync({ office, parent, labels, fx, loose = null, rig, caricature = () => null, setDim = () => {}, setAccent = () => {}, setPictureLight = () => {}, setBeam = () => {}, getProps = () => null, agentScreen = () => null, low = () => false }) {
   const speech = createSpeechBudget();
   const momentSpeech = createMomentSpeech();
   function speak(text, r, e = {}, checked = false) {
@@ -2335,6 +2336,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     scenes: {
       craft: createHeartScene({ parent: group }),
       growth: createRocketScene({ parent: group, low, agent: () => ({ body: bodyGeometry(low()), trim: trimGeometry(low()) }) }),
+      trust: createLightScene({ parent: group, setDim, setBeam }),
       people: createTreeScene({ parent: group, copy: ({ staff: s }) => characterOf(s) }),
     },
     getYaw: () => rig?.yaw ?? Math.PI / 4,

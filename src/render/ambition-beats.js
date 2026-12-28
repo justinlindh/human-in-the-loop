@@ -21,6 +21,24 @@ export const HEART_BEATS = {
 // where the star and the colleague stand under it. leanIn: how much nearer they come as it goes in.
 export const HEART_SPOTS = { gap: { side: 0.62, deep: 0, y: 1.06 }, star: { side: 1.2, deep: -0.05 }, helper: { side: 1.67, deep: -0.2 }, leanIn: 0.15 };
 
+// The lighthouse: the star claps twice, and half of the lights go out with each of them (clap, dark). Its lamp comes on, the star looks out
+// into the dark (look), and the beam goes round (sweep): over the faces, over the star (pass) and on (over). There
+// it stops, turns round (turn) and is back on the star (back): a note on their head. The others see it (gasp), the
+// star looks round (round), the lights come on, the note is in their hands (show), and everybody cheers.
+export const TRUST_BEATS = {
+  clap: 1.15, dark: 1.65, lamp: 2, look: 2.1, sweep: 2.15, pass: 3.5, over: 3.85, turn: 4.15, back: 4.5, gasp: 4.7, round: 5.9, lights: 6.3, show: 6.55, cheer: 7.05, settled: 8.4,
+};
+
+// Its camera. over, in: down to the star beside the tower, held: still there as it goes dark; round: back for the
+// whole of the beam's way; follow: still there when it has gone past; close: on the note as the beam comes back,
+// stay: until the star looks round; proud: near them and the note in their hands, read: until it has been read;
+// the rest as below.
+const T = TRUST_BEATS;
+export const TRUST_SHOT = {
+  over: 0.3, in: 0.95, held: T.dark + 0.1, round: T.sweep + 0.5, follow: T.over + 0.1, close: T.back + 0.1, stay: T.round + 0.1, proud: T.show + 0.2, read: T.show + 0.8, wide: T.settled - 0.45, settle: T.settled,
+  seconds: 48, home: 1.2,
+};
+
 // The rocket's camera. over, in: down from the overhead view to the two at the button; near, press: close on the
 // button; low: at the rocket's foot, look: still there as it lifts; cable: on the cable as it pulls tight,
 // land: still there as it drops; wide: everybody round it has the whole view; settle: the last picture,

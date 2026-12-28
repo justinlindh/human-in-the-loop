@@ -25,8 +25,8 @@
 // busy(closing, cardWaits): with cardWaits an open question doesn't count, since its card waits for the shot.
 
 import * as THREE from 'three';
-import { createSwoop, setSwoopAsk, stretches, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, y2kShot, offLine, endShot, rocketShot, heartShot, treeShot, MOVE, SMASH, GOODBYE, RESTS_S, ALARM, ENDING, Y2K } from './swoop.js';
-import { ROCKET_SHOT as ROCKET, HEART_SHOT as HEART, TREE_SHOT as TREE } from './ambition-beats.js';
+import { createSwoop, setSwoopAsk, stretches, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, y2kShot, offLine, endShot, rocketShot, heartShot, trustShot, treeShot, MOVE, SMASH, GOODBYE, RESTS_S, ALARM, ENDING, Y2K } from './swoop.js';
+import { ROCKET_SHOT as ROCKET, HEART_SHOT as HEART, TRUST_SHOT as TRUST, TREE_SHOT as TREE } from './ambition-beats.js';
 import { createSwoopRules } from './swoop-rules.js';
 import { showMarks } from './emotes.js';
 import { solidTester } from './solid-hits.js';
@@ -54,6 +54,7 @@ const STRIP = { x: 0.84, z: 0.66 };   // where the rocket's cable starts, from i
 // home takes, and its shot, from { at, yaw, flip, layout, ok, fly }.
 const CLOSING = {
   craft: { times: HEART, shot: heartShot },
+  trust: { times: TRUST, shot: trustShot },
   growth: {
     times: ROCKET,
     shot: ({ at, ...o }) => {
@@ -322,7 +323,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // the player turned the view. 'sight' is for finding a spot the camera will see (`without`: past that
   // piece of furniture), and 'filming' is whether some other moment has the camera. The closing scene of an
   // ambition (`id`) asks with `plan` whether it may be filmed at all, and with a `layout` too, how well that one
-  // can be: { well, keys }, well from 1 to 3, the best, or null for not at all; `strict` asks for a way that
+  // can be: { well, keys }, well from 1 to 3.5, the best, or null for not at all; `strict` asks for a way that
   // doesn't pass through a pillar either. `at` is where the piece stands: { group, x, z, yaw }. It hands the
   // keys back when it starts, and they are flown if the way is still clear.
   // For the first of the worst incidents it is { who }: which of `stars` it films. 'why' is what keeps the
@@ -340,10 +341,15 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
       if (plan && !layout) return true;
       // The piece is what it looks at, so it is only in the way of the flight.
       const clear = sight(), past = sight(null, true, at.group), ok = remember((p, q) => past(p, q, -0.25));
-      const film = (fly) => scene.shot({ at, yaw, flip, layout, ok, fly });
+      // Outside a back wall the panelling that stays when the wall is cut away covers people's legs in the last
+      // picture: from in front of it where that is as tidy.
+      const { L } = getOffice().current, before = (p) => p[0] > -L.W / 2 && p[2] > -L.D / 2, clean = (s) => s.keys.slice(-3).every((k) => before(k.pos));
+      const film = (fly, may = ok) => scene.shot({ at, yaw, flip, layout, ok: may, fly });
       if (plan) {
-        const s = strict ? film(flight(clear)) : clearest(film, clear);
-        return s && { well: 1 + s.tidy, keys: s.keys };
+        const best = (may) => (strict ? film(flight(clear), may) : clearest((fly) => film(fly, may), clear));
+        let s = best(ok);
+        if (s && !clean(s)) { const inner = best((p, q) => before(p) && ok(p, q)); if (inner?.tidy >= s.tidy) s = inner; }
+        return s && { well: 1 + s.tidy + (clean(s) ? 0.5 : 0), keys: s.keys };
       }
       const kept = given && flight(clear)(given, 0, scene.times.settle);
       if (kept) way = 'clear';
