@@ -303,3 +303,19 @@ export function causesSystem({ state }) {
 }
 
 registerSystem('causes', causesSystem, 97);
+
+// An online product's average weekly revenue over the next 52 weeks, from the customers it has today.
+function yearOnline(state, p, force, rivals) {
+  const target = targetAgainst(state, p, rivals);
+  const join = Math.min(1, joinRate(state, p, force));
+  const stay = 1 - Math.min(1, churnRate(state, p, force));
+  let c = p.customers, sum = 0;
+  for (let i = 0; i < 52; i++) { c = (c + Math.max(0, target - c) * join) * stay; sum += c; }
+  return sum / 52 * customerPays(p, force) * 12 / 52;
+}
+export function probeCosts(state, p) {
+  const now = today(state);
+  const year = new Map(measured(now, p, yearOnline, 0).map((c) => [c.key, c.worth]));
+  const force = salesForce(now), q = { ...p, uptime: uptimeAt(now, p.health) }, rivals = competition(now, q);
+  return { year, steady: steadyRevenue(now, q, force, rivals) * 52 / 12, target: targetAgainst(now, q, rivals), join: joinRate(now, q, force) };
+}
