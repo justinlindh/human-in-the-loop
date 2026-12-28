@@ -880,9 +880,10 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
   // column between a standing person there (legs, chest, head) and the camera.
   const ray = new THREE.Raycaster(), rayFrom = new THREE.Vector3();
   // With `body`, the whole standing body: shoulders and head too, and both sides of it.
+  // Without `legs`, a desk may hide them from the waist down.
   // `covered`: a coverTest already made, for many places in one search.
-  function inView(at, { body = false, turn = 0, walls = false, covered = coverTest({ turn, walls }) } = {}) {
-    if (covered) for (const y of body ? [0.25, 0.5, 0.85, 1.1] : [0.25, 0.5, 0.85]) for (const a of body ? [-0.13, 0, 0.13] : [0]) if (covered(at, a, y)) return false;
+  function inView(at, { body = false, legs = true, turn = 0, walls = false, covered = coverTest({ turn, walls }) } = {}) {
+    if (covered) for (const y of [...(legs ? [0.25, 0.5] : []), 0.85, ...(body ? [1.1] : [])]) for (const a of body ? [-0.13, 0, 0.13] : [0]) if (covered(at, a, y)) return false;
     if (covered && body && personInFront(at, getYaw() + turn)) return false;
     return !columnInFront(at, getYaw() + turn);
   }
