@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { availableParallelism } from 'node:os';
 import { Worker } from 'node:worker_threads';
+import { B } from '../../src/sim/balance.js';
 
 // How often the game interrupts the player: questions, letters and prompts put forward in a whole modelled game
 // (scripts/pace.js), per minute of running play, with ones close together counted once. designer owns LIMITS.
@@ -10,7 +11,8 @@ const SEEDS = 200;
 const ALL = ['classic', 'preinternet'], ONLY = process.env.INTERRUPTIONS_START;
 if (ONLY !== undefined && !ALL.includes(ONLY)) throw new Error(`INTERRUPTIONS_START=${ONLY} is not a start this check plays: give ${ALL.join(' or ')}`);
 const STARTS = ONLY === undefined ? ALL : [ONLY];
-const LIMITS = { 1: 0.48 };
+// The calmer pace has one speed, so only 1x is played with it.
+const LIMITS = B.pace.enabled ? { 1: 0.48 } : { 1: 0.48, 2: 0.43 };
 const ROOM = 0.006;
 const NAMED = 5;
 
