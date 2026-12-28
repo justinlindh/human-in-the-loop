@@ -140,6 +140,12 @@ gate() {
   # them (MAIN_GUARD_NO_DELTA=1 runs everything). The commit itself is never its own base.
   local base; base="$(cat "$STATE/last-green" 2>/dev/null)"
   { [ "${MAIN_GUARD_NO_DELTA:-}" = 1 ] || [ "$base" = "$c" ]; } && base=""
+  # A resumed release looks its steps up against the base they were recorded with, which last-green no
+  # longer gives once a dry run has passed this commit or another one.
+  if [ -n "${LEDGER:-}" ] && [ "${MAIN_GUARD_NO_DELTA:-}" != 1 ]; then
+    if [ "$LEDGER_RESUME" = 1 ] && [ -f "${LEDGER%.tsv}.base" ]; then base="$(cat "${LEDGER%.tsv}.base")"
+    else echo "$base" >"${LEDGER%.tsv}.base"; fi
+  fi
   (
     [ -z "${LEDGER:-}" ] || export HITL_STEP_LEDGER="$LEDGER" HITL_STEP_RUN="$LEDGER_RUN" HITL_STEP_RESUME="$LEDGER_RESUME"
     run "${MAIN_GUARD_SUITE:-}" "$STATE/$cs.log" env CI_FULL=1 CI_SKIP_SWEEP=1 ${base:+CI_FULL_BASE=$base} CI_DIR="$WT" bash "$WT/scripts/ci-local.sh" --base "$c^1" --summary "$summary"

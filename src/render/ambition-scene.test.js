@@ -176,8 +176,61 @@ function play() {
   out.fenced = { fence: fence.length, called: cast, phase: A.debug.phase, cast: S.staff.filter((p) => R.walkOf(p.id)?.temp?.moment === 'ambition').length, told: told.splice(0) };
   answer();
 
-  // Two people are too few for the button and somebody to watch.
+  // The treehouse seen from above: the founder jumps into it in plain sight, and the others leave their desks
+  // one by one. Then the same, pressed away half way through the jump.
   S.office.placed = open;
+  const { TREE_BEATS } = await at('src/render/ambition-beats.js'), bodyOf = (id) => { let root = null; R.scene.traverse((o) => { if (o.userData.staffId === id) root = o.parent; }); return root; };
+  const swoops = (on) => window.dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: on } }));
+  swoops(false);
+  const above = [];
+  for (const press of [false, true]) {
+    run(25);
+    reach('people');
+    const o = { filmed: null, right: null, high: 0, step: 0, jumped: false, gone: null, early: 0, most: 0 }, bodies = new Map(S.staff.map((p) => [p.id, bodyOf(p.id)]).filter(([, b]) => b?.visible));
+    let last = null, star = null, stood = null, hidden = 0;
+    run(40, () => {
+      const d = A.debug;
+      if (d.phase !== 'play') return;
+      star ??= A.cast.find((c) => c.role === 'star').id;
+      const b = bodies.get(star), { x, y, z } = b.position;
+      stood ??= { x, z };
+      Object.assign(o, { filmed: d.filmed, right: d.right });
+      if (b.visible && last) { o.high = Math.max(o.high, y); o.step = Math.max(o.step, Math.hypot(x - last.x, y - last.y, z - last.z)); }
+      if (!b.visible) o.gone ??= { t: d.t, side: last && Math.hypot(last.x - R.ambition.debug.home.x, last.z - R.ambition.debug.home.z) };
+      last = { x, y, z };
+      const away = A.extras.filter((r) => !r.char.root.visible).length;
+      if (d.t < 1.4) o.early = Math.max(o.early, away);
+      if (d.t < TREE_BEATS.creak - 0.05) o.most = Math.max(o.most, away - hidden);
+      hidden = away;
+      if (press && d.t > TREE_BEATS.leap + 0.3 && !o.jumped) { o.jumped = y > 0.5; R.endSpotlight(); o.after = { phase: A.debug.phase, founder: b.visible }; }
+    });
+    answer();
+    run(0.1);
+    const b = bodies.get(star);
+    o.back = { all: [...bodies.values()].every((r) => r.visible), y: +b.position.y.toFixed(3), size: +b.scale.x.toFixed(3), off: Math.hypot(b.position.x - stood.x, b.position.z - stood.z) };
+    above.push(o);
+  }
+  swoops(true);
+  out.above = above;
+  told.splice(0);
+
+  // Nobody is left to look out of the treehouse: nobody from the start, or the only one leaves while the founder
+  // walks over.
+  const all = S.staff;
+  out.nobody = [];
+  for (const with_ of [1, 2]) {
+    S.staff = all.slice(0, with_);
+    run(25);
+    reach('people');
+    let met = false;
+    run(30, () => { if (with_ === 2 && A.debug.phase === 'meet' && !met) { met = true; S.staff[1].mood = 'away'; } });
+    out.nobody.push({ met, phase: A.debug.phase, told: told.splice(0) });
+    answer();
+  }
+  all[1].mood = 'ok';
+  S.staff = all;
+
+  // Two people are too few for the button and somebody to watch.
   S.staff = S.staff.slice(0, 2);
   run(25);
   reach('growth');
@@ -225,6 +278,23 @@ describe('the marks over heads and the closing scene', () => {
   });
   it('plays a scene that has no prop', () => {
     expect(out.tree).toEqual({ heads: 10, phase: 'settled', told: ['start people', 'settled people', 'end people'] });
+  });
+  it('shows how the founder gets into the treehouse when it is seen from above, in the middle of a phone', () => {
+    const [o] = out.above;
+    expect(o).toMatchObject({ filmed: false, right: 0 });
+    expect(o.high, 'over the roof').toBeGreaterThan(2.5);
+    expect(o.step, 'metres in one frame').toBeLessThan(0.5);
+    expect(o.gone.side, 'metres from the trunk when they are out of sight').toBeLessThan(0.3);
+  });
+  it('takes people away from their desks one by one, as they turn up in the house', () => {
+    expect(out.above[0]).toMatchObject({ early: 0, most: 1 });
+  });
+  it('has everybody back on the floor, also when it is pressed away in the middle of the jump', () => {
+    expect(out.above[1]).toMatchObject({ jumped: true, after: { phase: 'settled', founder: false } });
+    for (const { back } of out.above) { expect(back).toMatchObject({ all: true, y: 0, size: 1 }); expect(back.off).toBeLessThan(0.4); }
+  });
+  it('opens the ending without the treehouse when nobody is left to look out of it', () => {
+    expect(out.nobody).toEqual([{ met: false, phase: null, told: ['settled people'] }, { met: true, phase: null, told: ['settled people'] }]);
   });
   it('has the people it is about first among its extras, out of sight while it plays, and back after it', () => {
     const { about, ids, during, after, watching } = out.extras;
