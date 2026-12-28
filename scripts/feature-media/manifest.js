@@ -50,12 +50,13 @@ const OFFICE = (weeks, until, time = 'day', turns = 0) => ({
 // falls. Each stage is the game played to `week`, then shown live with nothing over the office.
 // Each row ends with the office stage and the fewest and most people at work that tell its part of
 // the story: the company grows until it has filled out HQ, then thins out there.
-const GROWTH_STAGES = [['garage', 6, 'Classic', 0, 1, 4], ['floor', 138, 'Classic', 1, 8, 20], ['floor-full', 262, 'ChatGBT', 2, 20, 60], ['hq', 600, 'Consolidation', 2, 10, 20], ['late', 680, 'Consolidation', 2, 1, 12]];
+const GROWTH_STAGES = [['garage', 16, 'Classic', 0, 1, 4], ['floor', 138, 'Classic', 1, 8, 20], ['floor-full', 262, 'ChatGBT', 2, 20, 60], ['hq', 600, 'Consolidation', 2, 10, 20], ['late', 680, 'Consolidation', 2, 1, 12]];
 // Page JS: whether a person is drawn, from the node carrying their staffId (an always hidden click
 // target, so only its parents count).
 const DRAWN = `((o) => { let v = o.parent; while (v && v.visible) v = v.parent; return !v; })`;
-// The game is in the stage, era and size the row says, and its people are drawn.
-const GROWN = (era, stage, least, most) => `(() => { const s = window.__HITL.state; const n = s.staff.filter((p) => p.mood !== 'away').length; let drawn = 0; window.__hitlRender.scene.traverse((o) => { if (o.userData.staffId !== undefined && ${DRAWN}(o)) drawn++; }); return !s.gameOver && s.office.stage === ${stage} && s.era.id === '${era.toLowerCase()}' && n >= ${least} && n <= ${most} && drawn > 0; })()`;
+// The game is in the stage, era and size the row says, its people are drawn, and no visitor is in to
+// make the room hold more people than the label counts.
+const GROWN = (era, stage, least, most) => `(() => { const s = window.__HITL.state; const n = s.staff.filter((p) => p.mood !== 'away').length; let drawn = 0; window.__hitlRender.scene.traverse((o) => { if (o.userData.staffId !== undefined && ${DRAWN}(o)) drawn++; }); return !s.gameOver && s.office.stage === ${stage} && s.era.id === '${era.toLowerCase()}' && n >= ${least} && n <= ${most} && drawn > 0 && !window.__hitlRender.props.current().some((p) => p.prop === 'visitor_chair'); })()`;
 // Where the camera looks at the start: the stage's own fitted view.
 const VIEW0 = { js: '(window.__view0 ??= window.__hitlRender.view())' };
 // The people's centre, for a tighter frame on a filled room.
@@ -74,6 +75,7 @@ export const EMPTY_DESKS = { js: `(window.__emptyAt ??= (() => {
   const g = near(best); return { x: g.reduce((t, d) => t + d.x, 0) / g.length, z: g.reduce((t, d) => t + d.z, 0) / g.length };
 })())` };
 const GROWTH_CAMERA = {
+  garage: [{ at: 0, target: PEOPLE, zoom: 2.2 }],
   'floor-full': [{ at: 0, target: PEOPLE, zoom: 1.7 }],
   late: [{ at: 0, target: VIEW0, zoom: 1.25 }, { at: 1, target: VIEW0, zoom: 1.25 }, { at: 5.5, target: [-1.6, -4.1], zoom: 2.5, ease: 'inOut' }],
 };
