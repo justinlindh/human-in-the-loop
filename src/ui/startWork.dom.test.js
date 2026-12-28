@@ -72,3 +72,16 @@ it('leaves somebody on a job rather than emptying it, unless the crew would be e
   s.staff = [person(s, 'a', 'engineer', 'maintenance')];
   expect(suggestCrew(s, { productId: 'p1' })).toEqual(['a']);
 });
+
+it('warns when the ticked people would leave no engineer on maintenance', () => {
+  const s = game();
+  s.staff = [person(s, 'a', 'engineer', 'maintenance'), person(s, 'd', 'designer', 'idle')];
+  const { body } = open(s);
+  const note = () => body.querySelector('.swfoot .sumaint');
+  const row = body.querySelector('.pick[data-staff="a"]');
+  if (row.classList.contains('on')) row.click();
+  expect(note().hidden).toBe(true);
+  row.click();
+  expect(note().hidden).toBe(false);
+  expect(note().textContent).toContain('no engineer on maintenance');
+});

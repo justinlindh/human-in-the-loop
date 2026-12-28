@@ -10,6 +10,8 @@ import { createSquadStrip, commitPlan } from '../squadPick.js';
 import { suggestCrew, builds } from '../crew.js';
 import { startPreview } from './startPreview.js';
 import { isAvailable, assignmentText, automatedProject } from './common.js';
+import { leavesNoMaintenance, NO_MAINTENANCE_NOTE } from './bulkAssign.js';
+import { agentsHere } from '../v2content.js';
 
 const weeks = (n) => `about ${n} ${n === 1 ? 'week' : 'weeks'}`;
 
@@ -17,6 +19,7 @@ const weeks = (n) => `about ${n} ${n === 1 ? 'week' : 'weeks'}`;
 export function doingNow(state, p) {
   const { type } = p.assignment ?? { type: 'idle' };
   if (type === 'idle') return 'nothing to do';
+  if (type === 'oversight') return `checking the ${agentsHere(state) ? 'agents' : 'work'}`;
   const text = assignmentText(state, p);
   return type === 'project' ? `on ${text}` : `on ${text[0].toLowerCase()}${text.slice(1)}`;
 }
@@ -50,6 +53,7 @@ export function openStartWork(ctx, action, { onStarted = null, back = null } = {
   const timeEl = h('b.swtime');
   const leaveEl = h('div.swleave');
   const goT = h('span');
+  const maintNote = h('div.small.sumaint', { text: NO_MAINTENANCE_NOTE });
   const go = h('button.btn.go.big', { type: 'button', onclick: () => commit() }, icon('launch'), ' ', goT);
   let close = null;
 
@@ -62,6 +66,7 @@ export function openStartWork(ctx, action, { onStarted = null, back = null } = {
       : automated ? `Agents build it: ${weeks(look.weeks)}.` : `Takes ${weeks(look.weeks)}.`;
     setText(timeEl, when);
     leaveEl.replaceChildren(...(look?.leaving ?? []).map((text) => h('div.small.warn-t', { text })));
+    maintNote.hidden = !leavesNoMaintenance(s, picked);
     setText(goT, n ? `Start with ${n} ${n === 1 ? 'person' : 'people'}` : automated ? 'Start, agents build it' : 'Start, and add people later');
     strip.refresh();
   }
@@ -92,7 +97,7 @@ export function openStartWork(ctx, action, { onStarted = null, back = null } = {
     h('div.swwhy', { text: why }),
     free ? null : h('div.sumaint', { text: 'Nobody is free right now. Pick somebody to move, or start and add people later.' }),
     strip.el, list,
-    h('div.row.wrap.swfoot', null, h('div.swsum', null, timeEl, leaveEl), h('span.spacer'), go));
+    h('div.row.wrap.swfoot', null, h('div.swsum', null, timeEl, leaveEl), h('span.spacer'), go, maintNote));
   refresh();
   close = ctx.openModal({ title, iconName: action.kind === 'research' ? `research.${action.researchId}` : action.kind === 'migration' ? 'migrate' : 'update', body, back });
 }
