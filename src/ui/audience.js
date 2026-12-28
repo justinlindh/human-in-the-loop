@@ -128,8 +128,10 @@ export function brandHeld(s, product) {
     : `${name} builds your name at only ${Math.min(99, Math.max(1, Math.round(share * 100)))}%. ${why}`;
 }
 
-// Why a campaign brings less than it could: its share of the most a fit can give, from how many asks are met.
-function shareWords(met, running) {
+// Why a campaign brings less than it could: its share of the most a fit can give, from how many asks are met. One
+// that is running and bringing nothing has no share to name: its hype is over and poor health holds its brand back.
+function shareWords(met, running, nothing) {
+  if (nothing) return ` ${met} of 3 asks met, but poor health stops it bringing anything.`;
   const share = B.audience.campaign[met] / B.audience.campaign.at(-1);
   if (!Number.isFinite(share)) return '';
   const brings = running ? 'brings' : 'brought';
@@ -178,7 +180,7 @@ export function campaignLine(fit, running = true, brandNow = 0) {
   const bringing = [now && now.hype && 'hype (sign-ups)', now && now.brand && 'brand (your name)'].filter(Boolean);
   const did = !running ? 'ran at launch' : bringing.length ? `is bringing ${bringing.join(' and ')}` : 'is still running';
   const figures = running ? soFarWords(fit.brought) : broughtWords(fit.brought, brandNow);
-  return `${fit.name} ${did}${fit.cost > 0 ? `. Paid ${fmtMoney(fit.cost)}` : ', free'}.${shareWords(fit.met, running)}${figures}`;
+  return `${fit.name} ${did}${fit.cost > 0 ? `. Paid ${fmtMoney(fit.cost)}` : ', free'}.${shareWords(fit.met, running, !!running && !bringing.length)}${figures}`;
 }
 
 // The card for a released product: how its people took it, the three asks, and the campaign. Null while

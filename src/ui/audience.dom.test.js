@@ -53,7 +53,7 @@ describe('the words', () => {
     };
     expect(at(B.audience.hypeWeeks - 1, 90)).toMatch(/^Paid Ads is bringing hype \(sign-ups\) and brand \(your name\), free\./);
     expect(at(B.audience.hypeWeeks + 4, 90)).toMatch(/^Paid Ads is bringing brand \(your name\), free\./);
-    expect(at(B.audience.hypeWeeks + 4, 10)).toMatch(/^Paid Ads is still running, free\./);
+    expect(at(B.audience.hypeWeeks + 4, 10)).toBe('Paid Ads is still running, free. 3 of 3 asks met, but poor health stops it bringing anything.');
     expect(campaignLine({ name: 'Paid Ads', campaign: 'update', cost: 0 })).toMatch(/smaller and free/);
     expect(campaignLine({ name: 'Paid Ads', campaign: 'ran', cost: 0 })).toMatch(/is bringing hype .* and brand .*, free\./);
     expect(campaignLine({ name: 'Paid Ads', campaign: 'ran', cost: 5000 }, false)).toMatch(/^Paid Ads ran at launch\. Paid \$5/);

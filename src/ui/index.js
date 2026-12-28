@@ -21,6 +21,7 @@ import { launchHasNoCard } from './launchCard.js';
 import { splitUnlocks, pipToast, officePipText } from './unlockPips.js';
 import { bringAsk } from './askPresent.js';
 import { createSpacing } from './spacing.js';
+import { guardPresses } from './pressGuard.js';
 import { goalList, goalsCount, endRow } from './panels/goals.js';
 import { createGrowth, growthToast, growthToastCarded } from './growth.js';
 import { createAdvisors } from './advisor.js';
@@ -486,6 +487,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     const under = document.elementsFromPoint?.(e.clientX, e.clientY).find((el) => !el.closest(BACKDROPS));
     return under?.closest('.hud-show, .hud-morenews') ?? null;
   };
+  guardPresses(layer);
   layer.addEventListener('pointerdown', (e) => { if (showUnder(e)) e.stopPropagation(); }, true);
   layer.addEventListener('click', (e) => {
     const button = showUnder(e);
