@@ -91,6 +91,25 @@ machine_why() { # <exit code> [log]
   infra_failure "${2:-/dev/null}" 999
 }
 
+# A failed gate's step logs and golden images go after two weeks. A blocked release's stay: those of
+# every commit an open release-red issue names. Nothing goes until the team has been back at work for a
+# day (scripts/tools/work-clock.mjs), or when the clock or the issues cannot be read.
+prune_kept() {
+  local cut old due named dir sha
+  cut="$(node "$REPO/scripts/tools/work-clock.mjs" cutoff 24 --repo "$REPO" 2>/dev/null)" || return 0
+  [[ "$cut" =~ ^[1-9][0-9]*$ ]] || return 0
+  old=$(( $(date +%s) - 14 * 86400 )); [ "$cut" -lt "$old" ] && old="$cut"
+  due="$(find "$STATE" -maxdepth 1 -type d \( -name '*-steps' -o -name '*-golden' \) ! -newermt "@$old" 2>/dev/null)"
+  [ -n "$due" ] || return 0
+  named="$(cd "$REPO" && gh issue list --label release-red --state open --limit 100 --json title,body,comments \
+    --jq '.[] | .title, .body, .comments[].body' 2>/dev/null)" || return 0
+  named="$(grep -oE '\b[0-9a-f]{7,40}\b' <<<"$named" | cut -c1-7)"
+  while IFS= read -r dir; do
+    sha="${dir##*/}"; sha="${sha%-*}"
+    grep -qxF -- "${sha:0:7}" <<<"$named" || rm -rf -- "$dir"
+  done <<<"$due"
+}
+
 # gate <commit>: runs the gate there. Sets ci_rc, gate_new (new sweep violations outside seeded games)
 # and seed_new (new ones only in seeded games), with the summary and logs under $STATE.
 gate() {
@@ -113,7 +132,7 @@ gate() {
   fi
   summary="$STATE/$cs.md"; out="$STATE/strict-$cs"; mkdir -p "$out"
   yield
-  # Local CI's step logs, kept beside the commit's logs when the gate fails (for two weeks), so a red
+  # Local CI's step logs, kept beside the commit's logs when the gate fails (prune_kept), so a red
   # step's own output can be read after its run's temporary files are gone.
   rm -rf "$STATE/$cs-steps"; mkdir -p "$STATE/$cs-steps"
   export CI_LOGS="$STATE/$cs-steps"
@@ -121,6 +140,12 @@ gate() {
   # them (MAIN_GUARD_NO_DELTA=1 runs everything). The commit itself is never its own base.
   local base; base="$(cat "$STATE/last-green" 2>/dev/null)"
   { [ "${MAIN_GUARD_NO_DELTA:-}" = 1 ] || [ "$base" = "$c" ]; } && base=""
+  # A resumed release looks its steps up against the base they were recorded with, which last-green no
+  # longer gives once a dry run has passed this commit or another one.
+  if [ -n "${LEDGER:-}" ] && [ "${MAIN_GUARD_NO_DELTA:-}" != 1 ]; then
+    if [ "$LEDGER_RESUME" = 1 ] && [ -f "${LEDGER%.tsv}.base" ]; then base="$(cat "${LEDGER%.tsv}.base")"
+    else echo "$base" >"${LEDGER%.tsv}.base"; fi
+  fi
   (
     [ -z "${LEDGER:-}" ] || export HITL_STEP_LEDGER="$LEDGER" HITL_STEP_RUN="$LEDGER_RUN" HITL_STEP_RESUME="$LEDGER_RESUME"
     run "${MAIN_GUARD_SUITE:-}" "$STATE/$cs.log" env CI_FULL=1 CI_SKIP_SWEEP=1 ${base:+CI_FULL_BASE=$base} CI_DIR="$WT" bash "$WT/scripts/ci-local.sh" --base "$c^1" --summary "$summary"
@@ -129,7 +154,6 @@ gate() {
   if [ -z "$base" ] || git -C "$WT" cat-file -e "$base^{commit}" 2>/dev/null; then ledger_env "$WT" "$base"; else LEDGER_ENV=""; fi
   unset CI_LOGS
   [ "$ci_rc" -eq 0 ] && rm -rf "$STATE/$cs-steps"
-  find "$STATE" -maxdepth 1 -type d -name '*-steps' -mtime +14 -exec rm -rf {} + 2>/dev/null
   if [ "$ci_rc" -eq 3 ]; then
     gate_err=1; ci_rc=0
     gate_why="$(grep -oE 'error: machine \([^|]*\)' "$summary" 2>/dev/null | sed 's/ *$//' | sort -u | paste -sd';' -)"
@@ -159,12 +183,12 @@ gate() {
     else ledger_done golden-uncached "$golden_rc"; fi
   fi
   # A failing golden's images (actual, diff, and the identity check's two renders) live in this gate's
-  # worktree, which goes when the gate ends: keep them beside the commit's logs, for two weeks.
+  # worktree, which goes when the gate ends: keep them beside the commit's logs (prune_kept).
   if [ "$golden_rc" -ne 0 ] && compgen -G "$WT/shots/golden/*.png" >/dev/null; then
     mkdir -p "$STATE/$cs-golden" && cp "$WT"/shots/golden/*.png "$STATE/$cs-golden/" \
       && echo "main-guard: kept golden's failure images in $STATE/$cs-golden"
   fi
-  find "$STATE" -maxdepth 1 -type d -name '*-golden' -mtime +14 -exec rm -rf {} + 2>/dev/null
+  prune_kept
   if [ "$golden_rc" -ne 0 ] && gwhy="$(machine_why "$golden_rc" "$STATE/$cs.golden.log")"; then
     gate_err=1; golden_rc=0; gate_why="${gate_why:+$gate_why; }golden: $gwhy"
   fi

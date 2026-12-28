@@ -19,7 +19,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseFields, compare, markdown } from './events/pair-report.js';
-import { SLOTS, clock, expectedEnd, hungShards, now, playing, shardsHeld, slowShards, takeTurn, throughLimit } from './remote-queue.mjs';
+import { SLOTS, clock, expectedEnd, hungShards, now, playing, shardsHeld, slowShards, stuckJobs, takeTurn, throughLimit } from './remote-queue.mjs';
 
 const HARNESS = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const USAGE = 'usage: node scripts/remote-balance.mjs <balance|pair|exec|tests --pr N> [options] [--shards N] [--min-shards N] [--start] [--fetch <run id>] [--workflow-ref <branch>] [-- <command>]';
@@ -294,19 +294,46 @@ async function dispatch(spec, workflowRef, asked) {
 
 const busy = () => shardsHeld(gh);
 
+const RESTARTS = 2;
+// Tests shorten the waits between looks at a run.
+const pause = (ms) => sleep(Number(process.env.HITL_REMOTE_POLL_MS) || ms);
+
+// Cancels the run and plays again only what had not finished, so finished shards are kept. Returns the
+// run's view when it succeeded before the cancel landed, else nothing once the new attempt is up.
+async function restart(id, attempt) {
+  const look = async () => { try { return JSON.parse(await gh(['run', 'view', id, '--json', 'status,conclusion,jobs,url,attempt'])); } catch { return null; } };
+  const until = async (ready) => {
+    for (let i = 0; i < 40; i++) {
+      await pause(5000);
+      const view = await look();
+      if (view && ready(view)) return view;
+    }
+    return null;
+  };
+  try { await gh(['run', 'cancel', id]); } catch { /* a run that has just ended refuses; the look below says */ }
+  const ended = await until((v) => v.status === 'completed');
+  if (!ended) fail(`run ${id} had a hung job and did not cancel`, 1);
+  if (ended.conclusion === 'success') return ended;
+  try { await gh(['run', 'rerun', id, '--failed']); } catch (e) { fail(`run ${id} had a hung job and could not be restarted: ${String(e.stderr ?? e.message).trim()}`, 1); }
+  // Until the new attempt shows, the view is still the cancelled one.
+  if (!await until((v) => v.attempt > attempt)) fail(`run ${id} was restarted and no new attempt appeared; cancel it if it is playing`, 1);
+  return null;
+}
+
 // Waits for the run to end. With `startBy` (on `now`'s clock), a run with no shard playing by then is
-// cancelled, and with `finishBy` so is one still going. A run with a shard hung before its play step is
-// cancelled too. A run that has ended is collected however late.
+// cancelled, and with `finishBy` so is one still going. A job hung in setup is restarted, and the run is
+// cancelled when one hangs again after RESTARTS. A run that has ended is collected however late.
 async function wait(id, startBy = Infinity, finishBy = Infinity) {
   let last = '';
   let told = 0;
   let errors = 0;
+  let restarts = 0;
   const slow = new Set();
   for (;;) {
     let view;
-    try { view = JSON.parse(await gh(['run', 'view', id, '--json', 'status,conclusion,jobs,url'])); errors = 0; } catch (e) {
+    try { view = JSON.parse(await gh(['run', 'view', id, '--json', 'status,conclusion,jobs,url,attempt'])); errors = 0; } catch (e) {
       if (++errors >= 10) fail(`cannot read run ${id}: ${String(e.stderr ?? e.message).trim()}`, 1);
-      await sleep(30000);
+      await pause(30000);
       continue;
     }
     const done = view.jobs.filter((j) => j.status === 'completed').length;
@@ -330,13 +357,22 @@ async function wait(id, startBy = Infinity, finishBy = Infinity) {
       slow.add(s.name);
       console.log(`remote-balance: ${s.name} has been playing ${s.mins} min, far longer than the finished shards (longest ${s.longest} min)`);
     }
-    const hung = hungShards(view.jobs).map((j) => j.name).join(', ');
-    if (hung) console.log(`remote-balance: ${hung} hung before its play step (${view.url}); cancelling the run`);
+    const shards = hungShards(view.jobs).map((j) => j.name).join(', ');
+    const stuck = stuckJobs(view.jobs).map((j) => j.name).join(', ');
+    const hung = [shards && `${shards} hung before its play step`, stuck && `${stuck} stuck in a setup step`].filter(Boolean).join('; ');
+    const again = hung && !late && restarts < RESTARTS;
+    if (hung) console.log(`remote-balance: ${hung} (${view.url}); ${again ? `restarting what had not finished (${restarts + 1} of ${RESTARTS})` : 'cancelling the run'}`);
+    if (again) {
+      restarts++;
+      const ended = await restart(id, view.attempt);
+      if (ended) return ended;
+      continue;
+    }
     if (late || hung) {
       try { await gh(['run', 'cancel', id]); } catch { /* the message below still says why nothing came back */ }
-      fail(hung ? `run ${id} had a hung shard and was cancelled` : `run ${id} did not ${late} in time and was cancelled`, 1);
+      fail(hung ? `run ${id} had a hung job and was cancelled` : `run ${id} did not ${late} in time and was cancelled`, 1);
     }
-    await sleep(30000);
+    await pause(30000);
   }
 }
 
