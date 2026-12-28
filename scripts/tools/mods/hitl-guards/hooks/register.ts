@@ -1,5 +1,7 @@
 import type { Register, EngineInterface } from 'claude-code'
 import { branchSwitch, busyCores, busyLimit, createdPr, handWrittenWait, heldPr, isRenderJob, isTimingJob, TIMING_HOLD, TIMING_PREFIX,noticeNote, ownersOf, paneScope, parseNotice,repoRelative, shellWrites, stripTrailers, type ShellWrite } from './rules.ts'
+import { armAfterReload, registerContext } from './context.ts'
+import { inRepo } from './repo.ts'
 
 // Shared guards for the Human in the Loop lanes (issue #1313). Each guard fails open: an error in one
 // passes the call on untouched.
@@ -15,26 +17,6 @@ async function dirFor($: EngineInterface, dir: string | null): Promise<string> {
 
 async function git($: EngineInterface, cwd: string, ...args: string[]) {
   return $.process.run(['git', ...args], { cwd, timeoutMs: 10000 })
-}
-
-// The mod loads for every session on the machine; its hooks act only in a checkout of this repo (a git top
-// level with scripts/hooks/claude/lanes.txt) and pass everything else straight on.
-const homeOf = new Map<string, boolean>()
-async function inRepo($: EngineInterface): Promise<boolean> {
-  try {
-    const cwd = await $.session.cwd()
-    const known = homeOf.get(cwd)
-    if (known !== undefined) return known
-    const top = (await git($, cwd, 'rev-parse', '--show-toplevel')).stdout.trim()
-    let home = false
-    if (top) {
-      try { await $.fs.read(`${top}/scripts/hooks/claude/lanes.txt`); home = true } catch { /* another repo */ }
-    }
-    homeOf.set(cwd, home)
-    return home
-  } catch {
-    return false
-  }
 }
 
 // Tracked files a command would rewrite from the shell, each with its owner lane by lanes.txt.
@@ -153,6 +135,7 @@ export const register: Register = on => {
   // processes within one scope. --runtime keeps it off disk, and it goes with the pane.
   on('session.start', async ($, e, next) => {
     try { $.ui.status(undefined) } catch { /* fail open */ }
+    try { if (await inRepo($)) await armAfterReload($) } catch { /* fail open */ }
     try {
       // A child reads its own cgroup, which is the session's: the engine refuses a read of /proc/self.
       const scope = (await inRepo($)) ? paneScope((await $.process.run(['cat', '/proc/self/cgroup'], { timeoutMs: 10000 })).stdout) : null
@@ -233,4 +216,6 @@ export const register: Register = on => {
       return next(e)
     }
   })
+
+  registerContext(on)
 }
