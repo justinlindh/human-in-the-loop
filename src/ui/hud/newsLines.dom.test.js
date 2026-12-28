@@ -58,6 +58,18 @@ it('skips on by a press, and drops news that stopped being true', () => {
   expect(shown(list)).toBe('bye');
 });
 
+it('puts a newer keyed line where the old one stands, pushing nothing out', () => {
+  const list = h('div');
+  const news = createNewsLines(list);
+  const sales = (text) => h('div.hud-line', { 'data-key': 'sales' }, h('span', { text }));
+  expect(news.swap(sales('one deal'))).toBe(false);
+  news.push(line('joke'));
+  news.push(sales('one deal'));
+  news.push(line('question'));
+  expect(news.swap(sales('two deals'))).toBe(true);
+  expect([...list.querySelectorAll('span')].map((x) => x.textContent)).toEqual(['joke', 'two deals', 'question']);
+});
+
 it('holds the toasts waiting behind the one in a panel until their turn', () => {
   pReset();
   for (const patient of [false, true]) {
