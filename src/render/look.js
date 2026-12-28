@@ -11,7 +11,7 @@ import { PALETTE, SKINS, ROLE_COLORS } from './palette.js';
 //   frames: { shape: 'round'|'square'|'cat', color: a palette key } or null, without glasses,
 //   ears: { kind: 'none'|'studs'|'hoops'|'aids', color: a palette key or null }, shoes: a palette key,
 //   top: { cut: 'plain'|'stripes'|'block'|'sleeves', trim: a palette key or null },
-//   roleColor: '#rrggbb',
+//   roleColor: '#rrggbb', mug: the company's color as '#rrggbb' or null (company-color.js),
 //   face: { age, eyes, brow, marks, iris: a palette key, beard, tall: -2..2 },   // see faceLook
 //   linear: { skin, hairColor, shirt, pants, hatColor, beard, scarf? }   // [r, g, b] in linear light, for rendering
 // }
@@ -204,6 +204,9 @@ function earsOf(a, role, h, hair, accessory) {
   return { kind, color: kind === 'none' ? null : a.ears?.color ?? pickOf(EAR_COLORS[kind], stream(h, 19)) };
 }
 
+// Of the staff (company-color.js): how many of those whose shirt shows wear a plain one in the company's color,
+// and how many of all drink from its mug.
+const COMPANY = { shirts: 0.35, mugs: 0.4 };
 const GARMENT = { engineer: 'hood', designer: 'scarf', marketer: 'blazer', support: 'headset', security: 'vest', sales: 'jacket' };
 const BRAIDS = 12, HAIR_DOWN = new Set([2, 13, 14, HEADSCARF, 19]);      // styles that cover a hood
 
@@ -235,7 +238,12 @@ export function characterLook(appearance = {}, role = null, roleColor = null, vo
   else if (hair === HEADSCARF) linear.scarf = lin(PALETTE[SCARF_COLORS[Math.floor(stream(h, 12) * SCARF_COLORS.length)]]);
   const down = HAIR_DOWN.has(hair) || (hat && hair === BRAIDS);      // under a hat, braids fall loose too
   if (garment === 'hood' && down) garment = 'hood_tucked';
-  const top = topOf(a, role, h, linear.shirt);
+  let top = topOf(a, role, h, linear.shirt);
+  // Not where it would swallow the role's color.
+  if (a.company && TOPS_OF[role] === TOPS && stream(h, 23) < COMPANY.shirts && dist(characterColor(a.company), lin(roleHex)) >= CLASH) {
+    linear.shirt = characterColor(a.company);
+    top = { cut: 'plain', trim: null };
+  }
   const frameColors = FRAME_COLORS.filter((k) => dist(shown(lin(PALETTE[k])), shown(linear.skin)) >= FRAME_APART);
   const frames = accessory === 'glasses' ? { shape: pickOf(FRAMES, stream(h, 16)), color: pickOf(frameColors, stream(h, 17)), ...a.frames } : null;
   return {
@@ -246,5 +254,6 @@ export function characterLook(appearance = {}, role = null, roleColor = null, vo
     hair, hairDown: down, build: Math.max(0, Math.min(2, a.build ?? 1)), accessory,
     capBack: accessory === 'cap' && (a.capBack ?? h % 4 === 1),
     garment, print: top.cut === 'stripes' ? null : printFor(a, role, h), roleColor: roleHex, face, linear,
+    mug: a.company && stream(h, 24) < COMPANY.mugs ? a.company : null,
   };
 }
