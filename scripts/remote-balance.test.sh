@@ -28,7 +28,7 @@ case "\$1 \$2" in
   "workflow run")
     for a in "\$@"; do case "\$a" in tag=*) echo "\${a#tag=}" >"$tmp/tag" ;; esac; done
     for b in \$(git -C "$tmp/origin.git" for-each-ref --format='%(refname:short)' refs/heads/wip); do
-      git -C "$tmp/origin.git" show "\$b:src/rule.js" "\$b:src/new.js" >"$tmp/seen" 2>&1
+      git -C "$tmp/origin.git" show "\$b:src/rule.js" "\$b:src/new.js" >"$tmp/seen" 2>&1 || true
     done ;;
   "run list") [ -f "$tmp/tag" ] && echo "[{\"databaseId\":7,\"displayTitle\":\"balance \$(cat "$tmp/tag")\"}]" || echo '[]' ;;
   "run view")
@@ -78,6 +78,30 @@ grep -q 'pass --wip' "$tmp/out" || fail "and is told so: $(cat "$tmp/out")"
 git -C "$r" checkout -q -- src/rule.js; rm "$r/src/new.js"
 reset; play --wip || fail "a clean checkout plays: $(cat "$tmp/out")"
 grep -q 'deleted wip/' "$tmp/out" && fail "a commit GitHub has needs no branch: $(cat "$tmp/out")"
+
+# Two runs of one commit that is on no branch: each has a branch of its own, and one ending leaves the other's.
+git -C "$r" commit -qm 'chore: not pushed' --allow-empty
+reset; touch "$tmp/hang"
+start() { (cd "$r" && exec node scripts/remote-balance.mjs exec --wip -- node -v) >"$1" 2>&1 & }
+started() { for _ in $(seq 200); do grep -q 'jobs done' "$1" && return; sleep 0.1; done; fail "a run starts: $(cat "$1")"; }
+start "$tmp/one"; one=$!; started "$tmp/one"
+start "$tmp/two"; two=$!; started "$tmp/two"
+[ "$(wips)" = 2 ] || fail "each run has its own branch: $(wips), $(cat "$tmp/two")"
+kill -TERM "$two"; wait "$two"
+[ "$(wips)" = 1 ] || fail "the first run keeps its branch when the second ends: $(wips)"
+kill -TERM "$one"; wait "$one"
+[ "$(wips)" = 0 ] || fail "both branches are gone"
+
+# --wip with only named refs would play the pushed commit and drop the working copy without a word.
+echo changed >"$r/src/rule.js"
+reset; play --ref origin/main --wip; [ $? = 2 ] || fail "--wip refuses a named ref: $(cat "$tmp/out")"
+grep -q 'no side is this checkout' "$tmp/out" || fail "and says why: $(cat "$tmp/out")"
+git -C "$r" checkout -q -- src/rule.js
+
+# A new file with a name git would quote.
+echo added >"$r/src/naïve rule.js"
+reset; play --wip || fail "a new file with a non-ASCII name goes up: $(cat "$tmp/out")"
+rm "$r/src/naïve rule.js"
 
 [ "$fails" = 0 ] && echo "remote-balance.test.sh: all cases passed"
 exit "$((fails > 0))"

@@ -35,9 +35,10 @@ const fail = (message, code = 2) => { console.error(`remote-balance: ${message}`
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 27, ...opts }).trim();
 const git = (args, cwd = HARNESS) => run('git', args, { cwd, stdio: ['ignore', 'pipe', 'ignore'] });
 
-// Only commits on one of this repository's own branches are played.
-function onABranch(sha) {
-  try { return git(['branch', '-r', '--contains', sha]).split('\n').some((l) => l.trim().startsWith('origin/')); } catch { return false; }
+// Only commits on one of this repository's own branches are played. `lasting` leaves out the throwaway
+// wip/ branches, which another run deletes when it ends.
+function onABranch(sha, lasting = false) {
+  try { return git(['branch', '-r', '--contains', sha]).split('\n').map((l) => l.trim()).some((l) => l.startsWith('origin/') && !(lasting && l.startsWith('origin/wip/'))); } catch { return false; }
 }
 
 // A pull request's merge commit is on no branch, so it is played when both its sides are: main's, and a
@@ -46,7 +47,7 @@ function mergeOfBranches(sha) {
   try {
     try { git(['cat-file', '-e', `${sha}^{commit}`]); } catch { git(['fetch', '-q', 'origin', sha]); }
     const [, ...parents] = git(['rev-list', '--parents', '-n', '1', sha]).split(' ');
-    return parents.length === 2 && parents.every(onABranch);
+    return parents.length === 2 && parents.every((p) => onABranch(p));
   } catch { return false; }
 }
 
@@ -235,20 +236,21 @@ function snapshot(dir) {
     const index = join(scratch, 'index');
     copyFileSync(resolve(top, git(['rev-parse', '--git-path', 'index'], top)), index);
     const own = (args) => run('git', args, { cwd: top, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_INDEX_FILE: index } });
-    const lines = (text) => text.split('\n').filter(Boolean);
+    // -z, so a name git would quote comes through as it is.
+    const names = (args) => own([...args, '-z']).split('\0').filter(Boolean);
     own(['add', '-u']);
-    const added = lines(own(['ls-files', '--others', '--exclude-standard', '--', 'src', 'scripts', 'tests']));
+    const added = names(['ls-files', '--others', '--exclude-standard']).filter((f) => /^(src|scripts|tests)\//.test(f));
     if (added.length) own(['add', '--', ...added]);
-    const left = lines(own(['ls-files', '--others', '--exclude-standard']));
+    const left = names(['ls-files', '--others', '--exclude-standard']);
     if (left.length) console.log(`remote-balance: --wip leaves out new files outside src, scripts and tests: ${left.slice(0, 10).join(', ')}${left.length > 10 ? ` and ${left.length - 10} more` : ''}`);
     const tree = own(['write-tree']);
-    const changed = lines(own(['diff', '--name-only', 'HEAD', tree]));
+    const changed = names(['diff', '--name-only', 'HEAD', tree]);
     sha = changed.length ? own(['commit-tree', tree, '-p', 'HEAD', '-m', 'chore: a working copy for a remote run']) : own(['rev-parse', 'HEAD']);
     if (changed.length) console.log(`remote-balance: --wip plays ${sha.slice(0, 8)}, HEAD with ${changed.length} file(s) changed: ${changed.slice(0, 10).join(', ')}${changed.length > 10 ? ' ...' : ''}`);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
-  if (onABranch(sha)) return sha;
+  if (onABranch(sha, true)) return sha;
   const branch = `wip/remote-${process.pid}-${Date.now().toString(36)}-${throwaway.length}`;
   // Noted first, so an interrupted push is cleared too.
   throwaway.push(branch);
@@ -258,11 +260,13 @@ function snapshot(dir) {
   return sha;
 }
 
+const isCheckout = (value) => existsSync(value) && statSync(value).isDirectory();
+
 // A ref, or a checkout's HEAD when the value is a directory, as a commit GitHub has. With --wip a
 // checkout, or HEAD for this one, is taken as it stands.
 function commit(value, flag, wip) {
   let sha;
-  const checkout = existsSync(value) && statSync(value).isDirectory();
+  const checkout = isCheckout(value);
   if (wip && (checkout || value === 'HEAD')) return snapshot(checkout ? value : HARNESS);
   if (checkout) {
     if (git(['status', '--porcelain', '--untracked-files=no', '--', 'src', 'scripts'], value)) fail(`${flag}: that checkout has uncommitted changes in src or scripts; commit and push them, or pass --wip`);
@@ -283,6 +287,8 @@ const shardCount = (value, flag = '--shards') => {
 async function build(got) {
   if (got.kind === 'tests') return testsOfPr(got);
   if (got.wip && got.start) fail('--wip cannot go with --start: its branch is deleted when this command ends');
+  const sides = got.kind === 'pair' ? [got.a ?? 'origin/main', got.b ?? 'HEAD'] : [got.ref ?? 'HEAD'];
+  if (got.wip && !sides.some((v) => v === 'HEAD' || isCheckout(v))) fail(`--wip: no side is this checkout or another (${sides.join(', ')}), so no working copy would be played; drop --wip, or give a checkout or HEAD`);
   if (got.kind === 'exec') {
     // Runs started together can collide on the fetch; the commit is still checked against origin's branches.
     try { git(['fetch', '-q', 'origin']); } catch { console.log('remote-balance: could not fetch origin; going by what is already here'); }
