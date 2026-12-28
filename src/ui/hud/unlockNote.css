@@ -18,6 +18,12 @@
 .hitl .hud:not([data-size="desktop"]) .hud-unmany .hud-unwhat { display: none; }
 .hitl .hud:not([data-size="desktop"]) .hud-unmany .hud-unrow { padding-block: var(--space-1); }
 .hitl .hud:not([data-size="desktop"]) .hud-unmany .hud-unrows { max-height: 9.5em; overflow-y: auto; overscroll-behavior: contain; }
+/* Under a launch's note there is room for one row and the top of the next. */
+.hitl .hud:not([data-size="desktop"]) .hud-launchnote:not([hidden]) ~ .hud-unlocknote.hud-unmany .hud-unrows { max-height: 4.2em; }
+/* A short screen has no room for both: the launch's note goes first. */
+@media (max-height: 600px), (max-width: 480px) and (max-height: 700px) {
+  .hitl .hud:not([data-size="desktop"]) .hud-launchnote:not([hidden]) ~ .hud-unlocknote.hud-unmany { display: none; }
+}
 @media (max-width: 480px) {
   .hitl.incident-open .hud[data-size="phone"] .hud-unlocknote,
   .hitl.s-needsopen .hud[data-size="phone"] .hud-unlocknote { display: none; }
@@ -30,8 +36,10 @@
   .hitl .hud[data-size="phone"] .hud-unlocknote .hud-unrow > .ic { display: none; }
   .hitl .hud[data-size="phone"]:has(.hud-yak.hud-small-open) .hud-unlocknote { display: none; }
   .hitl .hud[data-size="phone"] .hud-unmany .hud-unrows { flex-direction: row; overflow-x: auto; }
-  .hitl .hud[data-size="phone"] .hud-unmany .hud-unrow { flex: 1 0 30%;flex-direction: column; justify-content: space-between; gap: 0; border: 0; text-align: center; }
+  .hitl .hud[data-size="phone"] .hud-unmany .hud-unrow { flex: 1 0 30%;flex-direction: column; justify-content: space-between; gap: 0; padding-block: 0 2px; border: 0; text-align: center; }
   .hitl .hud[data-size="phone"] .hud-unmany .hud-untext { flex: none; white-space: nowrap; }
+  .hitl .hud[data-size="phone"] .hud-unmany .hud-unclose { min-height: 32px; }
+  .hitl .hud[data-size="phone"] .hud-unmany .hud-unshow { white-space: nowrap; }
   /* One unlock sits on a single line. */
   .hitl .hud[data-size="phone"] .hud-unlocknote:not(.hud-unmany) { flex-direction: row; align-items: center; gap: var(--space-2); padding: var(--space-1) 0 var(--space-1) var(--space-2); }
   .hitl .hud[data-size="phone"] .hud-unlocknote:not(.hud-unmany) .hud-unhead { display: contents; }
