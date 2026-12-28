@@ -2,6 +2,7 @@
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createUI } from './index.js';
 import { pReset, pTick } from './pclock.js';
+import { BUILD_VERSION } from './title.js';
 import { createGame } from '../sim/state.js';
 
 vi.hoisted(() => vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({}) }))));
@@ -66,6 +67,24 @@ it('leads elsewhere from a press on the backdrop of "Company numbers"', () => {
   run();
   expect(goals()).toBe(true);
   expect(headings()).not.toContain('Company numbers');
+});
+
+it.each([
+  ['Settings', (ui) => ui.openSettings(), '.settings'],
+  ["What's new", (ui, root) => root.querySelector('.wn-open').click(), '.wn-back'],
+])('closes %s on the way to the page', async (name, open, selector) => {
+  vi.mocked(fetch).mockImplementation(async () => ({ ok: true, json: async () => ({ version: BUILD_VERSION, id: 'x', items:[{ title: 'T', line: 'L', image: 'a.png' }] }) }));
+  const { ui, root, run, notice, goals } = start();
+  await vi.advanceTimersByTimeAsync(100);
+  ui.openSettings();
+  if (name !== 'Settings') open(ui, root);
+  const card = root.querySelector(selector) ?? root.querySelector('.modal.settings');
+  const back = card.closest('.modal-back') ?? card;
+  expect(back.isConnected && back.style.display !== 'none').toBe(true);
+  pressUnder(back, notice());
+  run();
+  expect(goals()).toBe(true);
+  expect(back.isConnected && back.style.display !== 'none').toBe(false);
 });
 
 it('leads elsewhere from a press on the backdrop of a launch card', () => {

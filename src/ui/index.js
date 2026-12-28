@@ -232,7 +232,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   const uncover = (go) => {
     markWaiting(null);
     if (popups.asking) { goLater = go; return; }
-    popups.dismiss(); chat.setMax(false); ctx.modal?.close(); go();
+    popups.dismiss(); chat.setMax(false); ctx.modal?.close(); settings.close(); whatsNew.close(); go();
   };
   const goTo = (panel, arg) => uncover(() => menu.open(panel, arg));
   const chat = createChat(bottom, {
