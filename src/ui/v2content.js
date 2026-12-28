@@ -19,7 +19,8 @@ export const GOAL = Object.fromEntries(GOALS.map((g) => [g.id, g]));
 
 export function unlockInfo(key) {
   const d = UNLOCKS_BY_KEY[key];
-  if (d) return { title: d.name, why: d.explainer };
+  // The tab is what the player sees, so its name is the one used.
+  if (d) return { title: key === 'research' ? 'Internal tools' : d.name, why: d.explainer };
   if (key.startsWith('policy.')) {
     const p = POLICIES[key.slice(7)];
     return { title: `New policy: ${p.name}`, why: p.desc };

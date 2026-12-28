@@ -5,6 +5,7 @@ import { faceOf } from './peopleList.js';
 import { icon } from '../icons.js';
 import { researchView } from './research.js';
 import { agentsHere } from '../v2content.js';
+import { looked, unlooked } from '../hud/unlockNote.js';
 import { STATS } from '../stats.js';
 import { picker, personOption } from '../picker.js';
 import { openStaffUp, staffUpPool, leavesNoMaintenance, NO_MAINTENANCE_NOTE } from './bulkAssign.js';
@@ -28,7 +29,7 @@ import { testWork, testWait } from '../firstTest.js';
 export const STAT_INFO = STATS.map((s) => ({ id: s.id, name: s.product, color: s.color, icon: s.icon }));
 
 export function buildPanel(ctx, arg) {
-  let tab = arg?.projectId || arg?.productId ? 'projects' : 'new';
+  let tab = arg?.tab ?? (arg?.projectId || arg?.productId ? 'projects' : 'new');
   const form = { name: suggestName(null, ctx.getState().era.id, ctx.getState().seed), category: null, angle: null, model: 'chatgbt', size: 'small', team: null, audience: null };
   let getPlan = null; // the team picker's plan for confirming: squads to post and people to assign
   // A starter preset: fields plus the founders as the team.
@@ -51,6 +52,17 @@ export function buildPanel(ctx, arg) {
   let asked = !!preset || arg?.view === 'new' || !hasProducts();
   const listing = () => !asked && hasProducts();
   const t = tabs([{ id: 'new', icon: 'new', label: 'New Product' }, { id: 'projects', icon: 'project', label: 'Projects' }, { id: 'research', icon: 'research', label: 'Internal tools' }], tab, (id) => { tab = id; asked = !hasProducts(); t.set(id); render(); });
+  // Internal tools is marked on its tab until it has been looked at.
+  const toolsMark = unlooked(ctx.getState(), 'research') ? h('span.section-new', { title: 'New' }) : null;
+  if (toolsMark) {
+    t.el.lastElementChild.style.position = 'relative';
+    t.el.lastElementChild.append(toolsMark);
+  }
+  const lookAtTools = () => {
+    if (tab !== 'research' || !unlooked(ctx.getState(), 'research')) return;
+    ctx.act(looked('research'));
+    toolsMark?.remove();
+  };
   const u0 = ctx.getState().unlocks;
   if (u0 && !u0.research) { t.setHidden('research', true); if (tab === 'research') { tab = 'new'; t.set(tab); } }
   let focusProject = arg?.projectId ?? null;
@@ -85,6 +97,7 @@ export function buildPanel(ctx, arg) {
   let shownView = null;
   function render() {
     firstTab();
+    lookAtTools();
     const view = viewFor();
     inventoryLink.hidden = inventoryHidden(ctx.getState());
     back.hidden = !(tab === 'new' && view === newView && hasProducts());

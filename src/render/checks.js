@@ -3153,16 +3153,20 @@ async function playClosing(R, S, { id, close, dt, blocked = false }) {
     out.hanging = leftHanging(R, S, people.map((c) => c.id));
     const cam = filmed && R.swoop.active ? R.swoop.camera : R.camera;
     own.last(out, { R, scene, lens: (at) => (cam === R.camera ? R.camera.getWorldDirection(new THREE.Vector3()).negate() : cam.getWorldPosition(new THREE.Vector3()).sub(at)) });
-    // Whose feet the panelling of a back wall covers, which stands on when the wall itself is cut away.
-    const bands = R.office.current.root.getObjectByName('era');
-    if (cam !== R.camera && bands) for (const c of people) {
-      way.set(c.x, 0.1, c.z).sub(cam.getWorldPosition(pos));
-      cast.far = way.length();
-      cast.set(pos, way.normalize());
-      if (solidHits(cast, bands).length) out.walled.push(c.id);
-    }
+    if (cam !== R.camera) out.walled = behindPanelling(R, cam, people);
   }
   return { out, phase, filmed, people: people.length, frame };
+}
+
+// Whose feet ({ id, x, z }) the panelling of a back wall covers from `cam`: it stands on when the wall itself is cut away.
+function behindPanelling(R, cam, feet) {
+  const bands = R.office.current.root.getObjectByName('era'), from = cam.getWorldPosition(new THREE.Vector3()), cast = new THREE.Raycaster();
+  return !bands ? [] : feet.filter((c) => {
+    const way = new THREE.Vector3(c.x, 0.1, c.z).sub(from);
+    cast.far = way.length();
+    cast.set(from, way.normalize());
+    return solidHits(cast, bands).length > 0;
+  }).map((c) => c.id);
 }
 
 // Who still shows at furniture that has given way for a picture, but for the `cast`, and whose nameplate.
@@ -3279,11 +3283,12 @@ export async function runTreeChecks(R, S, { dt = 1 / 30, few = 5 } = {}) {
     }
     // Whoever is here goes into the house, and only who is left over watches.
     const { phase, filmed } = R.ambition.debug, heads = (R.ambition.scene?.heads ?? []).map((h) => h.who), wants = Math.min(HEADS, extras + watchers.length) + 1;
+    const tree = R.office.current.ambition.group.position, walled = filmed && R.swoop.active ? behindPanelling(R, R.swoop.camera, [...watchers, { id: 'the tree', x: tree.x, z: tree.z }]) : [];
     S.ambition = { ...S.ambition, closing: null };
     for (let i = 0; i < 90; i++) frame();
     const missing = there.filter((id) => S.staff.some((p) => p.id === id) && !seen(id)), left = !!R.scene.getObjectByName('ambition_heads') || !!R.spotlight() || !!R.office.current.ambition?.parts;
-    const pass = phase === 'settled' && filmed === close && heads.length === wants && heads.at(-1) === 'top' && extras > 0 && !out.twice && !out.through && out.inside < 0.01 && out.piece < 0.01 && !missing.length && !left;
-    results.push({ name: `moment:ambition:people-${view > 3 ? `few-${most}` : `${close ? 'close' : 'overhead'}-${view}`}`, pass, phase, filmed, seconds: +(out.frames / 30).toFixed(2), heads: heads.length, extras, watchers: watchers.length, twice: out.twice, insidePct: +(100 * out.inside).toFixed(1), piecePct: +(100 * out.piece).toFixed(1), by: out.by, cameraThrough: out.through, missing, left });
+    const pass = phase === 'settled' && filmed === close && heads.length === wants && heads.at(-1) === 'top' && extras > 0 && !out.twice && !out.through && !walled.length && out.inside < 0.01 && out.piece < 0.01 && !missing.length && !left;
+    results.push({ name: `moment:ambition:people-${view > 3 ? `few-${most}` : `${close ? 'close' : 'overhead'}-${view}`}`, pass, phase, filmed, seconds: +(out.frames / 30).toFixed(2), heads: heads.length, extras, watchers: watchers.length, twice: out.twice, insidePct: +(100 * out.inside).toFixed(1), piecePct: +(100 * out.piece).toFixed(1), by: out.by, cameraThrough: out.through, behindWall: walled, missing, left });
     if (close) continue;
     R.rotateView(1);
     for (let i = 0; i < 150; i++) frame();
@@ -4261,6 +4266,32 @@ export async function runPetChecks(R, S, { part = 0, parts = 1 } = {}) {
     }
     results.push({ name: `moment:pet:${species}:${name}`, pass: samples >= 80 && stroke >= 80 && resumed && resumedDistance > 0.3 && worst < 0.01 && petInside < 0.01,
       yaw, samples, stroke, resumed, resumedDistance: +resumedDistance.toFixed(2), firstInsidePct: firstInside === null ? null : +(firstInside * 100).toFixed(2), petInsidePct: +(petInside * 100).toFixed(2), insidePct: +(worst * 100).toFixed(2), worstFrame, worstActor });
+  });
+  // A visit: the pet comes up to somebody and sits looking at them, clear of their body all the way.
+  for (const species of ['dog', 'cat']) for (const how of ['seated', 'standing']) todo.push(() => {
+    R.pets.reset(); R.setQuality('medium');
+    const { id, at } = setupPetPasser(R, S, species);
+    if (how === 'standing') { R.standAt(id, at.x, at.z); R.catchFor(id, { anim: 'idle', t: 60, moment: 'other' }); }
+    else for (let f = 0; f < 900 && !(charOf(R.scene, id) && R.walkOf(id)?.goal?.seated && !R.walkOf(id).path.length && !R.walkOf(id).temp); f++) window.__advance(1);
+    // The cat only goes to its owner; the dog picks somebody, so it is asked until it picks them.
+    if (species === 'cat') S.pets = [{ ...S.pets[0], ownerId: id }];
+    window.__advance(1);
+    let sent = false;
+    for (let i = 0; i < 300 && !sent; i++) sent = R.pets.force('check_pet', 'visit') && R.pets.peek('check_pet').target?.staffId === id;
+    const root = charOf(R.scene, id);
+    let petRoot = null; R.scene.traverse(o => { if (o.name === 'pet') petRoot = o; });
+    let sat = 0, heart = 0, inside = 0, worstFrame = null, gap = null;
+    for (let f = 0; f < 1200 && sent; f++) {
+      window.__advance(1);
+      const p = R.pets.peek('check_pet');
+      if (p.plan !== 'visit') break;
+      const far = Math.hypot(petRoot.position.x - root.position.x, petRoot.position.z - root.position.z);
+      if (far > 1.6) continue;
+      if (!p.path) { sat++; gap = far; if (petRoot.children.some((o) => o.isSprite && o.visible)) heart++; }
+      const k = Math.max(bodyInside(petRoot, meshes(root)), bodyInside(root, meshes(petRoot)));
+      if (k > inside) { inside = k; worstFrame = f; }
+    }
+    results.push({ name: `moment:pet:visit-${species}-${how}`, pass: sent && sat >= 60 && heart >= 20 && inside < 0.005, sent, sat, heart, gap: gap && +gap.toFixed(2), insidePct: +(inside * 100).toFixed(2), worstFrame });
   });
   for (const phase of ['turn', 'approach', 'stroke']) for (const interrupt of ['remove', 'staff-remove', 'away', 'priority', 'decision', 'low']) todo.push(() => {
     R.pets.reset(); R.setQuality('medium');

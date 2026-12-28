@@ -182,7 +182,7 @@ function angleLerp(a, b, k) {
   return a + d * k;
 }
 
-export function createStaffSync({ office, parent, labels, fx, loose = null, rig, caricature = () => null, setDim = () => {}, setAccent = () => {}, setPictureLight = () => {}, setBeam = () => {}, getProps = () => null, agentScreen = () => null, low = () => false }) {
+export function createStaffSync({ office, parent, labels, fx, loose = null, rig, caricature = () => null, setDim = () => {}, setAccent = () => {}, setPictureLight = () => {}, setBeam = () => {}, compile = () => null, getProps = () => null, agentScreen = () => null, low = () => false }) {
   const speech = createSpeechBudget();
   const momentSpeech = createMomentSpeech();
   function speak(text, r, e = {}, checked = false) {
@@ -2287,7 +2287,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   // The borrowed light is a party's or a music night's first, and an open fridge's otherwise.
   const lamp = (...a) => { if (!incentives.party && !incentives.dance) setAccent(...a); };
   const perks = createPerks({ office, recs, walkTo, emote, parent: group, isBusy: () => !!standup || !!incentives.dance || incidents.holding, shut: besideIncident, low, lamp, meeting: (r) => visits.meeting(r.id, playTime) || growthScenes.awaits(r.id) });
-  const pets = createPets({ office, recs, emote, parent: group, getProps, loose, resumeWalk: walkTo, low, gone: (r) => crowd.forget(r), robotAt: () => robotOut(), alarmed, filming: () => !!spotlights.current() || !!askSwoop('filming') });
+  const pets = createPets({ office, recs, emote, parent: group, getProps, loose, resumeWalk: walkTo, low, gone: (r) => crowd.forget(r), robotAt: () => robotOut(), alarmed, filming: () => !!spotlights.current() || !!askSwoop('filming'), coverTest: () => moments.coverTest({ walls: true }), camYaw: () => rig?.yaw ?? Math.PI / 4 });
   const robot = createRobot({ office, recs, emote, parent: group, walkTo, restingPets: () => pets.resting(), inView: (q) => moments.inView(q, { body: true, walls: true }), camYaw: () => rig?.yaw ?? Math.PI / 4 });
   robotOut = () => robot.blocker();
   const momentCam = createMomentCamera(rig);
@@ -2336,7 +2336,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     scenes: {
       craft: createHeartScene({ parent: group }),
       growth: createRocketScene({ parent: group, low, agent: () => ({ body: bodyGeometry(low()), trim: trimGeometry(low()) }) }),
-      trust: createLightScene({ parent: group, setDim, setBeam }),
+      trust: createLightScene({ parent: group, setDim, setBeam, compile }),
       people: createTreeScene({ parent: group, copy: ({ staff: s }) => characterOf(s) }),
     },
     getYaw: () => rig?.yaw ?? Math.PI / 4,

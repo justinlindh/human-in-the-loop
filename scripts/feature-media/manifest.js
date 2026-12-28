@@ -148,6 +148,24 @@ const SCENE_GUARD = (length, playing) => [
   ...Array.from({ length: 2 * length - 4 }, (_, i) => ({ at: 0.5 + i / 2, js: `(() => { if (${playing}) window.__shot = true; })()` })),
   { at: length - 1.5, js: `(() => { if (!window.__shot) console.error('capture: the scene never played'); })()` },
 ];
+// Fails the item unless the page JS `holds` at second `at`. `why` goes into a quoted string: no apostrophes.
+const MUST = (at, holds, why) => ({ at, js: `(() => { if (!(${holds})) console.error('capture: ${why}'); })()` });
+const PROP_UP = (prop) => `window.__hitlRender.props.current().some((p) => p.prop === '${prop}')`;
+const SEEN_ON_SCREEN = (selector) => `[...document.querySelectorAll('${selector}')].some((e) => e.getClientRects().length)`;
+const SAYS = (words) => `document.body.innerText.includes('${words}')`;
+// Somebody is acting in the named staged moment (walkOf(id).temp.moment).
+const CAST_IN = (moment) => `window.__HITL.state.staff.some((p) => window.__hitlRender.walkOf(p.id)?.temp?.moment === '${moment}')`;
+const IN_SCENE = (test) => `(() => { let found = false; window.__hitlRender.scene.traverse((o) => { found ||= (${test})(o); }); return found; })()`;
+// What each pack still is there to show, which its camera target alone does not prove: a CRT desk, a
+// medallion's face on the shelf, and the plaque (the dartboard shares its wall and is narrower).
+const PACK_SHOWS = {
+  // The desk itself is merged into one mesh; its tube screen stays its own.
+  throwback: IN_SCENE("(o) => o.name.startsWith('crt_screen')"),
+  'pack-medallions': IN_SCENE("(o) => o.geometry?.type === 'CircleGeometry' && Math.abs(o.geometry.parameters.radius - 0.085 * 0.78) < 0.001"),
+  'rival-trophies': IN_SCENE("(o) => o.userData.movesOver && o.userData.span && Math.abs(o.userData.span.b - o.userData.span.a - 0.7) < 0.01"),
+};
+// A question already open in a snapshot holds the clock, so the week that brings the shot never ticks.
+const ANSWER_FIRST = { at: 0.2, js: "(() => { const H = window.__HITL; if (H.state.pendingDecision) H.dispatch({ type: 'resolveDecision', choice: 0 }); })()" };
 // Yak prompts the index reaches too rarely: a real game played into the situation that raises them (the weeks of
 // low cash are held up each week while the look-ahead runs), stopping the week before the prompt opens.
 const PINNED_PROMPTS = {
@@ -432,7 +450,7 @@ export const ITEMS = [
   {
     id: 'site-lockdown', title: 'Landing page: lockdown, the call over the empty office', query: 'seed=1&speed=1', warmup: 1, still: true,
     setup: `(async () => { await ${PLAY({ weeks: 200, until: 's.lockdown', after: CHAT_HISTORY })}; ${BARE}; })()`,
-    actions: [...DISMISS_AT([0.1, 1, 2, 3, 4, 5, 6, 7, 8, 9]), ...CHOOSE_WHEN(null, 0, 1, 10, 2)], screenshots: [10],
+    actions: [...DISMISS_AT([0.1, 1, 2, 3, 4, 5, 6, 7, 8, 9]), ...CHOOSE_WHEN(null, 0, 1, 10, 2), MUST(9.9, `window.__HITL.state.lockdown && ${SEEN_ON_SCREEN('#ui .callgrid')}`, 'the call over the empty office is not up')], screenshots: [10],
     out: [{ path: 'img/lockdown.webp', size: '1920x1080', publishAs: 'lockdown' }], publish: true,
   },
   {
@@ -452,16 +470,16 @@ export const ITEMS = [
     // hidden so the redress shows.
     id: 'site-loop-era', title: 'Landing page loop: an era arrives', query: 'seed=1&speed=1', moment: 'era --era agents --stage hq --snapshot', seconds: 16, warmup: 0.5,
     setup: `(() => { ${CLEAN}; document.getElementById('clean-shot').textContent += ' #ui .announce-back.docked { display: none !important; }'; })()`,
-    actions: [...DISMISS_AT([2, 3, 4, 5, 6, 8, 10], { escape: false }), ...CAMLOG(16)], screenshots: [4, 8, 12],
+    actions: [ANSWER_FIRST, ...DISMISS_AT([2, 3, 4, 5, 6, 8, 10], { escape: false }), MUST(10, "window.__HITL.state.era.id === 'agents'", 'the era never arrived'), ...CAMLOG(16)], screenshots: [4, 8, 12],
     out: [LOOP('era', 5, 6.1)],
   },
   {
     // The feature inventory's era arrival: the same moment with the era card kept, so the card, the cheer
-    // and the redress all show; the card is closed at 9 s.
-    id: 'era-arrival', title: 'Era arrival: the card, then the office redresses', query: 'seed=1&speed=1', moment: 'era --era chatgbt --stage floor --snapshot', seconds: 16, warmup: 0.5,
+    // and the redress all show; the card is read and then closed, leaving the redressed office.
+    id: 'era-arrival', title: 'Era arrival: the card, then the office redresses', query: 'seed=1&speed=1', moment: 'era --era chatgbt --stage floor --snapshot', seconds: 19, warmup: 0.5,
     setup: `(() => { ${CLEAN}; })()`,
-    actions: [...DISMISS_AT([9, 10, 11], { escape: false }), ...CAMLOG(16)], screenshots: [3, 7, 12],
-    out: [{ path: 'era-arrival.mp4', size: '1280x720', from: 1, seconds: 13, loop: 'none' }], publish: true,
+    actions: [ANSWER_FIRST, MUST(11, "window.__HITL.state.era.id === 'chatgbt' && [...document.querySelectorAll('#ui button')].some((b) => b.getClientRects().length && b.textContent.trim() === 'Onward')", 'the era card is not up'), { at: 15, js: CLICK('Onward') }, ...CAMLOG(19)], screenshots: [6, 11, 17],
+    out: [{ path: 'era-arrival.mp4', size: '1280x720', from: 4, seconds: 14, loop: 'none' }], publish: true,
   },
   {
     // A real incident on the Office Floor: the alarm, and the nearest people run to the servers. A
@@ -499,7 +517,7 @@ export const ITEMS = [
   },
   {
     id: 'site-loop-waffle', title: 'Landing page loop: the Waffle Party', query: 'seed=1&speed=1', seconds: 30,
-    setup: `(async () => { await ${WAFFLE_SETUP}; ${CLEAN}; })()`, actions: [{ at: 0, js: NO_SAY }, ...WAFFLE_ACTIONS(30), ...CAMLOG(30)], screenshots: [12, 16, 20, 24],
+    setup: `(async () => { await ${WAFFLE_SETUP}; ${CLEAN}; })()`, actions: [{ at: 0, js: NO_SAY }, ...WAFFLE_ACTIONS(30), ...[16.5, 19.5].map((at) => MUST(at, "window.__hitlRender.spotlight()?.kind === 'waffle_party'", 'no party during the loop')), ...CAMLOG(30)], screenshots: [12, 16, 20, 24],
     camera: [{ at: 0, target: SCENE_AT, zoom: 2.6 }],
     out: [LOOP('waffle', 16, 4.2, MIDDLE, 28)], publish: true,
   },
@@ -508,7 +526,7 @@ export const ITEMS = [
     // genre is picked by key and the dance break plays.
     id: 'site-loop-music', title: 'Landing page loop: music night', query: 'seed=1&speed=1', seconds: 40, warmup: 0.5,
     setup: `(async () => { await ${PLAY({ weeks: 176, after: `${IN_OFFICE}${DROP_UNSTAFFED}${STAFF_IDLE} sim.stageIncentive(s, 'music_night');` })}; await ${PRE_DECISION('music_night_genre', 16)}; ${CLEAN}; })()`,
-    actions: [{ at: 0, js: NO_SAY }, ...CLEAR_EARLY, ...CHOOSE_WHEN('music_night_genre', 0, 1, 20, 3), ...Array.from({ length: 36 }, (_, i) => ({ at: i + 4.5, js: CLICK('Onward') })), ...CAMLOG(40)],
+    actions: [{ at: 0, js: NO_SAY }, ...CLEAR_EARLY, ...CHOOSE_WHEN('music_night_genre', 0, 1, 20, 3), ...Array.from({ length: 36 }, (_, i) => ({ at: i + 4.5, js: CLICK('Onward') })), ...[19.5, 22.5].map((at) => MUST(at, "window.__hitlRender.spotlight()?.kind === 'music_night'", 'no music night during the loop')), ...CAMLOG(40)],
     screenshots: [16, 20, 24, 28],
     camera: [{ at: 0, target: SCENE_AT, zoom: 2.6 }],
     out: [LOOP('music', 19, 4.2, MIDDLE, 30)], publish: true,
@@ -559,7 +577,7 @@ export const ITEMS = [
     // and posts them to projects, so cohesion has time to build. Staff opens straight to the tab.
     id: 'site-still-squads', title: 'Landing page: the Squads tab in Staff', query: 'seed=8&speed=0', still: true, warmup: 0.5,
     setup: `(async () => { await ${PLAY({ weeks: 400, bot: 'squads', until: 's.squads.length >= 2 && s.squads.some((q) => q.cohesion >= 0.5)', after: IN_OFFICE })}; ${BARE}; })()`,
-    actions: [...CLEAR_EARLY, { at: 3.3, js: KEY('t', 'KeyT') }, { at: 4, js: CLICK_STARTS('Squads') }],
+    actions: [...CLEAR_EARLY, { at: 3.3, js: KEY('t', 'KeyT') }, { at: 4, js: CLICK_STARTS('Squads') }, MUST(4.5, SAYS('Cohesion'), 'the Squads tab is not open')],
     screenshots: [4.6],
     // Close on the People panel, about half the width so it reads at page size, with a strip of the office
     // beside it. It starts above the panel's header and ends below the second squad's members. 16:10, as
@@ -633,7 +651,7 @@ export const ITEMS = [
     // "Let them keep it" leaves the stapler on the desk. Recorded at 4K for a native crop.
     id: 'site-stapler', title: 'Landing page: the red stapler', query: 'seed=1&speed=1', moment: 'the_stapler', pre: true, warmup: 6.5, still: true, record: '3840x2160',
     setup: CLEAN,
-    actions: [...OPEN(['stapler']), ...FOLLOW(['stapler'], 3.2, 0, 9), { at: 4, js: KEY('2', 'Digit2') }, ...DISMISS_AT([4.5, 5], { escape: false })],
+    actions: [...OPEN(['stapler']), ...FOLLOW(['stapler'], 3.2, 0, 9), { at: 4, js: KEY('2', 'Digit2') }, ...DISMISS_AT([4.5, 5], { escape: false }), MUST(7.9, PROP_UP('stapler'), 'the stapler is not on the desk')],
     screenshots: [8],
     out: [STILL('stapler', 8, { x: 0.4297, y: 0.4069, w: 0.15, h: 0.15 })], publish: true,
   },
@@ -641,7 +659,7 @@ export const ITEMS = [
     // Both choices clear the stack, so it is shot while the decision is open, the card hidden.
     id: 'site-cover-sheets', title: 'Landing page: the TPS cover sheets', query: 'seed=1&speed=1', moment: 'cover_sheets', pre: true, warmup: 6.5, still: true, record: '3840x2160',
     setup: `(() => { ${CLEAN}; ${NO_CARD}; })()`,
-    actions: [...OPEN(['cover_sheets']), ...FOLLOW(['cover_sheets'], 3.2, 0, 5)],
+    actions: [...OPEN(['cover_sheets']), ...FOLLOW(['cover_sheets'], 3.2, 0, 5), MUST(4.4, PROP_UP('cover_sheets'), 'the cover sheets are not up')],
     screenshots: [4.5],
     out: [STILL('cover-sheets', 4.5, { x: 0.3917, y: 0.4125, w: 0.2083, h: 0.2083 })], publish: true,
   },
@@ -706,9 +724,9 @@ export const ITEMS = [
   // decision comes from the event index, the game's own tick raises it, the camera follows the prop,
   // and the card is held about 5 s before its choice is made by key.
   // The dog is asked for in Yak: the clip shows the question, says yes there, then folds Yak away and
-  // follows the dog.
+  // follows the dog through being petted. The seed is one where nobody crosses the dog meanwhile.
   {
-    id: 'moment-dog', title: 'Staged moment: a dog joins the office', query: 'seed=1&speed=1', moment: 'pet_request', pre: true, seconds: 32, warmup: 0.5, audio: true,
+    id: 'moment-dog', title: 'Staged moment: a dog joins the office', query: 'seed=1&speed=1', moment: 'pet_request --seed 10', pre: true, seconds: 27, warmup: 0.5, audio: true,
     // The panel is drawn larger, so the question reads in a 720p clip.
     setup: `(() => { ${YAK_ONLY}; document.head.append(Object.assign(document.createElement('style'), { textContent: '#ui .chat.yak { scale: 1.5; transform-origin: bottom left; }' })); })()`,
     actions: [
@@ -730,10 +748,12 @@ export const ITEMS = [
         yes.click();
       })()` },
       { at: 17, js: "document.head.append(Object.assign(document.createElement('style'), { textContent: '#ui .chat, #ui .hud-yak { display: none !important; }' }))" },
-      ...FOLLOW(`() => { const d = window.__hitlRender.pets.peek().find((q) => q.species === 'dog'); return d ? { x: d.pos[0], z: d.pos[1] } : null; }`, 3, 17, 32),
+      ...FOLLOW(`() => { const d = window.__hitlRender.pets.peek().find((q) => q.species === 'dog'); return d ? { x: d.pos[0], z: d.pos[1] } : null; }`, 3, 17, 27),
+      MUST(19, "window.__hitlRender.pets.peek().some((q) => q.species === 'dog' && q.plan === 'petted')", 'nobody is petting the dog'),
+      ...CAMLOG(27),
     ],
-    screenshots: [14],
-    out: [{ path: 'moments/dog.mp4', size: '1280x720', from: 11, seconds: 20, loop: 'none' }],
+    screenshots: [19],
+    out: [{ path: 'moments/dog.mp4', size: '1280x720', from: 10, seconds: 13, loop: 'none' }],
     publish: true,
   },
 
@@ -744,7 +764,7 @@ export const ITEMS = [
     actions: [{ at: 0, js: NO_SAY }, ...OPEN(), ...(zoom ? FOLLOW(prop.startsWith('(') ? prop : [prop], zoom, 0, length) : []),
       // Fumes: the card opens about 8 s in (the tick that raises it), so it is answered when it is up, not at a fixed time.
       // Any other decision that comes first (the pre-tick week can raise one) gets its first answer.
-      ...(name === 'fumes' ? [...Array.from({ length: 2 * length }, (_, i) => ({ at: i / 2, js: `(() => { const H = window.__HITL, d = H.state.pendingDecision; if (d && d.eventId !== 'coffee_machine_broke') H.dispatch({ type: 'resolveDecision', choice: 0 }); })()` })), ...CHOOSE_WHEN('coffee_machine_broke', choice, 1, length, 1.5)] : PINNED_MOMENTS[name] ? [...SEEN_GUARD(PINNED_EVENT[name], length), ...CHOOSE_WHEN(null, choice, 1, length, 1.5)] : name === 'user-test' ? CHOOSE_WHEN('first_user_test', choice, 2, length - 2, 13) : [{ at: 6.5, js: KEY(String(choice + 1), `Digit${choice + 1}`) }]),
+      ...(name === 'fumes' ? [...Array.from({ length: 2 * length }, (_, i) => ({ at: i / 2, js: `(() => { const H = window.__HITL, d = H.state.pendingDecision; if (d && d.eventId !== 'coffee_machine_broke') H.dispatch({ type: 'resolveDecision', choice: 0 }); })()` })), ...CHOOSE_WHEN('coffee_machine_broke', choice, 1, length, 1.5), ...SEEN_GUARD('coffee_machine_broke', length)] : PINNED_MOMENTS[name] ? [...SEEN_GUARD(PINNED_EVENT[name], length), ...CHOOSE_WHEN(null, choice, 1, length, 1.5)] : name === 'user-test' ? CHOOSE_WHEN('first_user_test', choice, 2, length - 2, 13) : [{ at: 6.5, js: KEY(String(choice + 1), `Digit${choice + 1}`) }]),
       ...(name === 'user-test' ? [] : DISMISS_AT([7, 7.5, 9, 12], { escape: false })),
       // A moment whose prop is drawn by name is checked for it; a pinned one for its decision, above.
       ...(prop.startsWith('(') ? [] : PROP_GUARD(prop, length)), ...CAMLOG(length)],
@@ -911,7 +931,7 @@ export const ITEMS = [
   {
     id: 'moment-incident-rush', title: 'Staged moment: the incident rush', query: 'mock=floor&time=day&speed=1', seconds: 28, warmup: 1,
     setup: `(async () => { ${CLEAN}; })()`,
-    actions: [...OPEN(), ...FOLLOW('() => window.__hitlRender.office.current?.dyn.racks[0]?.position ?? null', 3, 0, 28), ...[[2, false], [16, true]].map(([at, caught]) => ({ at, js: `(() => { const s = window.__HITL.state; window.__HITL.emit([{ type: 'incident', kind: 'credential_stuffing', productId: s.products[0].id, caught: ${caught}, severity: 3 }]); })()` })), ...CAMLOG(28)],
+    actions: [...OPEN(), ...FOLLOW('() => window.__hitlRender.office.current?.dyn.racks[0]?.position ?? null', 3, 0, 28), ...[[2, false], [16, true]].map(([at, caught]) => ({ at, js: `(() => { const s = window.__HITL.state; window.__HITL.emit([{ type: 'incident', kind: 'credential_stuffing', productId: s.products[0].id, caught: ${caught}, severity: 3 }]); })()` })), ...[6, 19].map((at) => MUST(at, CAST_IN('respond'), 'nobody ran to the servers')), ...CAMLOG(28)],
     screenshots: [6, 18],
     out: [{ path: 'moments/incident-rush.mp4', size: '1280x720', from: 1, seconds: 26, loop: 'none' }],
     publish: true,
@@ -936,7 +956,8 @@ export const ITEMS = [
     setup: `(async () => { ${CLEAN}; })()`,
     // Held on the middle of the three people the bubbles go to.
     actions: [...OPEN(), ...FOLLOW(`() => { const ids = window.__HITL.state.staff.filter((q) => !q.remote && q.mood === 'ok').filter((q, i) => i === 1 || i === 3 || i === 5).map((q) => q.id); const ps = []; window.__hitlRender.scene.traverse((o) => { if (ids.includes(o.userData.staffId)) ps.push(o.parent.getWorldPosition(new o.position.constructor())); }); if (!ps.length) return null; return { x: ps.reduce((a, p) => a + p.x, 0) / ps.length, y: 0, z: ps.reduce((a, p) => a + p.z, 0) / ps.length }; }`, 2.8, 0, 16),
-      ...[['Back! Full of ideas', 'sabbatical', 'good'], ['Running on empty', 'warn', 'warn'], ['Shipped it', 'check', 'good']].map(([text, icon, tone], i) => ({ at: 2 + i * 3, js: `(() => { const s = window.__HITL.state; const p = s.staff.filter((q) => !q.remote && q.mood === 'ok')[${i} * 2 + 1]; window.dispatchEvent(new CustomEvent('hitl:ambient', { cancelable: true, detail: { topic: 'capture-${i}', subjectId: p.id, subjectKind: 'staff', text: ${JSON.stringify(text)}, icon: ${JSON.stringify(icon)}, tone: ${JSON.stringify(tone)} } })); })()` }))],
+      ...[['Back! Full of ideas', 'sabbatical', 'good'], ['Running on empty', 'warn', 'warn'], ['Shipped it', 'check', 'good']].map(([text, icon, tone], i) => ({ at: 2 + i * 3, js: `(() => { const s = window.__HITL.state; const p = s.staff.filter((q) => !q.remote && q.mood === 'ok')[${i} * 2 + 1]; window.dispatchEvent(new CustomEvent('hitl:ambient', { cancelable: true, detail: { topic: 'capture-${i}', subjectId: p.id, subjectKind: 'staff', text: ${JSON.stringify(text)}, icon: ${JSON.stringify(icon)}, tone: ${JSON.stringify(tone)} } })); })()` })),
+      ...['Back! Full of ideas', 'Running on empty', 'Shipped it'].map((text, i) => MUST(3 + i * 3, SAYS(text), `the ${text.split('!')[0]} bubble is not up`))],
     screenshots: [4, 10],
     out: [{ path: 'moments/desk-bubbles.mp4', size: '1280x720', from: 1, seconds: 10, loop: 'none' }],
     publish: true,
@@ -987,6 +1008,9 @@ export const ITEMS = [
       ${CLEAN};
     })()`,
     camera: [{ at: 0, target: { js: '(() => window.__at)()' }, zoom: 3.4 }],
+    // The fixture throws when it finds nobody; this checks the reaction itself is on at the still.
+    // The reaction is over by the still, so it is asked for early; a firing also needs the person leaving.
+    actions: [MUST(1, CAST_IN(name), `no ${name} reaction on screen`), ...(name === 'fired' ? [MUST(3, 'window.__hitlRender.stats.leavers > 0', 'nobody is leaving')] : [])],
     screenshots: [3],
     // The clicked person is a single seated figure: recorded at 4K and cropped round the middle of the frame.
     ...(name === 'click' ? { record: '3840x2160' } : {}),
@@ -1436,7 +1460,7 @@ export const ITEMS = [
         const spot = suggestPlacement(s, itemId);
         if (!spot || !H.dispatch({ type: 'placeItem', itemId, x: spot.x, y: spot.y, rot: spot.rot }).ok) throw new Error('capture: no spot for ' + itemId);
       }`} })()`,
-    actions: [...Array.from({ length: 15 }, (_, i) => ({ at: i + 0.2, js: CLEAR_CARDS })), ...CHOOSE_WHEN(null, 0, 1, 14, 3), ...FOLLOW(find, zoom, 2, 15)],
+    actions: [...Array.from({ length: 15 }, (_, i) => ({ at: i + 0.2, js: CLEAR_CARDS })), ...CHOOSE_WHEN(null, 0, 1, 14, 3), ...FOLLOW(find, zoom, 2, 15), MUST(13.9, PACK_SHOWS[name] ?? `(${find})()`, `the ${name} subject is not in the scene`)],
     screenshots: [14],
     out: [{ path: `packs/${name}.webp`, size: '1280x720', from: 14, crop: { x, y, w: size, h: size }, publishAs: `still-${name}` }],
     publish: true,

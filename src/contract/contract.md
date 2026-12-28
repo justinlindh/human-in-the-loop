@@ -445,6 +445,20 @@ postOptions(state)   // pure export from src/sim/index.js
 - Copy follows the voice guide and the era gates.
 - Old saves have no `flags.posts` and load with every post available.
 
+## The company's color and motto (#3331)
+
+```js
+state.founding.logoColor   // a CSS hex color picked at founding, fixed for the run
+state.founding.tagline     // the motto: the player's own text, '' when they left it empty, fixed for the run
+state.flags.motto          // { told: [jokeId], next: week }, saved: the Yak jokes about the motto already told, and the first week the next may come; absent until the first
+```
+
+- Both are looks only. No rule, number or draw of the main random stream depends on them, so a company with a motto plays exactly like one without.
+- Render and ui read both from `state.founding`, and only there. The motto is shown as text, never as markup, and leaves no gap when it is empty.
+- The jokes are ordinary chat events, never important, so they raise no unread count. Each comes at most once per company, spaced by `B.motto`, and none when the motto is empty.
+- The first line of a joke carries `rare: true`. On any chat event it means: an ordinary conversation the player will hardly get another chance to see. The Yak pacer starts it before other ordinary conversations that wait and lets it wait longer than they may. It never goes before important posts or answers to the player, UI shows it like any other post, and nothing but the pacer reads it. Absent means false.
+- Old saves have no `flags.motto` and can get every joke.
+
 ## Growth events (#549)
 
 People's growth is announced as events, so render, ui and audio can make it visible. Speech bubbles and the #wins lines stay. The sim emits no toast for a promotion or an earned trait: ui shows those from `promoted` and `traitEarned`.
@@ -1207,6 +1221,7 @@ productCauses(state, productId) -> [{ key, label, detail, urgent, cost, fix, hel
 
 - Causes are ranked by the revenue each one costs. Nothing here draws game randomness.
 - `cost` says what a cause costs, never what fixing it brings in: "costs up to $13K a month" for 'upTo', "missed about $900 of sales this week" for 'missed', and "under $100" below 100. UI never writes it as a gain.
+- An online product's 'upTo' amount is worked out for settled sales, so it can be more than the product earns now, when it is new or small. UI then writes "could cost up to $15K a month once sales settle". It decides by the amount against the monthly income it shows for that product, never by the product's age.
 - `per` matches the unit the product's income is shown in, so an amount can be read against it.
 - For a boxed product, an 'upTo' amount is the average a week over the next 52 weeks, after the retailer's share: from the copies in use today, with and without the cause, as if the shelf stays stocked. UI says so: "costs up to $3.4K a week over the next year". A 'missed' amount is this week's alone.
 - An 'upTo' amount is never more than that of an 'upTo' cause above it that has one. The order holds until a lower cause is clearly bigger, so sim sends the amount of the one above until then.

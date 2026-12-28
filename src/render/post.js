@@ -146,6 +146,15 @@ export function createPost(renderer, scene, camera, quality) {
       gtao.updateGtaoMaterial?.({});
     },
     setSize,
+    // Compiles the shader that `mesh` will be drawn with here, in the background. A promise for when it is ready.
+    // A shader for the canvas also does the tone mapping, so what is current as it compiles matters.
+    compile(mesh) {
+      const target = renderer.getRenderTarget();
+      renderer.setRenderTarget(q === 'low' ? null : composer.renderTarget1);
+      const ready = renderer.compileAsync(mesh, renderPass.camera, scene);
+      renderer.setRenderTarget(target);
+      return ready;
+    },
     // Low draws straight to the canvas, tone mapped in the materials: no AA pass and no full-screen copies.
     // focus: where the sharp band of the edge blur lies up the picture, 0 (bottom) to 1.
     render(dt, focus = 0.5) {

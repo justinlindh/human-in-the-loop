@@ -433,7 +433,7 @@
 .hitl .hud[data-size="small"] .hud-time { right: 8px; top: 6px; }
 .hitl .hud[data-size="small"] .hud-needs, .hitl .hud[data-size="phone"] .hud-needs { left: 8px; top: 96px; width: 360px; max-height: calc(100% - 220px); }
 /* The bar grows when its figures wrap, and the list starts under it, so a loan payment stays in view. */
-.hitl .hud[data-size="small"] .hud-needs { top: calc(var(--topbar-h, 7em) + 6px); max-height: calc(100% - var(--topbar-h, 7em) - 130px); }
+.hitl .hud[data-size="small"] .hud-needs { top: var(--hud-bar-foot, calc(var(--topbar-h, 7em) + 6px)); max-height: calc(100% - var(--hud-bar-foot, var(--topbar-h, 7em)) - 136px); }
 .hitl .hud[data-size="small"] .hud-menu { bottom: 8px; left: 8px; transform: none; }
 .hitl .hud[data-size="small"] .hud-yak { left: 8px; bottom: 100px; width: auto; }
 .hitl .hud[data-size="small"] .hud-lines, .hitl .hud[data-size="small"] .hud-mascot { display: none; }
@@ -581,8 +581,10 @@
 .hitl.hud-asking .hud[data-size="phone"] .hud-time { left: auto; justify-content: flex-end; }
 .hitl .hud .hud-yak.hud-quiet .hud-lines, .hitl .hud[data-size="phone"] .hud-yak.hud-quiet { display: none; }
 .hitl .hud .hud-yakhead { gap: var(--space-3); }
-/* Ahead of its time: the chat waits for something to say. */
-.hitl .hud .hud-yak.hud-notyet, .hitl .hud[data-size="phone"] .hud-yak.hud-notyet, .hitl .hud[data-size="small"] .hud-yak.hud-notyet { display: none; }
+/* Before anyone has written, the box says so where the lines will be, folded chat or not. */
+.hitl .hud .hud-lines.hud-hush { min-height: 0; font-size: var(--text-note); color: var(--ink-soft); }
+.hitl .hud .hud-yak.hud-quiet .hud-lines.hud-hush, .hitl .hud[data-size="small"] .hud-yak:not(.hud-small-open) .hud-lines.hud-hush { display: flex; }
+.hitl .hud .hud-lines.hud-hush[hidden] { display: none !important; }
 /* A card with more below the edge says so, until it is scrolled to the end. */
 .hitl .hud .hud-below { position: sticky; bottom: calc(-1 * var(--space-3)); align-self: stretch; text-align: center; background: var(--ink); color: var(--on-dark); border-radius: var(--radius-chip); font-weight: 700; font-size: var(--text-note); pointer-events: none; }
 .hitl .hud .hud-below[hidden] { display: none; }
