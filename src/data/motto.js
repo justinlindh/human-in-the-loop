@@ -7,7 +7,7 @@ export const MOTTO_JOKES = [
     ['a', 'First day. I was told the motto is {motto} and that everything else is in the docs.'],
     ['b', 'There are no docs.'],
   ] },
-  { id: 'leadership', on: 'goodLaunch', channel: 'wins', turns: [
+  { id: 'leadership', on: 'goodLaunch', turns: [
     ['a', '{product} got {score} out of 10. I would like to thank our motto, {motto}, for its leadership.'],
     ['b', 'It has asked for a raise.'],
   ] },

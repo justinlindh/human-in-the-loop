@@ -8,6 +8,7 @@ import { B } from '../../src/sim/balance.js';
 import { ERA_IDS } from '../../src/data/eras.js';
 import { eraAllowsText, eraAtLeast } from '../../src/sim/eras.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
+import { importantChat } from '../../src/yak-pacing.js';
 import { makeCtx, openEverything, addProduct } from './helpers.js';
 
 const MOTTOS = [...TAGLINES, 'no punctuation', 'Why not?', 'Go!', 'And then...', 'Say "hi"', '$& {product} $1', '.', '🚀', 'x'.repeat(48)];
@@ -67,6 +68,8 @@ describe('motto jokes', () => {
       expect(roots[0].week).toBeGreaterThanOrEqual(B.motto.fromWeek);
       expect(new Set(roots.map((e) => e.id)).size).toBe(roots.length);
       roots.slice(1).forEach((e, i) => expect(e.week - roots[i].week).toBeGreaterThanOrEqual(B.motto.gapWeeks));
+      // An important post, or any in #wins or #incidents, would light the unread badge.
+      expect(out.filter(importantChat)).toEqual([]);
       for (const e of out.filter((x) => x.replyTo)) expect(roots.map((r) => r.id)).toContain(e.replyTo);
       expect(run.state.flags.motto.told).toHaveLength(roots.length);
       const files = new Map();
