@@ -62,7 +62,7 @@ function offerOne(s, d, { choose }) {
   const crew = people(s, r.crewIds);
   const [yes, , no] = d.choices;
   return [
-    h('div.hud-title', null, h('h2', { text: `Renew ${name}?` })),
+    h('div.hud-title', null, h('h2', { text: d.title })),
     ...figures(s, r),
     h('p', { text: 'A second launch. No money, only the team\'s time.' }),
     h('div.hud-choices', null,
@@ -107,17 +107,17 @@ function productRow(s, n, r, on, run) {
 function offerMany(s, d, { choose, redraw, off }) {
   const all = [d.renewal, ...d.renewal.others];
   const ticked = all.filter((r) => !off.has(r.productId));
-  const [yes, , no] = d.choices;
-  const agree = choiceButton(all.length + 1, yes, {
-    label: 'Renew these',
+  const [yes, some, no] = d.choices;
+  const whole = ticked.length === all.length;
+  const agree = choiceButton(all.length + 1, whole || !ticked.length ? yes : some, {
     sub: ticked.length ? 'The office does them in this order.' : 'Tick at least one.',
-    run: () => (ticked.length === all.length ? choose(0) : choose(1, { productIds: ticked.map((r) => r.productId) })),
+    run: () => (whole ? choose(0) : choose(1, { productIds: ticked.map((r) => r.productId) })),
   });
   agree.disabled = !ticked.length;
   if (!ticked.length) agree.classList.add('hud-off');
   const toggle = (id) => { if (!off.delete(id)) off.add(id); redraw(); };
   return [
-    h('div.hud-title', null, h('h2', { text: 'Renew these products?' })),
+    h('div.hud-title', null, h('h2', { text: d.title })),
     h('p', { text: 'A second launch for each. No money, only the team\'s time.' }),
     h('div.hud-choices', null, ...all.map((r, i) => productRow(s, i + 1, r, !off.has(r.productId), () => toggle(r.productId)))),
     ...together(s, ticked),

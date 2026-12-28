@@ -10,6 +10,7 @@ import { eraOnlyAllowsText, eraIndex } from './eras.js';
 import { OFFICE_STAGES } from '../data/office.js';
 import { periodCopy } from '../data/period-content.js';
 import { boxAnnualSales } from './boxed.js';
+import { exitBar } from './pace.js';
 
 // The share of the final score the founders kept after giving equity away: outside money and the incubator's cut.
 export const equityKept = (state) => (state.flags.diluted ? B.dilutionScoreMult : 1) * (1 - (state.flags.incubatorCut ?? 0));
@@ -158,8 +159,7 @@ registerSystem('history', historySystem, 95);
 
 // Use the founding start, so a Classic company's takeover keeps its original exit bars.
 export function exitMrr(state, base) {
-  const start = B.eraStarts[state.founding?.startEra ?? 'classic'] ?? B.eraStarts.classic;
-  return Math.round(base * start.exitMrrMult * (state.founding?.earlyOffices ? B.earlyOffices.exitMrrMult : 1));
+  return Math.round(base * exitBar(state.founding?.startEra ?? 'classic') * (state.founding?.earlyOffices ? B.earlyOffices.exitMrrMult : 1));
 }
 
 // Why an IPO is not available yet, or null when it is.

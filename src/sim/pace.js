@@ -1,8 +1,21 @@
 // The calmer pace of the whole game: what the rules behind B.pace.enabled change in sums other systems make.
 import { B } from './balance.js';
 import { clamp } from './util.js';
+import { CATEGORIES } from '../data/categories.js';
 
 export const paceOn = () => B.pace.enabled;
+
+// What a customer in this category pays a month before the company's size and its salespeople change it.
+export const categoryPrice = (category) => (paceOn() ? CATEGORIES[category].price * B.pace.prices : CATEGORIES[category].price);
+
+// What an exit bar is multiplied by for a company founded in this start.
+export function exitBar(startEra) {
+  const { exitMrrMult } = B.eraStarts[startEra] ?? B.eraStarts.classic;
+  return paceOn() ? B.pace.exitMrrMult[startEra] ?? exitMrrMult : exitMrrMult;
+}
+
+// The quarter of 1999 in which the question about who stays by the phone comes up.
+export const onCallQuarter = () => (paceOn() ? B.pace.onCallQuarter : B.y2k.onCallQuarter);
 
 // The attention clock's settings as this game plays them.
 export const attentionSizes = () => (paceOn() ? { ...B.attention, ...B.pace.attention } : { ...B.attention });

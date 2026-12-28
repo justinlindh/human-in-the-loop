@@ -292,7 +292,7 @@ export function applyEffects(ctx, fx, subjectId = null, source = null, vars = nu
   }
   if (fx.rivalHit && state.rival) state.rival.strength = clamp(state.rival.strength - fx.rivalHit, 0, 100);
   if (fx.fame) state.fame = clamp((state.fame ?? 0) + fx.fame, 0, 100);
-  if (fx.renew) answerRenewal(ctx, fx.renew === 'later' ? null : subjectId);
+  if (fx.renew) answerRenewal(ctx, vars?.round ?? []);
   if (fx.letOut) answerRelease(ctx, subjectId, fx.letOut);
   if (fx.moonshot) moonshotEffect(ctx, fx.moonshot);
   if (fx.lastBet) lastBetEffect(ctx, fx.lastBet);

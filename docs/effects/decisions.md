@@ -1073,8 +1073,8 @@ leadership · raised by a rule
 
 | Choice | Effects |
 |---|---|
-| Agree | renew: agree |
-| Another one | renew: other |
+| Agree | renew: all |
+| Only some | renew: some |
 | Not now | renew: later |
 
 ## Is [product] ready? `renewal_release`

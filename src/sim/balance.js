@@ -38,6 +38,8 @@ export const B = {
     bannerCosts: [3000, 6000, 12000], bannerAcquisition: [0.05, 0.1, 0.15],
     launchReward: { cash: 5000, brand: 1 }, survivorReward: { cash: 10000, brand: 2 },
     sockCost: 3000, sockHype: 5, sockWeight: 2, sockCooldown: 52, chatterEvery: 13,
+    // What a 1990 company pays into its pension fund each week of the bust, in weekly payrolls at the warning (B.pace).
+    pensionPayrolls: 2.5,
   },
   momentTalkRadius: 4,
   momentTalkLines: 2,
@@ -362,6 +364,14 @@ export const B = {
     // others. Bots stand in botSmallTurnWeeks for it.
     stakes: 3,
     attention: { gap: 105, botGapWeeks: 13, smallTurn: 900, botSmallTurnWeeks: 112 },
+    // The weeks that move a waiting question up the line (askRank). draw and dated: since the last new everyday question
+    // opened, for new ones and new dated ones. must: how long a new one that needs an answer has waited, known: the same
+    // for a known one, in two steps. renewal: for the suggestion to renew. A question that lapses goes after `lapse` weeks.
+    // spread: how far apart a draw per question puts the new everyday ones.
+    turns: { draw: 52, dated: 26, must: 26, known: [52, 78], renewal: 13, lapse: 26, spread: 0.02 },
+    // What customers pay, as a share of the category's price, and what replaces a start's exitMrrMult, healthRecovery
+    // and B.y2k.onCallQuarter.
+    prices: 0.82, exitMrrMult: { classic: 0.98, chatgbt: 0.81, agents: 0.78, consolidation: 0.72 }, healthRecovery: 3, onCallQuarter: 3,
     // The office's chores: at most awayShare of the company is away at once when it sends home the tired and then
     // those under lowMeaning Meaning. The warning about short maintenance stays until it has been solved for
     // solvedWeeks. Weak products too small for a row of their own set it off once there are weakCount of them and
@@ -371,16 +381,16 @@ export const B = {
     // `keepsFresh` off how fast products age.
     upkeep: { product: 1, customer: 1, keepsFresh: 0.5 },
     // Renewals. The office suggests one once a product has lost offerLost freshness since its last release, among those
-    // that lost listLost, at the earliest gapWeeks after the last one came out or was turned down. gainWeeks: how far
-    // ahead the figure on the card looks.
+    // that lost listLost, at the earliest gapWeeks after the last one came out or was turned down. One suggestion names
+    // `round` products at most. gainWeeks: how far ahead the figure on the card looks.
     // The second launch: for launchWeeks, fading, it multiplies the product's appeal by up to 1 + launchPull and the
     // rate people join by up to 1 + launchJoin. It is full from a score of launchScore[1] and gone at launchScore[0],
     // and gone for a product that holds launchShare of its market.
     // The score: work at `sound` of the standard keeps it, and every renewal adds `fresh`. One that would lose askDrop
-    // or more asks first; working on takes extraWeeks, until each quality has `enough` of the work. warnFrom: the share
-    // of the work done from which a lower score shows.
+    // or more gets extraWeeks more work, until each quality has `enough` of the work, and asks if that didn't help.
+    // warnFrom: the share of the work done from which a lower score shows.
     renewal: {
-      offerLost: 4, listLost: 2, gapWeeks: 78, gainWeeks: 104,
+      offerLost: 4, listLost: 2, gapWeeks: 78, round: 3, gainWeeks: 104,
       launchWeeks: 52, launchPull: 1, launchJoin: 2, launchScore: [4, 8], launchShare: 1 / 3,
       sound: 0.9, fresh: 0.3, askDrop: 0.3, extraWeeks: 8, enough: 0.085, warnFrom: 0.5,
     },

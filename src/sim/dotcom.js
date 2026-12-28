@@ -1,5 +1,6 @@
 import { B } from './balance.js';
-import { clamp, chapterStart } from './util.js';
+import { clamp, chapterStart, sum } from './util.js';
+import { paceOn } from './pace.js';
 import { pick, sideRng } from './rng.js';
 import { emitChat } from './chat.js';
 import { registerDecisionGate } from './registry.js';
@@ -56,6 +57,18 @@ export function dotcomAcquisition(state) {
   return 1;
 }
 
+// What the warning adds for a company founded in 1990 with B.pace on: the pension fund it pays into while the bust lasts.
+// The amount is set here, from the payroll of this week.
+function pensionWarning(state) {
+  if (!paceOn() || state.founding?.startEra !== 'preinternet') return '';
+  const f = state.flags.dotcom;
+  f.pension = Math.round(sum(state.staff, (p) => p.salary) * B.dotcom.pensionPayrolls / 100) * 100;
+  return ` The pension fund has a hole in it: $${Math.round(f.pension / 1000)}K a week while the bust lasts.`;
+}
+
+// What the pension fund takes this week.
+export const pensionCost = (state) => (state.flags.dotcom?.phase === 'bust' ? state.flags.dotcom.pension ?? 0 : 0);
+
 // Advance the market on the timeline, independently of how long an ordinary decision waits in the queue.
 export function dotcomStep(ctx) {
   const { state } = ctx;
@@ -84,8 +97,9 @@ export function dotcomStep(ctx) {
       const ev = EVENTS[id];
       if (ev.choices) raiseDecision(ctx, id, null, { queue: true });
       else {
-        fireEvent(ctx, ev, null);
-        emitChat(ctx, { channel: 'general', from: '@office', text: `${ev.title}: ${ev.text}`, important: true });
+        const text = id === 'dotcom_warning' ? ev.text + pensionWarning(state) : ev.text;
+        fireEvent(ctx, { ...ev, text }, null);
+        emitChat(ctx, { channel: 'general', from: '@office', text: `${ev.title}: ${text}`, important: true });
       }
     }
   }

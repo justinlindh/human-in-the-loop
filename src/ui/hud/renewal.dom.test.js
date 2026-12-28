@@ -22,7 +22,7 @@ const offer = (s, over = {}) => ({
     productId: 'pr1', gain: 105000, weeks: 44, crewIds: [s.staff[0].id], borrowed: { staffId: s.staff[0].id, projectId: 'j1' },
     others: [{ productId: 'pr2', gain: 20000, weeks: null, crewIds: [], borrowed: null }], ...over,
   },
-  choices: [{ label: 'Agree' }, { label: 'Another one' }, { label: 'Not now' }],
+  choices: [{ label: 'Agree' }, { label: 'Only some' }, { label: 'Not now' }],
 });
 function card(s, d) {
   const choose = vi.fn();
@@ -36,7 +36,7 @@ describe('the renewal suggestion', () => {
     const s = game();
     const c = card(s, offer(s, { others: [] }));
     const all = c.text();
-    expect(all).toContain('Renew Inboxer?');
+    expect(all).toContain('Renewal');
     expect(all).toContain('+$105K');
     expect(all).toContain('44 weeks');
     expect(all).toContain('leaves Meetingly for this.');
@@ -62,7 +62,7 @@ describe('the renewal suggestion', () => {
   it('ticks every product due, totals them, and agrees to them all at once', () => {
     const s = game();
     const c = card(s, offer(s, { others: [{ productId: 'pr2', gain: 20000, weeks: 10, crewIds: [s.staff[0].id], borrowed: null }] }));
-    expect(c.text()).toContain('Renew these products?');
+    expect(c.buttons()[2].textContent).toContain('Agree');
     expect(c.text()).toContain('+$105K a month');
     // No sum of the incomes: they never run all at once.
     expect(c.text()).not.toContain('+$125K');
@@ -79,6 +79,7 @@ describe('the renewal suggestion', () => {
     expect(c.choose).not.toHaveBeenCalled();
     expect(c.buttons()[0].getAttribute('aria-pressed')).toBe('false');
     expect(c.text()).not.toContain('leaves Meetingly');
+    expect(c.buttons()[2].textContent).toContain('Only some');
     c.buttons()[2].click();
     expect(c.choose).toHaveBeenCalledWith(1, { productIds: ['pr2'] });
   });
