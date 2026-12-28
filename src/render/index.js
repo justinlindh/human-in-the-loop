@@ -9,6 +9,7 @@ import { createReflections } from './reflections.js';
 import { loadSurfaces } from './surfaces.js';
 import { loadEmotes } from './emotes.js';
 import { createPost } from './post.js';
+import { sizeCanvas } from './canvas-size.js';
 import { SHADOW_RADIUS, setSoftShadows } from './soft-shadow.js';
 import { checkLightSkip } from './light-skip.js';
 import { createFly } from './fly.js';
@@ -220,9 +221,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     return (softwareGL ? 0.5 : 1) * (drawingInside ? FP_LOW_SCALE : 1);
   }
 
-  renderer.setPixelRatio(pixelRatio());
   const s0 = size();
-  renderer.setSize(s0.w, s0.h, false);
+  sizeCanvas(renderer, s0.w, s0.h, pixelRatio());
   const post = createPost(renderer, scene, rig.camera, q);
   // The dev flying camera (fly.js): a keyframed perspective camera for trailer shots.
   const fly = createFly({ getWallH: () => office?.current?.L?.wallH ?? 3 });
@@ -277,8 +277,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
 
   function resize() {
     const { w, h } = size();
-    renderer.setPixelRatio(pixelRatio());
-    renderer.setSize(w, h, false);
+    sizeCanvas(renderer, w, h, pixelRatio());
     post.setSize(w, h);
     labels.setSize(w, h);
     rig.resize(w, h);
