@@ -4,6 +4,7 @@ import { h, fmtMoney } from '../dom.js';
 import { totalMrr, liveProducts } from '../money.js';
 import { groupEffects, effectLine } from '../effects.js';
 import { boxRevenue } from '../../sim/boxed.js';
+import { isUnlocked } from '../../sim/unlocks.js';
 import { committed } from '../../sim/needs.js';
 import { capacityOf, trendName, trendText, trendSummary } from '../content.js';
 
@@ -82,7 +83,8 @@ export function companySheet(s, seen = null) {
     has('income') ? figure('Income', income(s), false, boxesOnly ? SAYS_BOXES : SAYS.Income) : null,
     figure('Team', `${s.staff.length} of ${capacityOf(s)} desks`),
     // Fame shows once there is some to show.
-    s.fame > 0 ? figure('Fame', outOf(s.fame)) : null,
+    // Campaigns are only named once Marketing is open.
+    s.fame > 0 ? figure('Fame', outOf(s.fame), false, !s.unlocks || isUnlocked(s, 'marketing') ? SAYS.Fame : SAYS.Fame.replace('Fame campaigns raise it, and it', 'It')) : null,
     trend(s),
     h('h3', { text: 'Effects' }),
     effects.length ? effects.map((e) => h('div.hud-cs-effect', null,

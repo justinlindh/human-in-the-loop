@@ -27,6 +27,10 @@ import { liveOnes, productList } from './yourProducts.js';
 import { projectLabel, KIND_LABEL, isAvailable, assignmentText, doingText, suggestName, automatedProject, NAME_MAX } from './common.js';
 import { testWork, testWait } from '../firstTest.js';
 import { releaseCrews } from '../releaseCrew.js';
+import { automationCap } from '../../sim/automation.js';
+import { isUnlocked } from '../../sim/unlocks.js';
+
+const NOBODY = 'Pick at least one person';
 
 // Product stats as the player sees them (New ideas are stored as novelty).
 export const STAT_INFO = STATS.map((s) => ({ id: s.id, name: s.product, color: s.color, icon: s.icon }));
@@ -176,6 +180,9 @@ export function buildPanel(ctx, arg) {
   function startParts(bind) {
     const startBtn = h('button.btn.go.big', { onclick: () => start() }, icon('launch'), ' Start building');
     const note = h('div.faint.small');
+    const words = h('span');
+    const toSwitch = h('button.btn.small.blue.toautomation', { type: 'button', text: 'engineering automation', onclick: () => { ctx.sfx('click'); ctx.open('automation'); } });
+    note.append(words);
     // Always laid out, so Start building stays put when the warning comes and goes.
     const maintNote = h('div.small.sumaint', { text: NO_MAINTENANCE_NOTE });
     bind((st) => {
@@ -184,8 +191,14 @@ export function buildPanel(ctx, arg) {
       startBtn.disabled = !!reason;
       const solo = !reason && form.team.size === 0;
       setClass(note, reason ? 'small bad-t blockwhy' : solo ? 'small good-t blockwhy' : 'faint small');
+      // With nobody picked, the switch that would do instead is offered once it can be turned on.
+      const offer = reason === NOBODY && canAutomate(st);
       // The slots already say what is being started.
-      setText(note, reason ?? (solo ? `${agentsHere(st) ? 'Agents' : 'Automation'} will build this` : ''));
+      setText(words, offer ? `${NOBODY}, or turn on ` : reason ?? (solo ? `${agentsHere(st) ? 'Agents' : 'Automation'} will build this` : ''));
+      if (offer !== toSwitch.isConnected && offer) note.append(toSwitch);
+      else if (!offer) toSwitch.remove();
+      // An empty line takes no room.
+      note.hidden = !words.textContent;
     });
     return { startBtn, note, maintNote };
   }
@@ -239,6 +252,7 @@ export function buildPanel(ctx, arg) {
   // Checked live, so clearing the name or losing cash disables Start right away.
   // With engineering automation on, a new product builds with nobody picked.
   const autoBuilds = (s) => automatedProject(s, { kind: 'new' });
+  const canAutomate = (s) => isUnlocked(s, 'automation') && automationCap(s, 'engineering') > 0;
 
   function blocker(s, { anyone = false } = {}) {
     if (!form.category) return 'Pick a category';
@@ -248,7 +262,7 @@ export function buildPanel(ctx, arg) {
     if (!form.name.trim()) return 'Name it';
     if (form.name.trim().length > NAME_MAX) return `Names are up to ${NAME_MAX} characters`;
     if (s.cash < (B.sizes[form.size]?.cost ?? 0)) return 'Not enough cash';
-    if ((!form.team || form.team.size === 0) && !autoBuilds(s)) return 'Pick at least one person, or turn on engineering automation';
+    if ((!form.team || form.team.size === 0) && !autoBuilds(s)) return NOBODY;
     return null;
   }
 

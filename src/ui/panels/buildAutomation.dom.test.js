@@ -6,8 +6,12 @@ import { buildPanel } from './build.js';
 vi.hoisted(() => vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({}) }))));
 afterEach(() => { document.body.replaceChildren(); });
 
-function open(level) {
+function open(level, era = null) {
   const state = createGame({ seed: 11 });
+  if (era) {
+    state.era = { ...state.era, id: era };
+    state.unlocks = { ...state.unlocks, automation: 0 };
+  }
   state.automation.engineering.level = level;
   state.cash = 500000;
   const m = state.market;
@@ -20,7 +24,7 @@ function open(level) {
   // With the audience rule on, the form also asks who it is for.
   document.querySelector('.whotiles button')?.click();
   panel.update(state, true);
-  return { state, panel };
+  return { state, panel, ctx };
 }
 const blockwhy = () => document.querySelector('.blockwhy').textContent;
 const start = () => document.querySelector('.hud-figures .go');
@@ -35,4 +39,17 @@ it('lets an empty team start when engineering automation is on, and says who bui
   open(1);
   expect(blockwhy()).toMatch(/will build this/);
   expect(start().disabled).toBe(false);
+});
+
+it('does not name the switch before the sim allows engineering automation', () => {
+  open(0, 'chatgbt');
+  expect(blockwhy()).toBe('Pick at least one person');
+  expect(document.querySelector('.toautomation')).toBeNull();
+});
+
+it('offers the switch with one press once it can be turned on', () => {
+  const { ctx } = open(0, 'agents');
+  expect(blockwhy()).toBe('Pick at least one person, or turn on engineering automation');
+  document.querySelector('.toautomation').click();
+  expect(ctx.open).toHaveBeenCalledWith('automation');
 });
