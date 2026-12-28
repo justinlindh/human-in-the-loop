@@ -195,6 +195,8 @@ rm -f "$skip_list" "$tests_list" "$classify"
 echo "ci-pr: #$pr gets the $mode gate"
 # The tests tier is the full run without the render, browser and balance checks (see ci-local.sh).
 if [ "$mode" = tests ]; then export CI_TIER=tests; else unset CI_TIER; fi
+# A dependency update runs more when it reaches the game (ci-local.sh).
+if [ "$allow_bot" = 1 ]; then export CI_BOT=1; else unset CI_BOT; fi
 if [ "$mode" = light ]; then
   t0=$(date +%s); light_ok=1; table="| step | result |"$'\n'"|---|---|"
   if "$TOOLS/scripts/check-commits.sh" "$mb" "refs/ci/pr-$pr/head" "$title" >/dev/null 2>&1; then table+=$'\n'"| commits | pass |"

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import './fill-light.js';   // edits the same chunk, and has to have done so before it is read here
 
 // three runs every point and spot light's shading on every lit pixel, including a lamp that is off
 // and a pixel outside a lamp's reach. Both add nothing, so the light loops here leave early. The

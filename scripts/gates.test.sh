@@ -28,7 +28,7 @@ import { writeFileSync } from 'node:fs';
 writeFileSync(`${process.env.SRC}/../sleeper.pid`, String(process.pid));
 setInterval(() => {}, 1000);
 JS
-printf "const SCENARIOS = {\n  printer: { query: 'mock=floor', patch: { pendingDecision: { eventId: 'printer_jam', subjectId: 's1', stage: { prop: 'printer_jammed', anchor: 'kitchen' } } } },\n};\n" >"$r/blender/checks/stage.mjs"
+echo 'console.log(JSON.stringify([{ name: "printer", event: "printer_jam", prop: "printer_jammed" }]));' >"$r/blender/checks/stage.mjs"
 echo original >"$r/a.txt"; echo bye >"$r/gone.txt"; printf 'node_modules\n' >"$r/.gitignore"
 g init -q -b main "$r" && g -C "$r" add -A && g -C "$r" commit -qm init
 echo edited >"$r/a.txt"; rm "$r/gone.txt"; echo new >"$r/new.txt"

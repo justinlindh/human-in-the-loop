@@ -7,6 +7,7 @@ import './builds.css';
 import './people.css';
 import { createBuilds, crewOf } from './builds.js';
 import { createLaunchNote } from './launchNote.js';
+import { createUnlockNote } from './unlockNote.js';
 import { pickedIn } from '../panels/newPictures.js';
 import { h, setText, setHidden, fmtMoney, toggleClass } from '../dom.js';
 import { createY2kDate } from './y2kDate.js';
@@ -20,7 +21,7 @@ import { boxRevenue } from '../../sim/boxed.js';
 import { needsSignals } from '../../sim/needs.js';
 import { clockHeld } from '../../sim/clock.js';
 import { capacityOf } from '../content.js';
-import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, menuFor, beforeFirstProduct, firstWeekRows, arrived, menuHidden } from './model.js';
+import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, menuFor, beforeFirstProduct, firstWeekRows, arrived, menuHidden, nothingSaid } from './model.js';
 import { createTips } from './tips.js';
 import { createFigureTips } from './figureTips.js';
 import { goNeed } from '../needs.js';
@@ -147,7 +148,11 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     },
     missed: () => ui.missedLaunches,
   });
-  time.append(launchNote.el);
+  const unlockNote = createUnlockNote({
+    show: (key) => ui.showUnlock(key),
+    seen: (key) => ui.act({ type: 'seeTip', key }),
+  });
+  time.append(launchNote.el, unlockNote.el);
 
   // ---- things that need you
   // What the player left, kept with the company.
@@ -181,14 +186,16 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     const small = root.dataset.size === 'phone' ? openSmall(getState())[0] : null;
     if (small) showPrompt(small.id); else showChat();
   };
-  const yakKey = h('button.hud-btn.hud-yakkey', { type: 'button', hidden: true, 'data-occludes': '', onclick: openChat }, yakPic, unreadKey);
+  const yakKey = h('button.hud-btn.hud-yakkey', { type: 'button', 'data-occludes': '', onclick: openChat }, yakPic, unreadKey);
   const chrome = createChatChrome({ yak, key: yakKey, keyPic: yakPic, mascot: (size) => img('yak', size, 'hud-mascot'), onReply: () => showChat() });
   const smallAsk = createSmallQuestion({
     answer: (id, i) => ui.answerPrompt(id, i),
     shown: (id) => ui.promptShown(id),
     secondsLeft: (id) => controls.openLeft?.('prompt', id) ?? null,
   });
-  yak.append(chrome.head, smallAsk.el, chatList, unreadBox);
+  const hush = h('div.hud-lines.hud-hush', { hidden: true, text: 'Nobody has said anything yet.' });
+  const replyKey = chrome.head.querySelector('button');
+  yak.append(chrome.head, smallAsk.el, chatList, hush, unreadBox);
 
   // An upright phone's sheet hides the needs list, so one line keeps the danger in sight.
   const redline = h('div.hud-redline', { hidden: true });
@@ -228,7 +235,7 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
 
   // What is being built. Pointing at one, or focusing it, rings the people on it in the office.
   let watched = null;
-  const builds = createBuilds({ open: (projectId) => open('build', { projectId }), openProduct: (id) => ui.productPage?.open(id), watch: (id) => { if (id !== watched) { watched = id; officeSig = ''; } } });
+  const builds = createBuilds({ open: (projectId) => open('build', { projectId }), openProduct: (id) => ui.productPage?.open(id), openTools: () => open('build', { tab: 'research' }), watch: (id) => { if (id !== watched) { watched = id; officeSig = ''; } } });
   root.append(builds.el);
   let lastS = null;
 
@@ -381,9 +388,11 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     lastS = s;
     builds.update(s, size);
     launchNote.update(s);
-    // The note shares the builds' corner, so what steps aside for them steps aside for it.
-    toggleClass(root, 'hud-building', !builds.el.hidden || !launchNote.el.hidden);
-    toggleClass(root, 'hud-noted', !launchNote.el.hidden);
+    unlockNote.update(s);
+    // The notes share the builds' corner, so what steps aside for them steps aside for these.
+    const noted = !launchNote.el.hidden || !unlockNote.el.hidden;
+    toggleClass(root, 'hud-building', !builds.el.hidden || noted);
+    toggleClass(root, 'hud-noted', noted);
 
     chrome.update(s);
     seedChat(s);
@@ -420,7 +429,7 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
       // With a note up, an upright phone's needs list starts below the keys, the note and what is being built.
       const stands = builds.el.hidden ? time : builds.el;
       const clearOf = Math.round(stands.offsetTop + stands.offsetHeight + 6);
-      if (size === 'phone' && !launchNote.el.hidden && clearOf !== notedTop) { notedTop = clearOf; layer.style.setProperty('--hud-needs-top', `${clearOf}px`); }
+      if (size === 'phone' && (!launchNote.el.hidden || !unlockNote.el.hidden) && clearOf !== notedTop) { notedTop = clearOf; layer.style.setProperty('--hud-needs-top', `${clearOf}px`); }
       // An upright tablet's outage card hangs under the keys and what is being built.
       if (root.classList.contains('hud-narrow') && clearOf !== underKeys) { underKeys = clearOf; layer.style.setProperty('--hud-under-keys', `${clearOf}px`); }
       // A phone's sheet starts under the speed keys.
@@ -470,9 +479,10 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     const seen = seenYet.get(s) ?? seenYet.set(s, new Set()).get(s);
     for (const [k, yes] of Object.entries(here)) if (yes) seen.add(k);
     setHidden(incomeStat, !seen.has('income'));
-    // News that was worth keeping, and a chat the player opened, are never held back.
-    toggleClass(yak, 'hud-notyet', !seen.has('chat') && !layer.classList.contains('hud-chat') && !yak.querySelector('.hud-kept'));
-    setHidden(yakKey, !seen.has('chat') && !yak.querySelector('.hud-kept'));
+    // A chat nobody has written in says so, and offers no reply.
+    const silent = nothingSaid(s) && !chatList.childElementCount;
+    setHidden(hush, !silent);
+    setHidden(replyKey, silent);
     if (layer.classList.contains('hud-chat') || yakLevel() === 'off') unread = 0;
     for (const badge of [unreadKey, unreadBox]) { setHidden(badge, !unread); setText(badge, unread > 99 ? '99+' : unread); }
     for (const [m, part, key] of meters) {
@@ -596,9 +606,18 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
       tips.update(s, { clear: running() && !question.open && !drawerClose() && !crowded && quiet() });
       for (const m of MENUS) toggleClass(items[m.id], 'hud-pointed', tips.menu === m.id);
       // It sits just above the menu bar, wherever this size puts that.
-      // An upright phone's chat sits on the menus and the tip goes above it, clear of "Show me".
-      const floor = size === 'phone' && innerHeight > 500 && yak.offsetHeight ?Math.min(menu.offsetTop, yak.offsetTop) : menu.offsetTop;
-      if (!tips.el.hidden) tips.el.style.bottom = `${root.offsetHeight - (calm.on ? Math.min(floor, menu.offsetTop - 52) : floor) + 10}px`;
+      // Where the chat stands in the tip's way (an upright phone, or a small window), the tip goes above the chat.
+      // A low window has no room up there, so the chat narrows to stand beside the tip.
+      yak.style.maxWidth = '';
+      if (!tips.el.hidden) {
+        const tip = tips.el.getBoundingClientRect();
+        const room = tip.left - yak.getBoundingClientRect().left - 8;
+        if (innerHeight <= 500 && room >= 220) yak.style.maxWidth = `${room}px`;
+        const box = yak.offsetHeight ? yak.getBoundingClientRect() : null;
+        const under = box && box.left < tip.right && box.right > tip.left;
+        const floor = under ? Math.min(menu.offsetTop, yak.offsetTop) : menu.offsetTop;
+        tips.el.style.bottom = `${root.offsetHeight - (calm.on ? Math.min(floor, menu.offsetTop - 52) : floor) + 10}px`;
+      }
     }
     const osig = [watched, running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), left.signature(s), s.week, beforeFirstProduct(s), picked()?.join(), deskOffer(s), peopleOpen()].join('|');
     if (osig !== officeSig) {

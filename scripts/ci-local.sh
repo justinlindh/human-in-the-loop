@@ -106,6 +106,10 @@ reused_step() { # <name>: records a step an earlier release run passed, instead 
   record "$1" "skipped: passed in release run $from" 0
   timing_log kind=step tool=ci-local step="$1" skipped=1 reused=1 wall_s=0 exit=0
 }
+# A check whose whole output is one `skipped: <why>` line did nothing: the table records that line.
+only_skip() { # <log>
+  awk 'NR == 1 && /^skipped: / { line = $0; next } { more = 1 } END { if (line == "" || more) exit 1; print line }' "$1" 2>/dev/null
+}
 step() {
   local name="$1"; shift
   ! reused_step "$name" || return 0
@@ -127,7 +131,9 @@ step() {
     [ $rc -eq 0 ] && { note "$name passed only on its retry after a machine failure ($why)"; ledger_add "$name" recovered; }
   fi
   local wall=$(( $(now) - t0 ))
-  if [ $rc -eq 0 ]; then record "$name" pass "$wall"; ledger_done "$name" 0 "$log"
+  if [ $rc -eq 0 ]; then
+    local said="$log"; [ -f "$LOGS/$name.retry.log" ] && said="$LOGS/$name.retry.log"
+    record "$name" "$(only_skip "$said" || echo pass)" "$wall"; ledger_done "$name" 0 "$said"
   else
     local lastlog="$log"; [ -f "$LOGS/$name.retry.log" ] && lastlog="$LOGS/$name.retry.log"
     if why="$(machine_why "$rc" "$lastlog" "$last")"; then record "$name" "error: machine ($why)" "$wall"; ledger_done "$name" "$rc" "" machine
@@ -169,7 +175,7 @@ pjoin() { # <start time> [phase name]
     wait "${PPIDS[$i]}"
     read -r rc wall <"$LOGS/${PNAMES[$i]}.result" 2>/dev/null || { rc=1; wall=0; }
     sum=$(( sum + wall ))
-    if [ "$rc" = 0 ]; then record "${PNAMES[$i]}" pass "$wall"
+    if [ "$rc" = 0 ]; then record "${PNAMES[$i]}" "$(only_skip "$LOGS/${PNAMES[$i]}.log" || echo pass)" "$wall"
     else
       local log="$LOGS/${PNAMES[$i]}.log" why; [ -f "$LOGS/${PNAMES[$i]}.retry.log" ] && log="$LOGS/${PNAMES[$i]}.retry.log"
       if why="$(machine_why "$rc" "$log" "$wall")"; then record "${PNAMES[$i]}" "error: machine ($why)" "$wall"
@@ -265,6 +271,26 @@ gh_step() { # <name> <github job> <command...>
   if [ "${CI_FULL:-}" = 1 ]; then step "$name" "$@"
   else record "$name" "skipped: GitHub's $job check runs it" 0; timing_log kind=step tool=ci-local step="$name" skipped=1 github=1 wall_s=0 exit=0; fi
 }
+# A dependency update (CI_BOT=1, ci-pr.sh --allow-bot) is nobody's branch: no author ran anything on it.
+# One that reaches what the game is built with or runs on (scripts/ci-game-deps.mjs) runs the unit tests,
+# the build, a start of the built game, lifecycle and soak here. Any doubt counts as reaching it.
+bot=""
+if [ "${CI_BOT:-}" = 1 ] && [ "${CI_FULL:-}" != 1 ]; then
+  bot_rc=0; bot_deps="$(node "$SELF/ci-game-deps.mjs" --root "$PWD" --base "$BASE" 2>"$LOGS/game-deps.log")" || bot_rc=$?
+  case $bot_rc in
+    1) bot=tools; note "Dependency update: no package the game is built with or runs on changes (release tools or Actions only), so test:fast, build, built-boot, lifecycle and soak were skipped." ;;
+    0) bot=game; note "Dependency update: it reaches the game (${bot_deps}), so test:fast, build, built-boot, lifecycle, soak, phone-check and stage ran here." ;;
+    *) bot=game; note "Dependency update: could not tell what it reaches ($(head -c 200 "$LOGS/game-deps.log")), so test:fast, build, built-boot, lifecycle, soak, phone-check and stage ran here." ;;
+  esac
+fi
+# game_step <name> <github job> <command...>: gh_step, except on a dependency update.
+game_step() {
+  case "$bot" in
+    game) local name="$1"; shift 2; step "$name" "$@" ;;
+    tools) record "$1" "skipped: no game dependency changed" 0; timing_log kind=step tool=ci-local step="$1" skipped=1 wall_s=0 exit=0 ;;
+    *) gh_step "$@" ;;
+  esac
+}
 # A parse check of every script, so a syntax error fails in seconds with its file and line.
 syntax() {
   local failed=0
@@ -331,6 +357,7 @@ tool_step pre-push bash "$SELF/hooks/pre-push.test.sh"
 tool_step render-lock bash "$SELF/render-lock-held.test.sh"
 tool_step with-render-lock bash "$SELF/with-render-lock.test.sh"
 tool_step ci-bot-check bash "$SELF/ci-bot-check.test.sh"
+tool_step ci-game-deps bash "$SELF/ci-game-deps.test.sh"
 tool_step review-carry bash "$SELF/review-carry.test.sh"
 tool_step auto-ci bash "$SELF/auto-ci.test.sh"
 tool_step watched-media bash "$SELF/watched-media.test.sh"
@@ -449,7 +476,7 @@ github_test_passed() {
 }
 if [ "${CI_FULL:-}" = 1 ] && github_test_passed; then
   record test:fast "skipped: GitHub's test check passed on this commit" 0; timing_log kind=step tool=ci-local step=test:fast skipped=1 github=1 wall_s=0 exit=0
-else gh_step test:fast test npm run test:fast -- --maxWorkers="$FAST_WORKERS"; fi
+else game_step test:fast test npm run test:fast -- --maxWorkers="$FAST_WORKERS"; fi
 # The whole-game cases test:fast leaves out (tests/**/*.full.test.js) play many games, which takes minutes.
 # A PR run does not play them: the main guard (CI_FULL=1) plays all of them when a release is cut.
 # One part of test:full run here. A part that failed on the machine runs once more by itself, so a tools
@@ -497,7 +524,8 @@ if [ "${CI_FULL:-}" = 1 ] && [ "$full_delta" = 1 ] && [ -z "$full_reads" ]; then
   record test:full "skipped: nothing it reads differs from the last green full run" 0; timing_log kind=step tool=ci-local step=test:full skipped=1 wall_s=0 exit=0
 elif [ "${CI_FULL:-}" = 1 ]; then pstep test:full full_check
 else record test:full "skipped: the whole-game cases run on main (the main guard)" 0; timing_log kind=step tool=ci-local step=test:full skipped=1 wall_s=0 exit=0; fi
-gh_step build test npm run build
+game_step build test npm run build
+[ -z "$bot" ] || game_step built-boot browser bash "$SELF/nice10.sh" node "$SELF/built-boot.mjs"
 # Trailer and landing beats (tests/sim/trailer-beats/replay.mjs, sim only, about 20 s), for changes to
 # what a beat's capture setup runs against or the setups themselves. A beat whose setup throws (its
 # moment no longer fires) fails the PR. A beat whose moment only moves against main is a note.
@@ -571,7 +599,8 @@ perf_budget() {
 # pointer input or picks (build.js places by tap, camera.js drags and pinches, index.js picks).
 phone_check() {
   [ -f scripts/phone-check.js ] || { echo "skipped: no scripts/phone-check.js in this tree"; return 0; }
-  if ! touched '^(src/ui/|src/audio/|index\.html$|src/main\.js$|src/quality\.js$|src/render/(build|camera|index)\.js$)'; then
+  # A dependency update that reaches the game changes no source file but can change what is on screen.
+  if [ "${bot:-}" != game ] && ! touched '^(src/ui/|src/audio/|index\.html$|src/main\.js$|src/quality\.js$|src/render/(build|camera|index)\.js$)'; then
     echo "skipped: no UI, audio, page, camera or input changes"; return 0
   fi
   # The lock comes before the time limit, here and in perf_budget, so the limit covers the run and not the
@@ -584,7 +613,7 @@ phone_check() {
 # (known: <issue>) is reported and passes.
 stage_check() {
   [ -f blender/checks/stage.mjs ] || { echo "skipped: no blender/checks/stage.mjs in this tree"; return 0; }
-  if ! touched '^(src/render/|public/models/|blender/checks/(stage|harness|report|cache)\.mjs$)'; then
+  if [ "${bot:-}" != game ] && ! touched '^(src/render/|public/models/|blender/checks/(stage|harness|report|cache)\.mjs$)'; then
     echo "skipped: no render, model or staging-check changes"; return 0
   fi
   render_step stage gpu "node blender/checks/stage.mjs --out '$LOGS/stage.json'"
@@ -644,8 +673,8 @@ render_gate() { # <command...>
   "$@"
 }
 pstep golden render_gate render_step golden gpu "node blender/checks/golden.mjs"
-gh_step lifecycle browser bash "$SELF/with-render-lock.sh" --gpu npm run lifecycle -- --quality low --no-shots
-gh_step soak browser bash "$SELF/with-render-lock.sh" --gpu npm run soak
+game_step lifecycle browser bash "$SELF/with-render-lock.sh" --gpu bash "$SELF/nice10.sh" npm run lifecycle -- --quality low --no-shots
+game_step soak browser bash "$SELF/with-render-lock.sh" --gpu bash "$SELF/nice10.sh" npm run soak
 step render-checks render_gate render_step render-checks gpu "bash '$SELF/lib/run-parallel.sh' $render_parts"
 gh_step perf-budget tools perf_budget
 step phone-check phone_check

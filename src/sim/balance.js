@@ -251,6 +251,10 @@ export const B = {
   deskPromiseWeeks: 4, deskPromiseBroken: 3,
   // idleLineWeeks: how many weeks in a row someone with nothing to do talks about it, in Yak and at standups.
   idleLineWeeks: 4,
+  // Yak jokes that quote the player's motto. fromWeek: the first week one can come; gapWeeks: the least between two;
+  // chance: how likely a week that offers one tells it; goodScore and poorScore: launches with this score or more, or
+  // under it; oldWeeks: how old the company is for "all these years".
+  motto: { fromWeek: 12, gapWeeks: 52, chance: 0.4, goodScore: 8, poorScore: 5, oldWeeks: 260 },
   chatLogSize: 80, eventGraceWeeks: 10, decisionGapWeeks: 3, reactionMax: 6, chatMemory: 24,
   readMinimumSeconds: 2.5, readSecondsPerWord: 0.25, readFadeSeconds: 0.4,
   // readSeconds in src/pacing.js: a line's hold at 1x, its cap, the reading-speed floor, and the shortening at 2x and 4x.
@@ -365,18 +369,19 @@ export const B = {
     stakes: 3,
     attention: { gap: 105, botGapWeeks: 13, smallTurn: 900, botSmallTurnWeeks: 112 },
     // The weeks that move a waiting question up the line (askRank). draw and dated: since the last new everyday question
-    // opened, for new ones and new dated ones. must: how long a new one that needs an answer has waited, known: the same
-    // for a known one, in two steps. renewal: for the suggestion to renew. A question that lapses goes after `lapse` weeks.
-    // spread: how far apart a draw per question puts the new everyday ones.
-    turns: { draw: 52, dated: 26, must: 26, known: [52, 78], renewal: 13, lapse: 26, spread: 0.02 },
+    // opened, for new ones and new dated ones. must and long: how long a new one that needs an answer has waited, in two
+    // steps, known: the same for a known one. renewal: for the suggestion to renew. A question that lapses goes after
+    // `lapse` weeks. spread: how far apart a draw per question puts the new everyday ones.
+    turns: { draw: 52, dated: 26, must: 26, long: 52, known: [52, 78], renewal: 13, lapse: 26, spread: 0.02 },
     // What customers pay, as a share of the category's price, and what replaces a start's exitMrrMult, healthRecovery
     // and B.y2k.onCallQuarter.
     prices: 0.82, exitMrrMult: { classic: 0.98, chatgbt: 0.81, agents: 0.78, consolidation: 0.72 }, healthRecovery: 3, onCallQuarter: 3,
     // The office's chores: at most awayShare of the company is away at once when it sends home the tired and then
     // those under lowMeaning Meaning. The warning about short maintenance stays until it has been solved for
     // solvedWeeks. Weak products too small for a row of their own set it off once there are weakCount of them and
-    // they are weakShare of all products.
-    chores: { awayShare: 0.25, lowMeaning: 45, solvedWeeks: 8, weakCount: 3, weakShare: 0.2 },
+    // they are weakShare of all products. Under speaksUpBelow Meaning a founder can run out (founder_burnout) and
+    // somebody asks in Yak what the work is for (coasting_check): above lowMeaning, or they'd be home before they could.
+    chores: { awayShare: 0.25, lowMeaning: 45, speaksUpBelow: 48, solvedWeeks: 8, weakCount: 3, weakShare: 0.2 },
     // What a product and each customer need in maintenance is multiplied by these. Covered maintenance takes
     // `keepsFresh` off how fast products age.
     upkeep: { product: 1, customer: 1, keepsFresh: 0.5 },

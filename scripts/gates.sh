@@ -72,13 +72,12 @@ workers="$(vitest_workers "$(nproc)" "$(cut -d' ' -f1 /proc/loadavg)" "$(ci_runs
 CMD[test]="npm run -s test:fast -- --maxWorkers=$workers"
 if [ -n "$moment" ]; then
   # The stage scenario of that name, or one whose prop or event mentions it, gives the event to sweep.
-  scen="$(node -e '
-    const src = require("fs").readFileSync("blender/checks/stage.mjs", "utf8");
+  scen="$(node blender/checks/stage.mjs --scenarios | node -e '
+    const rows = JSON.parse(require("fs").readFileSync(0, "utf8"));
     const want = process.argv[1];
-    const rows = [...src.matchAll(/^  ([a-z_0-9]+): \{[^\n]*?\bquery: \x27[^\n]*$/gm)].map((m) => ({ name: m[1], event: /eventId: \x27([a-z_0-9]+)\x27/.exec(m[0])?.[1] ?? "-", prop: /prop: \x27([a-z_0-9]+)\x27/.exec(m[0])?.[1] ?? "" }));
     const hit = rows.find((r) => r.name === want) ?? rows.find((r) => r.event === want || (r.prop && r.prop.includes(want)));
-    console.log(hit ? `${hit.name} ${hit.event}` : `- - ${rows.map((r) => r.name).join(",")}`);
-  ' "$moment")"
+    console.log(hit ? `${hit.name} ${hit.event ?? "-"}` : `- - ${rows.map((r) => r.name).join(",")}`);
+  ' "$moment")" || { echo "gates: could not list the scenarios (node blender/checks/stage.mjs --scenarios)" >&2; exit 2; }
   read -r sname sevent known <<<"$scen"
   if [ "$sname" = - ]; then
     echo "gates: no stage scenario matches --moment $moment (known: $known)" >&2; exit 2

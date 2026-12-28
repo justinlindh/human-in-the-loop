@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js';
+import { GTAOPass } from './gtao/GTAOPass.js';
 import { MsaaRenderPass } from './msaa-pass.js';
 import { bakedNormals } from './bake.js';
 
@@ -44,9 +44,8 @@ export function createPost(renderer, scene, camera, quality) {
   gtao.blendIntensity = 0.9;
   gtao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.4, thickness: 1.5, scale: 1.1, samples: 12, distanceFallOff: 1, screenSpaceRadius: false });
   gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
-  // Relies on GTAOPass internals (_overrideVisibility, _visibilityCache) as of three 0.186;
-  // recheck on a three upgrade. GTAO's normal/depth pass only hides points and lines. Sprites, transparent surfaces (glass,
-  // floor rings), and objects flagged userData.noAO would otherwise stamp dark AO halos.
+  // GTAO's normal/depth pass only hides points and lines (_overrideVisibility, _visibilityCache). Sprites,
+  // transparent surfaces (glass, floor rings), and objects flagged userData.noAO would otherwise stamp dark AO halos.
   const baked = [];
   const baseRestore = gtao._restoreVisibility.bind(gtao);
   gtao._restoreVisibility = function restore() { baseRestore(); for (const [o, m] of baked.splice(0)) o.material = m; };
@@ -110,7 +109,6 @@ export function createPost(renderer, scene, camera, quality) {
   // AO has a shader for each kind of camera. The one the office's own camera doesn't use is compiled in the
   // background once the office is drawn, and then drawn once into targets that the same frame draws over, so
   // that a cut to the close camera waits for neither. The spare materials stay, which keeps the shaders.
-  // Relies on GTAOPass internals (_fsQuad, _renderPass) as above.
   let spare = null;   // { passes: [[material, target]], ready, drawn }
   function compileSpare() {
     const other = gtao.camera.isPerspectiveCamera ? 0 : 1;
@@ -146,6 +144,15 @@ export function createPost(renderer, scene, camera, quality) {
       gtao.updateGtaoMaterial?.({});
     },
     setSize,
+    // Compiles the shader that `mesh` will be drawn with here, in the background. A promise for when it is ready.
+    // A shader for the canvas also does the tone mapping, so what is current as it compiles matters.
+    compile(mesh) {
+      const target = renderer.getRenderTarget();
+      renderer.setRenderTarget(q === 'low' ? null : composer.renderTarget1);
+      const ready = renderer.compileAsync(mesh, renderPass.camera, scene);
+      renderer.setRenderTarget(target);
+      return ready;
+    },
     // Low draws straight to the canvas, tone mapped in the materials: no AA pass and no full-screen copies.
     // focus: where the sharp band of the edge blur lies up the picture, 0 (bottom) to 1.
     render(dt, focus = 0.5) {

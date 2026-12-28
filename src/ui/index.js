@@ -22,11 +22,13 @@ import { launchHasNoCard } from './launchCard.js';
 import { splitUnlocks, pipToast, officePipText } from './unlockPips.js';
 import { bringAsk } from './askPresent.js';
 import { createSpacing } from './spacing.js';
+import { guardPresses } from './pressGuard.js';
 import { goalList, goalsCount, endRow } from './panels/goals.js';
 import { createGrowth, growthToast, growthToastCarded } from './growth.js';
 import { createAdvisors } from './advisor.js';
 import { createOfficePrompt } from './officePrompt.js';
 import { createNewMarks, openedMarks } from './newMarks.js';
+import { alreadyKnown, hasNote } from './hud/unlockNote.js';
 import { newNotes } from './newNotes.js';
 import { createLeftNeeds } from './leftNeeds.js';
 import { createPickPeople } from './pickPeople.js';
@@ -223,11 +225,28 @@ export function createUI({ root, getState, dispatch, controls }) {
   // Going somewhere from the chat or a notice: whatever covers the screen is put away, so the place shows.
   // A question or letter card stays until it is answered, and the place opens after it.
   let goLater = null;
+  // The pressed "Show me" whose place is waiting on an answer: its label says so.
+  let waitingShow = null;
+  const markWaiting = (button) => {
+    if (waitingShow) waitingShow.textContent = 'Show me';
+    waitingShow = button;
+    if (button) button.textContent = 'Opens next';
+  };
   const uncover = (go) => {
-    if (popups.asking) { goLater = go; return; }
-    popups.dismiss(); chat.setMax(false); ctx.modal?.close(); go();
+    markWaiting(null);
+    if (popups.asking || announcer.open) { goLater = go; return; }
+    popups.dismiss(); chat.setMax(false); ctx.modal?.close(); settings.close(); whatsNew.close(); go();
   };
   const goTo = (panel, arg) => uncover(() => menu.open(panel, arg));
+  // "Show me" on a newly opened system: the exact place, down to the tab.
+  ui.showUnlock = (key) => {
+    if (key === 'research') goTo('build', { tab: 'research' });
+    else if (key === 'standups') goTo('policies', { policy: 'daily_standups' });
+    else if (key === 'paths') {
+      const senior = getState().staff.find((p) => p.pathPending);
+      goTo('staff', senior ? { staffId: senior.id } : undefined);
+    } else goTo(key);
+  };
   const chat = createChat(bottom, {
     getState,
     onName: (id) => { controls.focusStaff?.(id); goTo('staff', { staffId: id }); },
@@ -328,6 +347,9 @@ export function createUI({ root, getState, dispatch, controls }) {
     });
     // Only a whole new system (a menu appearing, Meaning) is news without an era;
     // the rest wait behind the menu's New pip and one toast.
+    // A system with its own note is told there and nowhere else.
+    items = items.filter((it) => !hasNote(state, it.key));
+    keys = keys.filter((k) => !hasNote(state, k));
     const split = splitUnlocks(items, era);
     const pipped = pipToast(split.pip, (k) => unlockInfo(k).title);
     if (pipped) toasts.push(pipped.text, 'good', { important: true, action: pipped.menuId ? () => goTo(pipped.menuId) : undefined });
@@ -458,6 +480,23 @@ export function createUI({ root, getState, dispatch, controls }) {
   // Toasts paint above panels and the modal backdrop.
   layer.append(toasts.el);
 
+  // A card's backdrop covers the news lines, which stay readable through it, so a press on a line's
+  // button belongs to the button and not to the backdrop.
+  const BACKDROPS = '.modal-back, .announce-back';
+  const showUnder = (e) => {
+    if (!e.target.matches?.(BACKDROPS)) return null;
+    const under = document.elementsFromPoint?.(e.clientX, e.clientY).find((el) => !el.closest(BACKDROPS));
+    return under?.closest('.hud-show, .hud-morenews') ?? null;
+  };
+  guardPresses(layer);
+  layer.addEventListener('pointerdown', (e) => { if (showUnder(e)) e.stopPropagation(); }, true);
+  layer.addEventListener('click', (e) => {
+    const button = showUnder(e);
+    if (!button) return;
+    button.click();
+    if ((popups.asking || announcer.open) && button.classList.contains('hud-show')) markWaiting(button);
+  });
+
   function onKey(e) {
     if (e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     const t = e.target;
@@ -493,6 +532,7 @@ export function createUI({ root, getState, dispatch, controls }) {
       announcer.reset(); spacing.reset(); growth.reset(); trainingCard.clear(); growthCard.clear(); stopWatch.reset(); forgetOverseers(); advisors.reset(); officePrompt.reset(); runwaySlow.reset(); buildMode.exit(); menuSig = null; goLater = null;
       newMenus.clear();
       for (const id of marks.load(state)) newMenus.add(id);
+      for (const key of alreadyKnown(state)) act({ type: 'seeTip', key }, { quiet: true });
     }
     marks.sync(state);
     if (state.week === loggedWeek) return;
@@ -591,7 +631,9 @@ export function createUI({ root, getState, dispatch, controls }) {
     // The first user test's card waits while the player watches the stranger.
     const asked = testHold.holds(state) || alarmHold() ? { ...state, pendingDecision: null } : state;
     if (!gameover.holding) popups.update(asked, { holdLaunch: holdForMoment() || settings.isOpen });
-    if (goLater && !popups.open) { const go = goLater; goLater = null; uncover(go); }
+    if (goLater && !popups.open && !announcer.open) { const go = goLater; goLater = null; uncover(go); }
+    // The chat's "Reply" cannot open over a card that waits for an answer, so it is not offered then.
+    if (layer.classList.contains('card-asks') !== popups.asking) layer.classList.toggle('card-asks', popups.asking);
     // A phone's card gets the room between the top bar and the bottom row, so Yak folds while one is up.
     chat.hold(PHONE.matches && !!(popups.open || announcer.open));
     swoopFade.update();

@@ -6,9 +6,9 @@
 // whatever is missing there, beforehand and back afterwards. A walker who can't get that far aside in
 // time without darting is told to slow down (`slow`). Anyone still overlapping is then pushed apart.
 // `give` says who moves: 0 stays put (seated, holding something), 1 moves freely; a pair shares the
-// move by it, and two who both stay put are left as they are. A pet (`light`) makes all the room
-// for a person when it can move at all, and only pets keep off the robot (`petsOnly`): people have
-// their own rules for it.
+// move by it, and two who both stay put are left as they are. A pet (`light`) out walking makes all
+// the room for a person, and one that has settled is walked round. Only pets keep off the robot
+// (`petsOnly`): people have their own rules for it.
 
 const PERSON_R = 0.26;           // half the room a person is given, metres: a little over what they need
 const AIM = PERSON_R * 2 + 0.02; // the room aimed for between two centres
@@ -35,15 +35,31 @@ const HEAD_ON = -0.5;          // two walkers whose headings' cosine is under th
 const VEL_S = 0.12;             // smoothing of the measured velocities
 const STILL_V = 0.1;             // slower than this without a route is standing still, metres a second
 const JUMP_M = 0.6;             // a longer move than this in one frame is a placement, not a walk
+const PET_SHARE = 0.2;          // how much of the room a pet that has settled makes for a walker
 
 // The room a pair aims for between their centres, and how much of it the first of them makes (null
 // when neither moves for the other).
 const aimOf = (a, b) => (a.r ?? PERSON_R) + (b.r ?? PERSON_R) + 0.02;
 function shareOf(a, b) {
   if (a.up || b.up || (a.petsOnly && !b.light) || (b.petsOnly && !a.light) || !(a.give + b.give)) return null;
-  if (a.light && !b.light && a.give) return 1;
-  if (b.light && !a.light && b.give) return 0;
+  if (a.light && !b.light && a.give) return a.still && !b.still && b.give ? PET_SHARE : 1;
+  if (b.light && !a.light && b.give) return b.still && !a.still && a.give ? 1 - PET_SHARE : 0;
   return a.give / (a.give + b.give);
+}
+
+// How far a pair's bodies reach along the unit vector (x, z), beyond the circles at their middles.
+const reachOf = (a, b, x, z) => Math.abs((a.hx ?? 0) * x + (a.hz ?? 0) * z) + Math.abs((b.hx ?? 0) * x + (b.hz ?? 0) * z);
+// The shortest way between two bodies whose middles are (x, z) apart.
+const gap = { x: 0, z: 0, d: 0 };
+function gapOf(a, b, x, z) {
+  for (const p of [a, b]) {
+    const hh = p.hx * p.hx + p.hz * p.hz;
+    if (!(hh > 0)) continue;
+    const t = Math.max(-1, Math.min(1, -(x * p.hx + z * p.hz) / hh));
+    x += t * p.hx; z += t * p.hz;
+  }
+  gap.x = x; gap.z = z; gap.d = Math.hypot(x, z);
+  return gap;
 }
 
 const ease = (k) => { const c = Math.cos(Math.min(1, Math.max(0, k)) * Math.PI / 2); return c * c; };
@@ -55,9 +71,10 @@ export function createCrowd({ isBlocked = () => false, room = () => Infinity } =
   const fresh = () => ({ x: 0, z: 0, vx: 0, vz: 0, px: 0, pz: 0, ux: 0, uz: 0, bx: 0, bz: 0, slow: 1, fresh: true, sides: new Map() });
   const of = (id) => { let s = state.get(id); if (!s) state.set(id, s = fresh()); return s; };
 
-  // bodies: [{ id, x, z, give, path, pace, r, light, petsOnly, up }]: path the turns of their route
-  // and pace their speed along it (path empty when they are staying, missing when nobody knows),
-  // r half the room they need, up when they are off the floor and in nobody's way.
+  // bodies: [{ id, x, z, give, path, pace, r, hx, hz, light, petsOnly, up }]: path the turns of their
+  // route and pace their speed along it (path empty when they are staying, missing when nobody knows),
+  // r half the room they need, hx and hz how far a long body goes on either side of its middle, up
+  // when they are off the floor and in nobody's way.
   // Sets ox, oz (the offset), v (how fast it moved) and slow (the share of their speed to walk at
   // next frame) on each, and tx, tz: toward whoever is squeezing past them, longer the tighter it is,
   // with fx, fz the same length toward where that person comes from.
@@ -100,23 +117,26 @@ export function createCrowd({ isBlocked = () => false, room = () => Infinity } =
     if (share === null || (a.still && b.still) || Math.abs(dx) > FAR || Math.abs(dz) > FAR) return;
     const aim = aimOf(a, b), p = a.track, q = b.track;
     // The step at which their routes bring them nearest: 0 when they are already past each other.
-    let k = 0, best = dx * dx + dz * dz;
+    const long = a.hx || a.hz || b.hx || b.hz;
+    let k = 0, best = long ? gapOf(a, b, dx, dz).d ** 2 : dx * dx + dz * dz;
     for (let i = 1; i <= STEPS; i++) {
-      const ex = q[2 * i] - p[2 * i], ez = q[2 * i + 1] - p[2 * i + 1], d = ex * ex + ez * ez;
+      const ex = q[2 * i] - p[2 * i], ez = q[2 * i + 1] - p[2 * i + 1], d = long ? gapOf(a, b, ex, ez).d ** 2 : ex * ex + ez * ez;
       if (d < best) { best = d; k = i; }
     }
     // Their speeds as they get there, and from those exactly when and by how much they miss.
     const [aux, auz, bux, buz] = k ? [...speedAt(p, k), ...speedAt(q, k)] : [a.s.ux, a.s.uz, b.s.ux, b.s.uz];
     const vx = bux - aux, vz = buz - auz, vv = vx * vx + vz * vz;
     if (vv < 0.04) return;                                       // moving together: pushApart handles it
-    const ex = q[2 * k] - p[2 * k], ez = q[2 * k + 1] - p[2 * k + 1], v = Math.sqrt(vv), near = aim / v;
+    const ex = q[2 * k] - p[2 * k], ez = q[2 * k + 1] - p[2 * k + 1], v = Math.sqrt(vv);
+    // The room across their closing line, and how long they are level: more of both for a long body.
+    const wide = long ? aim + reachOf(a, b, vz / v, -vx / v) : aim, near = (long ? aim + reachOf(a, b, vx / v, vz / v) : aim) / v;
     const off = -(ex * vx + ez * vz) / vv, late = k ? Math.max(-STEP_S / 2, Math.min(STEP_S / 2, off)) : Math.min(0, off);
     const t = k * STEP_S + late;
     // No nearer than now, though they were closing in: one of them turns away or stops first.
     if (!k && off > STEP_S) return;
-    if (Math.abs(t) > near + AHEAD_S || (k && Math.hypot(ex + vx * late, ez + vz * late) >= aim)) return;
+    if (Math.abs(t) > near + AHEAD_S || (k && (long ? gapOf(a, b, ex + vx * late, ez + vz * late).d : Math.hypot(ex + vx * late, ez + vz * late)) >= aim)) return;
     const m = (ex * vz - ez * vx) / v;                           // signed miss distance, across their closing line
-    if (Math.abs(m) >= aim) return;
+    if (Math.abs(m) >= wide) return;
     let side = a.s.sides.get(b.id);
     // Head-on, each goes to their own right, as people passing in a corridor do; otherwise whichever
     // side they would already pass on.
@@ -124,9 +144,9 @@ export function createCrowd({ isBlocked = () => false, room = () => Infinity } =
     if (!side) a.s.sides.set(b.id, side = { s: facing || Math.abs(m) < 0.03 ? -1 : Math.sign(m), t: 0 });
     // Now clearly passing on the other side: keeping to this one would push them through each other,
     // as would changing over once they are already beside each other.
-    if (side.s * m < -SIDE_TURN_M && Math.hypot(dx, dz) > aim) side.s = -side.s;
+    if (side.s * m < -SIDE_TURN_M && Math.hypot(dx, dz) > wide) side.s = -side.s;
     side.t = SIDE_HOLD_S;
-    const nx = vz / v * side.s, nz = -vx / v * side.s, full = aim - side.s * m;
+    const nx = vz / v * side.s, nz = -vx / v * side.s, full = wide - side.s * m;
     // Whoever is walking goes round someone standing, who makes up only what the walker has no time for.
     if (a.still !== b.still && share > 0 && share < 1) {
       const w = a.still ? b : a, own = a.still ? 1 - share : share;
@@ -147,7 +167,7 @@ export function createCrowd({ isBlocked = () => false, room = () => Infinity } =
       const left = Math.abs(full * part) - (w.s.x * nx + w.s.z * nz) * Math.sign(part), time = t - near;
       if (part && time > 0 && left > SIDE_V * time) w.want = Math.min(w.want, SIDE_V * time / left);
     }
-    if (need > 0 && !a.light && !b.light) passes.push({ a, b, nx, nz, need, full, share, time: t - near });
+    if (need > 0) passes.push({ a, b, nx, nz, need, full, share, time: t - near });
   }
 
   // What furniture keeps one of a pair from making of their room goes to the other while there is
@@ -232,6 +252,7 @@ export function createCrowd({ isBlocked = () => false, room = () => Infinity } =
     for (let i = 0; i < bodies.length; i++) for (let j = i + 1; j < bodies.length; j++) {
       const a = bodies[i], b = bodies[j], aim = aimOf(a, b);
       let dx = b.x + b.ox - a.x - a.ox, dz = b.z + b.oz - a.z - a.oz, d = Math.hypot(dx, dz);
+      if (d >= aim - 1e-4 && (a.hx || a.hz || b.hx || b.hz)) ({ x: dx, z: dz, d } = gapOf(a, b, dx, dz));
       if (d >= aim - 1e-4) continue;
       const share = shareOf(a, b);
       if (share === null) continue;

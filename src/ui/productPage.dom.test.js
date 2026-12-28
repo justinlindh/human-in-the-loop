@@ -83,7 +83,7 @@ describe('a failing product\'s page', () => {
     page.open(p.id);
     const priced = productCauses(s, p.id).filter((c) => c.cost);
     expect(priced.length).toBeGreaterThan(1);
-    expect([...document.querySelectorAll('.hud-cost')].map((e) => e.textContent)).toEqual(priced.map((c) => costWords(c.cost)));
+    expect([...document.querySelectorAll('.hud-cost')].map((e) => e.textContent)).toEqual(priced.map((c) => costWords(c.cost, p.mrr)));
     expect(document.querySelector('.hud-overlap').textContent).toBe("These overlap, so don't add them up.");
   });
 
@@ -101,6 +101,13 @@ describe('a failing product\'s page', () => {
     expect(costWords({ amount: 900, per: 'week', kind: 'missed' })).toBe('missed about $900 of sales this week');
     expect(costWords({ amount: 60, per: 'month', kind: 'upTo' })).toBe('costs under $100 a month');
     expect(costWords({ amount: 60, per: 'week', kind: 'missed' })).toBe('missed under $100 of sales this week');
+  });
+
+  it('says when an amount above the income shown would apply', () => {
+    const cost = { amount: 15000, per: 'month', kind: 'upTo' };
+    expect(costWords(cost, 3000)).toBe('could cost up to $15K a month once sales settle');
+    expect(costWords(cost, 20000)).toBe('costs up to $15K a month');
+    expect(costWords({ amount: 850, per: 'week', kind: 'upTo' }, 100)).toBe('costs up to $850 a week over the next year');
   });
 
   it('leads with the outage: what it has cost and who is on it', () => {

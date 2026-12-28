@@ -150,7 +150,9 @@ describe('the first user test', () => {
     expect(labels[EXPLAIN]).toEqual(['Meaning']);
     expect(labels[SKIP]).toEqual(['Launches about a week sooner']);
     expect(j).toEqual(before);
-    for (const c of s.pendingDecision.choices) expect(c.hint).toMatch(/at launch$/);
+    const hints = s.pendingDecision.choices.map((c) => c.hint);
+    expect(hints[WATCH]).toMatch(/fix it$/);
+    for (const i of [EXPLAIN, SKIP]) expect(hints[i]).toMatch(/still there at launch$/);
   });
 
   // A save written with the switch off, loaded with it on. `prepare` gets the game while its question waits.

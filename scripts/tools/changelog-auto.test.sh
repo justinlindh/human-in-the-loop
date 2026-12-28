@@ -35,7 +35,9 @@ case "$*" in
   "pr list --repo"*) [ -f "$CL_PR_OPEN" ] && echo 41 ;;
   "pr create"*) : >"$CL_PR_OPEN"; echo "https://github.com/x/y/pull/41" ;;
   "issue list"*) [ -f "$CL_ISSUE_OPEN" ] && echo 7 ;;
-  "issue create"*) : >"$CL_ISSUE_OPEN" ;;
+  # The open issue's text: what it was opened with and every comment since.
+  "issue create"*|"issue comment"*) : >"$CL_ISSUE_OPEN"; while [ $# -gt 1 ]; do [ "$1" = --body-file ] && cat "$2" >>"$CL_ISSUE_OPEN"; shift; done ;;
+  "issue view"*) cat "$CL_ISSUE_OPEN" ;;
   "issue close"*) rm -f "$CL_ISSUE_OPEN" ;;
   # PR 9 posts two stills (a before shot in a comment ranks after the after shot); PR 10 only a clip.
   "pr view 9 "*) echo '{"body":"![a](https://github.com/justinlindh/human-in-the-loop/blob/pr-media/pr-9/before-main.png?raw=true)","comments":[{"body":"![b](https://github.com/justinlindh/human-in-the-loop/blob/pr-media/pr-9/after.png?raw=true) [c](https://github.com/justinlindh/human-in-the-loop/blob/pr-media/pr-9/x.mp4?raw=true)"}]}' ;;
@@ -59,6 +61,7 @@ echo "$*" >>"$CL_CLAUDE_CALLS.args"
 n="$(wc -l <"$CL_CLAUDE_CALLS")"
 case "${CL_STUB_MODE:-ok}" in
   fail) exit 1 ;;
+  limit) echo '{"type":"result","is_error":true,"result":"API Error: usage_limit_reached","total_cost_usd":0}'; exit 1 ;;
   garbage) echo "I could not do that." ;;
   retry) if [ "$n" -eq 1 ]; then H="Bad $(printf '\xe2\x80\x94') dash"; else H="${CL_STUB_HEADLINE:-Good}"; fi
          printf '{"date":"%s","headline":"%s","items":[{"area":"UI","title":"A thing","body":"It works.","refs":["#9"]}]}' "$CL_DAY" "$H" ;;
@@ -236,6 +239,74 @@ CL_DAY=2026-10-02 CL_BUDGET=0.01 run 2026-10-02 --force --dry
 echo '[]' >"$CL_MERGED"
 run 2026-10-04
 [ $rc -eq 0 ] && grep -q 'nothing to write' "$tmp/out" && [ ! -s "$CL_CLAUDE_CALLS" ] && ! grep -q '^pr create' "$CL_GH_CALLS" || fail "a quiet day writes nothing: $(cat "$tmp/out")"
+
+# A run without a day: a failed day followed by an empty one keeps the issue open, and the next run with a
+# working drafter writes the failed day and closes it.
+rm -rf "$tmp/state" "$CL_PR_OPEN" "$CL_ISSUE_OPEN"
+git -C "$b2" for-each-ref --format='%(refname:short)' 'refs/heads/changelog/*' | xargs -r git -C "$b2" branch -q -D
+git -C "$b2" update-ref refs/heads/main "$(git -C "$b2" rev-list --max-parents=0 main)"
+cat >"$CL_MERGED" <<'EOF'
+[{"number":9,"title":"feat(ui): a thing","body":"## What\nA thing a player sees.","mergedAt":"2026-11-10T12:00:00Z","mergeCommit":{"oid":"0000000000000000000000000000000000000000"},"url":"u","author":{"login":"a"},"labels":[]}]
+EOF
+CL_DAY=2026-11-10 CL_TODAY=2026-11-11 CL_STUB_MODE=limit run
+[ $rc -eq 1 ] && [ "$(wc -l <"$CL_CLAUDE_CALLS")" -eq 1 ] && grep -q 'usage limit was reached; the timer retries' "$tmp/out" && grep -q 'retries this day by itself' "$CL_ISSUE_OPEN" \
+  || fail "a usage limit takes one attempt and says it is retried: rc=$rc calls=$(wc -l <"$CL_CLAUDE_CALLS") $(cat "$tmp/out")"
+CL_DAY=2026-11-10 CL_TODAY=2026-11-12 CL_STUB_MODE=garbage run
+[ $rc -eq 1 ] && [ -e "$CL_ISSUE_OPEN" ] && ! grep -q '^issue close' "$CL_GH_CALLS" && grep -q '2026-11-11; nothing to write\|on 2026-11-11; nothing' "$tmp/out" && grep -q 'stays open: no entry yet for 2026-11-10' "$tmp/out" \
+  || fail "an empty day after a failed one leaves the issue open: rc=$rc $(cat "$tmp/out")"
+CL_DAY=2026-11-10 CL_TODAY=2026-11-13 run
+[ $rc -eq 0 ] && grep -q '^pr create .*--head changelog/2026-11-10' "$CL_GH_CALLS" && grep -q '^issue close 7' "$CL_GH_CALLS" && [ ! -e "$tmp/state/failed/2026-11-10" ] \
+  || fail "the next good run writes the failed day and closes the issue: rc=$rc $(cat "$tmp/out")"
+
+# A failed day past the retry window is left to a hand run, and said so.
+: >"$tmp/state/failed/2026-11-01"
+CL_TODAY=2026-11-14 run
+grep -q '2026-11-01 failed more than 5 days ago' "$tmp/out" && ! grep -q '2026-11-01: ' "$tmp/out" || fail "an old failed day is not retried: $(cat "$tmp/out")"
+
+# Two days with entries in one run: the second PR is built on the first, and gets what the first left of the budget.
+rm -rf "$tmp/state" "$CL_PR_OPEN" "$CL_ISSUE_OPEN"
+git -C "$b2" for-each-ref --format='%(refname:short)' 'refs/heads/changelog/*' | xargs -r git -C "$b2" branch -q -D
+cat >"$CL_MERGED" <<'EOF'
+[{"number":9,"title":"feat(ui): a thing","body":"## What\nA thing.","mergedAt":"2026-11-20T12:00:00Z","mergeCommit":{"oid":"0000000000000000000000000000000000000000"},"url":"u","author":{"login":"a"},"labels":[]},
+ {"number":10,"title":"feat(ui): another","body":"## What\nA thing.","mergedAt":"2026-11-21T12:00:00Z","mergeCommit":{"oid":"0000000000000000000000000000000000000000"},"url":"u","author":{"login":"a"},"labels":[]}]
+EOF
+mkdir -p "$tmp/state/failed" && : >"$tmp/state/failed/2026-11-20"
+# The stand-in drafter takes its day from the prompt here.
+cp "$tmp/bin/claude" "$tmp/bin/claude.real"
+cat >"$tmp/bin/claude" <<EOF
+#!/usr/bin/env bash
+d="\$(printf '%s' "\$2" | grep -oE 'The day is [0-9-]+' | grep -oE '[0-9-]+\$')"
+[ -z "\$d" ] || export CL_DAY="\$d"
+exec "$tmp/bin/claude.real" "\$@"
+EOF
+: >"$CL_CLAUDE_CALLS.args"
+# The stand-in gh reports an open PR by file, not by branch.
+sed -i 's/"pr create"\*) : >"\$CL_PR_OPEN"; /"pr create"*) /' "$tmp/bin/gh"
+CL_TODAY=2026-11-22 run
+[ $rc -eq 0 ] && [ "$(grep -c '^pr create' "$CL_GH_CALLS")" -eq 2 ] \
+  && git -C "$b2" show changelog/2026-11-21:changelog/entries.json | jq -e '[.[0].date, .[1].date] == ["2026-11-21", "2026-11-20"]' >/dev/null \
+  && grep -q 'Built on `changelog/2026-11-20`' "$tmp/state/2026-11-21.pr.md" || fail "a second PR in one run is built on the first: rc=$rc $(cat "$tmp/out")"
+[ "$(grep -o -- '--max-budget-usd [0-9.]*' "$CL_CLAUDE_CALLS.args" | tr '\n' ' ')" = "--max-budget-usd 2.00 --max-budget-usd 1.96 " ] \
+  || fail "the days of one run share the budget: $(grep -o -- '--max-budget-usd [0-9.]*' "$CL_CLAUDE_CALLS.args")"
+
+# A run killed while it retries an older day still leaves yesterday marked, and the next run writes both.
+rm -rf "$tmp/state" "$CL_ISSUE_OPEN"
+git -C "$b2" for-each-ref --format='%(refname:short)' 'refs/heads/changelog/*' | xargs -r git -C "$b2" branch -q -D
+mkdir -p "$tmp/state/failed" && : >"$tmp/state/failed/2026-11-20"
+mv "$tmp/bin/claude" "$tmp/bin/claude.days"
+cat >"$tmp/bin/claude" <<'EOF'
+#!/usr/bin/env bash
+# Kills the whole run, as the service's time limit does; only in a session of its own.
+sid="$(ps -o sid= -p $$ | tr -d ' ')"
+[ "$sid" = "$CL_TEST_SID" ] || kill -KILL -- "-$sid"
+EOF
+chmod +x "$tmp/bin/claude"
+CL_TEST_SID="$(ps -o sid= -p $$ | tr -d ' ')" CL_TODAY=2026-11-22 setsid -w bash "$HERE/changelog-auto.sh" >"$tmp/out" 2>&1
+[ -e "$tmp/state/failed/2026-11-20" ] && [ -e "$tmp/state/failed/2026-11-21" ] || fail "a run cut off in a retry leaves yesterday marked: $(ls "$tmp/state/failed") $(cat "$tmp/out")"
+mv "$tmp/bin/claude.days" "$tmp/bin/claude"
+CL_TODAY=2026-11-23 run
+[ $rc -eq 0 ] && git -C "$b2" show changelog/2026-11-21:changelog/entries.json | jq -e '[.[0].date, .[1].date] == ["2026-11-21", "2026-11-20"]' >/dev/null \
+  && [ -z "$(ls "$tmp/state/failed")" ] || fail "the run after a cut one writes both days: rc=$rc $(cat "$tmp/out")"
 
 # Bad input.
 bash "$HERE/changelog-auto.sh" tomorrow >/dev/null 2>&1; [ $? -eq 2 ] || fail "a bad argument exits 2"

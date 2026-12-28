@@ -34,6 +34,11 @@ describe('icons', () => {
     expect(missing).toEqual([]);
   });
 
+  // icon() warns about a name it does not know, and until the lists load it knows only ICONS.
+  it('has a stand-in for every name with art', () => {
+    expect([...art.keys()].filter((n) => !(n in ICONS))).toEqual([]);
+  });
+
   it('has art for the water cooler item before its data lands', () => {
     expect(art.has('item.water_cooler')).toBe(true);
   });

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { B } from '../../src/sim/balance.js';
 import { CATEGORIES } from '../../src/data/categories.js';
+import { EVENTS } from '../../src/data/events.js';
 import { customerPays, customerPrice, salesForce, upkeepHealth } from '../../src/sim/products.js';
 import { exitMrr } from '../../src/sim/endgame.js';
 import { weeklyCosts } from '../../src/sim/economy.js';
@@ -46,6 +47,22 @@ describe('issue #3192: the values of the calmer pace', () => {
   it('covered maintenance repairs faster', () => {
     const s = game(1);
     expect(both(() => upkeepHealth(s, 0))).toEqual({ on: B.pace.healthRecovery, off: B.healthRecovery });
+  });
+
+  it('a founder runs out while the office still leaves them at work', () => {
+    const s = game(1);
+    const at = (meaning) => {
+      s.staff.forEach((p) => { p.meaning = p.founder ? meaning : 0; });
+      return both(() => EVENTS.founder_burnout.when(s));
+    };
+    const { speaksUpBelow, lowMeaning } = B.pace.chores;
+    expect(speaksUpBelow).toBeGreaterThan(lowMeaning);
+    expect(at(speaksUpBelow)).toEqual({ on: false, off: false });
+    expect(at(speaksUpBelow - 1)).toEqual({ on: true, off: false });
+    expect(at(40)).toEqual({ on: true, off: false });
+    expect(at(39)).toEqual({ on: true, off: true });
+    s.staff.forEach((p) => { p.mood = 'away'; });
+    expect(at(39)).toEqual({ on: false, off: false });
   });
 
   it('the on-call question comes a quarter earlier', () => {

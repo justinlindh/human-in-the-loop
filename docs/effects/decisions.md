@@ -310,7 +310,7 @@ When: `(s, h) => s.staff.length >= 5 && h.live.length > 0`
 
 leadership · weight 3 · cooldown 52 weeks · about a founder · staged: mug_pile
 
-When: `(s) => s.staff.some((p) => p.founder && p.meaning < 40 && p.mood !== 'away')`
+When: `(s) => s.staff.some((p) => p.founder && p.meaning < burnoutBelow() && p.mood !== 'away')`
 
 | Choice | Effects |
 |---|---|

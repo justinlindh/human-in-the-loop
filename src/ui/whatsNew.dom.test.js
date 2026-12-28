@@ -76,6 +76,20 @@ describe('the card', () => {
     expect(document.querySelector('.wn')).toBeNull();
   });
 
+  it('names the day in place of the version while the card is older than the release', async () => {
+    const chip = async (body) => {
+      document.body.replaceChildren();
+      const card = build(served(body));
+      await card.loaded;
+      card.open();
+      const text = document.querySelector('.wn-ver').textContent;
+      card.close();
+      return text;
+    };
+    expect(await chip({ ...data, older: true })).toBe('New on January 1');
+    expect(await chip(data)).toBe('v1.2.0');
+  });
+
   it('is absent without a file, offline or for a release with nothing to show', async () => {
     for (const fetcher of [served(null, false), async () => { throw new Error('offline'); }, served({ version: 'v1.2.0', items: [] })]) {
       const card = build(fetcher);

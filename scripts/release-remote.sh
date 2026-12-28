@@ -28,7 +28,7 @@ verb="${1:-}" dir="${2:-}" sha="${3:-}" part="${4:-}"
 EXITS=7 SHARDS=14
 runway=tests/sim/preinternet-runway.full.test.js
 interruptions=tests/sim/interruptions.full.test.js
-first_handoff='for balanced, costs' second_handoff='for sensible, is absorbed'
+first_handoff='dot-com handoff, for balanced' second_handoff='dot-com handoff, for sensible'
 limit="${HITL_RELEASE_REMOTE_WAIT:-5400}"
 backstop="${HITL_RELEASE_REMOTE_BACKSTOP:-$((limit + 7200))}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
