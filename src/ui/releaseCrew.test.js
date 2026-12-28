@@ -41,6 +41,7 @@ describe('the crew of a launch', () => {
 
   test('one person still free is named', () => {
     const { s, a, b } = shipped(breatherWeeks());
+    b.role = 'engineer';
     b.assignment = { type: 'maintenance', targetId: null };
     const [row] = idleRows(s);
     expect(row.text).toBe(`${a.name.split(' ')[0]} is free after Inboxly`);
@@ -48,5 +49,13 @@ describe('the crew of a launch', () => {
     expect(row.go[1].team).toEqual([a.id, b.id]);
     b.assignment = { type: 'project', targetId: 'j9' };
     expect(idleRows(s)[0].go[1].team).toEqual([a.id]);
+  });
+
+  test('somebody moved to other work is left out, and a retired product gets no row', () => {
+    const { s, a, b } = shipped(breatherWeeks());
+    b.assignment = { type: 'hardProblem', targetId: null };
+    expect(idleRows(s)[0].go[1].team).toEqual([a.id]);
+    s.products[0].killed = true;
+    expect(idleRows(s).some((r) => r.key.startsWith('crew:'))).toBe(false);
   });
 });
