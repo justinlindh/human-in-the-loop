@@ -266,13 +266,14 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     const body = h('div.mbody', null, missedAds, h('div.revs', null, ...cards), final, fitCard(p, s),
       releaseBlock(p, s),
       master ? h('div.small.masterline', { text: master }) : null,
-      orders ? h('div.ordercard', null, h('b', { text: 'Order your first batch' }), h('span.small.muted', { text: 'Boxes only sell once copies are in stock.' }), orders.el) : null,
-      h('div.row.lfoot', null, nextSteps(s, p), h('span.spacer'), ok));
+      orders ? h('div.ordercard', null, h('b', { text: 'Order your first batch' }), h('span.small.muted', { text: 'Boxes only sell once copies are in stock.' }), orders.el) : null);
     body.append(moreBelow(body));
     backdrop.replaceChildren(h('div.modal.launch', null,
       h('div.mhead', null, icon('launch', { size: 24 }), h('h2', { text: p.version > 1 ? `${p.name} v${p.version} is out!` : `${p.name} launched!` }), h('span.spacer'),
         h('span.mtag', { text: 'Launch day' })),
       body,
+      // Pinned under what scrolls, so the buttons are never half off the card.
+      h('div.row.lfoot', null, nextSteps(s, p), h('span.spacer'), ok),
       dock));
     backdrop.style.display = '';
     toasts.setDock(dock);
@@ -335,11 +336,12 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     const ok = h('button.btn.go.big', { onclick: () => closeLaunch() }, 'Nice!');
     const dock = h('div.modal-dock');
     backdrop.classList.remove('docked');
-    const body = h('div.mbody', null, h('div.lbrows', null, ...rows), h('div.row.lfoot', null, h('span.spacer'), ok));
+    const body = h('div.mbody', null, h('div.lbrows', null, ...rows));
     body.append(moreBelow(body));
     backdrop.replaceChildren(h('div.modal.launch.batch', null,
       h('div.mhead', null, icon('launch', { size: 24 }), h('h2', { text: `${items.length} launches` }), h('span.spacer'), h('span.mtag', { text: 'Launch day' })),
       body,
+      h('div.row.lfoot', null, h('span.spacer'), ok),
       dock));
     backdrop.style.display = '';
     toasts.setDock(dock);

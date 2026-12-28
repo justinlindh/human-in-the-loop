@@ -52,9 +52,11 @@ export function askRow(label, met) {
   return el;
 }
 
-// A strength also says what the product has, so the amount it needs never reads as the amount it has.
-const askSaid = (a, angle) => (a.key === 'strength' && a.have !== null && a.have !== undefined
-  ? strengthFigure(a) : askLabel(a, angle));
+// A strength says its figure is the amount needed, beside what the product has once there is any work to count.
+export const askSaid = (a, angle) => {
+  if (a.key !== 'strength') return askLabel(a, angle);
+  return a.have === null || a.have === undefined ? `${statName(a.stat)}, needs ${a.need}%` : strengthFigure(a);
+};
 
 export const askList = (asks, angle) => h('span.asks', null, ...asks.map((a) => askRow(askSaid(a, angle), a.met)));
 
@@ -125,13 +127,20 @@ export function brandHeld(s, product) {
     : `${name} builds your name at only ${Math.min(99, Math.max(1, Math.round(share * 100)))}%. ${why}`;
 }
 
-// How hard a campaign ran, against the most a fit can give it.
-function strengthWords(met) {
+// Why a campaign brings less than it could: its share of the most a fit can give, from how many asks are met.
+function shareWords(met, running) {
   const share = B.audience.campaign[met] / B.audience.campaign.at(-1);
   if (!Number.isFinite(share)) return '';
-  if (share >= 1) return ' at full strength';
-  const pct = Math.round(share * 100);
-  return pct === 50 ? ' at half strength' : ` at ${pct}% strength`;
+  const brings = running ? 'brings' : 'brought';
+  if (share >= 1) return ` All 3 asks met, so it ${brings} all it can.`;
+  return ` ${met} of 3 asks met, so it ${brings} ${Math.round(share * 100)}% of what it could.`;
+}
+
+// What a running campaign has added so far; nothing until a week has counted.
+function soFarWords(brought) {
+  const said = [['hype', brought?.hype], ['brand', brought?.brand]].map(([name, n]) => [name, Math.round(n ?? 0)])
+    .filter(([, n]) => n > 0).map(([name, n]) => `+${n} ${name}`);
+  return said.length ? ` So far ${said.join(', ')}.` : '';
 }
 
 // Whether the campaign this product's last release started is still running.
@@ -155,10 +164,9 @@ export function campaignLine(fit, running = true, brandNow = 0) {
   if (!fit?.name) return '';
   if (fit.campaign === 'noCash') return adsMissedLine(fit.name, fit.cost);
   if (fit.campaign === 'update') return running ? `${fit.name} runs again, smaller and free.` : `${fit.name} ran again after the update, smaller and free.`;
-  const strength = strengthWords(fit.met);
-  const did = running ? `is running${strength}` : `ran${strength || ' at launch'}`;
-  const brought = running ? '' : broughtWords(fit.brought, brandNow);
-  return `${fit.name} ${did}${fit.cost > 0 ? `. Paid ${fmtMoney(fit.cost)}` : ', free'}.${brought}`;
+  const did = running ? 'is bringing hype (sign-ups) and brand (your name)' : 'ran at launch';
+  const figures = running ? soFarWords(fit.brought) : broughtWords(fit.brought, brandNow);
+  return `${fit.name} ${did}${fit.cost > 0 ? `. Paid ${fmtMoney(fit.cost)}` : ', free'}.${shareWords(fit.met, running)}${figures}`;
 }
 
 // The card for a released product: how its people took it, the three asks, and the campaign. Null while

@@ -12,7 +12,7 @@ import { moreBelow } from '../moreBelow.js';
 import { priceOf } from '../price.js';
 import { leavesNoMaintenance, NO_MAINTENANCE_NOTE } from './bulkAssign.js';
 import { AUDIENCES, audienceFit, audienceCampaign } from '../../sim/audience.js';
-import { audienceOn, AUDIENCE_WORDS, audienceArt, askList, askLabel } from '../audience.js';
+import { audienceOn, AUDIENCE_WORDS, audienceArt, askList, askSaid } from '../audience.js';
 
 const SIZE_NAME = { small: 'Small', medium: 'Medium', large: 'Large' };
 const FACES = 3;
@@ -143,7 +143,7 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
   const whoSays = h('div.whosays');
   const whoTiles = audienceOn() ? AUDIENCES.map((id) => {
     const { asks } = audienceFit(s, { category: form.category, angle: form.angle }, id);
-    const said = asks.map((a) => `${askLabel(a, form.angle)}: ${a.met === null ? 'not known yet' : a.met ? 'met' : 'not met'}`).join(', ');
+    const said = asks.map((a) => `${askSaid(a, form.angle)}: ${a.met === null ? 'not known yet' : a.met ? 'met' : 'not met'}`).join(', ');
     return tile(form.audience === id, false, pick('audience', id), audienceArt(id, 56), AUDIENCE_WORDS[id].name, null, said, askList(asks, form.angle));
   }) : [];
 

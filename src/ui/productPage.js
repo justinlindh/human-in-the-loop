@@ -212,6 +212,7 @@ export function createProductPage(ctx) {
     const sig = JSON.stringify([causes, s.outage, customerChange(s, p.id).net, p.customers, p.boxed?.installed, brokenTime(s, p).words, causes.flatMap((c) => c.helpers.map((x) => helperCost(s, x))),
       causes.map((c) => (c.fix === 'staff' && !c.helpers.length ? runwayAfterHire(s, { job: CAUSE_JOBS[c.key] }) : null)),
       p.version, p.scoreReason?.text, p.ownerId, campaignOn(s, p), brandHeld(s, p),
+      [p.audienceFit?.brought?.hype, p.audienceFit?.brought?.brand].map((n) => Math.round(n ?? 0)),
       Object.values(productMoney(s, p)).map(weekMoney), productTrend(s, p).word,
       s.projects.some((j) => j.kind === 'update' && j.productId === p.id), s.unlocks?.marketing,
       // What each responder's row says moves with their job, which the outage itself does not record.

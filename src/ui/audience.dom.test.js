@@ -38,14 +38,15 @@ describe('the words', () => {
   });
   it('says what became of the campaign', () => {
     expect(campaignLine({ name: 'Paid Ads', campaign: 'noCash', cost: 5000 })).toMatch(/^Paid Ads \(\$5,000\) didn\u2019t run: not enough cash\. Nothing charged\.$/);
-    expect(campaignLine({ name: 'Paid Ads', campaign: 'ran', cost: 0, met: 3 }, false)).toBe('Paid Ads ran at full strength, free.');
-    expect(campaignLine({ name: 'Paid Ads', campaign: 'ran', cost: 0, met: 1 })).toBe('Paid Ads is running at half strength, free.');
+    expect(campaignLine({ name: 'Paid Ads', campaign: 'ran', cost: 0, met: 3 }, false)).toBe('Paid Ads ran at launch, free. All 3 asks met, so it brought all it can.');
+    expect(campaignLine({ name: 'Paid Ads', campaign: 'ran', cost: 0, met: 1 })).toBe('Paid Ads is bringing hype (sign-ups) and brand (your name), free. 1 of 3 asks met, so it brings 50% of what it could.');
+    expect(campaignLine({ name: 'Paid Ads', campaign: 'ran', cost: 5000, met: 2, brought: { hype: 12.2, brand: 3.6 } })).toMatch(/brings 79% of what it could\. So far \+12 hype, \+4 brand\.$/);
     expect(campaignLine({ name: 'Paid Ads', campaign: 'ran', cost: 0, met: 3, brought: { brand: 30.6 } }, false)).toMatch(/It brought \+31 brand\.$/);
     expect(campaignLine({ name: 'Paid Ads', campaign: 'ran', cost: 0, met: 3, brought: { brand: 0.4 } }, false, 40)).toMatch(/It brought no brand\.$/);
     expect(campaignLine({ name: 'Paid Ads', campaign: 'ran', cost: 0, met: 3, brought: { brand: 0.2, hype: 12.4 } }, false, 99)).toMatch(/It brought \+12 hype\. Your brand was already full\.$/);
-    expect(campaignLine({ name: 'Paid Ads', campaign: 'ran', cost: 0, met: 3, brought: { brand: 0, hype: 0 } }, false, 100)).toMatch(/free\. Your brand was already full\.$/);
+    expect(campaignLine({ name: 'Paid Ads', campaign: 'ran', cost: 0, met: 3, brought: { brand: 0, hype: 0 } }, false, 100)).toMatch(/all it can\. Your brand was already full\.$/);
     expect(campaignLine({ name: 'Paid Ads', campaign: 'update', cost: 0 })).toMatch(/smaller and free/);
-    expect(campaignLine({ name: 'Paid Ads', campaign: 'ran', cost: 0 })).toMatch(/running, free/);
+    expect(campaignLine({ name: 'Paid Ads', campaign: 'ran', cost: 0 })).toMatch(/is bringing hype .* and brand .*, free\./);
     expect(campaignLine({ name: 'Paid Ads', campaign: 'ran', cost: 5000 }, false)).toMatch(/^Paid Ads ran at launch\. Paid \$5/);
     expect(campaignLine({ name: 'Paid Ads', campaign: 'update', cost: 0 }, false)).toMatch(/ran again after the update/);
   });
