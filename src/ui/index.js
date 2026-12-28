@@ -26,6 +26,7 @@ import { createGrowth, growthToast, growthToastCarded } from './growth.js';
 import { createAdvisors } from './advisor.js';
 import { createOfficePrompt } from './officePrompt.js';
 import { createNewMarks, openedMarks } from './newMarks.js';
+import { alreadyKnown, hasNote } from './hud/unlockNote.js';
 import { newNotes } from './newNotes.js';
 import { createLeftNeeds } from './leftNeeds.js';
 import { createPickPeople } from './pickPeople.js';
@@ -235,6 +236,15 @@ export function createUI({ root, getState, dispatch, controls }) {
     popups.dismiss(); chat.setMax(false); ctx.modal?.close(); settings.close(); whatsNew.close(); go();
   };
   const goTo = (panel, arg) => uncover(() => menu.open(panel, arg));
+  // "Show me" on a newly opened system: the exact place, down to the tab.
+  ui.showUnlock = (key) => {
+    if (key === 'research') goTo('build', { tab: 'research' });
+    else if (key === 'standups') goTo('policies', { policy: 'daily_standups' });
+    else if (key === 'paths') {
+      const senior = getState().staff.find((p) => p.pathPending);
+      goTo('staff', senior ? { staffId: senior.id } : undefined);
+    } else goTo(key);
+  };
   const chat = createChat(bottom, {
     getState,
     onName: (id) => { controls.focusStaff?.(id); goTo('staff', { staffId: id }); },
@@ -335,6 +345,9 @@ export function createUI({ root, getState, dispatch, controls }) {
     });
     // Only a whole new system (a menu appearing, Meaning) is news without an era;
     // the rest wait behind the menu's New pip and one toast.
+    // A system with its own note is told there and nowhere else.
+    items = items.filter((it) => !hasNote(state, it.key));
+    keys = keys.filter((k) => !hasNote(state, k));
     const split = splitUnlocks(items, era);
     const pipped = pipToast(split.pip, (k) => unlockInfo(k).title);
     if (pipped) toasts.push(pipped.text, 'good', { important: true, action: pipped.menuId ? () => goTo(pipped.menuId) : undefined });
@@ -516,6 +529,7 @@ export function createUI({ root, getState, dispatch, controls }) {
       announcer.reset(); spacing.reset(); growth.reset(); trainingCard.clear(); growthCard.clear(); stopWatch.reset(); forgetOverseers(); advisors.reset(); officePrompt.reset(); runwaySlow.reset(); buildMode.exit(); menuSig = null; goLater = null;
       newMenus.clear();
       for (const id of marks.load(state)) newMenus.add(id);
+      for (const key of alreadyKnown(state)) act({ type: 'seeTip', key }, { quiet: true });
     }
     marks.sync(state);
     if (state.week === loggedWeek) return;

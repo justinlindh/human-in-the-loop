@@ -52,7 +52,8 @@
   .hitl.has-hud.hud-calm .hud-bar > .more-below { order: -1; position: static; flex: none; flex-basis: auto; width: 100%; height: auto; }
   .hitl.has-hud.hud-calm .hud-bar > .more-below span { position: static; display: table; margin: 0 auto; padding-block: 0; line-height: 1.25; transform: none; }
   .hitl.hud-calm .hud .hud-time { left: 6px; right: 6px; top: var(--hud-bar-foot, 6em); align-items: center; }
-  .hitl.hud-calm .hud .hud-time > .hud-launchnote { align-self: stretch; }
+  .hitl.hud-calm .hud .hud-time > .hud-launchnote,
+  .hitl.hud-calm .hud .hud-time > .hud-unlocknote { align-self: stretch; }
 
   .hitl .hud .hud-menukey { position: relative; }
   .hitl .hud .hud-menukey.hud-dot::after { content: ''; position: absolute; right: 2px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--turn); border: 2px solid var(--ink); }
