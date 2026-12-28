@@ -590,9 +590,13 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
       tips.update(s, { clear: running() && !question.open && !drawerClose() && !crowded && quiet() });
       for (const m of MENUS) toggleClass(items[m.id], 'hud-pointed', tips.menu === m.id);
       // It sits just above the menu bar, wherever this size puts that.
-      // An upright phone's chat sits on the menus and the tip goes above it, clear of "Show me".
-      const floor = size === 'phone' && innerHeight > 500 && yak.offsetHeight ?Math.min(menu.offsetTop, yak.offsetTop) : menu.offsetTop;
-      if (!tips.el.hidden) tips.el.style.bottom = `${root.offsetHeight - (calm.on ? Math.min(floor, menu.offsetTop - 52) : floor) + 10}px`;
+      // Where the chat stands in the tip's way (an upright phone, or a small window), the tip goes above the chat.
+      if (!tips.el.hidden) {
+        const tip = tips.el.getBoundingClientRect(), box = yak.offsetHeight ? yak.getBoundingClientRect() : null;
+        const under = box && box.left < tip.right && box.right > tip.left;
+        const floor = under ? Math.min(menu.offsetTop, yak.offsetTop) : menu.offsetTop;
+        tips.el.style.bottom = `${root.offsetHeight - (calm.on ? Math.min(floor, menu.offsetTop - 52) : floor) + 10}px`;
+      }
     }
     const osig = [watched, running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), left.signature(s), s.week, beforeFirstProduct(s), picked()?.join(), deskOffer(s), peopleOpen()].join('|');
     if (osig !== officeSig) {

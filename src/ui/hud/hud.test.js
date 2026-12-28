@@ -120,6 +120,12 @@ describe('what the screen shows yet', () => {
     expect(arrived(s)).toMatchObject({ ik: true, debt: true });
   });
 
+  it('brings the chat in with its first message, before anything has shipped', () => {
+    const s = createGame({ seed: 3 });
+    s.chatLog.push({ id: 'm1', week: 1, channel: 'general', from: 'Jules', text: 'Morning.' });
+    expect(arrived(s)).toMatchObject({ income: false, brand: false, chat: true });
+  });
+
   it('holds the risk meters back on a start founded with Ops open', () => {
     expect(arrived(createGame({ seed: 3, eraMode: 'web2', startEra: 'web2' }))).toMatchObject({ ik: false, debt: false });
   });

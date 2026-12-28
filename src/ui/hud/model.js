@@ -54,8 +54,8 @@ export function menuHidden(s, id, rows = []) {
 // Messy code this high is worth a meter before anything has broken.
 const DEBT_SHOWN = 20;
 
-// Which parts of the screen are worth showing yet: income, brand and the chat once something has shipped,
-// know-how and messy code once something has broken or either is in a bad way.
+// Which parts of the screen are worth showing yet: income and brand once something has shipped, the chat once
+// it has something to say, know-how and messy code once something has broken or either is in a bad way.
 export function arrived(s) {
   const shipped = s.stats?.launches !== 0 || (s.products?.length ?? 0) > 0;
   // By what has happened, not by whether Ops is open: most starts are founded with it.
@@ -63,7 +63,7 @@ export function arrived(s) {
   return {
     income: shipped,
     brand: shipped,
-    chat: shipped || openPrompts(s).length > 0,
+    chat: shipped || (s.chatLog?.length ?? 0) > 0 || openPrompts(s).length > 0,
     ik: broke || s.institutionalKnowledge < B.debtLowIkThreshold,
     debt: broke || s.comprehensionDebt >= DEBT_SHOWN,
   };
