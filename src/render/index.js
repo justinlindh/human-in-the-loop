@@ -43,6 +43,7 @@ import { createPortraits } from './portraits.js';
 import { createInterviewFeeds } from './interview-feed.js';
 import { advisorPerson } from './advisors.js';
 import { createRival } from './rival.js';
+import { createCompanySign } from './company-sign.js';
 import { createAgents } from './agents.js';
 import { nocLook, paintNoc } from './noc.js';
 
@@ -153,6 +154,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   let staff = null;
   let build = null;
   let rival = null;
+  let companySign = null;
   let agents = null;
   const labelLayer = new THREE.Group();
   labelLayer.name = 'labels';
@@ -191,6 +193,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     staff = createStaffSync({ office, parent: scene, labels: floating, fx, loose, rig, agentScreen: (id) => agents.deskScreen(id), caricature: (p) => portraits.caricature(p), setDim: (k) => { partyDim = k; }, setAccent: (...a) => lighting.setAccent(...a), setPictureLight: (a, b, i) => lighting.setPictureLight(a, b, i), setBeam: (...a) => lighting.setBeam(...a), getProps: () => props, low: () => q === 'low' });
     build = createBuild({ office, getCamera: () => rig.camera, canvas, hint: (q) => staff?.perks.playHint(q) ?? null, markers: () => staff?.perks.markers ?? [] });
     rival = createRival({ office, wallProps: () => office.hungSpans() });
+    companySign = createCompanySign({ office });
     Promise.all([loadModels(), loadSurfaces(), loadEmotes(), rigLoaded]).then(() => { ready = true; });
   }
   const applyDebugCamera = () => {
@@ -419,6 +422,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     else if (!whole && changed.some((c) => c.isNew && kindOf(c.obj.userData.itemId) === 'desk')) assembly.add(office.samples(['desk']), true);
     if (!stageJustBuilt) for (const c of changed) if (whole || !assembly.start(c.obj, kindOf(c.obj.userData.itemId), () => office.unmerged(c.id))) fx.pop(c.obj);
     if (swoopIn && swoops.move()) moveWave.begin(rig.yaw, new Set(state.staff.map((s) => s.deskId)));
+    // Before what stories hang on the walls, which goes beside it.
+    companySign?.sync(state);
     // What a question puts on stage goes up with its card (ransomware takes over every screen).
     props?.sync(alarmHold() ? { ...state, pendingDecision: null } : state);
     // Placement validity depends on cash, the week, and what is placed; recheck when any changes.
@@ -590,6 +595,10 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     // on a screen without the HUD gives the office its room too. The view glides there, or cuts with
     // `instant` or under reduced motion. Both stay until the next call.
     setViewInset(strips, { instant = false, hud = true } = {}) { rig.setInset(strips, { hud, instant: instant || !!lessMotion?.matches }); },
+    // What the company's sign says while it is still being chosen: { name, color, motto }, on every change.
+    // It holds for the state on screen, and is dropped when another one arrives.
+    setCompanySign(sign) { companySign?.preview(sign); },
+    get companySign() { return companySign; },
     // A quarter turn of the view, as Q (-1) and E (+1) do; yawStep says which view it turns to (0 to 3).
     rotateView(dir) { rig.rotate(dir); },
     get yawStep() { return rig.yawStep; },
@@ -728,6 +737,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       swoops.dispose();
       loops.dispose();
       staff?.officeGrowth.dispose();
+      companySign?.dispose();
       rig.dispose();
       post.dispose();
       renderer.dispose();
