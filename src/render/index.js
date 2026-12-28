@@ -173,8 +173,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   const standingAt = (id) => (staff?.charOf(id)?.root.visible ? staff.positionOf(id) : null);
   let ready = false;
   let currentWardrobe = null;
-  let companyColor = null;
-  const portraits = createPortraits({ ready: () => ready, lowQuality: () => q === 'low', wardrobe: () => currentWardrobe, dressed: (person) => inCompanyColor(person, companyColor) });
+  let employer = null;
+  const portraits = createPortraits({ ready: () => ready, lowQuality: () => q === 'low', wardrobe: () => currentWardrobe, dressed: (person) => inCompanyColor(person, employer) });
   const feeds = createInterviewFeeds({ ready: () => ready, lowQuality: () => q === 'low', wardrobe: () => currentWardrobe });
   let firstStage = true;
   if (debugBuild) {
@@ -380,7 +380,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     if (state && !boomboxReady(state)) return;
     if (state && !ambitionReady(state)) return;
     currentWardrobe = state ? wardrobeEra(state) : null;
-    companyColor = state?.founding?.logoColor ?? null;
+    employer = state;
     if (!office || !ready || !state) return;
     // Before any build: it also decides whether era art is on for this company.
     const artEra = syncEraArt(state);

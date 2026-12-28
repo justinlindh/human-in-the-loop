@@ -267,7 +267,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     traceLine(r.id, what, { from: tempLabel(old), to: tempLabel(v), by });
   }
 
-  const characterOf = (s) => createCharacter(inCompanyColor(s, lastState?.founding?.logoColor).appearance, ROLE_COLORS[s.role], { role: s.role, seed: s.id, voice: s.voice?.set, wardrobe: wardrobeEra(lastState) });
+  const characterOf = (s) => createCharacter(inCompanyColor(s, lastState).appearance, ROLE_COLORS[s.role], { role: s.role, seed: s.id, voice: s.voice?.set, wardrobe: wardrobeEra(lastState) });
   function makeRec(s) {
     const char = characterOf(s);
     if (!charShadows) char.setShadows(false);
