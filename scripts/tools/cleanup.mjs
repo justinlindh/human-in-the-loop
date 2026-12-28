@@ -16,6 +16,7 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSy
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cutoff, workedHours } from './work-clock.mjs';
 
 const USAGE = 'usage: node scripts/tools/cleanup.mjs [--apply] [--days 14] [--scratch-hours 24] [--cache-gb 3] [--repo <checkout>] [--cache <dir>]';
 const DAY = 86400e3;
@@ -248,6 +249,31 @@ function openPrs(repo) {
   } catch { return null; }
 }
 
+// The commits whose main guard logs are still wanted: every one an open release-red issue names, and
+// the one the newest release run judged. Null when the issues cannot be listed.
+function releaseCommits(repo, cache) {
+  let issues;
+  try {
+    const out = execFileSync(process.env.GH || 'gh', ['issue', 'list', '--label', 'release-red', '--state', 'open', '--limit', '100', '--json', 'title,body,comments'], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000 });
+    issues = JSON.parse(out);
+  } catch { return null; }
+  const text = issues.flatMap((i) => [i.title, i.body, ...(i.comments ?? []).map((c) => c.body)]).join('\n');
+  // release.sh keeps one <sha>.tsv per commit it runs on, and appends to it.
+  const state = process.env.HITL_RELEASE_STATE || join(cache, 'release');
+  let runs = [];
+  try { runs = readdirSync(state).filter((n) => n.endsWith('.tsv')); } catch { /* no release run yet */ }
+  const last = runs.sort((a, b) => newest(join(state, b)) - newest(join(state, a)))[0];
+  return [...(text.match(/\b[0-9a-f]{7,40}\b/g) ?? []), ...(last ? [last.slice(0, -4)] : [])];
+}
+
+// Whether a main-guard entry, named <short sha>-steps, <short sha>.<kind> or <word>-<short sha>, belongs
+// to one of them.
+function ofCommit(path, commits) {
+  if (basename(dirname(path)) !== 'main-guard') return false;
+  const sha = /^(?:[a-z]+-)?([0-9a-f]{7,40})(?=[.-]|$)/.exec(basename(path))?.[1];
+  return !!sha && commits.some((c) => c.startsWith(sha) || sha.startsWith(c));
+}
+
 // Cache entries that are logs, reports or can be rebuilt. Clones and state files are left out.
 function cacheEntries(cache) {
   const list = (dir, keep = () => true) => { try { return readdirSync(join(cache, dir)).filter(keep).map((n) => join(cache, dir, n)); } catch { return []; } };
@@ -271,13 +297,18 @@ export function cleanup(o) {
   let removed = 0, failed = 0, stuck = 0;
   const fetched = tryGit(repo, 'fetch', '-q', '--prune', 'origin') !== null;
   const prs = openPrs(repo);
-  const blind = !fetched ? 'origin cannot be fetched' : prs === null ? 'the open PRs cannot be listed (gh)' : null;
+  const released = releaseCommits(repo, cache);
+  const blind = !fetched ? 'origin cannot be fetched' : prs === null ? 'the open PRs cannot be listed (gh)'
+    : released === null ? 'the open release-red issues cannot be listed (gh)' : null;
   const apply = o.apply && !blind;
   const inUse = pathsInUse();
   const all = worktrees(repo);
   const main = real(all[0].path);
   const kept = keeper(main, main, cache);
   const scratch = join(cache, 'tmp');
+  // Scratch ages only in hours the team worked (work-clock.mjs).
+  const scratchSince = cutoff(workedHours({ repo: main, cache, now }), o.scratchHours, now);
+  const scratchAge = `${o.scratchHours} working hour(s)`;
   const origin = tryGit(repo, 'remote', 'get-url', 'origin');
   const verb = apply ? 'removed' : 'would remove';
   const drop = (label, what, act, folder = false) => {
@@ -299,11 +330,11 @@ export function cleanup(o) {
     const path = real(w.path);
     if (kept(path)) continue;
     if (w.gone || !existsSync(path)) { say(`  ${w.path}: directory already gone, its record is pruned`); continue; }
-    const age = inside(path, scratch) ? o.scratchHours / 24 : o.days;
-    const since = now - age * DAY;
+    const isScratch = inside(path, scratch);
+    const since = isScratch ? scratchSince : now - o.days * DAY;
     let reason = w.locked ? 'locked' : inUse(path) ? 'in use' : unsafe(path, origin)
       ?? (kept.sibling(path) && tryGit(path, 'merge-base', '--is-ancestor', 'HEAD', 'origin/main') === null ? "a lane's sibling, not merged into main" : null)
-      ?? (w.branch && prs?.has(w.branch) ? `open PR for ${w.branch}` : touched(path, since) > since ? `changed in the last ${age} day(s)` : null);
+      ?? (w.branch && prs?.has(w.branch) ? `open PR for ${w.branch}` : touched(path, since) > since ? `changed in the last ${isScratch ? scratchAge : `${o.days} day(s)`}` : null);
     if (!reason) {
       const held = checkouts(path).find((d) => d !== path && !gone.has(d));
       if (held) reason = `holds another checkout, ${held}`;
@@ -359,12 +390,12 @@ export function cleanup(o) {
   say('\nScratch left by finished jobs');
   let entries = [];
   try { entries = readdirSync(scratch); } catch { /* none */ }
-  const stale = now - o.scratchHours * 3600e3;
+  if (!scratchSince) say(`  nothing is ${scratchAge} old: the team has not worked that long since it last stopped, or its work history cannot be read`);
   const registered = all.map((w) => real(w.path));
   for (const name of entries.sort()) {
     const path = join(scratch, name);
     // Agent session directories are tmp-clean.sh's.
-    if (name.startsWith('claude-') || newest(path, stale) > stale || inUse(path)) continue;
+    if (name.startsWith('claude-') || newest(path, scratchSince) > scratchSince || inUse(path)) continue;
     // A registered worktree is judged above; an entry holding one that stays, stays.
     if (registered.some((w) => inside(w, path) && !(gone.has(w)))) continue;
     if (registered.includes(path)) continue;
@@ -382,6 +413,7 @@ export function cleanup(o) {
     if (total <= o.cacheGb * 1e9) break;
     // A running job's entries are recent or open; a record under SMALL frees nothing worth its use.
     if (e.bytes < SMALL || e.at > now - DAY || inUse(e.path) || checkouts(e.path).length) continue;
+    if (ofCommit(e.path, released ?? [])) { say(`  kept ${e.path}: logs of a blocked or the newest release`); continue; }
     if (foreign(e.path)) { say(`  kept ${e.path}: not from this repo (it holds read-only folders)`); continue; }
     total -= e.bytes;
     drop(mb(e.bytes), e.path, () => rmSync(e.path, { recursive: true, force: true }), true);
