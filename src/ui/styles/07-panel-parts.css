@@ -127,4 +127,8 @@
 .hitl .staffup .suchip.on { background: var(--held); color: var(--ink); }
 .hitl .staffup .sulist { height: min(22em, 46vh); max-height: none; overflow-y: auto; }
 .hitl .staffup .sufrom { margin-left: auto; white-space: nowrap; }
+.hitl .startwork .sulist { height: auto; max-height: min(19em, 40vh); }
+.hitl .startwork .swwhy { font-weight: 600; }
+.hitl .startwork .swfoot { align-items: center; position: sticky; bottom: -0.8em; padding: 0.4em 0; background: var(--paper); }
+.hitl .startwork .swsum { display: flex; flex-direction: column; gap: 0.15em; min-width: 12em; }
 .hitl .staffup .sumaint { background: #fff4dc; color: var(--ink); border: 0.12em solid var(--warn); border-radius: 0.6em; padding: 0.3em 0.6em; font-weight: 600; }

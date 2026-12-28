@@ -17,6 +17,7 @@ import { PURPOSE_INFO } from '../../data/purpose.js';
 import { deskCapacity } from '../../sim/office.js';
 import { brokenTime } from '../../sim/products.js';
 import { ownerLine } from './yourProducts.js';
+import { openStartWork } from './startWork.js';
 import { debtReadout, fmtRate } from '../debtFlow.js';
 import { inventoryView, hasInventory } from './inventory.js';
 import { stockLine } from './boxedOrder.js';
@@ -259,7 +260,7 @@ export function reportsPanel(ctx, arg) {
             h('button.btn.small.newonly.whatshurts', { type: 'button', onclick: () => ctx.productPage?.open(p.id) }, 'What is costing it'),
             (!s.unlocks || s.unlocks.marketing != null) && canPromote(s) ? h('button.btn.small.promote.newonly', { type: 'button', onclick: () => ctx.open('marketing', { productId: p.id }) }, 'Promote') : null,
             updating.has(p.id) ? h('span.pill.good', { text: 'Updating...' })
-              : h('button.btn.small.blue', { onclick: () => { if (ctx.act({ type: 'startProject', kind: 'update', productId: p.id }).ok) ctx.sfx('confirm'); } }, icon('update', { size: 12 }), ' Update'),
+              : h('button.btn.small.blue', { onclick: () => openStartWork(ctx, { kind: 'update', productId: p.id }) }, icon('update', { size: 12 }), ' Update'),
             confirmButton('Kill', 'Really kill?', 'small.danger', () => ctx.act({ type: 'killProduct', productId: p.id }))));
       });
       return [
