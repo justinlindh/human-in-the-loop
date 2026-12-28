@@ -9,7 +9,8 @@
 // model answered in an agent session of this checkout or one beside it; prompts a limit refused do not
 // count, nor does a job that runs while no model answers. The hours seen are kept in
 // $HITL_WORK_HOURS (default ~/.cache/hitl-ci/work-hours). Sessions are read from
-// $HITL_WORK_TRANSCRIPTS (default ~/.claude/projects).
+// $HITL_WORK_TRANSCRIPTS (default ~/.claude/projects). <hours> is a number above 0; anything else
+// prints 0 and exits 2, so a caller with a blank variable deletes nothing.
 import { execFileSync } from 'node:child_process';
 import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -106,7 +107,9 @@ export function cutoff(seen, age, now = Date.now()) {
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const [cmd, age, flag, repo] = process.argv.slice(2);
-  if (cmd !== 'cutoff' || !(Number(age) >= 0) || age === '' || (flag !== undefined && (flag !== '--repo' || !repo))) {
+  // Number(' ') is 0, so only digits pass, and a refusal still prints the 0 that deletes nothing.
+  if (cmd !== 'cutoff' || !/^\d+(\.\d+)?$/.test(age ?? '') || !(Number(age) > 0) || (flag !== undefined && (flag !== '--repo' || !repo))) {
+    console.log(0);
     console.error('usage: node scripts/tools/work-clock.mjs cutoff <hours> [--repo <checkout>]');
     process.exit(2);
   }

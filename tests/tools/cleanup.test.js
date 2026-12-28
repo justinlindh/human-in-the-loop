@@ -185,6 +185,30 @@ describe('cleanup', () => {
     for (const path of [newer, recent, clone, record, kept]) expect(existsSync(path), `${path}\n${r.stdout}`).toBe(true);
   });
 
+  it('keeps the guard logs of a commit a release-red issue names and of the newest release run', () => {
+    const [titled, commented, latest, earlier, other] = ['aaaaaaa', 'bbbbbbb', 'ccccccc', 'ddddddd', 'eeeeeee'];
+    const issue = { title: `release blocked at ${titled}1: test:full`, body: '', comments: [{ body: `failed on \`${commented}2\`` }] };
+    writeFileSync(gh, `#!/bin/sh\n[ "$1" = issue ] && echo '${JSON.stringify([issue]).replaceAll('`', '')}' && exit\necho '[]'\n`);
+    file(join(cache, 'release', `${earlier}${'0'.repeat(33)}.tsv`), 10, 5);
+    file(join(cache, 'release', `${latest}${'0'.repeat(33)}.tsv`), 10, 3);
+    const logs = (sha) => [`${sha}-steps`, `strict-${sha}`].map((n) => join(cache, 'main-guard', n));
+    for (const sha of [titled, commented, latest, earlier, other]) for (const dir of logs(sha)) { file(join(dir, 'test.log'), 2e6, 9); age(dir, 9); }
+    const r = run('--apply', '--cache-gb', '0');
+    expect(r.status, r.stderr).toBe(0);
+    for (const sha of [titled, commented, latest]) for (const dir of logs(sha)) expect(existsSync(dir), `${dir}\n${r.stdout}`).toBe(true);
+    for (const sha of [earlier, other]) for (const dir of logs(sha)) expect(existsSync(dir), `${dir}\n${r.stdout}`).toBe(false);
+  });
+
+  it('removes nothing when the release-red issues cannot be listed', () => {
+    const s = scene();
+    writeFileSync(gh, '#!/bin/sh\n[ "$1" = issue ] && exit 1\necho \'[]\'\n');
+    const r = run('--apply');
+    expect(r.status).toBe(1);
+    expect(r.stdout).toContain('release-red issues cannot be listed');
+    expect(existsSync(s.done)).toBe(true);
+    expect(existsSync(s.finished)).toBe(true);
+  });
+
   it('leaves a large cache entry holding a read-only folder', () => {
     const entry = join(cache, 'gates', 'theirs'), locked = join(entry, 'locked');
     file(join(entry, 'log'), 2e6, 9);
@@ -423,6 +447,15 @@ describe('cleanup', () => {
   it('refuses a bad argument', () => {
     const r = run('--aply');
     expect(r.status).toBe(2);
+    expect(r.stderr).toContain('usage:');
+  });
+
+  // A caller passes the age from a variable and deletes what is older than the printed time.
+  it.each(['', ' ', '0', '-1', 'soon', '1e3', 'Infinity', undefined])('work-clock prints 0 and exits 2 for the age %j', (value) => {
+    const args = [resolve(__dirname, '../../scripts/tools/work-clock.mjs'), 'cutoff', ...(value === undefined ? [] : [value])];
+    const r = spawnSync(process.execPath, args, { encoding: 'utf8', env: { ...process.env, HITL_WORK_TRANSCRIPTS: at('sessions'), HITL_WORK_HOURS: at('work-hours') } });
+    expect(r.status, r.stdout).toBe(2);
+    expect(r.stdout).toBe('0\n');
     expect(r.stderr).toContain('usage:');
   });
 });

@@ -249,6 +249,31 @@ function openPrs(repo) {
   } catch { return null; }
 }
 
+// The commits whose main guard logs are still wanted: every one an open release-red issue names, and
+// the one the newest release run judged. Null when the issues cannot be listed.
+function releaseCommits(repo, cache) {
+  let issues;
+  try {
+    const out = execFileSync(process.env.GH || 'gh', ['issue', 'list', '--label', 'release-red', '--state', 'open', '--limit', '100', '--json', 'title,body,comments'], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000 });
+    issues = JSON.parse(out);
+  } catch { return null; }
+  const text = issues.flatMap((i) => [i.title, i.body, ...(i.comments ?? []).map((c) => c.body)]).join('\n');
+  // release.sh keeps one <sha>.tsv per commit it runs on, and appends to it.
+  const state = process.env.HITL_RELEASE_STATE || join(cache, 'release');
+  let runs = [];
+  try { runs = readdirSync(state).filter((n) => n.endsWith('.tsv')); } catch { /* no release run yet */ }
+  const last = runs.sort((a, b) => newest(join(state, b)) - newest(join(state, a)))[0];
+  return [...(text.match(/\b[0-9a-f]{7,40}\b/g) ?? []), ...(last ? [last.slice(0, -4)] : [])];
+}
+
+// Whether a main-guard entry, named <short sha>-steps, <short sha>.<kind> or <word>-<short sha>, belongs
+// to one of them.
+function ofCommit(path, commits) {
+  if (basename(dirname(path)) !== 'main-guard') return false;
+  const sha = /^(?:[a-z]+-)?([0-9a-f]{7,40})(?=[.-]|$)/.exec(basename(path))?.[1];
+  return !!sha && commits.some((c) => c.startsWith(sha) || sha.startsWith(c));
+}
+
 // Cache entries that are logs, reports or can be rebuilt. Clones and state files are left out.
 function cacheEntries(cache) {
   const list = (dir, keep = () => true) => { try { return readdirSync(join(cache, dir)).filter(keep).map((n) => join(cache, dir, n)); } catch { return []; } };
@@ -272,7 +297,9 @@ export function cleanup(o) {
   let removed = 0, failed = 0, stuck = 0;
   const fetched = tryGit(repo, 'fetch', '-q', '--prune', 'origin') !== null;
   const prs = openPrs(repo);
-  const blind = !fetched ? 'origin cannot be fetched' : prs === null ? 'the open PRs cannot be listed (gh)' : null;
+  const released = releaseCommits(repo, cache);
+  const blind = !fetched ? 'origin cannot be fetched' : prs === null ? 'the open PRs cannot be listed (gh)'
+    : released === null ? 'the open release-red issues cannot be listed (gh)' : null;
   const apply = o.apply && !blind;
   const inUse = pathsInUse();
   const all = worktrees(repo);
@@ -386,6 +413,7 @@ export function cleanup(o) {
     if (total <= o.cacheGb * 1e9) break;
     // A running job's entries are recent or open; a record under SMALL frees nothing worth its use.
     if (e.bytes < SMALL || e.at > now - DAY || inUse(e.path) || checkouts(e.path).length) continue;
+    if (ofCommit(e.path, released ?? [])) { say(`  kept ${e.path}: logs of a blocked or the newest release`); continue; }
     if (foreign(e.path)) { say(`  kept ${e.path}: not from this repo (it holds read-only folders)`); continue; }
     total -= e.bytes;
     drop(mb(e.bytes), e.path, () => rmSync(e.path, { recursive: true, force: true }), true);
