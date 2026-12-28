@@ -217,7 +217,6 @@ if [ "$verdict" = pass ]; then
     echo "release: dry run: would set release-gate and dispatch release.yml for $short"
     dispatch true; rc=$?
     [ $rc -eq 0 ] && echo "release: the workflow's dry run finished (${run_url:-no url}); it names the next version" || echo "release: the workflow's dry run did not finish cleanly (exit $rc)" >&2
-    warm
     exit $rc
   fi
   gh api "repos/$slug/statuses/$sha" -f state=success -f context=release-gate -f description="The whole suite passed in ${secs}s" >/dev/null \
