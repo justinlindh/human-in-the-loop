@@ -28,7 +28,7 @@ import { testWork, testWait } from '../firstTest.js';
 export const STAT_INFO = STATS.map((s) => ({ id: s.id, name: s.product, color: s.color, icon: s.icon }));
 
 export function buildPanel(ctx, arg) {
-  let tab = arg?.projectId || arg?.productId ? 'projects' : 'new';
+  let tab = arg?.tab ?? (arg?.projectId || arg?.productId ? 'projects' : 'new');
   const form = { name: suggestName(null, ctx.getState().era.id, ctx.getState().seed), category: null, angle: null, model: 'chatgbt', size: 'small', team: null, audience: null };
   let getPlan = null; // the team picker's plan for confirming: squads to post and people to assign
   // A starter preset: fields plus the founders as the team.
