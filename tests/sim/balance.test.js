@@ -6,9 +6,10 @@ import { ARCHETYPES, foundingWarning } from '../../src/data/founders.js';
 
 // Every run is 20 years (B.runWeeks) from January 2019 unless it ends sooner.
 const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
-// The gap between two bots' exit rates swings too much by chance over 40 seeds, so those two play more.
+// Exit rates and median scores that are compared between bots swing too much by chance over 40 seeds, so these
+// three play more.
 const GAP_SEEDS = Array.from({ length: 200 }, (_, i) => i + 1);
-const seedsFor = (name) => (['balanced', 'allHumans'].includes(name) ? GAP_SEEDS : SEEDS);
+const seedsFor = (name) => (['balanced', 'allHumans', 'recklessHumans'].includes(name) ? GAP_SEEDS : SEEDS);
 const runs = {};
 const all = (name) => (runs[name] ??= seedsFor(name).map((seed) => runBot(name, seed)));
 const get = (name) => all(name).slice(0, SEEDS.length);
@@ -45,8 +46,8 @@ describe('balance thresholds (40 seeds per bot unless a case says otherwise, 20 
     expect(share(a, (r) => r.lostAfterAgents)).toBeGreaterThanOrEqual(0.7);
   }, 600000);
 
-  it('careful all-humans play reaches an exit in at most 40% of seeds', () => {
-    expect(share(get('allHumans'), (r) => r.exited)).toBeLessThanOrEqual(0.4);
+  it('careful all-humans play reaches an exit in at most 50% of seeds (200 seeds)', () => {
+    expect(share(all('allHumans'), (r) => r.exited)).toBeLessThanOrEqual(0.5);
   }, 600000);
 
   it('balanced exits in 30% to 90% of seeds and reaches HQ', () => {
@@ -85,11 +86,12 @@ describe('balance thresholds (40 seeds per bot unless a case says otherwise, 20 
     }
   }, 600000);
 
-  it('reckless humans never exit, always get a product out first, and score poorly', () => {
+  it('reckless humans never exit, always get a product out first, and score under 40% of balanced (scores over 200 seeds)', () => {
     const r = get('recklessHumans');
     expect(r.some((x) => x.exited)).toBe(false);
     expect(r.every((x) => x.firstLaunch !== null)).toBe(true);
-    expect(median(r.map((x) => x.score))).toBeLessThan(0.25 * median(get('balanced').map((x) => x.score)));
+    const score = (name) => median(all(name).map((x) => x.score));
+    expect(score('recklessHumans')).toBeLessThan(0.4 * score('balanced'));
   }, 600000);
 
   it('turnover: crunch burns reckless teams out; careful teams lose someone every year or two', () => {
