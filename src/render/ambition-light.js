@@ -54,12 +54,23 @@ export function createLightScene({ parent, setDim = () => {}, setBeam = () => {}
 
   // Where something stands round the tower, for the beam.
   const round = (run, p) => { const x = p.x - run.at.x, z = p.z - run.at.z; return { a: wrap(atan2(x, z) - run.yaw) * run.flip, r: hypot(x, z) }; };
-  function start(run) {
-    lamp = run.parts.lamp ?? null;
+  // The beam and the note are drawn for the first time while they walk over, too small to see: the first time takes a
+  // while.
+  function prepare(run) {
     beam ??= createBeam();
     note ??= createNote();
     beam.root.name = 'ambition_beam'; note.root.name = 'ambition_note';
     parent.add(beam.root, note.root);
+    for (const { root } of [beam, note]) {
+      root.visible = true; root.frustumCulled = false;
+      root.scale.setScalar(0.001);
+      root.position.set(run.at.x, 0.5, run.at.z);
+    }
+  }
+  function start(run) {
+    lamp = run.parts.lamp ?? null;
+    prepare(run);
+    beam.root.scale.setScalar(1);
     beam.root.visible = note.root.visible = false;
     back = null;
     const star = round(run, run.star.pos);
@@ -151,7 +162,7 @@ export function createLightScene({ parent, setDim = () => {}, setBeam = () => {}
     lamp = null;
   }
   return {
-    id: 'trust', beats: BEATS, places: TRUST_PLACES, start, step, posed, settle, end,
+    id: 'trust', beats: BEATS, places: TRUST_PLACES, prepare, start, step, posed, settle, end,
     dispose() { end(); beam?.dispose(); note?.dispose(); beam = note = null; },
     hits: [],
     // Checks: the whole piece, and the note.
