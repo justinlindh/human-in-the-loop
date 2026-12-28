@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { wideView } from './wide-view.js';
-import { ROCKET_SHOT as ROCKET, TREE_SHOT as TREE } from './ambition-beats.js';
+import { ROCKET_SHOT as ROCKET, HEART_SHOT as HEART, HEART_SPOTS, TREE_SHOT as TREE } from './ambition-beats.js';
 
 // The swoop: for a few big moments the camera leaves the overhead view, flies in close and low, and
 // comes back to exactly the view the player had. This is the camera and its shots; swoops.js decides
@@ -565,22 +565,66 @@ export function alarmShot({ stars, yaw, ok = () => true, fly = () => true }) {
   }
   return null;
 }
-// The closing scene of what the company is for (ambition-beats.js has its times). For the rocket: the two at
-// the button, the press, then low at the rocket's foot, and out until it and everybody round it stand in the
-// upper two thirds of the picture, where the camera stays and drifts.
-const AIMS = [0.05, -0.15, -0.3, -0.45], EDGE = 0.72, STAR_HEAD = 0.29, UPRIGHT_AIM = 0.6;   // UPRIGHT_AIM: metres to the prop's side; EDGE: of the way from the middle of a wide picture to its side; STAR_HEAD: metres, hair and all
-// at: the piece's middle; strip: where its cable starts, on the floor; yaw, flip and layout: ambition-scene.js's
-// arrange(); ok(pos, target) as in againShot. -> { keys, tidy } or null; tidy: 2 where nothing tall stands
-// in the side of any picture, 1 where nothing does in the last one, else 0.
-export function rocketShot({ at: c, strip, yaw, flip = 1, layout: { star, prop }, ok = () => true, fly = () => true }) {
+// The closing scenes of what the company is for (ambition-beats.js has their times) start at the star and end
+// far enough out that the piece and everybody round it stand in the upper two thirds of the picture, where
+// the camera stays and drifts. What their shots share:
+//   at(side, deep, y)   a place in the scene's layout (ambition-scene.js), in the room
+//   open(p, q, fov)     nothing beside the lens either, where it would fill a side of the picture
+//   free(id, keys, a, b)   whether the way from a to b is clear. Many shots share a stretch of it, and each is
+//                       tested once. The keys before and after a stretch bend it a little, so a shot whose
+//                       stretches are all clear is tested once more as a whole.
+//   ends(T, see, how)   every last picture there is room for that sees the places in `see`, the best first:
+//                       { tidy, id, wide, settle, tail }, the last three keys for the times T. From as far as
+//                       there is room for, with a wider lens the nearer it has to be, and moved over to where
+//                       nothing tall stands in the side of it. how: LAST, or what a scene has otherwise:
+//                       from [[metres away, fov]], over [metres to the star's side, the best first], eye its
+//                       height, aim { side, y } what it looks at and upright the side a window taller than it
+//                       is wide has in its middle, `across` metres of it either way (else as wide as the
+//                       lens goes), drift how far it goes on, low: whether what is only waist high counts as
+//                       tall, sill: how far below that window's middle the floor a metre before the piece is,
+//                       as a share of half its height (else it looks at the aim's own height)
+// Shots take: at, the piece's middle; yaw, flip and layout, ambition-scene.js's arrange(); ok(pos, target) as
+// in againShot. -> { keys, tidy } or null; tidy: 2 where nothing tall stands in the side of any picture, 1
+// where nothing does in the last one, else 0.
+const LAST = { from: [[5.2, 45], [4.6, 50], [4, 56], [3.5, 62]], over: [0, 0.5, 0.9, -0.5], eye: 1.5, aim: { side: 0.15, y: 0.72 }, upright: 0.6, across: null, drift: 0.9, low: false, sill: null };
+const WAIST = 0.7;           // metres
+const TALLEST = 1.2;         // the most of a window taller than it is wide that a lens may show, as lensHalf has it
+function closing({ at: c, yaw, flip = 1, ok, fly }) {
   const at = (side, deep, y) => [c.x + sin(yaw) * deep + cos(yaw) * side * flip, y, c.z + cos(yaw) * deep - sin(yaw) * side * flip];
+  const open = (p, q, fov, y = p[1]) => [-1, 1].every((s) => {
+    const x = q[0] - p[0], z = q[2] - p[2], k = s * 1.3 * Math.tan((fov * PI) / 360);
+    return ok(p, [q[0] + z * k, y, q[2] - x * k]);
+  });
+  const known = new Map(), free = (id, keys, from, to) => {
+    if (!known.has(id)) known.set(id, fly(keys, from, to));
+    return known.get(id);
+  };
+  function* ends(T, see, how = {}) {
+    const { from, over: overs, eye, aim, upright, across, drift, low, sill } = { ...LAST, ...how };
+    for (const tidy of [2, 1, 0]) for (const [far, fov] of from) for (const over of tidy ? overs : overs.slice(0, 1)) {
+      const on = over < 0 ? -drift : drift, turn = (over - overs[0]) * 0.7;
+      const wide = at(over, far, eye), end = at(over + on, far * 0.98, eye + 0.15), all = at(aim.side + turn, 0, aim.y);
+      if (![wide, end].every((p) => see.every((q) => ok(p, q)))) continue;
+      if (tidy && ![wide, end].every((p) => open(p, all, fov) && (!low || open(p, all, fov, WAIST)))) continue;
+      // The drift is tested as if it took a second: it is slow, and nearly straight.
+      // A window taller than it is wide has the star's side in its middle, so what happens there is not cut off.
+      const tall = at(upright + turn, 0, aim.y), lens = (aspect) => (across ? Math.min(TALLEST, across / (far * aspect)) : lensHalf(fov, aspect));
+      // The aim that has the floor before the piece `sill` below the middle, in a window that shows `lens` to its top.
+      const aimed = (pos, k) => (sill == null ? tall : [tall[0], pos[1] + hypot(tall[0] - pos[0], tall[2] - pos[2]) * tan(Math.atan(sill * k) - Math.atan(pos[1] / (far - 1))), tall[2]]);
+      const last = (pos) => ({ pos, look: all, fov, view: (aspect) => (aspect < 1 ? { pos, look: aimed(pos, lens(aspect)), fov: (Math.atan(lens(aspect)) * 360) / PI } : null) });
+      const id = `${far} ${over}`, tail = { t: T.seconds, ...last(end) };
+      if (free(`drift ${id}`, [{ ...tail, t: 0, pos: wide }, { ...tail, t: 1 }], 0, 1)) yield { tidy, id, wide: { t: T.wide, ...last(wide) }, settle: { t: T.settle, ...last(at(over + on / 15, far, eye + 0.01)) }, tail };
+    }
+  }
+  return { at, open, free, ends };
+}
+// The rocket: the two at the button, the press, then low at the rocket's foot, and out. strip: where its cable
+// starts, on the floor.
+const AIMS = [0.05, -0.15, -0.3, -0.45], EDGE = 0.72, STAR_HEAD = 0.29;   // EDGE: of the way from the middle of a wide picture to its side; STAR_HEAD: metres, hair and all
+export function rocketShot({ at: c, strip, yaw, flip, layout: { star, prop }, ok = () => true, fly = () => true }) {
+  const { at, open, free, ends } = closing({ at: c, yaw, flip, ok, fly });
   const mid = (star.side + prop.side) / 2, two = at(mid, star.deep, 0.74), button = at(mid + 0.02, star.deep, 0.66);
   const nose = at(0.05, 0, 1.3), pull = [(strip.x + c.x) / 2, 0.5, (strip.z + c.z) / 2];
-  // Nothing beside the lens either, where it would fill a side of the picture.
-  const open = (p, q, fov) => [-1, 1].every((s) => {
-    const x = q[0] - p[0], z = q[2] - p[2], k = s * 1.3 * Math.tan((fov * PI) / 360);
-    return ok(p, [q[0] + z * k, p[1], q[2] - x * k]);
-  });
   // The low pictures look past the star's shoulder, and turn away from them until their head is at the very
   // edge: the first of AIMS (metres to the rocket's other side) that does it, or the last.
   const head = at(star.side, star.deep, 0), aside = (p, q, fov) => {
@@ -589,24 +633,7 @@ export function rocketShot({ at: c, strip, yaw, flip = 1, layout: { star, prop }
     return off > Math.atan((EDGE * half(fov) * 16) / 9);
   };
   const past = (p, fov, look) => look(AIMS.find((s) => aside(p, look(s), fov)) ?? AIMS.at(-1));
-  // Many shots share a stretch of the way, and each is tested once. The keys before and after a stretch
-  // bend it a little, so a shot whose stretches are all clear is tested once more as a whole.
-  const known = new Map(), free = (id, keys, from, to) => {
-    if (!known.has(id)) known.set(id, fly(keys, from, to));
-    return known.get(id);
-  };
-  // The last picture from as far as there is room for, with a wider lens the nearer it has to be, and moved
-  // over to where nothing tall stands in the side of it. tidy: 2 asks that of the low pictures as well.
-  for (const tidy of [2, 1, 0]) for (const [far, fov] of [[5.2, 45], [4.6, 50], [4, 56], [3.5, 62]]) for (const over of tidy ? [0, 0.5, 0.9, -0.5] : [0]) {
-    const wide = at(over, far, 1.5), end = at(over + (over < 0 ? -0.9 : 0.9), far * 0.98, 1.65), all = at(0.15 + over * 0.7, 0, 0.72);
-    if (![wide, end].every((p) => ok(p, nose) && ok(p, two)) || (tidy && !(open(wide, all, fov) && open(end, all, fov)))) continue;
-    // The drift is tested as if it took a second: it is slow, and nearly straight.
-    // A window taller than it is wide has the prop's side in its middle, so what the prop says is not cut off.
-    const upright = at(UPRIGHT_AIM + over * 0.7, 0, 0.72), last = (pos) => ({
-      pos, look: all, fov, view: (aspect) => (aspect < 1 ? { pos, look: upright, fov: (Math.atan(lensHalf(fov, aspect)) * 360) / PI } : null),
-    });
-    const out = `${far} ${over}`, tail = { t: ROCKET.seconds, ...last(end) };
-    if (!free(`drift ${out}`, [{ ...tail, t: 0, pos: wide }, { ...tail, t: 1 }], 0, 1)) continue;
+  for (const { tidy, id: out, wide, settle, tail } of ends(ROCKET, [nose, two])) {
     for (const [deep, y] of [[2.2, 1.05], [1.9, 1.25], [1.7, 1.5]]) for (const [side, low] of [[-0.6, 1.9], [-0.9, 1.8], [-0.4, 1.8], [-0.2, 1.8], [-0.1, 2.1]]) {
       const first = at(mid + 0.15, star.deep + deep, y), near = at(mid + 0.05, star.deep + deep - 0.45, y + 0.04), foot = at(side, low, 0.34);
       const back = at(side, low + 0.45, 0.72), held = at(side + 0.08, low + 0.55, 0.8);
@@ -622,8 +649,7 @@ export function rocketShot({ at: c, strip, yaw, flip = 1, layout: { star, prop }
         { t: ROCKET.look, pos: at(side + 0.02, low + 0.05, 0.36), look: [up[0], 1.35, up[2]], fov: 62 },
         { t: ROCKET.cable, pos: back, look: cord, fov: 46 },
         { t: ROCKET.land, pos: held, look: drop, fov: 46 },
-        { t: ROCKET.wide, ...last(wide) },
-        { t: ROCKET.settle, ...last(at(over + 0.06, far, 1.51)) },
+        wide, settle,
       ];
       const ins = [[OVERHEAD], [OVERHEAD, above(lead, ROCKET.in - ROCKET.over)]];
       const n = ins.findIndex((into, i) => free(`in ${i} ${deep}`, [...into, ...body], 0, ROCKET.press));
@@ -631,6 +657,37 @@ export function rocketShot({ at: c, strip, yaw, flip = 1, layout: { star, prop }
       const keys = [...ins[n], ...body, tail];
       if (free(`foot ${side}`, keys, ROCKET.low, ROCKET.land) && free(`dive ${deep} ${side}`, keys, ROCKET.press, ROCKET.low)
         && free(`back ${side} ${out}`, keys, ROCKET.land, ROCKET.settle) && free(`all ${deep} ${side} ${out}`, keys, 0, ROCKET.settle)) return { keys, tidy };
+    }
+  }
+  return null;
+}
+// The heart: the star and the gap they can't reach, still through both jumps and the lift, close on the gap as
+// the pixel goes in, and out as the heart lights up. The last picture is full of the heart and the people,
+// who stand to the star's other side more than to theirs.
+const HEART_LAST = { from: [[4.2, 46], [3.8, 50], [3.4, 55]], over: [-0.25, -0.7, 0.2, 0.6], eye: 1.45, aim: { side: -0.25, y: 0.5 }, upright: 0.12, across: 2.25, drift: 0.6, low: true, sill: 0.3 };
+export function heartShot({ at: c, yaw, flip, ok = () => true, fly = () => true }) {
+  const { at, open, free, ends } = closing({ at: c, yaw, flip, ok, fly }), { gap, star, helper } = HEART_SPOTS;
+  const hole = at(gap.side, gap.deep, gap.y), face = at(star.side, star.deep, 0.8), m2 = (gap.side + star.side) / 2 - 0.25, m3 = (gap.side + helper.side) / 2 - 0.25, two = at(m2, 0, 0.98), pair = at(m3, 0, 1);
+  // A window taller than it is wide gets a wider lens still, turned to the heart, or half of it is cut off.
+  const upright = (pos, side, y, across) => ({ pos, view: (aspect) => (aspect < 1 ? { pos, look: at(side, 0, y), fov: (Math.atan(Math.min(TALLEST, across / aspect)) * 360) / PI } : null) });
+  for (const { tidy, id: out, wide, settle, tail } of ends(HEART, [at(0, 0, 1.1), face], HEART_LAST)) {
+    for (const [deep, y] of [[2.5, 1.05], [2.2, 1.2], [1.9, 1.5]]) for (const side of [0.9, 1.3, 0.5, 1.7]) {
+      const first = at(side, deep, y), near = at(side - 0.02, deep - 0.18, y), back = at(side + 0.08, deep, y + 0.05), close = at(side * 0.6 + 0.35, 1.35, 1.2);
+      if (!ok(first, face) || !ok(first, hole) || !ok(near, hole) || !ok(back, face) || !ok(close, hole)) continue;
+      if (tidy > 1 && !(open(first, two, 42) && open(back, pair, 46))) continue;
+      const lead = { t: HEART.in, look: two, fov: 42, ...upright(first, m2 - 0.2, 0.98, 0.45) }, held = { pos: close, look: at(gap.side + 0.14, 0, gap.y), fov: 40 };
+      const body = [
+        lead,
+        { t: HEART.hops, look: two, fov: 42, ...upright(near, m2 - 0.2, 0.98, 0.45) },
+        { t: HEART.hold, look: pair, fov: 46, ...upright(back, m3 - 0.12, 1, 0.5) },
+        { t: HEART.close, ...held }, { t: HEART.stay, ...held },
+        wide, settle,
+      ];
+      const ins = [[OVERHEAD], [OVERHEAD, above(lead, HEART.in - HEART.over)]], own = `${deep} ${side}`;
+      const n = ins.findIndex((into, i) => free(`in ${i} ${own}`, [...into, ...body], 0, HEART.hops));
+      if (n < 0) continue;
+      const keys = [...ins[n], ...body, tail];
+      if (free(`lift ${own}`, keys, HEART.hops, HEART.stay) && free(`back ${side} ${out}`, keys, HEART.stay, HEART.settle) && free(`all ${own} ${out}`, keys, 0, HEART.settle)) return { keys, tidy };
     }
   }
   return null;

@@ -38,7 +38,7 @@ export const SLAP_AT = 0.5;
 
 const ANIMS = ['idle', 'typing', 'walk', 'run', 'slumped', 'burnout', 'celebrate', 'sip', 'cupsip', 'eat', 'recoil', 'peer', 'shoulder', 'swing', 'sigh', 'fan', 'despair', 'readpaper', 'readpapersit', 'slump', 'fanfrantic', 'carryhold', 'shoulderwalk', 'batswing', 'hide', 'flinch', 'pointscreen', 'wave', 'carry',
   'lie', 'sit', 'sprawl', 'play', 'paddle', 'browse', 'water', 'groan', 'playsit', 'read', 'study', 'nap', 'tired', 'desknap', 'point', 'press', 'whisper', 'shake', 'facepalm', 'facepalmsit', 'pet', 'fidget', 'dilemma',
-  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'push', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare', 'reachbag', 'studyup', 'showplate', 'putplate', 'holdcheck', 'holdcheckwalk', 'bouncecheck', 'headshake', 'gotit', 'shrug', 'nodsit', 'fridgepull', 'fridgepush', 'fridgestare', 'fridgetake', 'suspect', 'cower'];
+  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'push', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare', 'reachbag', 'studyup', 'showplate', 'putplate', 'holdcheck', 'holdcheckwalk', 'bouncecheck', 'headshake', 'gotit', 'shrug', 'nodsit', 'fridgepull', 'fridgepush', 'fridgestare', 'fridgetake', 'suspect', 'cower', 'hoistl', 'hoistr', 'holddip', 'boost', 'bring'];
 // Dances always play their authored clips (rig on or off); the procedural pose is a stand-in bounce
 // for the moment before the rig model has loaded.
 const ALWAYS_CLIP = /^dance_/;
@@ -147,6 +147,7 @@ const SLEEPING = new Set(['lie', 'nap', 'desknap']);
 const NAP_HIGH = { lean: 0.3, headX: 0.42, arm: -2.15 };   // a nap at a desk too high to lie down on (setNap)
 // Facepalm shoulder pitch, lift and spread for the palm hand, then head bow and body lean, standing and seated.
 const PALM_STAND = [-3.0, 0.14, 0.2, -0.6, 0.08];
+const HOIST = [-0.45, 2.15];      // an arm held up beside the head: how far forward, and how far up from hanging
 const PALM_SHOULDER_REF = 0.166;  // metres from the spine to the shoulder of the middle build
 const PALM_BUILD_K = 3;
 const PALM_SIT = [-3.0, 0.14, 0.2, -0.6, 0.08];
@@ -1160,6 +1161,34 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         tgt.lean = 0.06;
         tgt.bodyY = s(t * 2.2 + phase) * 0.006;
         break;
+      case 'holddip':
+        // The same with the knees bent, about to jump.
+        tgt.armLX = tgt.armRX = -0.85;
+        tgt.armLZ = 0.35; tgt.armRZ = -0.35;
+        tgt.lean = 0.2;
+        tgt.headX = -0.3;
+        tgt.squash = 0.84;
+        break;
+      case 'hoistl': case 'hoistr': {
+        // As high as one arm goes, out beside the head, with something on the palm; the feet are off the
+        // floor and kick. The other arm is out for balance.
+        const left = anim === 'hoistl', kick = s(t * 11);
+        if (left) { tgt.armLX = HOIST[0]; tgt.armLZ = -HOIST[1]; tgt.armRX = -0.5; tgt.armRZ = 0.5; }
+        else { tgt.armRX = HOIST[0]; tgt.armRZ = HOIST[1]; tgt.armLX = -0.5; tgt.armLZ = -0.5; }
+        tgt.legL = kick * 0.45; tgt.legR = -kick * 0.45;
+        tgt.headX = -0.16; tgt.headZ = left ? -0.1 : 0.1;
+        tgt.squash = 1.05;
+        break;
+      }
+      case 'boost':
+        // Holding somebody up in front, with all their strength.
+        tgt.armLX = tgt.armRX = -1.75;
+        tgt.armLZ = 0.12; tgt.armRZ = -0.12;
+        tgt.lean = -0.1;
+        tgt.headX = -0.06; tgt.headZ = s(t * 23) * 0.025;
+        tgt.bodyY = s(t * 31) * 0.004;
+        tgt.legL = -0.18; tgt.legR = 0.18;
+        break;
       case 'facepalm': case 'facepalmsit': {
         // The palm covers the camera-side eye and brow, in front of the face, with the head bowed into it.
         const sit = anim === 'facepalmsit';
@@ -1189,6 +1218,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         tgt.armLX = tgt.armRX = -0.95;
         tgt.armLZ = 0.32; tgt.armRZ = -0.32;
         break;
+      case 'bring':       // the same with something other than the box
       case 'carry': {
         const f = 7;
         tgt.legL = Math.sin(t * f) * 0.4;

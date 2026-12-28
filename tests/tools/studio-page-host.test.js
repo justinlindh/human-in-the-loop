@@ -91,7 +91,7 @@ describe.concurrent('studio page host', () => {
       p.kill = () => {};
       p.send = () => queueMicrotask(() => {
         if (end.reply) p.emit('message', end.reply);
-        p.emit('exit', end.signal ? null : end.code ?? 0, end.signal ?? null);
+        p.emit('close', end.signal ? null : end.code ?? 0, end.signal ?? null);
       });
       return p;
     };

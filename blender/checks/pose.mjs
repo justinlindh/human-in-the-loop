@@ -75,6 +75,7 @@ import { applyParams, currentText, paramSpecs, resolveParams } from './param.js'
 import { runSweep } from './param-sweep.js';
 import { runMatrixSweep } from './pose-matrix-sweep.js';
 import { sliceCells } from './pose-slices.mjs';
+import { guardCrash } from '../../scripts/studio/crash-retry.mjs';
 import { parseWeek, reportShort, weekGate } from './week-gate.mjs';
 import { printHelp } from './usage.mjs';
 
@@ -114,6 +115,8 @@ if (opt('sweep')) {
   }
 }
 if (opt('sweep')) process.exit(await (opt('matrix') ? runMatrixSweep : runSweep)(argv, fileURLToPath(import.meta.url)));
+// --serve reads its requests from stdin, which a second run could not read again.
+if (!argv.includes('--serve')) await guardCrash('pose');
 let PARAMS = [];
 // A page serves the working directory, so --param there names files under it.
 const MATRIX_BROWSER = !!opt('matrix') && argv.includes('--browser');

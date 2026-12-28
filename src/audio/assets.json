@@ -1114,6 +1114,10 @@
    "file": "sfx/step_cheer_masc_2.ogg",
    "duration": 0.954
   },
+  "scene_heart": {
+   "file": "sfx/scene_heart.ogg",
+   "duration": 10.603
+  },
   "scene_treehouse": {
    "file": "sfx/scene_treehouse.ogg",
    "duration": 5.607

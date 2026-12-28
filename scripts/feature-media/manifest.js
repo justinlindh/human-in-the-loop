@@ -692,6 +692,38 @@ export const ITEMS = [
   // Feature inventory: one clip per staged moment in docs/features/moments.md. The week before the
   // decision comes from the event index, the game's own tick raises it, the camera follows the prop,
   // and the card is held about 5 s before its choice is made by key.
+  // The dog is asked for in Yak: the clip shows the question, says yes there, then folds Yak away and
+  // follows the dog.
+  {
+    id: 'moment-dog', title: 'Staged moment: a dog joins the office', query: 'seed=1&speed=1', moment: 'pet_request', pre: true, seconds: 32, warmup: 0.5, audio: true,
+    // The panel is drawn larger, so the question reads in a 720p clip.
+    setup: `(() => { ${YAK_ONLY}; document.head.append(Object.assign(document.createElement('style'), { textContent: '#ui .chat.yak { scale: 1.5; transform-origin: bottom left; }' })); })()`,
+    actions: [
+      ...[0, 0.5, 1, 1.5, 2, 3, 4, 5, 6].map((at) => ({ at, js: CLEAR_CARDS })),
+      { at: 0.4, js: OPEN_YAK },
+      { at: 0.7, js: CLICK_SEL('.chat.yak .ysz[aria-label="large size"]') },
+      // The question arrives with the week's tick, so it is looked for until it is answered.
+      ...[8, 8.5, 9, 9.5, 10, 11, 12].map((at) => ({ at, js: `(() => {
+        const p = window.__HITL.state.chatPrompts.find((q) => q.kind === 'pet_request');
+        if (!p) return;
+        const el = document.querySelector('.chat.yak .yprompt[data-prompt="' + CSS.escape(p.id) + '"]');
+        if (!el) return void [...document.querySelectorAll('.chat.yak button')].find((b) => b.getClientRects().length && b.textContent.trim().startsWith('#' + p.channel))?.click();
+        el.scrollIntoView({ block: 'center' });
+      })()` })),
+      { at: 15, js: `(() => {
+        const p = window.__HITL.state.chatPrompts.find((q) => q.kind === 'pet_request');
+        const yes = p && document.querySelector('.chat.yak .yprompt[data-prompt="' + CSS.escape(p.id) + '"] .yp-opt');
+        if (!yes) return console.error('capture: the pet_request prompt is not in the Yak panel');
+        yes.click();
+      })()` },
+      { at: 17, js: "document.head.append(Object.assign(document.createElement('style'), { textContent: '#ui .chat, #ui .hud-yak { display: none !important; }' }))" },
+      ...FOLLOW(`() => { const d = window.__hitlRender.pets.peek().find((q) => q.species === 'dog'); return d ? { x: d.pos[0], z: d.pos[1] } : null; }`, 3, 17, 32),
+    ],
+    screenshots: [14],
+    out: [{ path: 'moments/dog.mp4', size: '1280x720', from: 11, seconds: 20, loop: 'none' }],
+    publish: true,
+  },
+
   ...MOMENTS.map(([name, query, prop, choice, zoom, length = 18]) => ({
     id: `moment-${name}`, title: `Staged moment: ${name}`, query: 'seed=1&speed=1', ...(PINNED_MOMENTS[name] ? {} : { moment: ANY_CHOICE(query), pre: name !== 'fumes' }), seconds: length, warmup: 6.5,
     setup: PINNED_MOMENTS[name] ? `(async () => { await ${PINNED_MOMENTS[name]}; ${CLEAN}; })()` : CLEAN,

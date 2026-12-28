@@ -7,7 +7,7 @@ import { loadRig } from './rig.js';
 import { between, draw, shuffled } from './rand.js';
 import { pickSpot, spotDebug } from './spots.js';
 import { askSwoop } from './swoop.js';
-import { cartFits, cartReach, planCartWay } from './cart-way.js';
+import { cartFits, cartReach, cartWay, planCartWay } from './cart-way.js';
 import { cartFloor, rollIn } from './roll-in.js';
 import { createGuests, guestSpot, wayIn, CAST as GUEST_CAST, MODEL as GUESTS, SHARE as GUEST_SHARE } from './mascots.js';
 
@@ -55,7 +55,8 @@ function frameSpot(L, busy) {
 const BESIDE = [0.9, -0.1], ARC = [[-1.9, 1.1], [-1.25, 1.75], [1.8, 1.25]];
 const CART = [[-0.45, 0], [0, 0], [0.45, 0]], CART_R = 0.3;   // the floor the cart covers, as circles
 const STAND_R = 0.25;
-const QUICK_STEPS = 6000;      // how far it looks for the cart's way to the usual place before it searches the whole floor
+const QUICK_STEPS = 2000;      // how far it looks for the cart's way to the usual place before it searches the whole floor
+const FLOOR_STEPS = 2500, WAY_STEPS = 1200;   // and how much of that search, and of the way it takes, is done in one frame
 const PILLAR_M = 0.6;           // a column this near the winner on screen, before them, would lie over them
 const SIGHT_M = 20;             // how far toward the overhead camera the view of the winner has to be free
 const VEIL_COST = 4;
@@ -320,8 +321,8 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
   // Party layout around the meeting table (or an open spot): the winner sits on the far side of the
   // table facing the camera, the cart is at one end, the bunting hangs behind the winner, and the
   // watchers crowd in on the camera side, clear of the camera's line to the winner.
-  // half: the cart's half sizes.
-  function venue(half) {
+  // half: the cart's half sizes. It yields where the next frame should go on with it (begin).
+  function* venue(half) {
     const Z = office.current.zones;
     const L = office.current.L, floor = cartGround(half);
     const yaw = getYaw();
@@ -334,9 +335,17 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
       // winner stands beside it, eating off the top.
       const nav = office.nav();
       const search = (more) => partySpot({ L, yaw, blocked: (x, z, r) => nav.isBlocked(x, z, r), sees: askSwoop('sight'), columns: office.current.columns, debug: spotDebug(office), ...more });
-      const best = search(), fits = (c) => floor.fits(c, yaw), both = (c) => fits(c) && floor.reached(c, yaw);
+      const best = search(), fits = (c) => floor.fits(c, yaw);
+      let spot = best;
       // Where the cart can't stand there or can't be rolled there, the party moves, no further than it has to.
-      const spot = !best || both(best) ? best : search({ near: best, fits: both }) ?? (fits(best) ? best : search({ near: best, fits }) ?? best);
+      if (best && !(fits(best) && (yield* floor.reached(best, yaw)))) {
+        const gets = yield* floor.reach(yaw);
+        yield;
+        spot = search({ near: best, fits: (c) => gets(c) && fits(c) });
+        if (!spot && !fits(best)) { yield; spot = search({ near: best, fits }); }
+        spot ??= best;
+        yield;
+      }
       if (spot) side = spot.side;
       center = spot ? { x: spot.x, z: spot.z } : openSpot(L); rotY = 0; tl = 1.2; td = 0.8;
     }
@@ -378,30 +387,43 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
     for (const v of [0, -0.6, 0.6, -1.2, 1.2]) for (const d of [0.9, 1.2, 1.5, 1.8, 2.2]) for (const s of [1, -1]) places.push({ x: center.x + (cartDir.x * d + cartDir.x * tl / 2) * s + back.x * v, z: center.z + (cartDir.z * d + cartDir.z * tl / 2) * s + back.z * v });
     return {
       center, seat, plate, plateY: 0.69, sit: true, tableLen: tl, rotY, yaw, bannerAt: at(dir, 0.95),
-      cart: floor.place(usual, places, cartYaw), cartYaw, ground: floor,
+      cart: yield* floor.place(usual, places, cartYaw), cartYaw, ground: floor,
       watch: frontArc,
     };
   }
 
   // The floor as a cart of this size finds it. fits: whether it can stand there clear of furniture;
   // reached: whether it gets there from the door without rolling through any; place: the usual place when it
-  // has both, or else the closest to it of `others` that has.
+  // has both, or else the closest to it of `others` that has; reach: the test for every place at once. All but
+  // fits are for yield*, since looking over the whole floor takes several frames.
   function cartGround(half) {
     const L = office.current.L, solid = solidFloor(), from = office.current.zones.door;
-    const fits = (to, yaw) => cartFits(to, yaw, half, L, solid), ways = new Map();
+    const fits = (to, yaw) => cartFits(to, yaw, half, L, solid), floors = new Map();
     let quick = null;
+    function* reach(yaw) {
+      if (!floors.has(yaw)) {
+        const floor = cartReach({ from, yaw, half, L, solid });
+        while (!floor.look(FLOOR_STEPS)) yield;
+        floors.set(yaw, floor.gets);
+      }
+      return floors.get(yaw);
+    }
     // The first place is nearly always one it gets to, which a short look at the way tells; the whole floor is
     // only searched when that doesn't find one.
-    const reached = (to, yaw) => {
-      quick ??= planCartWay({ from, to, yaw, half, L, solid, steps: QUICK_STEPS }) ? { to, yaw } : {};
+    function* reached(to, yaw) {
+      if (!quick) {
+        quick = planCartWay({ from, to, yaw, half, L, solid, steps: QUICK_STEPS }) ? { to, yaw } : {};
+        if (!quick.to) yield;
+      }
       if (quick.yaw === yaw && quick.to.x === to.x && quick.to.z === to.z) return true;
-      if (!ways.has(yaw)) ways.set(yaw, cartReach({ from, yaw, half, L, solid }));
-      return ways.get(yaw)(to);
-    };
-    return { fits, reached, place: (usual, others, yaw) => {
+      return (yield* reach(yaw))(to);
+    }
+    function* place(usual, others, yaw) {
       const off = (p) => Math.hypot(p.x - usual.x, p.z - usual.z), room = [usual, ...others].filter((p) => fits(p, yaw)).sort((a, b) => off(a) - off(b));
-      return room.find((p) => reached(p, yaw)) ?? room[0] ?? usual;
-    } };
+      for (const p of room) if (yield* reached(p, yaw)) return p;
+      return room[0] ?? usual;
+    }
+    return { fits, reach, reached, place };
   }
   const solidFloor = () => office.obstacles().filter((r) => r.by !== 'floor');
   const halfOf = (obj) => { const size = new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3()); return { x: size.x / 2, z: size.z / 2 }; };
@@ -419,20 +441,61 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
 
   // A cart for a scene, which will stand at `at`: from now on everyone's way goes round that floor. Call
   // the answer with the places people are sent to, and it sets off (roll-in.js). ground: cartGround of its size.
-  function expectCart(obj, at, yaw, ground) {
+  // Both are for yield*, as its way may take more than a frame to find.
+  function* expectCart(obj, at, yaw, ground) {
     const half = halfOf(obj), solid = solidFloor(), { L, zones: { door } } = office.current;
-    const reached = ground.fits(at, yaw) && ground.reached(at, yaw), full = obj.scale.x;
+    const reached = ground.fits(at, yaw) && (yield* ground.reached(at, yaw)), full = obj.scale.x;
     holdFloor(cartFloor(at, yaw, half));
     obj.position.set(door.x, 0, door.z);
     if (!reached) obj.scale.setScalar(0.001);
-    return (places) => {
-      const on = [...recs.values()].filter((o) => !o.hidden && o.mode === 'placed' && o.path.length);
-      return Object.assign(rollIn({ from: door, to: at, yaw, half, L, solid, seconds: ROLL_S, reached,
+    return function* (places) {
+      let way = null;
+      if (reached) {
         // The office robot stays where it is until the scene has settled.
-        standing: [...afoot().filter((o) => !o.path.length).map((o) => o.pos), ...[robot?.blocker()].filter(Boolean), ...places],
-        walkers: on.map((o) => ({ x: o.pos.x, z: o.pos.z, path: o.path, speed: o.speed })) }), { full });
+        const plan = cartWay({ from: door, to: at, yaw, half, L, solid, standing: [...afoot().filter((o) => !o.path.length).map((o) => o.pos), ...[robot?.blocker()].filter(Boolean), ...places] });
+        while (!plan.look(WAY_STEPS)) yield;
+        ({ way } = plan);
+      }
+      const on = [...recs.values()].filter((o) => !o.hidden && o.mode === 'placed' && o.path.length);
+      return Object.assign(rollIn({ to: at, yaw, half, way, seconds: ROLL_S, walkers: on.map((o) => ({ x: o.pos.x, z: o.pos.z, path: o.path, speed: o.speed })) }), { full });
     };
   }
+
+  // A party or a dance is begun a frame at a time, as long as it takes to find where its cart can stand and how
+  // it gets there: in most offices that is the first frame, in a crowded one many. scene: the generator that does
+  // it, for whoever it is about. It has the spotlight from its first frame on, so nothing else is staged meanwhile.
+  let soon = null;
+  function begin(kind, scene, r, ...args) {
+    if (!office.current || party || dance || soon) return;
+    soon = { kind, scene, r, args, undo: null, spot: null, at: null, seconds: null, stop: null };
+    goOn();
+  }
+  function goOn() {
+    const s = soon;
+    // Until people are sent to it (undo), it starts over when the furniture changes, and is off when they are gone.
+    if (!s.undo) {
+      if (recs.get(s.r.id) !== s.r || s.r.hidden) { callOff(); return; }
+      if (s.office !== office.current || s.rev !== office.navVersion) Object.assign(s, { office: office.current, rev: office.navVersion, steps: s.scene(s.r, ...s.args) });
+    }
+    if (s.steps.next().done) soon = null; else { s.late = true; light(s); }
+  }
+  // Its spotlight. at() is where it is, once that is known, and seconds() how long it takes; stop() ends it once
+  // it has begun, for the Skip control.
+  function light(s) {
+    s.spot ??= spotlights?.begin(s.kind, () => { if (soon === s) callOff(); else s.stop(); }, () => s.seconds?.(), () => s.at?.() ?? null);
+    return s.spot;
+  }
+  // A scene that is still starting doesn't happen, and leaves nothing behind.
+  function callOff() {
+    const s = soon;
+    soon = null;
+    if (!s) return;
+    if (s.undo) { s.undo(); sendBack(); }
+    holdFloor([]);
+    spotlights?.end(s.spot);
+  }
+  // Between two pieces of work: a scene that didn't make it in its first frame leaves the rest to the next one.
+  function* rest() { if (soon.late) yield; }
   const afoot = () => [...recs.values()].filter((o) => !o.hidden && o.mode === 'placed' && !o.char.seated);
   function rollCart(obj, roll, dt) {
     // Where everyone on their way is, and where they will be in a moment, save whoever is letting it by.
@@ -446,12 +509,15 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
   }
   const holdFloor = (rects) => office.setFloorObstacles?.(rects);
 
-  function startParty(r) {
-    if (!office.current || party || dance) return;
+  function* startParty(r, withGuests) {
     const cart = getModel('waffle_station');
     cart.scale.setScalar(1.3);
-    const v = venue(halfOf(cart));
+    const v = yield* venue(halfOf(cart));
+    Object.assign(soon, { at: () => v.center, seconds: () => PARTY_S, stop: () => { endParty(); sendBack(); } });
+    yield* rest();
     const props = new THREE.Group();
+    const sent = { robot: false };
+    soon.undo = () => { props.removeFromParent(); if (sent.robot) robot.leave(); };
     parent.add(props);
     props.add(cart);
     const stack = waffleStack();
@@ -469,37 +535,45 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
     props.add(chairBalloons);
     const grow = [[banner, 1], [chairBalloons, 1.6]];
     for (const [o] of grow) o.scale.setScalar(0.001);
-    const roll = expectCart(cart, v.cart, v.cartYaw, v.ground);
+    yield* rest();
+    const wayFor = yield* expectCart(cart, v.cart, v.cartYaw, v.ground);
+    yield* rest();
     // The winner walks to the lone seat; three colleagues gather to watch. Beside the cart they stand
     // closer to it than a walker keeps.
     const seat = { x: v.seat.x, z: v.seat.z, yaw: v.seat.yaw, anim: 'idle', ...(v.sit ? {} : { onItem: true }) };
     r.temp = { anim: v.sit ? 'sit' : 'sip', t: PARTY_S, goal: seat, back: true, party: true, holdsFloor: !v.sit };
     walkTo(r, seat);
     hurry(r, 3);
+    yield* rest();
     const others = shuffled([...recs.values()].filter((o) => o !== r && !o.hidden && o.mode === 'placed' && !o.temp), 'incentives').slice(0, 3);
-    const watchers = others.map((o, i) => {
-      const spot = v.watch(i);
+    const watchers = [];
+    for (const o of others) {
+      const spot = v.watch(watchers.length);
       spot.yaw = Math.atan2(v.center.x - spot.x, v.center.z - spot.z);
       spot.anim = 'idle';
       o.temp = { anim: 'idle', t: PARTY_S - 1, goal: spot, back: true, party: true };
       walkTo(o, spot);
       hurry(o, 3.5);
-      return o;
-    });
+      watchers.push(o);
+      yield* rest();
+    }
     // The office robot, when there is one, comes to serve: beside or behind the cart, turned to the
     // winner. On the camera's side of the cart it would hide the winner and show only its back.
+    yield* rest();
     const cb = new THREE.Box3().setFromObject(cart);
     const cartHalf = Math.max(cb.max.x - cb.min.x, cb.max.z - cb.min.z) / 2;
     const cam = { x: Math.sin(v.yaw), z: Math.cos(v.yaw) };
-    const served = robot?.join({
+    const served = sent.robot = robot?.join({
       role: 'serve', near: v.cart, face: seat, settle: 3.6, hurry: 3,
       score: (q) => Math.hypot(q.x - v.cart.x, q.z - v.cart.z) + 3 * Math.max(0, (q.x - v.cart.x) * cam.x + (q.z - v.cart.z) * cam.z),
-      avoid: [around(v.cart, cartHalf), around({ x: back.x + 0.2, z: back.z }, 0.2)], crowd: [seat, ...watchers.map((o) => o.temp.goal)],
+      avoid: [around(v.cart, cartHalf), around({ x: back.x + 0.2, z: back.z }, 0.2)], crowd: [seat, ...watchers.map((o) => o.temp?.goal).filter(Boolean)],
     }) ?? false;
+    yield* rest();
+    const roll = yield* wayFor([seat, ...watchers.map((o) => o.temp?.goal).filter(Boolean)]);
     dropGuests();
-    if (guestsCome ?? draw('guests', r.id) < GUEST_SHARE) askGuests(v, seat, r, watchers, { x: back.x + 0.2, z: back.z, r: 0.2 }, served ? robot.partyWay().slice(-1) : []);
-    party = { r, v, props, cart, roll: roll([seat, ...watchers.map((o) => o.temp.goal)]), stack, grow, watchers, t: 0, robot: served };
-    party.spot = spotlights?.begin('waffle_party', () => { endParty(); sendBack(); }, PARTY_S, () => v.center);
+    if (withGuests ?? draw('guests', r.id) < GUEST_SHARE) askGuests(v, seat, r, watchers, { x: back.x + 0.2, z: back.z, r: 0.2 }, served ? robot.partyWay().slice(-1) : []);
+    party = { r, v, props, cart, roll, stack, grow, watchers, t: 0, robot: served };
+    party.spot = light(soon);
   }
 
   // The three of them come too: places in the crowd that nobody else has taken, as many as there are.
@@ -561,6 +635,7 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
 
   function update(dt) {
     if (track) track.age += dt;
+    if (soon) goOn();
     if (dance) updateDance(dt);
     if (guests) updateGuests(dt);
     if (!party) return;
@@ -648,8 +723,7 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
   }
 
   let dance = null;
-  function startDance(winner, ev) {
-    if (!office.current || party || dance) return;
+  function* startDance(winner, ev) {
     const genre = GENRES[ev.genre] ?? GENRES.corporate_synthwave;
     loadRig();
     const L = office.current.L;
@@ -660,20 +734,26 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
     const at = (u, v) => ({ x: center.x + right.x * u + cam.x * v, z: center.z + right.z * u + cam.z * v });
     const faceCam = Math.atan2(cam.x, cam.z);
     const SPOTS = [[0, 0.35], [-0.85, 0], [0.85, 0], [-0.45, -0.75], [0.45, -0.75], [0, -0.95], [-1.3, -0.5], [1.3, -0.5]];
-    const others = (ev.dancers ?? []).map((id) => recs.get(id))
-      .filter((o) => o && o !== winner && !o.hidden && o.mode === 'placed' && !o.temp?.moment);
-    const dancers = [winner, ...others].slice(0, SPOTS.length);
-    const moves = dancers.map((r, i) => {
-      if (i === 0) return { anim: genre.lead, rate: 1 };
-      return (i % 3 === 0) ? { anim: 'dance_stiff', rate: STIFF_BAR / (2 * genre.bar) } : { anim: 'dance_bob', rate: BOB_BAR / genre.bar };
-    });
+    const lineup = () => [winner, ...(ev.dancers ?? []).map((id) => recs.get(id)).filter((o) => o && o !== winner && !o.hidden && o.mode === 'placed' && !o.temp?.moment)].slice(0, SPOTS.length);
+    let seconds = () => DANCE_S;
+    Object.assign(soon, { at: () => center, seconds: () => seconds(), stop: () => { endDance(); sendBack(); } });
+    const spots = SPOTS.slice(0, lineup().length);
     // The speakers stand behind the dancers, a step aside or nearer where furniture is in the way, or beside
     // them where they can't stand there or can't be rolled there.
     const cart = speakerCart(genre.light), half = halfOf(cart.group), clearFloor = office.nav(), spotAt = (s) => ({ ...at(...s), s });
     const usual = CART_SPOTS.find(([u, v]) => [-0.25, 0, 0.25].every((s) => { const p = at(u + s, v); return !clearFloor.isBlocked(p.x, p.z, 0.2); })) ?? CART_SPOTS[0];
-    const offDancers = ([u, v]) => dancers.every((_, i) => Math.hypot(Math.max(0, Math.abs(SPOTS[i][0] - u) - half.x), Math.max(0, Math.abs(SPOTS[i][1] - v) - half.z)) > OFF_DANCER_M);
-    const aside = [...CART_SPOTS, ...MORE_SPOTS].filter(offDancers).map(spotAt), ground = cartGround(half), back = ground.place(spotAt(usual), aside, faceCam).s;
-    const cartAt = at(...back), roll = expectCart(cart.group, cartAt, faceCam, ground);
+    const offDancers = ([u, v]) => spots.every((s) => Math.hypot(Math.max(0, Math.abs(s[0] - u) - half.x), Math.max(0, Math.abs(s[1] - v) - half.z)) > OFF_DANCER_M);
+    const aside = [...CART_SPOTS, ...MORE_SPOTS].filter(offDancers).map(spotAt), ground = cartGround(half), back = (yield* ground.place(spotAt(usual), aside, faceCam)).s;
+    yield* rest();
+    const props = new THREE.Group(), sent = { robot: false };
+    soon.undo = () => { props.removeFromParent(); for (const r of dancers) r.char.setAnimRate(1); if (sent.robot) robot.leave(); };
+    // Whoever is still free by now, on no more spots than the speakers keep off.
+    const dancers = lineup().slice(0, spots.length);
+    const moves = dancers.map((r, i) => {
+      if (i === 0) return { anim: genre.lead, rate: 1 };
+      return (i % 3 === 0) ? { anim: 'dance_stiff', rate: STIFF_BAR / (2 * genre.bar) } : { anim: 'dance_bob', rate: BOB_BAR / genre.bar };
+    });
+    const cartAt = at(...back), wayFor = yield* expectCart(cart.group, cartAt, faceCam, ground);
     dancers.forEach((r, i) => {
       const p = at(...SPOTS[i]);
       const spot = { x: p.x, z: p.z, yaw: faceCam, anim: 'idle' };
@@ -687,6 +767,7 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
     const cheat = at(SPOTS[0][0], SPOTS[0][1] + ONLOOKER_CHEAT_M);
     const focus = new THREE.Vector3(lead.x, 0.9, lead.z);
     dancers.forEach((r, i) => { r.temp.stage = { moment: 'music', beat: 'dance', role: i === 0 ? 'dancer' : 'backup', target: focus }; });
+    yield* rest();
     // Onlookers stand on an arc round the floor that is open toward the camera: the sides first, then
     // further round behind, never between the camera and the dancers.
     const nav = office.nav();
@@ -699,22 +780,21 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
       }
       return null;
     }).filter(Boolean);
-    const props = new THREE.Group();
     parent.add(props);
     props.add(cart.group);
-    dance = { genre, genreId: ev.genre, dancers, crowd: [], props, cart, cartAt, center, yaw: faceCam, t: 0, dur: DANCE_S };
     // A dance fitted to its track (fitToTrack) plays as long as the music.
-    const d0 = dance;
+    const d0 = { genre, genreId: ev.genre, dancers, crowd: [], props, cart, cartAt, center, yaw: faceCam, t: 0, dur: DANCE_S };
     // The office robot, when there is one, plays DJ: behind the speaker cart, facing the floor,
     // nodding on the beat. Off to one side reads worse than a step further back. It picks its post
     // before the onlookers do, and they keep off its way there.
     const dj = at(back[0], back[1] - 0.8);
-    dance.robot = robot?.join({
+    d0.robot = sent.robot = robot?.join({
       role: 'dj', near: dj, face: at(0, 2), settle: 3.6, hurry: 3, beat: genre.bar / 4, clock: () => d0.t, color: genre.light,
       score: (q) => 2 * Math.abs((q.x - dj.x) * right.x + (q.z - dj.z) * right.z) + Math.abs((q.x - dj.x) * cam.x + (q.z - dj.z) * cam.z),
-      avoid: [around(cartAt, 0.42)], crowd: dancers.map((o) => o.temp.goal),
+      avoid: [around(cartAt, 0.42)], crowd: dancers.map((o) => o.temp?.goal).filter(Boolean),
     }) ?? false;
-    const way = dance.robot ? robot.partyWay() : [];
+    yield* rest();
+    const way = d0.robot ? robot.partyWay() : [];
     const offWay = (p) => way.every((a, i) => i === 0 || segDist(p, way[i - 1], a) >= ROBOT_CLEAR_M);
     const slots = arc.filter(offWay);
     // Each spot goes to the nearest one free, so nobody walks across the floor the dancers are taking.
@@ -727,7 +807,7 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
       free[best] = null;
       return [o, p];
     }).filter(Boolean);
-    dance.crowd = near.map(([o, p]) => {
+    d0.crowd = near.map(([o, p]) => {
       // Turned a little out toward the camera, as on a stage: faces read while they still watch.
       const spot = { x: p.x, z: p.z, yaw: Math.atan2(cheat.x - p.x, cheat.z - p.z), anim: 'idle' };
       o.temp = { anim: 'idle', t: DANCE_S - 1, goal: spot, back: true, party: true, stage: { moment: 'music', beat: 'watch', role: 'onlooker', target: focus } };
@@ -735,8 +815,11 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
       hurry(o, 3.5);
       return o;
     });
-    dance.roll = roll([...dancers, ...dance.crowd].map((o) => o.temp.goal));
-    dance.spot = spotlights?.begin('music_night', () => { endDance(); sendBack(); }, () => d0.dur, () => d0.center);
+    yield* rest();
+    d0.roll = yield* wayFor([...dancers, ...d0.crowd].map((o) => o.temp?.goal).filter(Boolean));
+    dance = d0;
+    seconds = () => d0.dur;
+    dance.spot = light(soon);
     if (track && track.age < 5) fitToTrack(dance);
   }
 
@@ -795,8 +878,8 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
     if (!r || r.hidden) return;
     if (e.reward === 'balloons') putBalloons(r);
     else if (e.reward === 'caricature') hangCaricature(r);
-    else if (e.reward === 'waffle_party') { putBalloons(r); startParty(r); }
-    else if (e.reward === 'music_night') startDance(r, e);
+    else if (e.reward === 'waffle_party') { putBalloons(r); begin('waffle_party', startParty, r, guestsCome); }
+    else if (e.reward === 'music_night') begin('music_night', startDance, r, e);
     else if (SMALL_REWARDS.has(e.reward)) smallBeat(r);
   }
 
@@ -807,6 +890,7 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
     frame = null;
     setPictureLight(null);
     if (party?.robot || dance?.robot) robot.leave();
+    callOff();
     dropGuests();
     if (party || dance) holdFloor([]);
     if (party) { party.props.removeFromParent(); spotlights?.end(party.spot); party = null; setDim(0); setAccent(null); }
@@ -814,6 +898,7 @@ export function createIncentives({ office, recs, walkTo, emote, parent, caricatu
   }
 
   const goalsOf = (people) => people.map((r) => ({ id: r.id, goal: r.temp?.goal ?? null }));
-  // rolling: the cart on its way in, for walkers to keep off. party and dance: for checks.
-  return { handle, update, reset, bringGuests(on = null) { guestsCome = on; }, get guests() { return guests && { t: guests.t, spots: guests.spots, cast: guests.crew?.cast ?? [], left: !!guests.left }; }, get rolling() { const s = party ?? dance; return s && !s.roll.parked ? s.roll : null; }, get party() { return party ? { cart: party.cart, roll: party.roll, goals: goalsOf([party.r, ...party.watchers]), t: party.t, center: party.v.center, plate: party.v.plate, yaw: party.v.yaw, watchers: party.watchers.map((w) => w.id), winner: party.r.id, robot: party.robot } : null; }, get dance() { return dance ? { cart: dance.cart.group, roll: dance.roll, goals: goalsOf([...dance.dancers, ...dance.crowd]), t: dance.t, dur: dance.dur, dancers: dance.dancers.map((r) => r.id), crowd: dance.crowd.map((r) => r.id), robot: dance.robot } : null; }, get frameAt() { return frame?.userData.at ?? null; } };
+  // on: whether a party or a dance has the floor, or is about to. rolling: the cart on its way in, for walkers to
+  // keep off. party and dance: for checks.
+  return { handle, update, reset, get on() { return !!(party || dance || soon); }, bringGuests(on = null) { guestsCome = on; }, get guests() { return guests && { t: guests.t, spots: guests.spots, cast: guests.crew?.cast ?? [], left: !!guests.left }; }, get rolling() { const s = party ?? dance; return s && !s.roll.parked ? s.roll : null; }, get party() { return party ? { cart: party.cart, roll: party.roll, goals: goalsOf([party.r, ...party.watchers]), t: party.t, center: party.v.center, plate: party.v.plate, yaw: party.v.yaw, watchers: party.watchers.map((w) => w.id), winner: party.r.id, robot: party.robot } : null; }, get dance() { return dance ? { cart: dance.cart.group, roll: dance.roll, goals: goalsOf([...dance.dancers, ...dance.crowd]), t: dance.t, dur: dance.dur, dancers: dance.dancers.map((r) => r.id), crowd: dance.crowd.map((r) => r.id), robot: dance.robot } : null; }, get frameAt() { return frame?.userData.at ?? null; } };
 }

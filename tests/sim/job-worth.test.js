@@ -178,6 +178,25 @@ describe('jobWorth', () => {
     expect(said).toBeCloseTo(real('marketing') - real('idle'), 0);
   });
 
+  it('marketing counts hype that goes over the most a product can carry until the week\'s fading brings it back', () => {
+    const s = company();
+    const p = product(s, { customers: 0, score: 9 });
+    for (let i = 0; i < 9; i++) person(s, 'marketer', 'marketing');
+    const extra = person(s, 'marketer');
+    // Without the extra marketer the week ends one point under full hype.
+    p.hype = 99 / (1 - B.hypeDecay) - weeklyHype(s)[p.id];
+    const said = jobWorth(s, 'marketing');
+    const real = (type) => {
+      const c = structuredClone(s);
+      c.staff.find((x) => x.id === extra.id).assignment = on(type);
+      marketingSystem(makeCtx(c));
+      expect(c.products[0].hype).toBeGreaterThan(98);
+      return weeklyJoins(c);
+    };
+    expect(said).toMatchObject({ have: 9, enough: false, gain: { unit: 'customers' } });
+    expect(said.gain.value).toBeCloseTo(real('marketing') - real('idle'), 0);
+  });
+
   it('marketing is not enough at full hype while one more still wins customers', () => {
     const s = company();
     product(s, { customers: 0, score: 7, hype: 100 });

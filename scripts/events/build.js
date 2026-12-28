@@ -8,6 +8,7 @@ import { gzipSync } from 'node:zlib';
 import { join, resolve } from 'node:path';
 import { availableParallelism } from 'node:os';
 import { CACHE, simHash, indexDir } from './lib.js';
+import { guardCrash } from '../studio/crash-retry.mjs';
 
 // Set by a SIGINT or SIGTERM: the process then leaves by finishing, never by process.exit, because
 // exiting the process while worker threads are still shutting down can abort it.
@@ -18,6 +19,7 @@ if (!isMainThread) {
   const flag = new Int32Array(workerData.stop);
   parentPort.on('message', (run) => parentPort.postMessage(play(run, () => Atomics.load(flag, 0) === 1)));
 } else {
+  await guardCrash('event-build');
   try { await build(); }
   catch (err) {
     // An interrupt makes the workers exit under build(), so the failure it reports is the interrupt's own.
