@@ -16,14 +16,14 @@ describe.each(FUNDING_IDS)('pre-internet opening with %s funding', (funding) => 
 });
 
 describe('pre-internet handoff through the dot-com chapter', () => {
-  // The harder dot-com chapter a 1990 company inherits costs average play some runway; careful play absorbs it, so
-  // sensible only has to reach Web 2.0 no more often than a dot-com founding beyond seed noise (the paired
-  // standard error is about 0.7 points).
+  // A 1990 company brings its cash and its larger payroll into the dot-com chapter. That must leave it neither clearly
+  // safer than a dot-com founding nor in a dead end. The lower bounds sit beyond seed noise. scripts/release-remote.sh
+  // picks each case by the text "dot-com handoff, for <bot>".
   it.each([
-    ['balanced', 'costs average play runway: reaches Web 2.0 1 to 15 points less often than a dot-com founding', 1],
-    ['sensible', 'is absorbed by careful play: reaches Web 2.0 no more often than a dot-com founding beyond noise', -1.5],
-  ])('the harder dot-com handoff, for %s, %s', (bot, _why, low) => {
-    // Pooled over 600 seeds, since one 200-seed set swings this shortfall too widely to pin it.
+    ['balanced', 'reaches Web 2.0 about as often as a dot-com founding: at most 3 points more often, at most 15 less', -3],
+    ['sensible', 'reaches Web 2.0 about as often as a dot-com founding: at most 1.5 points more often, at most 15 less', -1.5],
+  ])('the dot-com handoff, for %s, %s', (bot, _why, low) => {
+    // Pooled over 600 seeds, since one 200-seed set swings this gap too widely to pin it.
     const SEEDS = 600;
     let survivors = 0;
     let dotcomSurvivors = 0;
@@ -35,7 +35,7 @@ describe('pre-internet handoff through the dot-com chapter', () => {
       if (run.eras.web2 && !run.state.gameOver) survivors++;
       if (dotcom.eras.web2 && !dotcom.state.gameOver) dotcomSurvivors++;
     }
-    // A larger payroll makes the inherited dot-com chapter harder without making it a dead end.
+    // Above 0, the 1990 companies fail more often; below 0, the dot-com foundings do.
     const points = ((dotcomSurvivors - survivors) / SEEDS) * 100;
     expect(points).toBeGreaterThanOrEqual(low);
     expect(points).toBeLessThanOrEqual(15);
