@@ -55,6 +55,10 @@ describe('motto jokes', () => {
     }
   });
 
+  it('never name the day, since the feed may show one weeks after its moment', () => {
+    for (const { turns } of MOTTO_JOKES) for (const [, text] of turns) expect(text).not.toMatch(/\b(first day|today|tonight|yesterday|tomorrow|this (morning|week))\b/i);
+  });
+
   it('are never told by a company without a motto', () => {
     for (const tagline of ['', '   ']) expect(told('balanced', 3, { tagline }).out).toEqual([]);
     expect(mottoOf({})).toBe('');

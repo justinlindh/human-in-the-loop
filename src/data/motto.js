@@ -4,7 +4,7 @@
 // nothing after it: its last character may already be a full stop, a question mark or no punctuation at all.
 export const MOTTO_JOKES = [
   { id: 'first_day', on: 'hire', a: 'newHire', turns: [
-    ['a', 'First day. I was told the motto is {motto} and that everything else is in the docs.'],
+    ['a', 'I am new here. I was told the motto is {motto} and that everything else is in the docs.'],
     ['b', 'There are no docs.'],
   ] },
   { id: 'leadership', on: 'goodLaunch', turns: [
@@ -26,7 +26,7 @@ export const MOTTO_JOKES = [
     ['b', 'Keep it. Cut the part where we say it will never happen again.'],
   ] },
   { id: 'last_slide', on: 'copied', turns: [
-    ['a', '{rival} announced our features today. Their last slide says: {motto}'],
+    ['a', '{rival} announced our features. Their last slide says: {motto}'],
     ['b', 'That is our motto.'],
     ['a', 'It is also our slide. Our logo is still in the corner.'],
   ] },
