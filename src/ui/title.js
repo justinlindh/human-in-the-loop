@@ -339,6 +339,8 @@ export function createTitle({ layer, controls, sfx, toast, onStart, openSettings
       previewState = shown ?? createGame(options);
       previewKey = key;
     }
+    // The name and the motto never rebuild the office, so its sign is told the three choices directly.
+    controls.renderer?.setCompanySign?.({ name: options.companyName, color: options.logoColor, motto: options.tagline });
     return previewState;
   }
 

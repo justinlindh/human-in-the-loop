@@ -71,9 +71,9 @@ export function createFounding({ draft, controls, sfx, preview, onBack, onOpen, 
   let listed = false;
 
   // ---- the name, typed into one input that outlives every redraw
-  const nameIn = h('input.text.fc-name', { value: draft.companyName, maxlength: 24, 'aria-label': 'Company name', placeholder: 'Company name', oninput: (e) => { draft.companyName = e.target.value; setText(error, ''); } });
+  const nameIn = h('input.text.fc-name', { value: draft.companyName, maxlength: 24, 'aria-label': 'Company name', placeholder: 'Company name', oninput: (e) => { draft.companyName = e.target.value; setText(error, ''); preview(); } });
   const error = h('div.fc-bad', { role: 'alert' });
-  const tagIn = h('input.text', { value: draft.tagline, maxlength: 48, 'aria-label': 'Motto', placeholder: 'Motto', oninput: (e) => { draft.tagline = e.target.value; } });
+  const tagIn = h('input.text', { value: draft.tagline, maxlength: 48, 'aria-label': 'Motto', placeholder: 'Motto', oninput: (e) => { draft.tagline = e.target.value; preview(); } });
   const seedIn = h('input.text.seed', { value: draft.seed, placeholder: 'Random', inputmode: 'numeric', maxlength: 9, 'aria-label': 'Seed', oninput: (e) => { draft.seed = e.target.value; setText(error, ''); }, onchange: () => reseed() });
   nameIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(); });
 
@@ -164,7 +164,7 @@ export function createFounding({ draft, controls, sfx, preview, onBack, onOpen, 
           onclick: () => { draft.logoColor = c; sfx('click'); update(); },
         })))),
       h('div.fc-block', null, h('span.fc-label', { text: 'Motto' }),
-        h('div.fc-line', null, tagIn, another('Another motto', () => { draft.tagline = TAGLINES[(TAGLINES.indexOf(draft.tagline) + 1) % TAGLINES.length]; tagIn.value = draft.tagline; }))),
+        h('div.fc-line', null, tagIn, another('Another motto', () => { draft.tagline = TAGLINES[(TAGLINES.indexOf(draft.tagline) + 1) % TAGLINES.length]; tagIn.value = draft.tagline; preview(); }))),
       ...packsBlock(),
       takeover() ? moneyRow() : null,
       h('div.fc-block', null, h('span.fc-label', { text: 'Seed, to play the same game twice' }), seedIn),
@@ -239,7 +239,7 @@ export function createFounding({ draft, controls, sfx, preview, onBack, onOpen, 
       // A short card (the founders listed on it) leads with the year and needs no title.
       ...(listed ? [year, ...founderRows()] : [h('h2', { text: 'Your company' })]),
       h('div.fc-block', null, h('span.fc-label', { text: 'Company name' }),
-        h('div.fc-line', null, nameIn, another('Another name', () => { draft.companyName = suggestCompany(draft.startEra); nameIn.value = draft.companyName; setText(error, ''); }))),
+        h('div.fc-line', null, nameIn, another('Another name', () => { draft.companyName = suggestCompany(draft.startEra); nameIn.value = draft.companyName; setText(error, ''); preview(); }))),
       ...(draft.more ? moreRows() : []),
       listed ? null : year,
       draft.more ? null : h('p.fc-intro', { text: intro() }),

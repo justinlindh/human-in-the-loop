@@ -2,9 +2,10 @@
 // lighthouse will find. Its beam goes round the others' faces, slips over the star, stops, and comes back: there
 // is a thank-you note stuck to the back of their own head.
 //
-// createLightScene({ parent, setDim, setBeam }) -> { id, beats, places, hits, start(run), step(run), posed(run), settle(run), end(run), dispose }
+// createLightScene({ parent, setDim, setBeam, compile }) -> { id, beats, places, hits, prepare(run), waiting(run, dt), start(run), step(run), posed(run), settle(run), end(run), dispose }
 //   setDim(k)                            how dark the room is (lighting.js setSkeleton)
 //   setBeam(from, to, intensity, angle)  the light of the beam; null puts it out
+//   compile(mesh)                        its shader, in the background; a promise for when it is ready (post.js)
 
 import * as THREE from 'three';
 import { createBeam, createNote, pop } from './ambition-pieces.js';
@@ -23,6 +24,7 @@ const AWAY = 126, AWAY_OVER = 152, ROUND = 86;                 // degrees the st
 const SOFT = 0.45;                              // how much of the beam's light is left once they do, as the note then faces the lamp
 const NOTE = { head: 1, held: 1.55, up: 0.03, air: 0.012, over: 0.055, reach: 0.14, most: 0.5 };   // up: metres over the eyes; reach: half its size, for the hair under it
 const SHORT_M = 0.3;                            // the cone of light ends this far before what it lands on, so it doesn't lie over the note
+const FIRST = { note: 0.6, beam: 1.2 };         // seconds after they are compiled that each is first drawn
 const clamp = (x) => min(1, max(0, x));
 const ease = (x) => { const k = clamp(x); return k * k * (3 - 2 * k); };
 const wrap = (a) => atan2(sin(a), cos(a));
@@ -48,19 +50,37 @@ export function beamAt(way, t) {
   return { a: mix(p.a, q.a, k), r: mix(p.r, q.r, ease(u)), y: mix(p.y, q.y, ease(u)) };
 }
 
-export function createLightScene({ parent, setDim = () => {}, setBeam = () => {} }) {
-  let beam = null, note = null, lamp = null, way = [], back = null;
+export function createLightScene({ parent, setDim = () => {}, setBeam = () => {}, compile = () => null }) {
+  let beam = null, note = null, lamp = null, way = [], back = null, unseen = null;
   const from = new THREE.Vector3(), to = new THREE.Vector3(), v = new THREE.Vector3(), m = new THREE.Matrix4(), up = new THREE.Vector3(0, 1, 0), fwd = new THREE.Vector3(), side = new THREE.Vector3(), top = new THREE.Vector3(), mid = new THREE.Vector3(), q = new THREE.Quaternion();
 
   // Where something stands round the tower, for the beam.
   const round = (run, p) => { const x = p.x - run.at.x, z = p.z - run.at.z; return { a: wrap(atan2(x, z) - run.yaw) * run.flip, r: hypot(x, z) }; };
-  function start(run) {
-    lamp = run.parts.lamp ?? null;
+  function place(run) {
     beam ??= createBeam();
     note ??= createNote();
     beam.root.name = 'ambition_beam'; note.root.name = 'ambition_note';
+    for (const o of [beam.root, note.root]) { o.visible = o.frustumCulled = false; o.position.set(run.at.x, 0, run.at.z); o.scale.setScalar(0.001); }
     parent.add(beam.root, note.root);
-    beam.root.visible = note.root.visible = false;
+  }
+  // While they walk over, the shaders are compiled in the background. Then first the note and later the beam is
+  // drawn, too small to see: the first draw of both at once, or right after compiling, holds up a frame.
+  function prepare(run) {
+    place(run);
+    const mine = unseen = { ready: false, t: 0 };
+    Promise.all([beam.root, note.root].map(compile)).then(() => { mine.ready = true; });
+  }
+  function waiting(run, dt) {
+    if (!unseen?.ready) return;
+    unseen.t += dt;
+    note.root.visible = unseen.t >= FIRST.note;
+    beam.root.visible = unseen.t >= FIRST.beam;
+  }
+  function start(run) {
+    place(run);
+    unseen = null;
+    beam.root.scale.setScalar(1);
+    lamp = run.parts.lamp ?? null;
     back = null;
     const star = round(run, run.star.pos);
     way = sweepOf(run.watchers.map((r) => ({ ...round(run, r.pos), id: r.id })), star, { r: star.r, y: run.star.char.probe().eyes.y });
@@ -147,15 +167,16 @@ export function createLightScene({ parent, setDim = () => {}, setBeam = () => {}
   }
   function end() {
     setDim(0); setBeam(null);
+    unseen = null;
     beam?.root.removeFromParent(); note?.root.removeFromParent();
     lamp = null;
   }
   return {
-    id: 'trust', beats: BEATS, places: TRUST_PLACES, start, step, posed, settle, end,
+    id: 'trust', beats: BEATS, places: TRUST_PLACES, prepare, waiting, start, step, posed, settle, end,
     dispose() { end(); beam?.dispose(); note?.dispose(); beam = note = null; },
     hits: [],
     // Checks: the whole piece, and the note.
     get parts() { return { piece: lamp?.parent ?? null }; },
-    get note() { return note?.root.visible ? note.root : null; },
+    get note() { return note?.root.visible && !unseen ? note.root : null; },
   };
 }

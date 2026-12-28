@@ -57,6 +57,8 @@ export const PLAY = ({ weeks, bot = 'balanced', until = 'false', keepDecision = 
     sim.tick(s);
     if (${keepDecision} && s.pendingDecision && i >= ${minWeeks}) break;
   }
+  // A search that runs out leaves an ordinary office, which would film as the shot.
+  if (${until !== 'false' && !keepDecision} && !(${until})) console.error('capture: the game never reached the state the shot needs');
   if (!${keepDecision}) b.botDecide('${bot}', s);
   ${after}
   ${IDLE};
@@ -169,14 +171,16 @@ export const PRE_UNTIL = ({ weeks, hit, bot = 'allHumans', prep = '', after = ''
   const b = await import('/src/sim/bots.js');
   const s = window.__HITL.state;
   const hit = ${hit};
+  let found = false;
   for (let i = 0; i < ${weeks} && !s.gameOver; i++) {
     b.botDecide('${bot}', s);
     if (${turn}) b.botTurn('${bot}', s);
     ${prep}
     const ahead = structuredClone(s);
-    if (hit(ahead, sim.tick(ahead) ?? [])) break;
+    if (hit(ahead, sim.tick(ahead) ?? [])) { found = true; break; }
     sim.tick(s);
   }
+  if (!found) console.error('capture: no week within ' + ${weeks} + ' brings what the shot is about');
   ${after}
   ${IDLE};
 })()`;

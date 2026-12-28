@@ -581,8 +581,10 @@
 .hitl.hud-asking .hud[data-size="phone"] .hud-time { left: auto; justify-content: flex-end; }
 .hitl .hud .hud-yak.hud-quiet .hud-lines, .hitl .hud[data-size="phone"] .hud-yak.hud-quiet { display: none; }
 .hitl .hud .hud-yakhead { gap: var(--space-3); }
-/* Ahead of its time: the chat waits for something to say. */
-.hitl .hud .hud-yak.hud-notyet, .hitl .hud[data-size="phone"] .hud-yak.hud-notyet, .hitl .hud[data-size="small"] .hud-yak.hud-notyet { display: none; }
+/* Before anyone has written, the box says so where the lines will be, folded chat or not. */
+.hitl .hud .hud-lines.hud-hush { min-height: 0; font-size: var(--text-note); color: var(--ink-soft); }
+.hitl .hud .hud-yak.hud-quiet .hud-lines.hud-hush, .hitl .hud[data-size="small"] .hud-yak:not(.hud-small-open) .hud-lines.hud-hush { display: flex; }
+.hitl .hud .hud-lines.hud-hush[hidden] { display: none !important; }
 /* A card with more below the edge says so, until it is scrolled to the end. */
 .hitl .hud .hud-below { position: sticky; bottom: calc(-1 * var(--space-3)); align-self: stretch; text-align: center; background: var(--ink); color: var(--on-dark); border-radius: var(--radius-chip); font-weight: 700; font-size: var(--text-note); pointer-events: none; }
 .hitl .hud .hud-below[hidden] { display: none; }
