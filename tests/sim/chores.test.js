@@ -176,7 +176,7 @@ describe('issue #3192: the maintenance warning', () => {
   const weak = (s, over = {}) => Object.assign(s.products[0], { health: B.needsYou.health - 5, ...over });
 
   it('needs both a weak product and too little maintenance for it to recover', () => {
-    const level = 1 - B.healthRecovery / (B.healthRecovery + B.healthDecay);
+    const level = 1 - B.pace.healthRecovery / (B.pace.healthRecovery + B.healthDecay);
     const warned = (upkeep, over) => {
       const s = company();
       weak(s, over);
@@ -273,7 +273,7 @@ describe('issue #3192: the maintenance warning', () => {
     const s = company();
     weak(s);
     s.staff.at(-1).assignment = { ...IDLE };
-    cover(s, { upkeep: 0.8 });
+    cover(s, { upkeep: 0.6 });
     chores(s);
     expect(needsSignals(s).upkeepShort).toBe(false);
     // A designer with nothing to do can't help here.

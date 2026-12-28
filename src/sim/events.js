@@ -16,6 +16,7 @@ import { ITEMS } from '../data/items.js';
 import { automationExposure } from './automation.js';
 import { applyEffects, checkCondition, requireReason } from './effects.js';
 import { EVENTS } from '../data/events.js';
+import { MEMORABLE } from '../data/pace-asks.js';
 import { incumbentFor } from '../data/incumbents.js';
 import { emitChat } from './chat.js';
 import { eraOnlyAllowsText, eraAtLeast, currentEra, eraIndex } from './eras.js';
@@ -149,6 +150,7 @@ export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, a
   if (settled && !(paceOn() && mustAsk(ev)) && !onlyPlayer(state, ev, subjectId)) return resolveQuietly(ctx, ev, subjectId, own);
   // With the ask queue on, a card the game raises waits there; one the player asked for opens at once.
   if (askQueueOn() && !fromQueue && !asked) {
+    if (paceOn() && MEMORABLE.has(eventId) && state.asks?.some((a) => a.ref.eventId === eventId)) return false;
     queueDecision(ctx, eventId, subjectId, own, attackId);
     return true;
   }
@@ -607,7 +609,16 @@ function raiseLine(state, fx, subjectId) {
   return parts.length ? `Payroll: ${parts.join(', ')}.` : null;
 }
 
-registerAction('resolveDecision', (ctx, { choice, productId }) => {
+// The products an answer to a renewal renews, in the order the card shows them; null when `productIds` are not one or more
+// of those it offers, each once.
+function renewalRound({ renewal }, { effects }, productIds) {
+  const offered = [renewal, ...renewal.others].map((x) => x.productId);
+  if (effects.renew === 'all') return offered;
+  const fits = Array.isArray(productIds) && productIds.length > 0 && new Set(productIds).size === productIds.length && productIds.every((id) => offered.includes(id));
+  return fits ? offered.filter((id) => productIds.includes(id)) : null;
+}
+
+registerAction('resolveDecision', (ctx, { choice, productIds }) => {
   const { state } = ctx;
   const d = state.pendingDecision;
   if (!d) return { ok: false, reason: 'No decision pending' };
@@ -616,14 +627,13 @@ registerAction('resolveDecision', (ctx, { choice, productId }) => {
   const c = ev.choices[choice];
   const why = choiceBlocker(state, c, d.subjectId);
   if (why) return { ok: false, reason: why };
-  // "Another one" on a renewal needs the product the player picked from the card's list.
-  const other = c.effects?.renew === 'other';
-  if (other && !d.renewal?.others.some((x) => x.productId === productId)) return { ok: false, reason: 'Pick a product' };
-  const subjectId = other ? productId : d.subjectId;
+  const round = d.renewal && c.effects?.renew !== 'later' ? renewalRound(d, c, productIds) : [];
+  if (!round) return { ok: false, reason: 'Pick a product' };
+  const subjectId = round[0] ?? d.subjectId;
   state.pendingDecision = null;
   ctx.emit({ type: 'decisionResolved', eventId: d.eventId, choice, subjectId: subjectId ?? null });
   if (c.outcome) ctx.emit({ type: 'toast', text: fillText(state, ctx.rng, c.outcome, subjectId, d.vars), tone: 'info' });
-  applyEffects(ctx, c.effects, subjectId, d.eventId, d.vars);
+  applyEffects(ctx, c.effects, subjectId, d.eventId, d.renewal ? { ...d.vars, round } : d.vars);
   // A granted item is paid for by the choice's cash when it has any, so it is placed without charging again.
   if (c.grant) {
     placeNow(ctx, c.grant.item, findSpot(layoutOf(state), state.office.placed, c.grant.item));

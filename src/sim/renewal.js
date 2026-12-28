@@ -1,5 +1,6 @@
-// Renewing a product: an update that comes out as a second launch. With B.pace on, the office suggests one product at a
-// time, and asks before a version goes out that reviewers would like less than the one before.
+// Renewing a product: an update that comes out as a second launch. With B.pace on, the office suggests up to
+// B.pace.renewal.round products at once and renews one after another (state.flags.renewalQueue holds the rest of the
+// round), and asks before a version goes out that reviewers would like less than the one before.
 import { B } from './balance.js';
 import { clamp, round, sum } from './util.js';
 import { getAction, registerDecisionDetails, registerSystem } from './registry.js';
@@ -10,7 +11,10 @@ import { BALANCED, cancelProject, findProduct, judgeWork, liveProducts, updatePr
 import { boxDemand, churnRate, competition, customerPays, joinRate, maintenanceNeed, marketSize, productAppeal, relaunchFor, salesForce, uptimeAt } from './products.js';
 import { copyBrings } from './boxed.js';
 import { raiseDecision } from './events.js';
+import { emitChat, reactionsFor } from './chat.js';
+import { sideRng } from './rng.js';
 import { scoreParts, updateReason } from './score-reason.js';
+import { EVENTS } from '../data/events.js';
 
 const rules = () => B.pace.renewal;
 const lostFreshness = (p) => (p.releaseFreshness ?? 0) - p.novelty;
@@ -103,6 +107,7 @@ export function renewalSystem(ctx) {
     for (const j of running) if (!crewOf(state, j).length) send(ctx, renewalCrew(state, j.size), j.id);
     return;
   }
+  if (state.flags.renewalQueue?.length) { startNext(ctx); return; }
   if (state.week - (state.flags.lastRenewalWeek ?? -Infinity) < rules().gapWeeks || asked(state, 'renewal_offer')) return;
   if (!renewalChoices(state).length) return;
   raiseDecision(ctx, 'renewal_offer', null, { queue: true });
@@ -114,23 +119,44 @@ const weeksOf = (n) => (n === null ? 'Nobody is free. It starts as soon as someb
 
 registerDecisionDetails('renewal_offer', (state) => {
   if (state.projects.some(isRenewal)) return null;
-  const [first, ...others] = renewalChoices(state);
+  const round = renewalChoices(state).slice(0, rules().round);
+  const [first, ...others] = round;
   if (!first) return null;
+  const names = round.map((x) => findProduct(state, x.productId).name);
+  const weeks = round.some((x) => x.weeks === null) ? null : sum(round, (x) => x.weeks);
   return {
-    subjectId: first.productId, fill: { gain: money(first.gain), work: weeksOf(first.weeks) }, fields: { renewal: { ...first, others } },
-    blocked: others.length ? {} : { other: 'Nothing else needs it yet' },
+    subjectId: first.productId, fill: { gain: money(sum(round, (x) => x.gain)), work: weeksOf(weeks), products: `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` },
+    fields: { renewal: { ...first, others } },
+    ...(others.length ? { words: EVENTS.renewal_offer.roundWords } : { blocked: { some: 'Nothing else needs it yet' } }),
   };
 });
 
-// The player's answer to a suggestion: productId is the product to renew, or null for not now.
-export function answerRenewal(ctx, productId) {
+// The player's answer to a suggestion: the products to renew, one after another in this order; none for not now.
+export function answerRenewal(ctx, productIds) {
   const { state } = ctx;
   state.flags.lastRenewalWeek = state.week;
-  const product = findProduct(state, productId);
-  if (!product || product.killed) return;
-  const crew = renewalCrew(state, product.size);
-  const started = getAction('startProject')(ctx, { kind: 'update', productId });
-  if (started.ok) send(ctx, crew, started.projectId);
+  state.flags.renewalQueue = [...productIds];
+  startNext(ctx);
+}
+
+// Starts the next renewal of the round. A product that is gone or already being worked on is skipped; with nobody there
+// to build it, the round waits.
+function startNext(ctx) {
+  const { state } = ctx;
+  const queue = state.flags.renewalQueue;
+  while (queue.length) {
+    const product = findProduct(state, queue[0]);
+    if (product && !product.killed && !state.projects.some((j) => j.productId === product.id)) {
+      state.flags.lastRenewalWeek = state.week;
+      const crew = renewalCrew(state, product.size);
+      const started = getAction('startProject')(ctx, { kind: 'update', productId: product.id });
+      if (!started.ok) return;
+      queue.shift();
+      send(ctx, crew, started.projectId);
+      return;
+    }
+    queue.shift();
+  }
 }
 
 // Whether a card with this event is open, in the ask queue or scheduled, for this subject when one is given.
@@ -177,13 +203,25 @@ export function renewalOutlook(state, projectId) {
   return worse(ahead) ? ahead : null;
 }
 
+// from: the first week worked in them.
+const addWeeks = (project, from) => { project.renewal = { ...project.renewal, extra: true, extraUntil: from + rules().extraWeeks }; };
+
 // Whether a renewal whose work is done stays in: its extra weeks aren't over, or the question about a lower score waits.
+// The office gives one that would come out clearly worse its first extra weeks without asking, if somebody works on it.
 export function holdRenewal(ctx, project) {
   const { state } = ctx;
   if (!paceOn() || !isRenewal(project) || project.renewal?.release) return false;
   if (inExtraWeeks(state, project)) return true;
   const product = findProduct(state, project.productId);
   if (!product || product.killed || !worse(scoreAhead(state, project, product))) return false;
+  if (!project.renewal?.extra && crewOf(state, project).length) {
+    // This week's work is done, so they start next week.
+    addWeeks(project, state.week + 1);
+    // Its id and reactions are its own, so the post changes nothing else in the game.
+    emitChat(ctx, { id: `renewal-extra-${project.id}`, channel: 'general', from: '@officebot', text: `${product.name} gets ${rules().extraWeeks} more weeks. It isn't as good as the last version yet.`,
+      reactions: reactionsFor(state, sideRng(state.seed, 'renewal-extra', state.week), 'general', null) });
+    return true;
+  }
   if (!asked(state, 'renewal_release', product.id)) raiseDecision(ctx, 'renewal_release', product.id, { queue: true });
   return true;
 }
@@ -227,7 +265,7 @@ export function answerRelease(ctx, productId, answer) {
   const { state } = ctx;
   const j = waiting(state, productId);
   if (!j) return;
-  if (answer === 'extend') j.renewal = { ...j.renewal, extra: true, extraUntil: state.week + rules().extraWeeks };
+  if (answer === 'extend') addWeeks(j, state.week);
   else if (answer === 'release') j.renewal = { ...j.renewal, release: true };
   else if (answer === 'drop') cancelProject(ctx, j.id);
 }

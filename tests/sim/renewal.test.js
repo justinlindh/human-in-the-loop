@@ -8,12 +8,14 @@ import { ageing, relaunchLeft } from '../../src/sim/pace.js';
 import { renewalChoices, renewalGain, renewalSystem } from '../../src/sim/renewal.js';
 import { EVENTS } from '../../src/data/events.js';
 import { runBot } from '../../src/sim/bots.js';
+import { loadGame, saveGame } from '../../src/save/save.js';
+import { importantChat } from '../../src/yak-pacing.js';
 import { game, addProduct, addStaff, dispatch, makeCtx } from './helpers.js';
 
 const R = B.pace.renewal;
 const choice = (id, key, value) => EVENTS[id].choices.findIndex((c) => c.effects[key] === value);
-const AGREE = choice('renewal_offer', 'renew', 'agree');
-const OTHER = choice('renewal_offer', 'renew', 'other');
+const ALL = choice('renewal_offer', 'renew', 'all');
+const SOME = choice('renewal_offer', 'renew', 'some');
 const LATER = choice('renewal_offer', 'renew', 'later');
 const EXTEND = choice('renewal_release', 'letOut', 'extend');
 const RELEASE = choice('renewal_release', 'letOut', 'release');
@@ -37,21 +39,33 @@ function offered(over = {}, more = []) {
   return { s, pr, rest, people };
 }
 
-describe('issue #3192: the office suggests one product to renew', () => {
-  it('names the product that brings the most, with what it brings a month, the weeks of work and the others', () => {
-    const { s, pr, rest } = offered({ name: 'Pigeon Post' }, [{ name: 'Small Fry', customers: 100, score: 4.2 }]);
+describe('issue #3192: the office suggests products to renew', () => {
+  it('has all, some and not now as its answers, in that order', () => expect([ALL, SOME, LATER]).toEqual([0, 1, 2]));
+
+  it('names the product that brings the most, with what it brings a month and the weeks of work', () => {
+    const { s, pr } = offered({ name: 'Pigeon Post' });
     const d = s.pendingDecision;
-    expect(d.eventId).toBe('renewal_offer');
-    expect(d.subjectId).toBe(pr.id);
-    expect(d.renewal).toMatchObject({ productId: pr.id, gain: renewalGain(s, pr) });
+    expect(d.renewal).toMatchObject({ productId: pr.id, gain: renewalGain(s, pr), others: [] });
     expect(d.renewal.gain).toBeGreaterThan(0);
     expect(d.renewal.weeks).toBeGreaterThan(0);
-    expect(d.renewal.others.map((x) => x.productId)).toEqual([rest[0].id]);
-    expect(d.renewal.others[0].gain).toBeLessThan(d.renewal.gain);
     expect(d.title).toBe('Let\'s renew Pigeon Post');
-    expect(d.text).toMatch(/about \$[\d.]+[KM]? more a month/);
+    expect(d.text).toMatch(/^Pigeon Post .* about \$[\d.]+[KM]? more a month/);
     expect(d.text).not.toMatch(/[{}]/);
-    expect(d.choices.map((c) => c.label)).toEqual(['Agree', 'Another one', 'Not now']);
+    expect(d.choices[SOME]).toMatchObject({ available: false, reason: 'Nothing else needs it yet' });
+  });
+
+  it('names the best three at most, the one that brings the most first', () => {
+    const { s } = offered({ name: 'Pigeon Post' }, [{ name: 'Small Fry', customers: 100, score: 4.2 }, { name: 'Minnow', customers: 90, score: 4.1 }, { name: 'Haddock', customers: 2000, score: 7 }]);
+    const d = s.pendingDecision;
+    expect(d.eventId).toBe('renewal_offer');
+    const best = renewalChoices(s);
+    expect(best).toHaveLength(4);
+    expect([d.renewal, ...d.renewal.others].map((x) => x.productId)).toEqual(best.slice(0, R.round).map((x) => x.productId));
+    expect(best.map((x) => x.gain)).toEqual(best.map((x) => x.gain).sort((a, b) => b - a));
+    expect(d.subjectId).toBe(best[0].productId);
+    for (const { productId } of [d.renewal, ...d.renewal.others]) expect(d.text).toContain(s.products.find((p) => p.id === productId).name);
+    expect(d.text).not.toMatch(/[{}]/);
+    expect(d.choices.map((c) => [c.label, c.available])).toEqual([['Agree', true], ['Only some', true], ['Not now', true]]);
   });
 
   it('waits until a product has lost enough freshness, and lists only those that lost some', () => {
@@ -59,13 +73,12 @@ describe('issue #3192: the office suggests one product to renew', () => {
     expect(s.pendingDecision).toBe(null);
     const two = offered({}, [{ novelty: 7 - R.listLost + 0.1 }]);
     expect(two.s.pendingDecision.renewal.others).toEqual([]);
-    expect(two.s.pendingDecision.choices[OTHER]).toMatchObject({ available: false, reason: 'Nothing else needs it yet' });
   });
 
   it('"Agree" starts the work and puts the free people on it, a usual crew at most', () => {
     const { s, pr, people } = offered({ size: 'small' });
     const { crewIds } = s.pendingDecision.renewal;
-    expect(dispatch(s, { type: 'resolveDecision', choice: AGREE }).ok).toBe(true);
+    expect(dispatch(s, { type: 'resolveDecision', choice: ALL }).ok).toBe(true);
     const j = s.projects.find((x) => x.kind === 'update');
     expect(j.productId).toBe(pr.id);
     const crew = s.staff.filter((p) => p.assignment.targetId === j.id);
@@ -74,14 +87,20 @@ describe('issue #3192: the office suggests one product to renew', () => {
     expect(people.filter((p) => p.assignment.type === 'idle').length).toBeGreaterThan(0);
   });
 
-  it('"Another one" renews the product the player picks, and needs one from the list', () => {
-    const { s, pr, rest } = offered({}, [{ customers: 100, score: 4.5 }]);
-    expect(dispatch(s, { type: 'resolveDecision', choice: OTHER })).toMatchObject({ ok: false, reason: 'Pick a product' });
-    expect(dispatch(s, { type: 'resolveDecision', choice: OTHER, productId: pr.id })).toMatchObject({ ok: false, reason: 'Pick a product' });
-    const res = dispatch(s, { type: 'resolveDecision', choice: OTHER, productId: rest[0].id });
+  it('"Only some" takes the products the player picks, and refuses anything else without changing the game', () => {
+    const { s, pr, rest } = offered({}, [{ customers: 100, score: 4.5 }, { customers: 90, score: 4.4 }, { customers: 5, score: 4.05 }]);
+    const [a, b] = s.pendingDecision.renewal.others.map((x) => x.productId);
+    const before = JSON.stringify(s);
+    for (const productIds of [undefined, null, [], 'nope', [pr.id, pr.id], [a, 'gone'], [rest[2].id]]) {
+      expect(dispatch(s, { type: 'resolveDecision', choice: SOME, ...(productIds === undefined ? {} : { productIds }) }), `${productIds}`).toMatchObject({ ok: false, reason: 'Pick a product' });
+    }
+    expect(JSON.stringify(s)).toBe(before);
+    const res = dispatch(s, { type: 'resolveDecision', choice: SOME, productIds: [b, a] });
     expect(res.ok).toBe(true);
-    expect(res.events.find((e) => e.type === 'decisionResolved').subjectId).toBe(rest[0].id);
-    expect(s.projects.map((j) => j.productId)).toEqual([rest[0].id]);
+    // In the order the card shows them, whatever order they were picked in.
+    expect(res.events.find((e) => e.type === 'decisionResolved').subjectId).toBe(a);
+    expect(s.projects.map((j) => j.productId)).toEqual([a]);
+    expect(s.flags.renewalQueue).toEqual([b]);
   });
 
   it('"Not now" renews nothing and asks again after the gap', () => {
@@ -98,7 +117,7 @@ describe('issue #3192: the office suggests one product to renew', () => {
 
   it('never asks while an update is being worked on, and counts the gap from its last week', () => {
     const { s, pr } = offered();
-    dispatch(s, { type: 'resolveDecision', choice: AGREE });
+    dispatch(s, { type: 'resolveDecision', choice: ALL });
     s.week += 200;
     renewalSystem(makeCtx(s));
     expect(s.pendingDecision).toBe(null);
@@ -108,6 +127,75 @@ describe('issue #3192: the office suggests one product to renew', () => {
     renewalSystem(makeCtx(s));
     expect(s.pendingDecision).toBe(null);
     expect(pr.version).toBe(1);
+  });
+
+  // Ends the renewal being worked on, a week later.
+  const finish = (s) => {
+    s.projects = [];
+    for (const p of s.staff) p.assignment = { type: 'idle', targetId: null };
+    s.week++;
+    renewalSystem(makeCtx(s));
+  };
+  const working = (s) => s.projects.map((j) => j.productId);
+  function round() {
+    const { s } = offered({}, [{ customers: 100, score: 4.5 }, { customers: 90, score: 4.4 }]);
+    const { renewal } = s.pendingDecision;
+    return { s, ids: [renewal, ...renewal.others].map((x) => x.productId) };
+  }
+
+  it('"Agree" renews all it names, one after another, and asks again a gap after the last one is done', () => {
+    const { s, ids } = round();
+    dispatch(s, { type: 'resolveDecision', choice: ALL });
+    for (const id of ids) {
+      expect(working(s)).toEqual([id]);
+      s.week += 30;
+      renewalSystem(makeCtx(s));
+      expect(working(s)).toEqual([id]);
+      finish(s);
+    }
+    expect(working(s)).toEqual([]);
+    const last = s.flags.lastRenewalWeek;
+    expect(last).toBe(s.week - 1);
+    s.week = last + R.gapWeeks - 1;
+    renewalSystem(makeCtx(s));
+    expect(s.pendingDecision).toBe(null);
+    s.week++;
+    renewalSystem(makeCtx(s));
+    expect(s.pendingDecision?.eventId).toBe('renewal_offer');
+  });
+
+  it.each([
+    ['retired', (s, id) => { s.products.find((p) => p.id === id).killed = true; }],
+    ['sold', (s, id) => { s.products = s.products.filter((p) => p.id !== id); }],
+    ['already being worked on', (s, id) => { s.projects.push({ id: 'j-own', kind: 'migration', productId: id, size: 'small', progress: 0, pointsNeeded: 9 }); }],
+  ])('a product in the round that is %s before its turn is skipped', (_, change) => {
+    const { s, ids } = round();
+    dispatch(s, { type: 'resolveDecision', choice: ALL });
+    s.projects = [];
+    change(s, ids[1]);
+    for (const p of s.staff) p.assignment = { type: 'idle', targetId: null };
+    s.week++;
+    renewalSystem(makeCtx(s));
+    expect(s.projects.filter((j) => j.kind === 'update').map((j) => j.productId)).toEqual([ids[2]]);
+    expect(s.flags.renewalQueue).toEqual([]);
+  });
+
+  it('a round waits while nobody is there to build, and goes on in a loaded save', () => {
+    const { s, ids } = round();
+    dispatch(s, { type: 'resolveDecision', choice: ALL });
+    s.projects = [];
+    const moods = s.staff.map((p) => p.mood);
+    for (const p of s.staff) Object.assign(p, { mood: 'away', assignment: { type: 'idle', targetId: null } });
+    s.week++;
+    renewalSystem(makeCtx(s));
+    expect([working(s), s.flags.renewalQueue]).toEqual([[], ids.slice(1)]);
+    s.staff.forEach((p, i) => { p.mood = moods[i]; });
+    const files = new Map();
+    const storage = { getItem: (k) => files.get(k) ?? null, setItem: (k, v) => files.set(k, v), removeItem: (k) => files.delete(k) };
+    saveGame(s, storage);
+    const loaded = loadGame(storage).state;
+    renewalSystem(makeCtx(loaded));
+    expect(working(loaded)).toEqual([ids[1]]);
   });
 
   it('names who would leave which project for it, and nobody while free people do it', () => {
@@ -149,7 +237,7 @@ describe('issue #3192: the office suggests one product to renew', () => {
 
   it('a renewal everybody left gets one person from the biggest crew, never the only one on a project', () => {
     const { s, people } = offered();
-    dispatch(s, { type: 'resolveDecision', choice: AGREE });
+    dispatch(s, { type: 'resolveDecision', choice: ALL });
     const j = s.projects.find((x) => x.kind === 'update');
     const other = { ...j, id: 'j-big', kind: 'new', productId: null };
     s.projects.push(other);
@@ -183,19 +271,41 @@ describe('issue #3192: the office suggests one product to renew', () => {
 
 describe('issue #3192: a renewal is a second launch', () => {
   // Finishes an update whose work has this quality, and lets it out.
-  function ship(quality, { over = {}, shares = { features: 0.3, polish: 0.3, reliability: 0.3, novelty: 0.1 } } = {}) {
+  function ship(quality, { over = {}, crew = true, events = [], shares = { features: 0.3, polish: 0.3, reliability: 0.3, novelty: 0.1 } } = {}) {
     const s = game();
     s.market.trend = 'steady';
     const pr = old(s, over);
     const { projectId } = dispatch(s, { type: 'startProject', kind: 'update', productId: pr.id });
     const j = s.projects.find((x) => x.id === projectId);
     const p = addStaff(s, 'engineer', 'senior');
-    p.assignment = { type: 'project', targetId: j.id };
+    p.assignment = crew ? { type: 'project', targetId: j.id } : { type: 'idle', targetId: null };
     for (const [st, share] of Object.entries(shares)) j.stats[st] = share * quality * j.pointsNeeded;
     j.progress = j.pointsNeeded;
-    projectsSystem(makeCtx(s));
+    const ctx = makeCtx(s);
+    projectsSystem(ctx);
+    events.push(...ctx.events);
     return { s, pr, j, p };
   }
+
+  // The same after the extra weeks the office takes by itself, so the question about it is on screen.
+  function shipLate(...how) {
+    const made = ship(...how);
+    made.s.week += 1 + R.extraWeeks;
+    projectsSystem(makeCtx(made.s));
+    return made;
+  }
+
+  function extraWork({ s, j }) {
+    while (s.week < j.renewal.extraUntil) {
+      const ctx = makeCtx(s);
+      ctx.weekEffort = { [j.id]: { features: 20, polish: 5, reliability: 5, novelty: 0 } };
+      ctx.weekStats = { [j.id]: { features: 40, polish: 5, reliability: 5, novelty: 0 } };
+      projectsSystem(ctx);
+      s.week++;
+    }
+    projectsSystem(makeCtx(s));
+  }
+  const lopsided = { shares: { features: 0.6, polish: 0.36, reliability: 0.04, novelty: 0 } };
 
   it('makes the product as fresh as it was, and brings new customers for a year', () => {
     const { s, pr } = ship(1.2);
@@ -231,8 +341,30 @@ describe('issue #3192: a renewal is a second launch', () => {
     expect(better.score).toBeGreaterThan(same.score);
   });
 
-  it('weak work asks before it goes out, with both scores and the reason', () => {
-    const { s, pr, j } = ship(0.5);
+  it('weak work gets extra weeks by itself, and says so', () => {
+    const events = [];
+    const { s, pr, j } = ship(0.5, { events });
+    expect(s.pendingDecision).toBe(null);
+    expect(pr.version).toBe(1);
+    expect(j.renewal).toMatchObject({ extra: true, extraUntil: s.week + 1 + R.extraWeeks });
+    // An ordinary post, so it neither pauses the game nor lights the unread badge, and with dice of its own.
+    const [post, ...more] = events.filter((e) => e.type === 'chat');
+    expect(post).toMatchObject({ channel: 'general', id: `renewal-extra-${j.id}`, text: `${pr.name} gets ${R.extraWeeks} more weeks. It isn't as good as the last version yet.` });
+    expect(importantChat(post)).toBe(false);
+    expect([more, events.filter((e) => e.type === 'toast'), s.flags.reactSeq]).toEqual([[], [], undefined]);
+  });
+
+  it('once: when they help it comes out by itself, with the old score at most', () => {
+    const made = ship(1.2, lopsided);
+    extraWork(made);
+    expect(made.s.pendingDecision).toBe(null);
+    expect(made.pr.version).toBe(2);
+    expect(made.pr.score).toBeLessThanOrEqual(8.05);
+    expect(made.pr.score).toBeGreaterThanOrEqual(7.9);
+  });
+
+  it('weak work that stays weak asks before it goes out, with both scores and the reason', () => {
+    const { s, pr, j } = shipLate(0.5);
     const d = s.pendingDecision;
     expect(d.eventId).toBe('renewal_release');
     expect(d.release).toMatchObject({ projectId: j.id, was: 8 });
@@ -244,7 +376,7 @@ describe('issue #3192: a renewal is a second launch', () => {
   });
 
   it('"Release it anyway" lets it out that week with about the score it named', () => {
-    const { s, pr } = ship(0.5);
+    const { s, pr } = shipLate(0.5);
     const { score } = s.pendingDecision.release;
     dispatch(s, { type: 'resolveDecision', choice: RELEASE });
     projectsSystem(makeCtx(s));
@@ -254,33 +386,27 @@ describe('issue #3192: a renewal is a second launch', () => {
   });
 
   it('"Drop it" loses the work, frees the people and keeps the old version', () => {
-    const { s, pr, p } = ship(0.5);
+    const { s, pr, p } = shipLate(0.5);
     dispatch(s, { type: 'resolveDecision', choice: DROP });
     expect(s.projects).toEqual([]);
     expect(p.assignment.type).toBe('idle');
     expect([pr.version, pr.score, pr.novelty]).toEqual([1, 8, 2]);
   });
 
-  it('"Keep working on it" goes on for its weeks, mends what is missing and wins back the old score at most', () => {
-    const { s, pr, j } = ship(1.2, { shares: { features: 0.6, polish: 0.36, reliability: 0.04, novelty: 0 } });
+  it('"Keep working on it" gives it as many weeks again, which win back the old score at most', () => {
+    const made = shipLate(1.2, lopsided);
+    const { s, pr, j } = made;
     expect(s.pendingDecision.release.reason).toBe('Not enough reliability this time');
     dispatch(s, { type: 'resolveDecision', choice: EXTEND });
-    for (let i = 0; i < R.extraWeeks; i++) {
-      const ctx = makeCtx(s);
-      ctx.weekEffort = { [j.id]: { features: 20, polish: 5, reliability: 5, novelty: 0 } };
-      ctx.weekStats = { [j.id]: { features: 40, polish: 5, reliability: 5, novelty: 0 } };
-      projectsSystem(ctx);
-      expect(pr.version, `week ${i}`).toBe(1);
-      s.week++;
-    }
-    projectsSystem(makeCtx(s));
+    expect(j.renewal.extraUntil).toBe(s.week + R.extraWeeks);
+    extraWork(made);
     expect(pr.version).toBe(2);
     expect(pr.score).toBeLessThanOrEqual(8.05);
     expect(pr.score).toBeGreaterThanOrEqual(7.9);
   });
 
   it('asks again after the extra weeks only while the score would still be clearly lower', () => {
-    const { s, pr } = ship(0.4);
+    const { s, pr } = shipLate(0.4);
     dispatch(s, { type: 'resolveDecision', choice: EXTEND });
     s.week += R.extraWeeks;
     projectsSystem(makeCtx(s));
@@ -304,20 +430,17 @@ describe('issue #3192: a renewal is a second launch', () => {
     };
     week(0);
     for (let i = 0; i < 3; i++) week(j.pointsNeeded / 3 + 1);
-    expect(s.pendingDecision.release.weeks).toBe(3);
-    week(5);
-    expect(j.renewal.worked).toBe(3);
-    dispatch(s, { type: 'resolveDecision', choice: EXTEND });
+    expect(s.pendingDecision).toBe(null);
     for (let i = 0; i < R.extraWeeks; i++) week(0.01);
     week(0);
     expect(s.pendingDecision.release.weeks).toBe(3 + R.extraWeeks);
+    week(5);
+    expect(j.renewal.worked).toBe(3 + R.extraWeeks);
   });
 
-  it('nobody can keep working when nobody is on it', () => {
-    const { s, p } = ship(0.5);
-    s.pendingDecision = null;
-    p.assignment = { type: 'idle', targetId: null };
-    projectsSystem(makeCtx(s));
+  it('asks right away when nobody is on it, and then nobody can keep working', () => {
+    const { s, j } = ship(0.5, { crew: false });
+    expect(j.renewal?.extra).toBeUndefined();
     expect(s.pendingDecision.choices[EXTEND]).toMatchObject({ available: false, reason: 'Nobody works on it' });
   });
 
@@ -374,6 +497,6 @@ describe('issue #3192: what products ask for', () => {
     }, onWeek: (s, events) => { updates += events.filter((e) => e.type === 'launch' && e.prevScore !== null).length; JSON.stringify(s); } });
     expect(offers).toBeGreaterThan(1);
     expect(updates).toBeGreaterThan(0);
-    expect(updates).toBeLessThanOrEqual(offers);
+    expect(updates).toBeLessThanOrEqual(offers * R.round);
   });
 });

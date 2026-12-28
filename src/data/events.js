@@ -128,7 +128,7 @@ const list = [
     auto: { teamMeaning: -1 },
   },
   {
-    id: 'poached_by_bigco', kind: 'staff', weight: 2, cooldownWeeks: 26, random: true, subject: 'seniorStaff', oncePerSubject: true, paceWaits: true, yieldsOnceSeen: true,
+    id: 'poached_by_bigco', kind: 'staff', weight: 2, cooldownWeeks: 26, random: true, subject: 'seniorStaff', oncePerSubject: true, paceWaits: true,
     when: (s) => s.week >= 26,
     title: 'A recruiter is circling',
     text: '{incumbent} offered {name} a job with a title that has three words and one of them is "Principal".',
@@ -441,7 +441,7 @@ const list = [
     ],
   },
   {
-    id: 'big_customer_threat', kind: 'market', weight: 2, cooldownWeeks: 26, random: true, subject: 'randomProduct', paceWaits: 'early', yieldsOnceSeen: true,
+    id: 'big_customer_threat', kind: 'market', weight: 2, cooldownWeeks: 26, random: true, subject: 'randomProduct', paceWaits: 'early',
     when: (s, h) => h.live.some((p) => p.customers > 500),
     title: 'Your biggest customer is unhappy',
     text: 'Your largest {product} account says {incumbent} offered them a 40% discount. They want to "talk".',
@@ -1225,10 +1225,16 @@ const list = [
     when: () => true,
     title: 'Let\'s renew {product}',
     text: '{product} is starting to show its age. A new version would bring in about {gain} more a month than leaving it alone. {work}',
+    // The same for two or three products. {gain} and {work} count them all.
+    roundWords: {
+      title: 'Time for new versions',
+      text: '{products} are starting to show their age. New versions would bring in about {gain} more a month than leaving them alone. The office does one after another, {product} first. {work}',
+      hints: ['The office puts free people on them. You can change who', 'Pick which ones'],
+    },
     choices: [
-      { label: 'Agree', hint: 'The office puts free people on it. You can change who', effects: { renew: 'agree' }, outcome: '{product} gets a new version. Someone has already renamed the branch twice.' },
-      { label: 'Another one', hint: 'Pick a different product', effects: { renew: 'other' }, outcome: '{product} it is. The office pretends that was its second choice all along.' },
-      { label: 'Not now', hint: 'Nothing is renewed. The office asks again in a year', effects: { renew: 'later' }, outcome: 'Fine. {product} goes back to being a classic.' },
+      { label: 'Agree', hint: 'The office puts free people on it. You can change who', effects: { renew: 'all' }, outcome: '{product} goes first. Someone has already renamed the branch twice.' },
+      { label: 'Only some', hint: 'Pick which ones', effects: { renew: 'some' }, outcome: '{product} goes first. The office pretends that was its plan all along.' },
+      { label: 'Not now', hint: 'Nothing is renewed. The office asks again in a year and a half', effects: { renew: 'later' }, outcome: 'Fine. {product} goes back to being a classic.' },
     ],
   },
   {

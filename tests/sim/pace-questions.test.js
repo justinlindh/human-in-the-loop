@@ -13,7 +13,8 @@ import { game } from './helpers.js';
 beforeEach(() => { B.pace.enabled = true; });
 afterEach(() => { B.pace.enabled = false; });
 
-const state = () => { const s = game(1); s.week = 60; s.cash = 5e6; return s; };
+// A company that opened a new everyday question this week.
+const state = (week = 60) => { const s = game(1); s.week = s.flags.lastDrawWeek = week; s.cash = 5e6; return s; };
 const ask = (...effects) => ({ id: 'x', kind: 'misc', choices: effects.map((e) => ({ label: 'x', effects: e })) });
 // Brand worth `n` to a careful player.
 const worth = (s, n) => ({ brand: n / sensibleValue(s, { brand: 1 }) });
@@ -77,7 +78,7 @@ const queued = (s, ref, extra = {}) => {
   return a;
 };
 const SMALL_ONES = [{ eventId: 'pet_request' }, { promptTemplate: 'strain_vent' }, { template: 'conference_invite' }];
-const YIELDING = ['hackathon', 'team_offsite', 'hackathon_week', 'alumni_reunion', 'poached_by_bigco', 'big_customer_threat'];
+const YIELDING = ['hackathon', 'team_offsite', 'hackathon_week', 'alumni_reunion'];
 
 describe('issue #3192: what the player has seen', () => {
   it('is every question that opened, by kind: an event, a letter or a staff chat', () => {
@@ -188,31 +189,30 @@ describe('issue #3192: which waiting question goes first', () => {
     queued(s, 'remote_debate');
     queued(s, 'rebrand');
     queued(s, 'team_offsite', { expiresWeek: null });
-    queued(s, 'renewal_offer', { expiresWeek: null });
+    queued(s, 'resignation_letter', { expiresWeek: null });
     queued(s, 'ransomware', { priority: 'emergency', expiresWeek: null });
     return s;
   };
   const order = (s) => { const out = []; while (s.asks.length) { const a = headAsk(s); out.push(askKey(a)); s.asks = s.asks.filter((x) => x !== a); } return out; };
-  const rest = ['ransomware', 'team_offsite', 'renewal_offer', 'rebrand', 'hackathon', 'remote_debate'];
+  const rest = ['ransomware', 'resignation_letter', 'team_offsite', 'rebrand', 'hackathon', 'remote_debate'];
 
-  it('the ones that wait for the player, then the unseen, then the rest, small ones last', () => {
+  it('a danger, the ones that wait for the player, then the unseen, then the rest, small ones last', () => {
     const s = all(state());
     s.flags.lastSmallAskWeek = s.week;
     expect(order(s)).toEqual([...rest, 'chat:strain_vent', 'pet_request']);
   });
 
-  it('a small one leads all but emergencies once its turn has come, an unseen one before the others', () => {
-    const s = all(state());
-    s.week = 500;
+  it('a small one goes ahead of the everyday ones once its turn has come, an unseen one before the others', () => {
+    const s = all(state(500));
+    s.asks = s.asks.filter((a) => a.ref.eventId !== 'resignation_letter');
     s.flags.lastSmallAskWeek = s.week - B.pace.attention.botSmallTurnWeeks + 1;
     expect(headAsk({ ...s, asks: s.asks.slice(0, -1) }).ref.eventId).toBe('team_offsite');
     s.flags.lastSmallAskWeek -= 1;
-    expect(order(s)).toEqual(['ransomware', 'pet_request', 'chat:strain_vent', ...rest.slice(1)]);
+    expect(order(s)).toEqual(['ransomware', 'pet_request', 'chat:strain_vent', ...rest.slice(2)]);
   });
 
   it('its turn ends once one has opened', () => {
-    const s = state();
-    s.week = 500;
+    const s = state(500);
     s.asks = [];
     const small = queued(s, { promptTemplate: 'strain_vent', posterId: s.staff[0].id }, SMALL);
     const other = queued(s, 'remote_debate');
@@ -272,7 +272,7 @@ describe('issue #3192: which waiting question goes first', () => {
     expect(s.asks).toHaveLength(1);
   });
 
-  it('nothing else that waits for the player goes, and with the switch off neither do these six', () => {
+  it('nothing else that waits for the player goes, and with the switch off neither do these', () => {
     const s = state();
     s.asks = [];
     s.asksSeen = ['renewal_release', 'resignation_letter', 'hackathon'];
@@ -289,8 +289,7 @@ describe('issue #3192: which waiting question goes first', () => {
   });
 
   it.each(['renewal_release', 'moonshot_checkin'])('%s goes before a small one whose turn it is: the work stands still until it is answered', (eventId) => {
-    const s = all(state());
-    s.week = 500;
+    const s = all(state(500));
     const a = queued(s, eventId, { expiresWeek: null });
     expect(order(s).slice(0, 3)).toEqual(['ransomware', eventId, 'pet_request']);
     s.asksSeen.push(eventId);
@@ -306,6 +305,6 @@ describe('issue #3192: which waiting question goes first', () => {
     const s = all(state());
     s.week = 500;
     expect(s.asks.map((a) => askRank(s, a, true))).toEqual(s.asks.map(() => null));
-    expect(order(s)).toEqual(['ransomware', 'renewal_offer', 'hackathon', 'remote_debate', 'rebrand', 'team_offsite', 'chat:strain_vent', 'pet_request']);
+    expect(order(s)).toEqual(['ransomware', 'hackathon', 'remote_debate', 'rebrand', 'team_offsite', 'resignation_letter', 'chat:strain_vent', 'pet_request']);
   });
 });

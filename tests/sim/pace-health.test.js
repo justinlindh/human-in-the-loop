@@ -10,7 +10,7 @@ beforeEach(() => { B.pace.enabled = true; });
 afterEach(() => { B.pace.enabled = false; });
 
 // The share missing at which an online product neither gains nor loses health, with no perks.
-const level = () => B.healthRecovery / (B.healthRecovery + B.healthDecay);
+const level = () => B.pace.healthRecovery / (B.pace.healthRecovery + B.healthDecay);
 
 function company(over = {}) {
   const s = game(1);
@@ -39,7 +39,7 @@ const upkeepAt = (missing, over = {}) => {
 describe('issue #3192: an online product recovers by the share of maintenance that is covered', () => {
   it('gains the covered share of a full recovery and loses the missing share of a full decay', () => {
     for (const missing of [0, 0.05, 0.3, 1]) {
-      expect(week(missing), `${missing}`).toBeCloseTo(B.healthRecovery * (1 - missing) - B.healthDecay * missing, 6);
+      expect(week(missing), `${missing}`).toBeCloseTo(B.pace.healthRecovery * (1 - missing) - B.healthDecay * missing, 6);
     }
     expect(week(level() - 0.02)).toBeGreaterThan(0);
     expect(week(level() + 0.02)).toBeLessThan(0);

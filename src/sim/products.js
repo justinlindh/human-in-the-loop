@@ -22,7 +22,7 @@ import { ageInstalls, installedCustomers, sellBoxes } from './boxed.js';
 import { addDeal, flushDeals } from './deals.js';
 import { clearSoldDesks } from './left-behind.js';
 import { fitAppeal } from './audience.js';
-import { ageing, paceOn, relaunchLeft, upkeepOf } from './pace.js';
+import { ageing, categoryPrice, paceOn, relaunchLeft, upkeepOf } from './pace.js';
 
 // Addressable customers in a category right now: the AI market grows toward full size over the early years.
 export function marketSize(state, category) {
@@ -119,12 +119,12 @@ export function salesForce(state, size = companySize(state)) {
 }
 
 // What one customer of an online product pays a month at this company, with these salespeople behind it.
-export const customerPays = (p, force) => CATEGORIES[p.category].price * force.priceLift;
+export const customerPays = (p, force) => categoryPrice(p.category) * force.priceLift;
 
 // The same for any category, for the player: { base, pays, sizeOff, salesAdd }. base is the category's price, pays what
 // a customer pays now, sizeOff the share a big company's size takes off and salesAdd the share good salespeople add.
 export function customerPrice(state, category) {
-  const { sizeOff, salesAdd, priceLift } = salesForce(state), base = CATEGORIES[category].price;
+  const { sizeOff, salesAdd, priceLift } = salesForce(state), base = categoryPrice(category);
   return { base, pays: base * priceLift, sizeOff, salesAdd };
 }
 
@@ -199,7 +199,7 @@ export const upkeepWear = (state, shortfall) => B.healthDecay * Math.max(0, 1 + 
 // What a week does to an online product's health at that share: with B.pace on it recovers by the share that is
 // covered while it wears by the share that is missing, else it recovers only when nothing is missing.
 export function upkeepHealth(state, shortfall) {
-  const recovery = paceOn() ? B.healthRecovery * (1 - shortfall) : shortfall > 0 ? 0 : B.healthRecovery;
+  const recovery = paceOn() ? B.pace.healthRecovery * (1 - shortfall) : shortfall > 0 ? 0 : B.healthRecovery;
   return recovery - upkeepWear(state, shortfall);
 }
 

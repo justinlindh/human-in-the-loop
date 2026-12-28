@@ -39,7 +39,7 @@ import { advice } from './advisors.js';
 import { companyChoices, costlyChoices } from './sizes.js';
 import { careerPaths } from './progression.js';
 import { AUDIENCES, bestAudience } from './audience.js';
-import { paceOn, attentionSizes } from './pace.js';
+import { paceOn, attentionSizes, categoryPrice } from './pace.js';
 
 // Where the events of the bots' own dispatches go while botTurn or botDecide runs (null: dropped).
 let sink = null;
@@ -73,7 +73,7 @@ function bestCombo(s) {
     const cat = CATEGORIES[c];
     const inCat = liveProducts(s).filter((p) => p.category === c).length;
     for (const a of s.market.unlockedAngles) {
-      const v = comboFit(c, a) * trendMods(s, c, a) * Math.log10(cat.tam * cat.price) / (1 + inCat);
+      const v = comboFit(c, a) * trendMods(s, c, a) * Math.log10(cat.tam * categoryPrice(c)) / (1 + inCat);
       if (!best || v > best.v) best = { c, a, v };
     }
   }
@@ -657,15 +657,11 @@ export function botAsks(s, { onEvents = null } = {}) {
   } finally { sink = prev; }
 }
 
-// The bots renew what the office suggests, the follower any product on the card, and every bot releases what is done.
-// Null when another card is open.
-function aboutRenewal(name, s) {
+// Every bot renews all the office suggests and releases what is done. Null when another card is open.
+function aboutRenewal(s) {
   const d = s.pendingDecision;
   const at = (key, value) => EVENTS[d.eventId].choices.findIndex((c) => c.effects?.[key] === value);
-  if (d.release) return { choice: at('letOut', 'release') };
-  if (!d.renewal) return null;
-  const { productId } = name === 'follower' ? anyOf(s, 'renewal', [d.renewal, ...d.renewal.others]) : d.renewal;
-  return productId === d.renewal.productId ? { choice: at('renew', 'agree') } : { choice: at('renew', 'other'), productId };
+  return d.release ? at('letOut', 'release') : d.renewal ? at('renew', 'all') : null;
 }
 
 export function botDecide(name, s, { onEvents = null } = {}) {
@@ -674,9 +670,9 @@ export function botDecide(name, s, { onEvents = null } = {}) {
   let bridges = 0;
   try {
     for (let guard = 0; s.pendingDecision && guard < 5; guard++) {
-      const { choice: pickIdx, productId } = aboutRenewal(name, s) ?? { choice: pickDecision(s, CHOOSERS[name]) };
+      const pickIdx = aboutRenewal(s) ?? pickDecision(s, CHOOSERS[name]);
       if (s.pendingDecision.eventId === 'bridge_loan' && pickIdx === 0) bridges++;
-      const res = dispatch(s, { type: 'resolveDecision', choice: pickIdx, ...(productId ? { productId } : {}) });
+      const res = dispatch(s, { type: 'resolveDecision', choice: pickIdx });
       if (!res.ok) for (let c = 0; c < 4 && s.pendingDecision; c++) dispatch(s, { type: 'resolveDecision', choice: c });
     }
   } finally {

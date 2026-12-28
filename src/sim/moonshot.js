@@ -5,7 +5,7 @@ import { newId, clamp } from './util.js';
 import { money, raiseDecision } from './events.js';
 import { cardWaiting } from './asks.js';
 import { runway } from './needs.js';
-import { paceOn } from './pace.js';
+import { categoryPrice, paceOn } from './pace.js';
 import { liveProducts, noteRelease } from './projects.js';
 import { announceLaunch } from './launch-note.js';
 import { SKILLED } from './score-reason.js';
@@ -13,7 +13,6 @@ import { totalMrr } from './products.js';
 import { moonshotWeekly } from './economy.js';
 import { testPurpose } from './purpose.js';
 import { emitChat } from './chat.js';
-import { CATEGORIES } from '../data/categories.js';
 import { EVENTS } from '../data/events.js';
 import { MOONSHOT_NAMES } from '../data/forsale.js';
 
@@ -65,11 +64,11 @@ export function launchMoonshot(ctx, m) {
   const fresh = state.market.unlockedCategories.filter((c) => !mine.has(c));
   const category = pick(rng, fresh.length ? fresh : state.market.unlockedCategories);
   const mrr = Math.max(B.moonshotMinMrr, totalMrr(state) * B.moonshotCustomers);
-  const customers = Math.round(mrr / CATEGORIES[category].price);
+  const customers = Math.round(mrr / categoryPrice(category));
   state.products.push({
     id: newId(state, 'p'), name: m.name, category, angle: 'web', model: null, modelVersion: 0, version: 1, size: 'large',
     stats: { ...B.moonshotProduct.stats }, score: B.moonshotProduct.score, reviews: [],
-    customers, mrr: customers * CATEGORIES[category].price, hype: B.moonshotProduct.hype, novelty: B.moonshotProduct.novelty, releaseFreshness: B.moonshotProduct.novelty,
+    customers, mrr: customers * categoryPrice(category), hype: B.moonshotProduct.hype, novelty: B.moonshotProduct.novelty, releaseFreshness: B.moonshotProduct.novelty,
     health: B.moonshotProduct.health, baseHealth: B.moonshotProduct.health, uptime: 1,
     launchedWeek: state.week, copyAtWeek: state.week + B.copyDelayWeeks[1], copied: false, wrapperHit: false, ownerId: null, migrationDueWeek: null, killed: false, causeOrder: [], userTest: null,
     scoreReason: { ...SKILLED }, scoreParts: null, audience: null, audienceFit: null,

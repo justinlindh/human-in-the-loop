@@ -3,6 +3,7 @@ import { calendarDate } from './util.js';
 import { emitChat } from './chat.js';
 import { raiseDecision } from './events.js';
 import { leaveProp } from './props.js';
+import { onCallQuarter } from './pace.js';
 import { Y2K_REPLIES } from '../data/y2k.js';
 
 export const y2kSeason = (s) => s.era.id === 'dotcom' && calendarDate(s).year === B.y2k.year;
@@ -29,7 +30,7 @@ export function y2kStep(ctx) {
   if (date.year < B.y2k.year) return;
   const f = state.flags.y2k ??= {};
   const rollover = date.year === B.y2k.year && calendarDate(state, state.week + 1).year > B.y2k.year;
-  if (date.year === B.y2k.year && date.quarter >= B.y2k.onCallQuarter && !rollover && !f.offered) {
+  if (date.year === B.y2k.year && date.quarter >= onCallQuarter() && !rollover && !f.offered) {
     f.offered = true;
     raiseDecision(ctx, 'dotcom_y2k_oncall', null, { queue: true });
   }
