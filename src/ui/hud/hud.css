@@ -194,6 +194,7 @@
 .hitl .hud .hud-yak[data-chat-app="awayim"] { --chat: #2d4f8f; --chat-edge: #102965; --chat-emblem: #426daf; }
 .hitl .hud .hud-yak[data-chat-app="hipcheck"] { --chat: #386580; --chat-edge: #1b384a; --chat-emblem: #25495f; }
 .hitl .hud .hud-yakhead { display: flex; justify-content: space-between; align-items: center; color: var(--on-dark); padding-left: var(--space-2); }
+.hitl:is(.card-asks, .announcing) .hud .hud-yakhead .hud-btn { visibility: hidden; }
 .hitl .hud .hud-lines { background: var(--paper); border-radius: var(--radius-row); padding: var(--space-2); display: flex; flex-direction: column; gap: var(--space-2); min-height: 6em; }
 .hitl .hud .hud-line { display: flex; gap: var(--space-2); align-items: center; font-size: var(--text-note); min-width: 0; }
 .hitl .hud .hud-line img { flex: none; width: 34px; height: 34px; border-radius: 50%; }

@@ -87,6 +87,23 @@ it.each([
   expect(back.isConnected && back.style.display !== 'none').toBe(false);
 });
 
+it('keeps an era card up on a press on "Show me", and opens the page after it', () => {
+  const { s, ui, root, run, notice, goals } = start();
+  ui.handleEvents([{ type: 'era', eraId: 'agents' }], s);
+  run();
+  const back = root.querySelector('.announce-back');
+  expect(back).not.toBeNull();
+  expect(root.querySelector('.hitl').classList.contains('announcing')).toBe(true);
+  pressUnder(back, notice());
+  run();
+  expect(back.isConnected).toBe(true);
+  expect(goals()).toBe(false);
+  expect(root.querySelector('.hud-news .hud-show').textContent).toBe('Opens next');
+  back.querySelector('button.btn.go').click();
+  run();
+  expect(goals()).toBe(true);
+});
+
 it('leads elsewhere from a press on the backdrop of a launch card', () => {
   const { s, ui, root, run, notice, goals } = start();
   s.products = [{ id: 1, name: 'Alpha', version: 1, score: 7, reviews: [{ outlet: 'techpress', score: 7, quote: 'Fine.' }], killed: false }];
