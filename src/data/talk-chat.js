@@ -540,7 +540,15 @@ export const CHAT_EXCHANGES = [
       ['c', ['Worth every penny. Do not ask me how many pennies.',
         'Please nobody look at the lease.',
         'We earned this. The landlord earned more.']],
-    ] },
+    ],
+    extended: {
+      'The new office has so much room. My voice echoes. I have been saying hello to myself.':
+        'The extension is open. I walked to the far end and nobody was there. Best meeting of my week.',
+      'The new place is huge. I got lost looking for the kitchen and found a second kitchen.':
+        'We have so much more room now. I had lunch at a desk that belongs to nobody. We got along.',
+      'Moved in. I have a window now. I am not sure what to do with daylight.':
+        'Went to see the new part of the office. It is quiet, it is empty, and I may live there now.',
+    } },
   { id: 'chat_office_wifi', stream: 'chat', channel: 'random', on: 'office',
     cast: { a: 'engineer', b: 'support' },
     turns: [
@@ -550,7 +558,15 @@ export const CHAT_EXCHANGES = [
       ['b', ['Please never fix this.',
         'This is the office now. We live with it.',
         'I love it here already.']],
-    ] },
+    ],
+    extended: {
+      'The new office Wi-Fi is called "{company} Guest 2". There is no "{company} Guest 1".':
+        'The sign for the extension arrived. It says "{company}" and, underneath, "Your text here".',
+      'Set up the new office network. The printer found it before any laptop did.':
+        'The map by the door still ends where the office used to end. Somebody has drawn a sea monster after that.',
+      'Who named the new meeting rooms? One of them is just called "Room".':
+        'Who named the extension? The room list just calls it "Other".',
+    } },
   { id: 'chat_standups_changed', stream: 'chat', channel: 'general', on: 'standups',
     cast: { a: 'any', b: 'engineer', c: 'any' },
     turns: [

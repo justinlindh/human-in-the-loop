@@ -139,6 +139,30 @@ describe('office talk', () => {
     expect(talked).toBeGreaterThanOrEqual(12);
   });
 
+  it('after an HQ extension nobody says the company moved, and the game plays on exactly as after a move', () => {
+    const MOVED = /new (office|place)|old place|moved in|lost looking for|window now/i;
+    const lineOf = (e) => ({ ...e, text: null });
+    const heard = { move: [], extension: [] };
+    for (let seed = 1; seed <= 40; seed++) {
+      const [move, extension] = [0, 1].map((expansion) => {
+        const s = busy(seed);
+        s.officeStage = s.office.stage = 2;
+        s.office.expansion = expansion;
+        s.flags.officeMovedWeek = s.week;
+        const said = [];
+        for (let w = 0; w < 4; w++) said.push(...week(s).filter((e) => e.type === 'say' || e.type === 'chat'));
+        return { said, rng: s.rng, talk: s.flags.talk };
+      });
+      expect(extension.said.map(lineOf)).toEqual(move.said.map(lineOf));
+      expect(extension.rng).toEqual(move.rng);
+      expect(extension.talk).toEqual(move.talk);
+      heard.move.push(...move.said.map((e) => e.text));
+      heard.extension.push(...extension.said.map((e) => e.text));
+    }
+    expect(heard.move.filter((t) => MOVED.test(t)).length).toBeGreaterThan(5);
+    expect(heard.extension.filter((t) => MOVED.test(t))).toEqual([]);
+  });
+
   it('each run carries its own running jokes and rare exchanges, with the same cast every time', () => {
     const picks = new Set();
     const rare = new Set();
