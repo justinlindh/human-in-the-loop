@@ -125,11 +125,12 @@ export function createToasts(root, { canShow = () => true, news = () => false, p
     markCut(n);
   }
 
-  // After layout: does the text fit, or is it cut off?
+  // After layout: does the text fit, or is it cut off? Only width can cut it (one line with an ellipsis);
+  // the words font stands taller than its line, so height always reads as over.
   function markCut(n) {
     requestAnimationFrame(() => {
       const tt = n.querySelector('.tt');
-      if (tt && n.isConnected && !n.classList.contains('open')) n.classList.toggle('cut', tt.scrollWidth > tt.clientWidth + 1 || tt.scrollHeight > tt.clientHeight + 1);
+      if (tt && n.isConnected && !n.classList.contains('open')) n.classList.toggle('cut', tt.scrollWidth > tt.clientWidth + 1);
     });
   }
 
