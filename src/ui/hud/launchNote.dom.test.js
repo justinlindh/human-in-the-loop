@@ -83,7 +83,8 @@ describe('the note a launch leaves', () => {
     const update = { week: 30, version: 3, score: 7.4, stats: stats(176, 89), before: { score: 6.9, stats: stats(136, 140) } };
     const m = mount();
     m.note.update({ products: [product('A'), product('Notely', { score: 7.4, release: update })] });
-    expect(m.text()).toContain('Notely v36.9 \u2192 7.4Polish +40Reliability -51');
+    expect(m.text()).toContain('Notely v36.9 \u2192 7.4Weaker work than last time');
+    expect(m.text()).not.toContain('Reliability');
     m.press('.hud-lnall');
     expect(m.calls).toEqual([['dismiss', 'Notely'], ['dismiss', 'A']]);
   });
