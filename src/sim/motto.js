@@ -64,6 +64,7 @@ function cast(state, rng, joke) {
 }
 
 export function mottoSystem(ctx) {
+  post(ctx);
   const { state } = ctx;
   const motto = mottoOf(state);
   const { told = [], next = B.motto.fromWeek } =state.flags.motto ?? {};
@@ -80,12 +81,24 @@ export function mottoSystem(ctx) {
   const { joke, values } = pick(rng, ready);
   const who = cast(state, rng, joke);
   if (!who) return;
-  const channel = joke.channel ?? 'general';
-  joke.turns.forEach(([part, text], i) => emitChat(ctx, {
+  const V = process.env.MOTTO_V ?? 'ordinary';
+  const channel = V === 'important' ? joke.channel ?? 'general' : 'general';
+  const [delay, space] = (process.env.MOTTO_T ?? '0,0').split(',').map(Number);
+  const queue = joke.turns.map(([part, text], i) => ({ week: state.week + delay + i * space, i, m: {
     id: `motto-${joke.id}-${i}`, channel, person: who[part], text: mottoLine(text, values, motto), replyTo: i ? `motto-${joke.id}-0` : null,
-    // Important, because a quiet Yak drops ordinary lines and each of these comes only once.
-    important: !i, reactions: reactionsFor(state, rng, channel, null, undefined, { reply: !!i, important: !i }),
-  }));
+    important: V === 'important' && !i, reactions: reactionsFor(state, rng, channel, null, undefined, { reply: !!i, important: V === 'important' && !i }),
+  } }));
+  Q.set(state, { queue, until: state.week + 12 });
   state.flags.motto = { told: [...told, joke.id], next: state.week + B.motto.gapWeeks };
+  post(ctx);
+}
+const Q = new WeakMap();
+// With MOTTO_QUIET, the first line waits for a week in which nobody else posts, 12 weeks at most.
+function post(ctx) {
+  const { state } = ctx, q = Q.get(state);
+  if (!q?.queue.length) return;
+  const busy = ctx.events.some((e) => e.type === 'chat' && !/^motto-/.test(e.id));
+  if (process.env.MOTTO_QUIET && q.queue[0].i === 0 && busy && state.week < q.until) { for (const x of q.queue) x.week = Math.max(x.week, state.week + 1 + x.i * Number((process.env.MOTTO_T ?? '0,0').split(',')[1])); return; }
+  while (q.queue.length && q.queue[0].week <= state.week) emitChat(ctx, q.queue.shift().m);
 }
 registerSystem('motto', mottoSystem, 88.6);

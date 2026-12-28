@@ -226,7 +226,8 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
   if (![false, 'hints', 'all'].includes(updates)) throw new Error(`Unknown --updates "${updates}". Values: hints, all`);
   const limitSeconds = minutes !== null ? minutes * 60 : weeks === null ? 30 * 60 : Infinity;
   const limitWeeks = weeks ?? Infinity;
-  const state = createGame({ seed, companyName: `Pace ${bot}`, startEra });
+  const state = createGame({ seed, companyName: `Pace ${bot}`, startEra, tagline: 'Small team, big opinions.' });
+  const M = globalThis.MOTTO_LOG = [];
   const chooser = bots.CHOOSERS[bot];
   // With the sim's event sink (botTurn, botDecide) the player's own events are presented too.
   const sinkApi = typeof bots.botTurn === 'function' && typeof bots.botDecide === 'function';
@@ -440,6 +441,7 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
     }
     const urgentIds = new Set((state.chatPrompts ?? []).filter((p) => !p.resolved).map((p) => p.chatId));
     for (const e of events) if (e.type === 'chat') { counts.chatIn++; if (direct) urgentIds.add(e.id); }
+    for (const e of events) if (e.type === 'chat') M.push(['in', e.id, t, state.week, e.replyTo ?? null, importantChat(e)]);
     const urgent = yakPacer.enqueue(events, { urgentIds, state, gameTime: pacer.gameT });
     for (const e of urgent) urgentChats.add(e);
     for (const e of events) if (e.type === 'chat' && importantChat(e) && !urgentChats.has(e)) { importantAt.set(e, yakT); importantIn++; }
@@ -505,6 +507,7 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
         case 'goal': firsts.goal[e.goalId] ??= t; log('goal', e.goalId); break;
         case 'chat': {
           counts.chat++;
+          M.push(['out', e.id, t, state.week]);
           if (!e.fromId) counts.chatBot++;
           log('chat', `#${e.channel} ${e.from}: ${e.text}`, { reply: !!e.replyTo, urgent: urgentChats.has(e) });
           if (importantAt.has(e)) { importantWait = Math.max(importantWait, yakT - importantAt.get(e)); importantAt.delete(e); importantShown++; }
@@ -851,3 +854,5 @@ if (isMain) {
   }
   }
 }
+
+if (globalThis.MOTTO_LOG) for (const x of globalThis.MOTTO_LOG) process.stderr.write(`MOTTO ${JSON.stringify(x)}\n`);

@@ -16,6 +16,7 @@ export function createYakPacer() {
   // `free` is when the last message has been read; `quiet` when flavour may follow flavour.
   let now = 0, gameNow = 0, free = 0, quiet = 0, pending = [];
   const omitted = new Map();
+  const FOLLOW = globalThis.process?.env?.YAK_FOLLOW, opened = new Set(), follows = (e) => FOLLOW && opened.has(e.replyTo);
   // Ids of posts shown at once (the player's own posts, reply prompts). Replies to them are answers
   // the player is waiting on, so they queue and expire like important posts.
   const answered = new Set();
@@ -51,7 +52,7 @@ export function createYakPacer() {
       // neither do the awards bot's lines, which can be the only place an award is said.
       const kept = (x.e.channel === 'incidents' && !x.e.fromId) || x.e.from === '@saasies';
       const staleImportant = !kept && gameNow - x.gameAt > B.yakImportantMaxWaitGameSeconds;
-      const expired = pri(x.e) ? staleImportant : stale || omitted.has(x.e.replyTo);
+      const expired = pri(x.e) || follows(x.e) ? staleImportant : stale || omitted.has(x.e.replyTo);
       if (ended || (!parents.has(x.e.id) && expired)) {
         omit(x.e); pending.splice(i, 1);
       } else i++;
@@ -84,8 +85,11 @@ export function createYakPacer() {
       let i = pending.findIndex(x => mine.has(x.e.replyTo));
       if (i < 0) i = pending.findIndex(x => pri(x.e));
       if (i < 0) {
-        if (now < quiet) return [];
-        i = 0;
+        i = pending.findIndex(x => follows(x.e));
+        if (i < 0) {
+          if (now < quiet) return [];
+          i = 0;
+        }
       }
       // A priority reply still follows its parent when both are waiting, and takes it along without
       // the quiet gap.
@@ -98,6 +102,7 @@ export function createYakPacer() {
       }
       const [{ e }] = pending.splice(i, 1);
       reserve(e);
+      if (!e.replyTo) opened.add(e.id);
       // A copy flagged priority when it only counts as important for answering an earlier post.
       return [pri(e) && !importantChat(e) ? { ...e, priority: true } : e];
     },
