@@ -22,6 +22,10 @@ updates:
       # Drop this once release-notes-generator depends on writer 9 or later.
       - dependency-name: conventional-changelog-conventionalcommits
         update-types: ["version-update:semver-major"]
+      # three 0.188 removes GTAOPass, which the ambient occlusion in src/render/post.js is built on.
+      # Drop this with the port in issue 3302.
+      - dependency-name: three
+        versions: [">=0.188.0"]
 
   - package-ecosystem: github-actions
     directory: /

@@ -21,7 +21,7 @@
 import { ASSETS, entryFor } from './loader.js';
 import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, ROTATE_BEDS, ERA_EXTRAS, DEAL_CUES, DEAL_BOX, DEAL_GAP_S, musicKey, radioKey, isRadioKey, CROSSFADE_BARS, PAUSE_LOWPASS, PAUSE_GAIN, MOOD,
   VOICE_VARIANTS, VOICE, GROUP_CUES, isFirstLaunch, resignReason, isWarmExit, WORLD, PROP_CUES,
-  MUSIC_NIGHT, MUSIC_NIGHT_SECONDS, isMusicNightDecision, MUSIC_BARS, PLAYLIST_MIN_S, PLAYLIST_LOOKAHEAD_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, MOMENT_HITS, MOMENT_SCENES, SILENT_MOMENTS, AFTER_STINGERS, FOCUS_KEEP, SPOTLIGHT_KEEP, SPOTLIGHT_DEFAULT, OFFICE_PROP_CUES, OFFICE_PROP_LOOPS, FRIDGE_HUM, AGENTS, TRAINING, OFFICE_LANDING_MAX_S, LAUNCH_END_SLACK_S, LAUNCH_STING_AFTER_S, BEADS, RED, OUTAGE_ALARM_S, SCENE_CUES } from './manifest.js';
+  MUSIC_NIGHT, MUSIC_NIGHT_SECONDS, isMusicNightDecision, MUSIC_BARS, PLAYLIST_MIN_S, PLAYLIST_LOOKAHEAD_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, MOMENT_HITS, MOMENT_SCENES, SILENT_MOMENTS, AFTER_STINGERS, FOCUS_KEEP, SPOTLIGHT_KEEP, SPOTLIGHT_DEFAULT, OFFICE_PROP_CUES, OFFICE_PROP_LOOPS, FRIDGE_HUM, AGENTS, TRAINING, OFFICE_LANDING_MAX_S, LAUNCH_END_SLACK_S, LAUNCH_STING_AFTER_S, BEADS, RED, OUTAGE_ALARM_S, SCENE_CUES, STEP_CHEER } from './manifest.js';
 import { B } from '../sim/balance.js';
 import { ROCKET_BEATS, TREE_BEATS, HEART_BEATS } from '../render/ambition-beats.js';
 
@@ -113,6 +113,9 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
   // The closing scene while it plays (hitl:ambitionScene): which, when it began, and how many of its
   // sounds have played. Each waits for its beat on frame time, which the scene runs on too.
   let scene = null;
+  // The level of the latest step's sounds: its cheers follow it. And the recordings its cheers have used.
+  let stepGain = 1;
+  const cheered = new Set();
   let closingFor = null; // the ambition whose closing scene's sounds have been asked for
   // The end of a run being filmed (hitl:ending): the score screen waits for the shot and sounds its own
   // fanfare or game over as it opens, so the gameOver event stays quiet.
@@ -777,6 +780,25 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
       if (skipped) stingerEnd = Math.max(t, launch.stingerEndBefore);
       launch = null;
       return skipped ? [{ op: 'stop', tag: 'launch' }] : [];
+    },
+
+    // hitl:ambitionStep from the renderer: the piece in the office grows. `inView` false: nobody is looking.
+    ambitionStep(detail, t) {
+      stepGain = detail?.inView === false ? STEP_CHEER.unseen : 1;
+      cheered.clear();
+      return playCue('sfx.step_pop', t, { gain: stepGain, inMoment: true });
+    },
+
+    // hitl:ambitionCheer from the renderer: one person's arms go up.
+    ambitionCheer(detail, state, t) {
+      const p = state?.staff?.find((x) => x.id === detail?.staffId);
+      if (!p) return [];
+      const ids = STEP_CHEER.ids[p.voice?.set === 'masc' ? 'masc' : 'fem'];
+      const own = ids[Math.abs(Math.floor(p.voice?.variant ?? 0)) % ids.length];
+      const id = [own, ...ids].find((x) => !cheered.has(x));
+      if (!id) return [];
+      cheered.add(id);
+      return playCue(id, t, { gain: stepGain, inMoment: true });
     },
 
     // hitl:ambitionScene from the renderer. `settled` comes when the last picture stands: at its own time,
