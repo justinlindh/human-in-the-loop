@@ -215,13 +215,15 @@ export const SAY_EXCHANGES = [
       ['a', ['This office is so big.', 'The new place is huge.', 'I got lost on the way to my desk.']],
       ['b', ['I heard an echo earlier.', 'I walked a full minute to get water.', 'I can hear my own footsteps. It is unsettling.']],
       ['a', ['We will fill it up.', 'Give it a quarter. It will feel small.', 'Just hire more people. That is the plan.']],
-    ] },
+    ],
+    extended: { 'The new place is huge.': 'The office got even bigger.' } },
   { id: 'say_office_old_place', stream: 'say', on: 'office', cast: { a: 'veteran', b: 'any' },
     turns: [
       ['a', ['The first office was a garage, you know.', 'We used to all fit around one desk.', 'Remember the old place? No heating.']],
       ['b', ['Do you miss it?', 'Better or worse?', 'Was it fun?']],
       ['a', ['Every day. Not the cold.', 'I miss it. I do not miss the rats.', 'It was great. We were very cold and very happy.']],
-    ] },
+    ],
+    extended: { 'Remember the old place? No heating.': 'Remember the garage? No heating.' } },
 
   // standups
   { id: 'say_standups_long', stream: 'say', on: 'standups', cast: { a: 'any', b: 'any' },
