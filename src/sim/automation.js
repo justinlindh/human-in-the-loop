@@ -10,6 +10,8 @@ import { modifierBonus } from './modifiers.js';
 import { itemBonus } from './bonus.js';
 import { lockedReason, isUnlocked } from './unlocks.js';
 import { eraAtLeast } from './eras.js';
+import { paceOn } from './pace.js';
+import { emitChat } from './chat.js';
 
 // The highest automation level the era allows for a function: none in Classic, support and
 // marketing copy only (capped) in the ChatGBT era, everything from Agents on.
@@ -70,10 +72,24 @@ registerAction('setAutomation', (ctx, { fn, level, model }) => {
   return { ok: true };
 });
 
+// At the calmer pace the office says in Yak what switching Crunch Mode changes for tired people (rest in chores.js), at
+// most once in B.pace.chores.crunchNoteWeeks. Its reactions are given, so that it draws nothing.
+function noteCrunch(ctx, was) {
+  const { state } = ctx;
+  const on = !!state.policies.crunch;
+  const last = state.flags.crunchNotedWeek;
+  if (!paceOn() || on === was || (last !== undefined && state.week - last < B.pace.chores.crunchNoteWeeks)) return;
+  state.flags.crunchNotedWeek = state.week;
+  emitChat(ctx, { from: '@officebot', reactions: {}, text: on
+    ? "Crunch Mode is on. I'm not sending tired people home any more, unless they burn out."
+    : 'Crunch Mode is off. Whoever is tired goes home again.' });
+}
+
 registerAction('setPolicy', (ctx, { id, on }) => {
   const { state } = ctx;
   const pol = POLICIES[id];
   if (!pol) return { ok: false, reason: 'Unknown policy' };
+  const crunched = !!state.policies.crunch;
   if (on) {
     if (!state.policies[id] && !isUnlocked(state, `policy.${id}`)) return { ok: false, reason: pol.lockText };
     state.policies[id] = true;
@@ -84,5 +100,6 @@ registerAction('setPolicy', (ctx, { id, on }) => {
     if (state.policies[id] && id.endsWith('standups')) state.flags.standupChangedWeek = state.week;
     delete state.policies[id];
   }
+  noteCrunch(ctx, crunched);
   return { ok: true };
 });

@@ -34,6 +34,11 @@ const QUIET_TEST_CHOICES = [
 // quietLine: { channel, text, important } replaces the usual Yak line of a quiet event; Yak never drops an important one.
 // quiet: 'notice': news, not a question. It always takes its default choice and its quietLine tells the player.
 // noExpire: the question waits until the player answers, and may open early above 1x. waits: it waits too, but never opens early.
+// paceWaits: as waits, but only with B.pace on; 'early': as noExpire. paceWords, earlyWords: { title, text, hints } that replace the card's
+// own with B.pace on, and when the player opens it before it is due.
+// yieldsOnceSeen: with B.pace on, once the player has seen it, it goes behind the other questions, and goes away
+// quietly after B.attention.staleWeeks. holdsWork: work stands still until it is answered, so with B.pace on it goes ahead of the
+// others that wait.
 // alwaysCard: a roll always brings it to the player as a question, never settled quietly; it can still run out.
 // firstAsk: 'always' | 'whenQuiet' | 'untilSeen': a question until the player has seen it once in this company (listed in first-asks.js).
 // dated: it goes ahead of everyday questions and a full queue never drops it; it can still run out (listed in dated-asks.js).
@@ -60,8 +65,11 @@ export const EFFECT_KEYS = [
   'clones', 'priceHike', 'vendorOutage', 'migrateOff', 'modelBoost', 'cond', 'gamble',
   'later', 'modifier', 'followUp', 'awayWeeks', 'setAutomation', 'automationBump', 'pivot', 'teamSalaryPct',
   'consultants', 'clearOutage', 'postmortem', 'buyItem', 'upgradeItem', 'openOffer', 'workPolicy', 'adoptPet', 'rivalHit', 'rivalFate',
-  'mission', 'purpose', 'ransom', 'backupRestore', 'chat', 'teamStrain', 'efficiencyCuts', 'ownerFlag', 'strain', 'nocMode', 'robot', 'funding', 'userTest',
+  'mission', 'purpose', 'ransom', 'backupRestore', 'chat', 'teamStrain', 'efficiencyCuts', 'ownerFlag', 'strain', 'nocMode', 'robot', 'funding', 'userTest', 'renew', 'letOut',
 ];
+
+// The Meaning under which a founder can run out.
+const burnoutBelow = () => (B.pace.enabled ? B.pace.chores.speaksUpBelow : 40);
 
 // What a way of funding the company has over the founders' savings, in the words its card uses.
 function fundingHint(id) {
@@ -103,7 +111,7 @@ const list = [
     ],
   },
   {
-    id: 'resignation_letter', kind: 'staff', weight: 4, cooldownWeeks: 12, random: true, subject: 'burnoutStaff',
+    id: 'resignation_letter', kind: 'staff', weight: 4, cooldownWeeks: 12, random: true, subject: 'burnoutStaff', paceWaits: true,
     when: () => true,
     stage: { prop: 'envelope', anchor: 'subjectDesk' },
     title: 'A letter on your desk',
@@ -122,7 +130,7 @@ const list = [
     auto: { teamMeaning: -1 },
   },
   {
-    id: 'poached_by_bigco', kind: 'staff', weight: 2, cooldownWeeks: 26, random: true, subject: 'seniorStaff', oncePerSubject: true,
+    id: 'poached_by_bigco', kind: 'staff', weight: 2, cooldownWeeks: 26, random: true, subject: 'seniorStaff', oncePerSubject: true, paceWaits: true,
     when: (s) => s.week >= 26,
     title: 'A recruiter is circling',
     text: '{incumbent} offered {name} a job with a title that has three words and one of them is "Principal".',
@@ -150,7 +158,7 @@ const list = [
     ],
   },
   {
-    id: 'hackathon', kind: 'staff', weight: 2, cooldownWeeks: 40, random: true, subject: null,
+    id: 'hackathon', kind: 'staff', weight: 2, cooldownWeeks: 40, random: true, subject: null, paceWaits: true, yieldsOnceSeen: true,
     when: (s) => s.staff.length >= 4,
     stage: { prop: 'pizza_boxes', anchor: 'subjectDesk' },
     title: 'Hackathon weekend?',
@@ -161,7 +169,7 @@ const list = [
     ],
   },
   {
-    id: 'team_offsite', kind: 'staff', weight: 1, cooldownWeeks: 52, random: true, subject: null,
+    id: 'team_offsite', kind: 'staff', weight: 1, cooldownWeeks: 52, random: true, subject: null, paceWaits: true, yieldsOnceSeen: true,
     when: (s) => s.staff.length >= 6,
     stage: { prop: 'brochure', anchor: 'wall' },
     title: 'Team offsite',
@@ -227,7 +235,7 @@ const list = [
     ],
   },
   {
-    id: 'no_show_again', kind: 'staff', weight: 0, cooldownWeeks: 0, random: false, subject: null,
+    id: 'no_show_again', kind: 'staff', weight: 0, cooldownWeeks: 0, random: false, subject: null, paceWaits: true,
     when: () => true,
     title: '{name} vanished again',
     text: 'Same empty desk, same "focusing" status. The plant has given up.',
@@ -381,7 +389,7 @@ const list = [
     ],
   },
   {
-    id: 'hackathon_week', kind: 'leadership', weight: 1, cooldownWeeks: 52, random: true, subject: 'founder',
+    id: 'hackathon_week', kind: 'leadership', weight: 1, cooldownWeeks: 52, random: true, subject: 'founder', paceWaits: true, yieldsOnceSeen: true,
     when: (s, h) => s.staff.length >= 5 && h.live.length > 0,
     stage: { prop: 'pizza_boxes', anchor: 'subjectDesk' },
     title: 'A whole hackathon week',
@@ -393,7 +401,7 @@ const list = [
   },
   {
     id: 'founder_burnout', kind: 'leadership', weight: 3, cooldownWeeks: 52, random: true, subject: 'founder',
-    when: (s) => s.staff.some((p) => p.founder && p.meaning < 40 && p.mood !== 'away'),
+    when: (s) => s.staff.some((p) => p.founder && p.meaning < burnoutBelow() && p.mood !== 'away'),
     stage: { prop: 'mug_pile', anchor: 'subjectDesk' },
     title: 'Even founders run out',
     text: '{name} answered an email at 3am, then another at 4am, then stared at a wall until 6. They say they are fine.',
@@ -435,7 +443,7 @@ const list = [
     ],
   },
   {
-    id: 'big_customer_threat', kind: 'market', weight: 2, cooldownWeeks: 26, random: true, subject: 'randomProduct',
+    id: 'big_customer_threat', kind: 'market', weight: 2, cooldownWeeks: 26, random: true, subject: 'randomProduct', paceWaits: 'early',
     when: (s, h) => h.live.some((p) => p.customers > 500),
     title: 'Your biggest customer is unhappy',
     text: 'Your largest {product} account says {incumbent} offered them a 40% discount. They want to "talk".',
@@ -1074,7 +1082,7 @@ const list = [
     ],
   },
   {
-    id: 'alumni_reunion', kind: 'staff', weight: 1, cooldownWeeks: 156, random: true, subject: null,
+    id: 'alumni_reunion', kind: 'staff', weight: 1, cooldownWeeks: 156, random: true, subject: null, paceWaits: true, yieldsOnceSeen: true,
     when: (s) => (s.flags.alumni?.length ?? 0) >= 3,
     title: 'The alumni reunion',
     text: 'The #alumni group chat wants a reunion. It has more members than the company. {alum} volunteered to bring the old office sign.',
@@ -1212,6 +1220,36 @@ const list = [
       { label: 'Sad Lo-fi', hint: 'Beats to reflect on the roadmap to', effects: { musicNight: 'sad_lofi' }, outcome: 'Everyone nods slowly. One person dances like no one is watching. Everyone is watching.' },
     ],
   },
+  // Renewing products, under B.pace. {gain} is what it brings a month and {work} how long it takes; {score}, {was} and
+  // {why} say what a finished version would lose. See src/sim/renewal.js.
+  {
+    id: 'renewal_offer', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, waits: true, size: 'ordinary', defaultChoice: 2,
+    when: () => true,
+    title: 'Let\'s renew {product}',
+    text: '{product} is starting to show its age. A new version would bring in about {gain} more a month than leaving it alone. {work}',
+    // The same for two or three products. {gain} and {work} count them all.
+    roundWords: {
+      title: 'Time for new versions',
+      text: '{products} are starting to show their age. New versions would bring in about {gain} more a month than leaving them alone. The office does one after another, {product} first. {work}',
+      hints: ['The office puts free people on them. You can change who', 'Pick which ones'],
+    },
+    choices: [
+      { label: 'Agree', hint: 'The office puts free people on it. You can change who', effects: { renew: 'all' }, outcome: '{product} goes first. Someone has already renamed the branch twice.' },
+      { label: 'Only some', hint: 'Pick which ones', effects: { renew: 'some' }, outcome: '{product} goes first. The office pretends that was its plan all along.' },
+      { label: 'Not now', hint: 'Nothing is renewed. The office asks again in a year and a half', effects: { renew: 'later' }, outcome: 'Fine. {product} goes back to being a classic.' },
+    ],
+  },
+  {
+    id: 'renewal_release', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: 'randomProduct', waits: true, holdsWork: true, size: 'ordinary', defaultChoice: 1,
+    when: () => true,
+    title: 'Is {product} ready?',
+    text: 'The new {product} is done, but it would score {score} instead of {was}: {why}. Nobody has pressed the button yet.',
+    choices: [
+      { label: 'Keep working on it', hint: '{extra} more weeks with the same people. It can win back the old score', effects: { letOut: 'extend' }, outcome: '{extra} more weeks. The team takes the "almost done" sign down again.' },
+      { label: 'Release it anyway', hint: 'It comes out now, with the lower score', effects: { letOut: 'release' }, outcome: 'Out it goes. Done is a feature too.' },
+      { label: 'Drop it', hint: 'The work is lost and the old version stays', effects: { letOut: 'drop' }, outcome: 'The old {product} stays. It never knew how close it came.' },
+    ],
+  },
   // The moonshot lab: funded from Consolidation, checked on every 26 weeks, and opened after two years.
   {
     id: 'moonshot_pitch', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, noExpire: true,
@@ -1219,17 +1257,30 @@ const list = [
     stage: { prop: 'printout', anchor: 'wall' },
     title: 'Project {moonshot}',
     text: 'Your best engineers have a pitch. It is ambitious, expensive, and slightly unhinged. They have named it Project {moonshot}. They made a logo before they made a plan.',
+    paceWords: {
+      text: 'Your best engineers have a pitch. It is ambitious, expensive, and slightly unhinged. They have named it Project {moonshot}. They made a logo before they made a plan. {bank} {lasts}',
+      hints: ['-{moonshotWeekly} a week for up to two years, {total} in all. You can stop it any time', 'Nothing happens'],
+    },
     choices: [
       { label: 'Fund the moonshot', hint: '-{moonshotWeekly} a week for up to two years; you can pull the plug every 26 weeks', effects: { moonshot: 'start', purpose: { craft: 4 } }, leaves: { prop: 'curtain', until: { flag: 'moonshotDone' } }, outcome: 'A corner of the office gets a curtain and a sign that says "do not ask". Everyone asks.' },
       { label: 'Not now', hint: 'Nothing happens', effects: {}, outcome: 'The engineers say "fair enough" and start a smaller, secret version on Fridays.' },
     ],
   },
   {
-    id: 'moonshot_checkin', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, happensUnseen: true, size: 'company',
+    id: 'moonshot_checkin', kind: 'leadership', weight: 0, cooldownWeeks: 0, random: false, subject: null, happensUnseen: true, paceWaits: 'early', holdsWork: true, size: 'company',
     quietLine: { channel: 'general', important: true, text: 'Project {moonshot} had its check-in and carries on, at {moonshotWeekly} a week. The curtain is now load-tested.' },
     when: () => true,
     title: 'Project {moonshot}: the check-in',
     text: 'The moonshot team presents. There is a demo. The demo works, mostly. They need more time and, it turns out, more money.',
+    paceWords: {
+      text: 'The moonshot team presents. There is a demo. The demo works, mostly. They need more time and, it turns out, more money. It has cost {spent} so far. {lasts} The lab waits for your answer, and costs nothing until then.',
+      hints: ['-{moonshotWeekly} a week for another 26 weeks, {halfYear} in all', 'The spending stops and what it cost is gone. A little fame for trying. There is no second moonshot'],
+    },
+    earlyWords: {
+      title: 'Project {moonshot}: behind the curtain',
+      text: 'You lift a corner of the curtain. Somebody says "not yet" and gently puts it back. The lab costs {moonshotWeekly} a week, {spent} so far. {lasts} {next} is in {wait}.',
+      hints: ['Nothing changes. {next} is in {wait}', 'The spending stops and what it cost is gone. A little fame for trying. There is no second moonshot'],
+    },
     choices: [
       { label: 'Keep going', hint: '-{moonshotWeekly} a week for another 26 weeks', effects: { moonshot: 'continue' }, outcome: 'The curtain stays up. Someone adds a second curtain.' },
       { label: 'Pull the plug', hint: 'The spending stops; a little fame for trying', agree: true, effects: { moonshot: 'stop' }, outcome: 'The team takes it well. The logo is framed in the kitchen.' },

@@ -44,7 +44,9 @@ export const POLICIES = {
   crunch: {
     id: 'crunch', lockText: 'Unlocks after your first launch', name: 'Crunch Mode', weeklyCost: 0, excludes: 'no_crunch',
     unlock: (s) => s.stats.launches >= 1,
-    desc: 'Nights and weekends until it ships. More output now. Everyone is tired later.',
+    get desc() {
+      return `Nights and weekends until it ships. More output now. Everyone is tired later${B.pace.enabled ? ', and nobody gets time off for being tired until they burn out' : ''}.`;
+    },
   },
   top_pay: {
     id: 'top_pay', lockText: 'Needs the HQ Building', name: 'Top-of-Market Pay', weeklyCost: 0, costPayrollShare: 0.15,

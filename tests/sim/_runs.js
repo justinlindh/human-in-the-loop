@@ -44,11 +44,11 @@ export function eventStrings(events) {
 const cache = new Map();
 
 // What the full-run tests read from a run: invariant violations, everything readable in the Classic era,
-// resignations week by week, and the state at the weeks other tests stop at (780 and 800).
+// resignations week by week, how many weeks anybody was burnt out, and the state at the weeks other tests stop at (780 and 800).
 export function fullRun(name, seed) {
   const key = `${name}/${seed}`;
   if (cache.has(key)) return cache.get(key);
-  const rec = { violations: [], classic: [], preAgentHits: [], preAgentScanned: 0, resignsByWeek: [], at: {} };
+  const rec = { violations: [], classic: [], preAgentHits: [], preAgentScanned: 0, resignsByWeek: [], burnoutWeeks: 0, at: {} };
   const agentScan = (s, strings) => {
     for (const [where, t] of strings) {
       rec.preAgentScanned++;
@@ -74,6 +74,7 @@ export function fullRun(name, seed) {
         else rec.classic.push(...[...eventStrings(events), ...stateStrings(s)].map(([w, t]) => [w, String(t ?? '').replaceAll(s.companyName, 'the company'), s.week]));
       }
       if (!eraAtLeast(s, 'agents')) agentScan(s, [...eventStrings(events), ...stateStrings(s)]);
+      if (s.staff.some((p) => p.mood === 'burnout')) rec.burnoutWeeks++;
       rec.resignsByWeek.push(events.filter((e) => e.type === 'resign' && !e.fired).length);
       for (const w of [780, 800]) if (s.week === w) rec.at[w] = snapshot(s);
     },

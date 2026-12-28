@@ -310,7 +310,7 @@ When: `(s, h) => s.staff.length >= 5 && h.live.length > 0`
 
 leadership · weight 3 · cooldown 52 weeks · about a founder · staged: mug_pile
 
-When: `(s) => s.staff.some((p) => p.founder && p.meaning < 40 && p.mood !== 'away')`
+When: `(s) => s.staff.some((p) => p.founder && p.meaning < burnoutBelow() && p.mood !== 'away')`
 
 | Choice | Effects |
 |---|---|
@@ -1066,6 +1066,26 @@ staff · raised by a rule
 | Motivational Polka | a music night (motivational polka) |
 | Aggressive Bossa Nova | a music night (aggressive bossa nova) |
 | Sad Lo-fi | a music night (sad lofi) |
+
+## Let's renew [product] `renewal_offer`
+
+leadership · raised by a rule
+
+| Choice | Effects |
+|---|---|
+| Agree | renew: all |
+| Only some | renew: some |
+| Not now | renew: later |
+
+## Is [product] ready? `renewal_release`
+
+leadership · raised by a rule · about one of your live products
+
+| Choice | Effects |
+|---|---|
+| Keep working on it | letOut: extend |
+| Release it anyway | letOut: release |
+| Drop it | letOut: drop |
 
 ## Project [moonshot] `moonshot_pitch`
 
