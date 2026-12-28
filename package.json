@@ -41,7 +41,6 @@
     "@semantic-release/github": "13.0.2",
     "@semantic-release/npm": "file:scripts/stubs/semantic-release-npm",
     "@semantic-release/release-notes-generator": "15.0.1",
-    "conventional-changelog-conventionalcommits": "9.3.1",
     "happy-dom": "21.0.4",
     "playwright": "^1.66.1",
     "semantic-release": "26.0.3",

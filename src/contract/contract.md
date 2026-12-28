@@ -1220,6 +1220,7 @@ productCauses(state, productId) -> [{ key, label, detail, urgent, cost, fix, hel
 
 - Causes are ranked by the revenue each one costs. Nothing here draws game randomness.
 - `cost` says what a cause costs, never what fixing it brings in: "costs up to $13K a month" for 'upTo', "missed about $900 of sales this week" for 'missed', and "under $100" below 100. UI never writes it as a gain.
+- An online product's 'upTo' amount is worked out for settled sales, so it can be more than the product earns now, when it is new or small. UI then writes "could cost up to $15K a month once sales settle". It decides by the amount against the monthly income it shows for that product, never by the product's age.
 - `per` matches the unit the product's income is shown in, so an amount can be read against it.
 - For a boxed product, an 'upTo' amount is the average a week over the next 52 weeks, after the retailer's share: from the copies in use today, with and without the cause, as if the shelf stays stocked. UI says so: "costs up to $3.4K a week over the next year". A 'missed' amount is this week's alone.
 - An 'upTo' amount is never more than that of an 'upTo' cause above it that has one. The order holds until a lower cause is clearly bigger, so sim sends the amount of the one above until then.

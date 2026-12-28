@@ -4262,6 +4262,32 @@ export async function runPetChecks(R, S, { part = 0, parts = 1 } = {}) {
     results.push({ name: `moment:pet:${species}:${name}`, pass: samples >= 80 && stroke >= 80 && resumed && resumedDistance > 0.3 && worst < 0.01 && petInside < 0.01,
       yaw, samples, stroke, resumed, resumedDistance: +resumedDistance.toFixed(2), firstInsidePct: firstInside === null ? null : +(firstInside * 100).toFixed(2), petInsidePct: +(petInside * 100).toFixed(2), insidePct: +(worst * 100).toFixed(2), worstFrame, worstActor });
   });
+  // A visit: the pet comes up to somebody and sits looking at them, clear of their body all the way.
+  for (const species of ['dog', 'cat']) for (const how of ['seated', 'standing']) todo.push(() => {
+    R.pets.reset(); R.setQuality('medium');
+    const { id, at } = setupPetPasser(R, S, species);
+    if (how === 'standing') { R.standAt(id, at.x, at.z); R.catchFor(id, { anim: 'idle', t: 60, moment: 'other' }); }
+    else for (let f = 0; f < 900 && !(charOf(R.scene, id) && R.walkOf(id)?.goal?.seated && !R.walkOf(id).path.length && !R.walkOf(id).temp); f++) window.__advance(1);
+    // The cat only goes to its owner; the dog picks somebody, so it is asked until it picks them.
+    if (species === 'cat') S.pets = [{ ...S.pets[0], ownerId: id }];
+    window.__advance(1);
+    let sent = false;
+    for (let i = 0; i < 300 && !sent; i++) sent = R.pets.force('check_pet', 'visit') && R.pets.peek('check_pet').target?.staffId === id;
+    const root = charOf(R.scene, id);
+    let petRoot = null; R.scene.traverse(o => { if (o.name === 'pet') petRoot = o; });
+    let sat = 0, heart = 0, inside = 0, worstFrame = null, gap = null;
+    for (let f = 0; f < 1200 && sent; f++) {
+      window.__advance(1);
+      const p = R.pets.peek('check_pet');
+      if (p.plan !== 'visit') break;
+      const far = Math.hypot(petRoot.position.x - root.position.x, petRoot.position.z - root.position.z);
+      if (far > 1.6) continue;
+      if (!p.path) { sat++; gap = far; if (petRoot.children.some((o) => o.isSprite && o.visible)) heart++; }
+      const k = Math.max(bodyInside(petRoot, meshes(root)), bodyInside(root, meshes(petRoot)));
+      if (k > inside) { inside = k; worstFrame = f; }
+    }
+    results.push({ name: `moment:pet:visit-${species}-${how}`, pass: sent && sat >= 60 && heart >= 20 && inside < 0.005, sent, sat, heart, gap: gap && +gap.toFixed(2), insidePct: +(inside * 100).toFixed(2), worstFrame });
+  });
   for (const phase of ['turn', 'approach', 'stroke']) for (const interrupt of ['remove', 'staff-remove', 'away', 'priority', 'decision', 'low']) todo.push(() => {
     R.pets.reset(); R.setQuality('medium');
     const { id } = setupPetPasser(R, S, 'dog', 2.104, 1.0);
