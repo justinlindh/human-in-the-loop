@@ -112,7 +112,7 @@ async function boot() {
   // A tick's non-urgent events trickle out over the week instead of arriving in one frame.
   const pacer = createPacer();
   // The attention clock: when the sim's queued asks reach the player, and when staged moments may hold the clock.
-  const attention = createAttention({ ...B.attention, needsAnswer: askMod?.needsAnswer, opensEarly: askMod?.opensEarly, isDated: simMod?.isDated });
+  const attention = createAttention({ ...(simMod?.attentionSizes?.() ?? B.attention), needsAnswer: askMod?.needsAnswer, opensEarly: askMod?.opensEarly, isDated: simMod?.isDated });
   const askQueueOn = () => !!B.pacing?.askQueue;
   const dispatch = (action) => {
     const res = sim.dispatch(action);

@@ -9,6 +9,8 @@ vi.mock('./big-check.js', async (real) => ({ ...await real(), createBigCheck: ()
 
 // The giant check for the first $1M month on the studio engine: the whole renderer, in a process of its own.
 const ROOT = resolve(__dirname, '../..');
+// Play that only has to go by, in steps of a tenth of a second: nothing is measured meanwhile.
+const WAIT = 'const wait = (seconds) => { for (let i = 0; i < seconds * 10; i++) { for (let k = 0; k < 3; k++) clock.tick(); R.sync(S); R.swoop.step(0.1); R.advance(0.1, 0.1); } };';
 function play() {
   return `
   const at = (p) => import(${JSON.stringify(`file://${ROOT}/`)} + p);
@@ -19,6 +21,7 @@ function play() {
   const run = (seconds, note) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.swoop.step(1 / 30); R.advance(1 / 30); note?.(); } };
   const goal = (done) => { S.goals = { ...S.goals, mrr_1m: { done, week: S.week } }; };
   const reach = () => { goal(true); R.sync(S); R.handleEvents([{ type: 'goal', goalId: 'mrr_1m' }], S); };
+  ${WAIT}
   goal(false);
   run(4);
   out.before = !!M.debug.hung;
@@ -62,7 +65,7 @@ function play() {
     window: L.openings.filter((o) => o.wall === span.wall).some((o) => o.at - o.width / 2 < span.b && o.at + o.width / 2 > span.a) };
 
   // Pressed: it is over at once, and the check is up.
-  R.million.reset(); goal(false); run(70); reach();
+  R.million.reset(); goal(false); wait(70); reach();
   let cut = false;
   run(30, () => { if (!cut && M.debug.phase === 'show' && M.debug.t > 1) { cut = R.endSpotlight(); } });
   out.cut = { cut, hung: !!M.debug.hung };
@@ -93,13 +96,14 @@ function across(width, height) {
   const { R, S: made, state, clock } = await createRuntime({ mock: 'hq', quality: 'medium', width: ${width}, height: ${height} });
   const THREE = await import('three');
   const S = made ?? state, M = R.million, edges = [], v = new THREE.Vector3();
-  const run = (seconds, note) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.swoop.step(1 / 30); R.render(1 / 30, { draw: false }); note?.(); } };
+  const run = (seconds, note) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.swoop.step(1 / 30); R.render(1 / 30, { draw: false }); if (note?.() === false) return; } };
   const goal = (done) => { S.goals = { ...S.goals, mrr_1m: { done, week: S.week } }; };
   goal(false); run(4);
   goal(true); R.sync(S); R.handleEvents([{ type: 'goal', goalId: 'mrr_1m' }], S);
   run(30, () => {
     const d = M.debug;
-    if (d.phase !== 'show' || d.t < 2 || d.t > 4.6) return;
+    if (d.phase !== 'show' || d.t < 2) return;
+    if (d.t > 4.6) return false;
     d.held.updateWorldMatrix(true, true);
     for (const x of [-0.75, 0.75]) edges.push(v.set(x, 0, 0).applyMatrix4(d.held.matrixWorld).project(R.camera).x);
   });
@@ -116,7 +120,8 @@ function moving() {
   const S = made ?? state, M = R.million, out = { shown: 0, party: 0 };
   const run = (seconds, note) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.swoop.step(1 / 30); R.advance(1 / 30); note?.(); } };
   const goal = (done) => { S.goals = { ...S.goals, mrr_1m: { done, week: S.week } }; };
-  goal(false); run(70);
+  ${WAIT}
+  goal(false); wait(70);
   S.pendingDecision = { id: 'q' };
   goal(true); R.sync(S); R.handleEvents([{ type: 'goal', goalId: 'mrr_1m' }], S);
   run(3);
@@ -156,7 +161,8 @@ function crowded() {
   const tell = (name, detail = {}) => window.dispatchEvent(new CustomEvent(name, { detail }));
   const goal = (done) => { S.goals = { ...S.goals, mrr_1m: { done, week: S.week } }; };
   for (const p of S.staff) { p.path = null; p.legend = false; p.seniority = 'mid'; }
-  goal(false); run(70);
+  ${WAIT}
+  goal(false); wait(70);
   goal(true); R.sync(S); R.handleEvents([{ type: 'goal', goalId: 'mrr_1m' }], S);
   let legend = null, other = null;
   run(30, () => {
@@ -176,8 +182,13 @@ function crowded() {
     tell('hitl:stopOver');
     if (G.debug?.size === 'full') out.both++;
   });
-  // A menu closes a minute later: the legend has their scene then.
-  run(60);
+  // A menu closes a minute later: the legend has their scene then. Until then the other one, boxed in at
+  // their desk, looks for open floor to celebrate on.
+  const { growthSpot } = R.moments;
+  out.looks = 0;
+  R.moments.growthSpot = (...args) => { out.looks++; return growthSpot(...args); };
+  wait(60);
+  R.moments.growthSpot = growthSpot;
   for (let i = 0; i < 20 && G.debug?.size !== 'full'; i++) { tell('hitl:stopOver'); if (G.debug?.size !== 'full') run(1); }
   out.later = G.debug && { kind: G.debug.kind, own: G.debug.id === legend.id };
   console.log('RESULT ' + JSON.stringify(out));
@@ -198,7 +209,8 @@ function standups() {
   // A week back counts as a loaded game, so this standup is held in person however recent the last one was.
   const standup = () => { S.week -= 1; R.handleEvents([{ type: 'standup', mode: 'daily', lines }], S); };
   const inIt = () => S.staff.filter((p) => R.walkOf(p.id)?.temp?.standup).length;
-  const fresh = () => { M.reset(); goal(false); run(75); };
+  ${WAIT}
+  const fresh = () => { M.reset(); goal(false); wait(75); };
   const watch = (more = {}) => { let t = 0; run(130, () => { t += 1 / 30; return M.debug.phase !== 'show'; }); return { ...more, seconds: t }; };
   fresh(); reach(); out.alone = watch();
   fresh(); standup(); run(0.5); const gathered = inIt(); reach(); out.gathering = watch({ gathered });
@@ -269,6 +281,9 @@ describe('the first $1M month', () => {
     expect(got.shown).toBeGreaterThan(140);
     expect(got.both).toBe(0);
     expect(got.later).toEqual({ kind: 'legend', own: true });
+    // About once a second, not in every frame.
+    expect(got.looks).toBeGreaterThan(10);
+    expect(got.looks).toBeLessThan(70);
   }, 240000);
   it('still plays in the new office when the company moves while it waits, and pops onto the wall only once', () => {
     const got = played(moving());

@@ -111,7 +111,7 @@ describe('the first of the worst incidents', () => {
   }, 260000);
 
   it('is not a milder or a caught one, one in a game loaded with one behind it, one at top speed, or one with the close camera off', () => {
-    expect(r.no).toEqual({ mild: null, caught: null, second: 'not the first', fast: 'busy', swoopsOff: 'no shot', again: 'not the first', skipped: 'not the first' });
+    expect(r.no).toEqual({ mild: null, caught: null, second: 'not the first', fast: 'busy', swoopsOff: 'camera off', again: 'not the first', skipped: 'not the first' });
   });
   it('tells the sound before the incident reaches it, and once when the screen turns, also when it is cut short', () => {
     // One start for each that is filmed, none for the others, and the screen's turn never with it.

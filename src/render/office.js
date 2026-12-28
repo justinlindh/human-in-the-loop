@@ -12,7 +12,8 @@ import { eraArtActive, eraArtCrt, throwbackCrt } from './era-art.js';
 import { createLedBatch } from './led-batch.js';
 import { crateFloor } from './crate-floor.js';
 import { PIECE, pieceOf, lookKey, buildPiece, openPiece, movePiece, piecePanel, hidesFace, setSign, trophyPieces } from './ambition.js';
-import { SEEN_THROUGH, seeThrough, boardPanel, screenPanel, hidesSomeone, stepPanel, createBoardSheets } from './see-through.js';
+import { solidTester } from './solid-hits.js';
+import { SEEN_THROUGH, seeThrough, ownBox, boardPanel, screenPanel, hidesSomeone, stepPanel, createBoardSheets } from './see-through.js';
 
 const T = 0.2;            // wall thickness
 const SILL_Z = 0.18;       // a window sill's centre, out from the wall's centre line (0.15 m into the room)
@@ -1263,25 +1264,47 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     trophies = won;
     if (cur) updatePoster();
   }
+  const pieceEntry = () => [...placed.values()].find((q) => q.itemId === PIECE);
+  // For a scene about the piece that starts in a moment, so that stagePiece has nothing left to merge or to send to
+  // the graphics card: the furniture is merged again without the piece, while what is drawn stays, and the piece
+  // with its parts apart is already in its place, too small to see. Returns those parts, or null when none stands
+  // there. stagePiece(false) takes it back.
+  function readyPiece() {
+    const e = pieceEntry();
+    if (!e || !cur.ambition) return null;
+    if (e.open || e.next) return (e.open ?? e.next).parts;
+    e.next = openPiece(pieceLook);
+    e.next.group.scale.setScalar(0.001);
+    e.obj.add(e.next.group);
+    e.apart = true;
+    if (batch) startBatch();
+    return e.next.parts;
+  }
   // For a scene about the piece: it stands there whole with its parts apart, whoever is behind it, and moves only
   // as the scene moves it. Returns office.current.ambition, whose `parts` are then every part of the model by name
   // (those of other stages hidden), or null when none stands there. false puts it back.
   function stagePiece(on = true) {
-    const e = [...placed.values()].find((q) => q.itemId === PIECE);
+    const e = pieceEntry();
     if (!e || !cur.ambition) return null;
+    if (!on && e.next) { e.next.group.removeFromParent(); e.next = null; }
     if (on !== !!e.open) {
-      dropBatch();
       if (on) {
+        // Merged without it by now, or in one go; the separate pieces only when that was never begun.
+        if (e.apart && coming && !coming.waiting) finishBatch();
+        e.apart = true;
+        if (batch?.owners.includes(e.obj)) dropBatch();
         if (e.panel) {
           for (const m of e.panel.meshes) m.visible = true;
           e.panel.skin(1);
           Object.assign(e.panel, { fade: 1, goal: 1, t: 0, whole: true });
         }
-        e.open = openPiece(pieceLook);
+        e.closed = e.obj.children.filter((m) => m.visible && m !== e.next?.group);
+        for (const m of e.closed) m.visible = false;
+        e.open = e.next ?? openPiece(pieceLook);
+        e.next = null;
         const heart = e.obj.getObjectByName('piece_heart');
         if (heart) e.open.parts.heart.rotation.copy(heart.rotation);
-        e.closed = e.obj.children.filter((m) => m.visible);
-        for (const m of e.closed) m.visible = false;
+        e.open.group.scale.setScalar(1);
         e.obj.add(e.open.group);
       } else {
         e.open.group.removeFromParent();
@@ -1290,6 +1313,13 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
       }
       ledCache = null;
       cur.ambition.parts = e.open?.parts ?? null;
+    }
+    if (!on && e.apart) {
+      // Back in with the rest at the next merge; until then it draws by itself.
+      e.apart = false;
+      dropComing();
+      if (batch) batch.stale = true;
+      idleT = 0;
     }
     return cur.ambition;
   }
@@ -1656,7 +1686,8 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     // What the batch being replaced draws is hidden, and still part of the office.
     const shows = (m) => m.visible || m.userData.drawnByBatch;
     for (const e of placed.values()) {
-      if (!(e.obj.visible || (waiting && unshown.has(e.obj))) || e.sliding) continue;
+      // apart: about to be a scene's (readyPiece), or in one.
+      if (!(e.obj.visible || (waiting && unshown.has(e.obj))) || e.sliding || e.apart) continue;
       owners.push(e.obj);
       for (const m of e.obj.children) {
         if (!m.isMesh || !shows(m) || (e.panel?.loose && e.panel.meshes.includes(m))) continue;
@@ -1883,7 +1914,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     sightBlockers,
     // All those signs as one mesh, or null for none.
     setPlates(mesh) { deskPlates = mesh; },
-    hungSpans, settleWalls, setStage, dropNow, setAmbition, stagePiece, setPlaced, clearPlaced, freeChair, setDeskScreen, startDeskGame, setDeskSign, setDeskRole, setEra, setThrowback, setQuality, leds, drawLeds, update, nav, tuckMeetingChairs, deskById, deskMouse,
+    hungSpans, settleWalls, setStage, dropNow, setAmbition, readyPiece, stagePiece, setPlaced, clearPlaced, freeChair, setDeskScreen, startDeskGame, setDeskSign, setDeskRole, setEra, setThrowback, setQuality, leds, drawLeds, update, nav, tuckMeetingChairs, deskById, deskMouse,
     get era() { return era; },
     get current() { return cur; },
     // A new office is on its way down.
@@ -1892,7 +1923,13 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     setWaiting,
     mergeWaiting() { startBatch({ waiting: true }); },
     stand: (id) => waits.delete(id),
-    waiting: (id) => waits.has(id),
+    // Not there to be seen, so nothing may stand on it: still being put up, or given way to a picture (clearFor).
+    waiting: (id) => waits.has(id) || !!placed.get(id)?.yields,
+    // Whether somebody at p, on the floor, is at something that has given way: in its chair, on it or right by it.
+    gaveWay(p, by = 0.5) {
+      for (const { yields, target: t } of placed.values()) if (yields && Math.abs(p.x - t.x) < t.w / 2 + by && Math.abs(p.z - t.z) < t.h / 2 + by) return true;
+      return false;
+    },
     // A placed item's model again, before its meshes are merged.
     unmerged(id) { const e = placed.get(id); return e ? buildPlacedModel(e, cur.stage, screens, e.seed, era, artEra) : null; },
     // Builders for these items (an item id, or a model name with its level) as they would look bought now,
@@ -1996,7 +2033,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
         // `leaf`: a door that stands open (fridge.js), where it is now.
         const people = e.tall ? still : standing;
         const covers = () => p.boxes ? hidesFace(p.boxes, e.obj, camera, people) : hidesSomeone(p.box, e.obj, camera, people, p.reach) || (!!p.leaf && hidesSomeone(p.leaf.box, p.leaf, camera, people));
-        const hides = settled && thin.length < cur.sheets.most && covers();
+        const hides = settled && thin.length < cur.sheets.most && (!!e.yields || (!p.only && covers()));
         if (!settled) Object.assign(p, { fade: 1, goal: 1, t: 0 });
         const less = settled && stepPanel(p, hides, dt);
         if (p.skin) p.skin(less ? p.fade : 1); else if (less) thin.push(e);
@@ -2007,8 +2044,32 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
         if (less && !p.loose) { p.loose = true; dropBatch(); }
         for (const m of p.meshes) m.visible = p.whole;
         if (e.obj.userData.noc) e.obj.userData.noc.lampOff = !p.whole;
+        if (p.only && p.whole && !e.yields) e.panel = null;
       }
       cur.sheets.show(thin);
+    },
+    // Whatever stands between any of the `lenses` and any of the `points` ([x, y, z] each) gives way like a
+    // board, all of it, until the next call: for a picture that has to show them. but: the item it is of.
+    clearFor(lenses = [], points = [], but = null) {
+      const drawn = lenses.length && sightBlockers().drawn, ray = new THREE.Raycaster(), from = new THREE.Vector3(), way = new THREE.Vector3();
+      for (const e of placed.values()) {
+        e.yields = false;
+        if (!drawn || e.obj === but || !e.obj.visible) continue;
+        const meets = solidTester(e.obj, drawn);
+        e.yields = lenses.some((l) => points.some((p) => {
+          way.set(...p).sub(from.set(...l));
+          ray.far = way.length();
+          ray.set(from, way.normalize());
+          return meets(ray);
+        }));
+        if (!e.yields || e.panel) continue;
+        const meshes = [];
+        e.obj.traverse((m) => { if (m.isMesh && drawn(m)) meshes.push(m); });
+        const sized = (m) => { m.geometry.computeBoundingBox(); const s = m.geometry.boundingBox.getSize(way); return s.x * s.y * s.z; };
+        const main = meshes.reduce((a, b) => (sized(b) > sized(a) ? b : a));
+        // only: it has no other reason to give way.
+        e.panel = { meshes, box: ownBox(e.obj), color: main.material.color ?? color('wood_honey'), fade: 1, t: 0, whole: true, loose: false, only: true };
+      }
     },
     // Columns standing in front of anyone (on screen, nearer the camera) fade to SEEN_THROUGH. `passing`:
     // (x, z, height) -> how much the camera is flying right by one there, 0 to 1; at 1 it clears away altogether.

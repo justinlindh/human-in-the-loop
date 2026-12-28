@@ -1094,6 +1094,26 @@
    "file": "sfx/rocket_popper.ogg",
    "duration": 0.546
   },
+  "step_pop": {
+   "file": "sfx/step_pop.ogg",
+   "duration": 0.552
+  },
+  "step_cheer_fem_1": {
+   "file": "sfx/step_cheer_fem_1.ogg",
+   "duration": 0.731
+  },
+  "step_cheer_fem_2": {
+   "file": "sfx/step_cheer_fem_2.ogg",
+   "duration": 0.88
+  },
+  "step_cheer_masc_1": {
+   "file": "sfx/step_cheer_masc_1.ogg",
+   "duration": 0.835
+  },
+  "step_cheer_masc_2": {
+   "file": "sfx/step_cheer_masc_2.ogg",
+   "duration": 0.954
+  },
   "scene_heart": {
    "file": "sfx/scene_heart.ogg",
    "duration": 10.603

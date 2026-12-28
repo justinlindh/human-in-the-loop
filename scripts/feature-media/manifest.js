@@ -692,6 +692,38 @@ export const ITEMS = [
   // Feature inventory: one clip per staged moment in docs/features/moments.md. The week before the
   // decision comes from the event index, the game's own tick raises it, the camera follows the prop,
   // and the card is held about 5 s before its choice is made by key.
+  // The dog is asked for in Yak: the clip shows the question, says yes there, then folds Yak away and
+  // follows the dog.
+  {
+    id: 'moment-dog', title: 'Staged moment: a dog joins the office', query: 'seed=1&speed=1', moment: 'pet_request', pre: true, seconds: 32, warmup: 0.5, audio: true,
+    // The panel is drawn larger, so the question reads in a 720p clip.
+    setup: `(() => { ${YAK_ONLY}; document.head.append(Object.assign(document.createElement('style'), { textContent: '#ui .chat.yak { scale: 1.5; transform-origin: bottom left; }' })); })()`,
+    actions: [
+      ...[0, 0.5, 1, 1.5, 2, 3, 4, 5, 6].map((at) => ({ at, js: CLEAR_CARDS })),
+      { at: 0.4, js: OPEN_YAK },
+      { at: 0.7, js: CLICK_SEL('.chat.yak .ysz[aria-label="large size"]') },
+      // The question arrives with the week's tick, so it is looked for until it is answered.
+      ...[8, 8.5, 9, 9.5, 10, 11, 12].map((at) => ({ at, js: `(() => {
+        const p = window.__HITL.state.chatPrompts.find((q) => q.kind === 'pet_request');
+        if (!p) return;
+        const el = document.querySelector('.chat.yak .yprompt[data-prompt="' + CSS.escape(p.id) + '"]');
+        if (!el) return void [...document.querySelectorAll('.chat.yak button')].find((b) => b.getClientRects().length && b.textContent.trim().startsWith('#' + p.channel))?.click();
+        el.scrollIntoView({ block: 'center' });
+      })()` })),
+      { at: 15, js: `(() => {
+        const p = window.__HITL.state.chatPrompts.find((q) => q.kind === 'pet_request');
+        const yes = p && document.querySelector('.chat.yak .yprompt[data-prompt="' + CSS.escape(p.id) + '"] .yp-opt');
+        if (!yes) return console.error('capture: the pet_request prompt is not in the Yak panel');
+        yes.click();
+      })()` },
+      { at: 17, js: "document.head.append(Object.assign(document.createElement('style'), { textContent: '#ui .chat, #ui .hud-yak { display: none !important; }' }))" },
+      ...FOLLOW(`() => { const d = window.__hitlRender.pets.peek().find((q) => q.species === 'dog'); return d ? { x: d.pos[0], z: d.pos[1] } : null; }`, 3, 17, 32),
+    ],
+    screenshots: [14],
+    out: [{ path: 'moments/dog.mp4', size: '1280x720', from: 11, seconds: 20, loop: 'none' }],
+    publish: true,
+  },
+
   ...MOMENTS.map(([name, query, prop, choice, zoom, length = 18]) => ({
     id: `moment-${name}`, title: `Staged moment: ${name}`, query: 'seed=1&speed=1', ...(PINNED_MOMENTS[name] ? {} : { moment: ANY_CHOICE(query), pre: name !== 'fumes' }), seconds: length, warmup: 6.5,
     setup: PINNED_MOMENTS[name] ? `(async () => { await ${PINNED_MOMENTS[name]}; ${CLEAN}; })()` : CLEAN,
@@ -1489,6 +1521,39 @@ export const ITEMS = [
       { path: 'decisions/poached_by_bigco.webp', size: '1280x720', from: 11, publishAs: 'decision-poached_by_bigco' },
       { path: 'moments/farewell.mp4', size: '1280x720', from: 12, seconds: 11, loop: 'none', publishAs: 'moment-farewell' },
     ],
+    publish: true,
+  },
+
+  // docs/features/company.md: the first decision of a new company. The garage's two founders start the
+  // starter product from New Product, the game raises the card, and the first answer is picked.
+  {
+    id: 'moment-founding-funding', title: 'Staged moment: who is paying for this', query: 'seed=1&speed=1', seconds: 16, warmup: 1, audio: true,
+    // The URL's own game is already funded, so the title screen's founding options start a new one.
+    setup: `(async () => { window.__HITL.controls.newGame({ seed: 1, funding: 'ask', clock: 'firstProduct' }); ${CLEAN}; })()`,
+    actions: [...CLEAR_EARLY, { at: 2, js: KEY('b', 'KeyB') },
+      { at: 4.5, js: `[...document.querySelectorAll('button')].find((b) => b.getClientRects().length && b.textContent.includes('Start building'))?.click()` },
+      ...CHOOSE_WHEN('founding_funding', 0, 5, 16, 7),
+      { at: 7, js: `if (window.__HITL.state.pendingDecision?.eventId !== 'founding_funding') console.error('capture: the funding card did not open')` }],
+    screenshots: [8, 14],
+    out: [{ path: 'moments/founding-funding.mp4', size: '1280x720', from: 1.5, seconds: 13, loop: 'none' }],
+    publish: true,
+  },
+  // docs/features/company.md: who a product is for. A company with products opens New Product, picks a kind
+  // of app and each of the three audiences in turn; the drawer is the shot.
+  {
+    id: 'iface-who-for', title: 'Interface: Who a product is for', query: 'seed=1&speed=0', warmup: 1, seconds: 15,
+    setup: `(async () => { await ${PLAY({ weeks: 90, after: `${IN_OFFICE}${DROP_UNSTAFFED}${STAFF_IDLE} s.cash = Math.max(s.cash, 400000);` })}; ${CLEAN}; })()`,
+    actions: [...CLEAR_EARLY, { at: 0.6, js: KEY('b', 'KeyB') }, { at: 1.4, js: CLICK('New product') },
+      { at: 2.2, js: CLICK_SEL('button.hud-tile[aria-label^="Notes"]') },
+      { at: 3.0, js: CLICK_SEL('button[aria-label^="Who is it for"]') },
+      // A click on a tile that is not there does nothing, so each pick is checked against the tile being on.
+      ...['Everybody', 'Fans', 'Companies'].flatMap((who, i) => [
+        { at: 5 + i * 2.5, js: CLICK_SEL(`button.hud-tile[aria-label^="${who}"]`) },
+        { at: 5.5 + i * 2.5, js: `if (!document.querySelector('button.hud-tile[aria-label^="${who}"][aria-pressed="true"]')) console.error('capture: ${who} was not picked')` },
+      ]),
+    ],
+    screenshots: [4, 8, 13],
+    out: [{ path: 'iface/who-for.mp4', size: '566x910', from: 2.2, seconds: 12, loop: 'none', crop: { x: 1340 / 1920, y: 118 / 1080, w: 566 / 1920, h: 910 / 1080 } }],
     publish: true,
   },
 ];

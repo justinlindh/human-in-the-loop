@@ -36,6 +36,14 @@
 
 /* A person's page: how they are, what would help, their skills, and the rest behind two buttons. */
 .hitl.has-hud .hud-pp { display: flex; flex-direction: column; gap: 0.6em; }
+/* On an upright phone their page stops short of the top, whatever it has to offer, so they can be seen
+   above it; the rest scrolls. */
+@media (max-width: 480px) {
+  .hitl.has-hud > .panel-wrap > .panel:has(.hud-pp) { max-height: min(500px, max(432px, calc(100% - 130px)), 100%); }
+  .hitl.has-hud .hud-pp { gap: 0.35em; }
+  .hitl.has-hud .hud-pp-card { padding-block: 0.25em; }
+  .hitl.has-hud .hud-pp-now { gap: 0.05em; }
+}
 .hitl.has-hud .hud-pp > section { display: flex; flex-direction: column; gap: 0.35em; }
 .hitl.has-hud .hud-pp h3 { display: flex; justify-content: space-between; gap: 0.6em; margin: 0; font-size: 0.85em; }
 .hitl.has-hud .hud-pp-aside { font-weight: 400; }

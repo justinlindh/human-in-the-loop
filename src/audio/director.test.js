@@ -1140,6 +1140,60 @@ describe('the rocket scene', () => {
     expect(Math.abs(plays[0].at - 10 - TRUST_BEATS.clap)).toBeLessThan(0.051);
     expect(Math.abs(plays[1].at - 10 - TRUST_BEATS.cheer)).toBeLessThan(0.051);
   });
+
+  it('loads a scene\'s sounds once, as soon as its closing is waiting', () => {
+    const d = createDirector();
+    const loads = (st, t) => d.update(st, t).filter((c) => c.op === 'preload' && c.ids.some((id) => id.startsWith('sfx/scene_treehouse')));
+    const st = state({ ambition: { id: 'people', closing: null } });
+    expect(loads(st, 1)).toEqual([]);
+    st.ambition.closing = { id: 'people' };
+    expect(loads(st, 2)).toEqual([{ op: 'preload', ids: ['sfx/scene_treehouse', 'sfx/cheer_whoo'] }]);
+    expect(loads(st, 3)).toEqual([]);
+  });
+
+  it('marks its sounds to keep their place in the picture', () => {
+    expect(play(begun(), ROCKET_BEATS.settled).every((c) => c.sync)).toBe(true);
+  });
+});
+
+describe('a step toward what the company is for', () => {
+  const person = (id, set, variant) => ({ id, voice: { set, variant } });
+  const s = state({ staff: [person('a', 'fem', 4), person('b', 'fem', 6), person('c', 'masc', 1)] });
+  const cues = (out) => out.map((c) => c.cue);
+
+  it('gives two of one voice set who cheer together different recordings', () => {
+    const d = createDirector();
+    expect(cues(d.ambitionCheer({ staffId: 'a' }, s, 10))).toEqual(['sfx.step_cheer_fem_1']);
+    expect(cues(d.ambitionCheer({ staffId: 'b' }, s, 10.03))).toEqual(['sfx.step_cheer_fem_2']);
+    expect(cues(d.ambitionCheer({ staffId: 'c' }, s, 10.05))).toEqual(['sfx.step_cheer_masc_2']);
+    d.ambitionStep({ inView: true }, 20);
+    expect(cues(d.ambitionCheer({ staffId: 'b' }, s, 21))).toEqual(['sfx.step_cheer_fem_1']);
+    expect(d.ambitionCheer({ staffId: 'gone' }, s, 30)).toEqual([]);
+  });
+
+  it('never plays one recording twice in one cheer, however many cheer or however late', () => {
+    for (const set of ['fem', 'masc']) {
+      for (const variants of [[0, 0, 0, 0], [0, 1, 0, 1], [1, 1, 1, 0]]) {
+        const crowd = state({ staff: variants.map((v, k) => person(`p${k}`, set, v)) });
+        const d = createDirector();
+        for (const start of [10, 100]) {
+          d.ambitionStep({ inView: true }, start);
+          const heard = variants.flatMap((_, k) => cues(d.ambitionCheer({ staffId: `p${k}` }, crowd, start + 0.7 + k * [0.03, 1.5][k % 2])));
+          expect(heard.sort()).toEqual([`sfx.step_cheer_${set}_1`, `sfx.step_cheer_${set}_2`]);
+        }
+      }
+    }
+  });
+
+  it('is quieter, cheers and all, when it happens out of the picture', () => {
+    const d = createDirector();
+    const [pop] = d.ambitionStep({ inView: false }, 10);
+    const [voice] = d.ambitionCheer({ staffId: 'a' }, s, 11);
+    const [seen] = d.ambitionStep({ inView: true }, 20);
+    const [loud] = d.ambitionCheer({ staffId: 'a' }, s, 21);
+    expect(20 * Math.log10(pop.gain / seen.gain)).toBeCloseTo(-8, 0);
+    expect(20 * Math.log10(voice.gain / loud.gain)).toBeCloseTo(-8, 0);
+  });
 });
 
 describe('filmed launch', () => {
