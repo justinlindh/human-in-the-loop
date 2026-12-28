@@ -147,6 +147,8 @@
 .hitl .hud .hud-row { display: flex; gap: var(--space-3); padding: var(--space-3); border-top: 2px solid var(--line); }
 .hitl .hud .hud-row > img { flex: none; width: var(--size-alert-picture); height: var(--size-alert-picture); object-fit: contain; }
 .hitl .hud .hud-row.hud-t-danger { background: var(--danger); color: var(--on-dark); }
+.hitl .hud .hud-row.hud-t-calm { color: var(--ink-soft); align-items: center; }
+.hitl .hud .hud-row.hud-t-calm > :first-child { flex: none; }
 .hitl .hud .hud-rowbody { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .hitl .hud .hud-rowbody > b { font-size: var(--text-name); }
 .hitl .hud .hud-rowbody > span { font-size: var(--text-note); }
@@ -425,6 +427,8 @@
 .hitl .hud[data-size="small"] .hud-m-debt .hud-mlabel { display: contents; }
 .hitl .hud[data-size="small"] .hud-m-debt .hud-wire { grid-row: 2; grid-column: 1 / -1; }
 .hitl .hud[data-size="small"] .hud-m-debt .hud-rate { grid-row: 3; grid-column: 1 / -1; font-size: var(--text-label); }
+/* A game with one running speed has no faster keys at any size. */
+.hitl .hud .hud-keys .hud-speed.hud-nospeed { display: none; }
 /* One running speed at a time: the key shows it and steps to the next. */
 .hitl .hud[data-size="small"] .hud-keys .hud-other { display: none; }
 /* A very narrow phone and one on its side have no width for every speed key either. */

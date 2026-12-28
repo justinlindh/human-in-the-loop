@@ -2,8 +2,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createProductPage, costWords, causeCost } from './productPage.js';
 import { needRows, numberOn } from './hud/model.js';
+import { productList } from './panels/yourProducts.js';
+import { watchLosing } from './losing.js';
 import { game, addProduct, addStaff } from '../../tests/sim/helpers.js';
 import { customerChange, productCauses } from '../sim/causes.js';
+import { B } from '../sim/balance.js';
 
 beforeEach(() => document.body.replaceChildren());
 
@@ -48,6 +51,29 @@ describe('a failing product\'s page', () => {
     expect(row.textContent).toContain('has nothing else on');
     row.querySelector('button').click();
     expect(act).toHaveBeenCalledWith({ type: 'assign', staffId: row.dataset.staff, assignment: { type: 'maintenance', targetId: null } });
+  });
+
+  it('with the paced weeks on, puts what answers a cause in its row and says a fast loss once', () => {
+    const pace = B.pace;
+    B.pace = { ...B.pace, enabled: true };
+    try {
+      const { s, p } = sick();
+      addStaff(s, 'engineer', 'mid', { name: 'Zed Abbot', assignment: { type: 'idle', targetId: null } });
+      p.health = 55;
+      p.baseHealth = 100;
+      p.customers = 500000;
+      const { page, act } = make(s);
+      page.open(p.id);
+      expect(document.querySelector('.yp-fast')).not.toBeNull();
+      expect(document.querySelector('.hud-pstate').textContent).not.toContain('losing');
+      expect(document.querySelector('.hud-above')?.textContent ?? '').not.toContain('people above');
+      const costs = [...document.querySelectorAll('.hud-cause')].map((e) => e.dataset.cause);
+      expect(costs).toEqual(productCauses(s, p.id).map((c) => c.key));
+      document.querySelector('[data-cause="upkeep"] .hud-helper button').click();
+      expect(act).toHaveBeenCalledWith(expect.objectContaining({ type: 'assign', assignment: { type: 'maintenance', targetId: null } }));
+    } finally {
+      B.pace = pace;
+    }
   });
 
   it('says what a cause costs, and that two amounts do not add up', () => {
@@ -129,6 +155,31 @@ describe('a failing product\'s page', () => {
     p.killed = true;
     page.update(s);
     expect(document.querySelector('.hud-product')).toBeNull();
+  });
+
+  it('does not call a loss of under one customer a week steady', () => {
+    const pace = B.pace;
+    B.pace = { ...B.pace, enabled: true };
+    try {
+      const s = game(1);
+      const p = addProduct(s, { name: 'Planio', health: 100 });
+      const sized = (want) => {
+        for (let n = 1; n < 1e6; n++) { p.customers = n; if (customerChange(s, p.id).net === want) return; }
+        throw new Error(`no size changes by ${want} a week`);
+      };
+      // One week of losing one, then three of losing none.
+      for (const want of [-1, 0, 0, 0]) { s.week += 1; sized(want); watchLosing(s); }
+      const binds = [];
+      document.body.append(productList({ getState: () => s }, s, (fn) => binds.push(fn), () => {}));
+      for (const fn of binds) fn(s);
+      expect(document.querySelector('.yp-row').textContent).toContain('About 1 fewer customer a month');
+      expect(document.querySelector('.yp-row').textContent).not.toContain('Steady');
+      make(s).page.open(p.id);
+      expect(document.querySelector('.hud-pstate').textContent).toContain('losing about 1 a month');
+      expect(document.querySelector('.hud-causes .hud-sechead span').textContent).toBe('');
+    } finally {
+      B.pace = pace;
+    }
   });
 
   it('is where the failing product\'s row leads, and its number stays on Products', () => {

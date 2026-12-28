@@ -1,0 +1,24 @@
+.hitl .hud-renewal { display: flex; flex-direction: column; gap: 2px; background: var(--well); box-shadow: var(--sunken); border-radius: var(--radius-row); padding: var(--space-1) var(--space-3); font-size: var(--text-label); }
+.hitl .hud-renewal .hud-line2 { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
+.hitl .hud-renewal .hud-line2:first-child { border-top: 0; }
+.hitl .hud-renewal .hud-line2 > span:first-child { min-width: 0; }
+.hitl .hud-renewal small { display: block; font-size: var(--text-note); opacity: 0.8; }
+.hitl .hud-renewal .hud-faces { margin-right: 6px; vertical-align: middle; }
+.hitl .hud-faces { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.hitl .hud-borrowed { display: block; color: var(--danger-ink); }
+.hitl .hud-nobody, .hitl .hud-why, .hitl .hud-heading { margin: 0; }
+.hitl .hud-heading b { color: var(--danger-ink); }
+.hitl .hud .hud-bwork.hud-bad { color: var(--danger-ink); }
+.hitl .hud .hud-renewrow { gap: var(--space-2); }
+.hitl .hud .hud-renewrow[aria-pressed="false"] :is(.hud-what, .hud-rowfig) { opacity: 0.6; }
+.hitl .hud .hud-tick { flex: none; width: 1.5em; height: 1.5em; display: grid; place-items: center; border: 2px solid var(--frame); border-radius: var(--radius-chip); background: var(--paper); font-weight: 700; }
+.hitl .hud .hud-rowfig { flex: none; display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
+.hitl .hud-renewal .hud-fig { white-space: nowrap; }
+/* A short screen keeps more of the products in view, each row still a finger tall. */
+@media (max-height: 500px) {
+  .hitl .hud .hud-renewrow { min-height: 44px; padding-block: 0; }
+}
+/* A phone's build line has no work line, except to warn that a renewal would score lower. */
+.hitl .hud[data-size="phone"] .hud-bwork.hud-bad:not([hidden]),
+.hitl .hud[data-size="phone"] .hud-bwork.hud-extra:not([hidden]) { display: block; order: 1; flex-basis: 100%; }
+.hitl .hud[data-size="phone"] .hud-build.hud-warned { flex-wrap: wrap; row-gap: 0; }

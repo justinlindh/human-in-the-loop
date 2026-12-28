@@ -20,6 +20,7 @@ import { groupEffects } from '../effects.js';
 import { boxRevenue } from '../../sim/boxed.js';
 import { needsSignals } from '../../sim/needs.js';
 import { clockHeld } from '../../sim/clock.js';
+import { clampSpeed, oneSpeed } from '../speeds.js';
 import { capacityOf } from '../content.js';
 import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, menuFor, beforeFirstProduct, firstWeekRows, arrived, menuHidden, nothingSaid } from './model.js';
 import { createTips } from './tips.js';
@@ -126,6 +127,18 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     const cycles = !resumes && single && k > 0 && controls.getSpeed?.() === k;
     ui.setSpeed(cycles ? (k === 4 ? 1 : k * 2) : k);
   } }));
+  // At one speed the running key says play, and there is nothing faster to show.
+  let single = false;
+  function oneSpeedKeys(on) {
+    single = on;
+    speedBtns.forEach((b, i) => {
+      const [k, text, title] = SPEEDS[i];
+      if (k > 1) toggleClass(b, 'hud-nospeed', on);
+      if (k !== 1) return;
+      b.replaceChildren(on ? icon('speed.play') : text);
+      b.setAttribute('aria-label', on ? 'Play (1)' : title);
+    });
+  }
   const stopped = h('div.hud-stopped', { hidden: true, text: 'Stopped for your answer' });
   const mailCount = h('span.hud-badge', { hidden: true });
   const mail = h('button.hud-btn.hud-mail', { type: 'button', 'aria-label': 'Mail', hidden: true, onclick: () => open('mail') }, icon('mail', { size: 22 }), mailCount);
@@ -262,6 +275,11 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
   }
 
   function needRow(s, r) {
+    // News that a trouble is over asks for nothing.
+    if (r.tone === 'calm') {
+      return h('div.hud-row.hud-t-calm', { 'data-need-key': r.key }, icon(r.icon, { size: 40 }),
+        h('div.hud-rowbody', null, h('b', { text: r.title }), h('span', { text: r.note })));
+    }
     const pic = r.person ? portraitImg(r.person, 54) : img(r.tone === 'danger' ? 'alert-danger' : 'alert-question', 66);
     // The yellow button is the one that opens the thing, unless the quick action is the fix itself.
     const lead = !!r.quick?.lead;
@@ -284,8 +302,9 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     setHidden(needs, !lead);
     toggleClass(needs, 'hud-folded', folded);
     if (!lead) return needs.replaceChildren();
+    const count = rows.filter((r) => r.tone !== 'calm').length;
     const head = h('button.hud-needhead', { type: 'button', onclick: () => { unfolded = !unfolded; needsSig = ''; } },
-      h('span.hud-count', { text: String(rows.length) }), h('b', { text: folded ? lead.title : `${rows.length === 1 ? 'thing needs' : 'things need'} you` }),
+      count ? h('span.hud-count', { text: String(count) }) : null, h('b', { text: folded || !count ? lead.title : `${count === 1 ? 'thing needs' : 'things need'} you` }),
       root.dataset.size === 'desktop' ? null : h('span.hud-fold', { 'aria-hidden': 'true', text: folded ? '▾' : '▴' }));
     head.setAttribute('aria-expanded', String(!folded));
     const shown = allRows ? rows : rows.slice(0, SHOWN);
@@ -363,7 +382,9 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     if (money.getAttribute('aria-label') !== `Money: ${sum}`) money.setAttribute('aria-label', `Money: ${sum}`);
     toggleClass(cash, 'hud-neg', s.cash < 0);
     toggleClass(cash, 'hud-long', sum.length > 7);
-    const speed = controls.getSpeed?.() ?? 0;
+    if (oneSpeed() !== single) oneSpeedKeys(oneSpeed());
+    // With one running speed, any running clock lights the play key.
+    const speed = clampSpeed(controls.getSpeed?.() ?? 0);
     if (speed > 0) lastSpeed = speed;
     // Before time has started there is nothing to pause or hurry.
     const waiting = clockHeld(s);

@@ -10,6 +10,11 @@
 .yp-sum {display: flex; flex-direction: column; align-items: flex-end; white-space: nowrap; }
 .yp-money { font-size: 1.15em; }
 .yp-problem { grid-column: 2 / -1; font-weight: 700; }
+/* Each trouble in its own look: red for an alarm, amber for a fact or a fast loss, muted for a calm one. */
+.yp-paced { display: flex; flex-direction: column; }
+.hitl .yp-fast, .hitl .yp-amber { color: var(--warn); }
+.hitl .yp-fast { font-weight: 800; }
+.hitl .yp-calm { color: var(--ink-soft); font-weight: 400; }
 .yp-back { align-self: flex-start; min-height: 44px; margin-bottom: 0.4em; }
 .yp-week { display: flex; flex-direction: column; gap: 0.15em; }
 .yp-week > div { display: flex; justify-content: space-between; gap: 0.6em; }

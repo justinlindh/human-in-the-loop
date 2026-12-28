@@ -5,10 +5,12 @@ import { availableItems } from './panels/office.js';
 // Stylesheets load in file-name order, which is their cascade order.
 import.meta.glob('./styles/*.css', { eager: true });
 import { h, calendarDate, fmtMoney } from './dom.js';
+import { watchLosing } from './losing.js';
 import { lineChart, sample } from './charts.js';
 import { calendarWeek } from '../sim/util.js';
 import { endYear } from './storyEnd.js';
 import { clockHeld } from '../sim/clock.js';
+import { clampSpeed, oneSpeed } from './speeds.js';
 import { createToasts, toastCondition } from './toasts.js';
 import { createChat } from './chat.js';
 import { createMenu, MENU } from './menu.js';
@@ -119,6 +121,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     setSpeed(k) {
       // While time has not started there is no speed to choose, and nothing to remember for later.
       if (getState() && clockHeld(getState())) return;
+      k = clampSpeed(k);
       if (k > 0) lastSpeed = k;
       controls.setSpeed(k);
       sfx('click');
@@ -413,7 +416,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   const hud = createHud({
     layer, getState, controls, ui, chatPanel: chat, running: () => !title.isOpen,
     resolutionFor: (d, s) => resolutions.forDecision(d, s),
-    choose: (i) => { if (act({ type: 'resolveDecision', choice: i }).ok) sfx('confirm'); },
+    choose: (i, more) => { if (act({ type: 'resolveDecision', choice: i, ...more }).ok) sfx('confirm'); },
     // No card, film or placement has the screen, so a tip can be read.
     // A result line stands where a phone's tip does.
     quiet: () => !(captions.resultUp || holdForMoment() || spotlightActive() || ctx.modal ||buildMode.on || announcer.open || popups.open || popups.launchOpen || popups.letterOpen || settings.isOpen),
@@ -461,7 +464,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     // Continue goes straight back to the game: the title card already said what waits.
     onStart: () => {
       title.hide();
-      controls.setSpeed(settings.values.speed ?? 1);
+      controls.setSpeed(clampSpeed(settings.values.speed ?? 1));
     },
   });
 
@@ -510,8 +513,8 @@ export function createUI({ root, getState, dispatch, controls }) {
     if (e.key === 'Escape') { if (menu.close()) e.preventDefault(); return; }
     if (e.code === 'Space' && !pressesControl(e)) { e.preventDefault(); ui.togglePause(); return; }
     if (e.key === '1') return ui.setSpeed(1);
-    if (e.key === '2') return ui.setSpeed(2);
-    if (e.key === '3') return ui.setSpeed(4);
+    if (e.key === '2') return oneSpeed() ? undefined : ui.setSpeed(2);
+    if (e.key === '3') return oneSpeed() ? undefined : ui.setSpeed(4);
     if (e.key === 'c' || e.key === 'C') return chat.toggle();
     if (e.key === 'h' || e.key === 'H') return advisors.open();
     if ((e.key === 'i' || e.key === 'I') && mailOn(getState())) return menu.toggle('mail');
@@ -573,6 +576,7 @@ export function createUI({ root, getState, dispatch, controls }) {
 
   let lastPanelAt = -Infinity;
   let lastFrame = null;
+  let losingSeen = null;
   let lastMovePip = false;
   // The title can show a company behind it: a save, or the one being founded. Nothing here reads it, so
   // it raises no notice or sound and leaves no record. Only what the last game left up is closed.
@@ -595,6 +599,7 @@ export function createUI({ root, getState, dispatch, controls }) {
     pTick(dt);
     if (layer.classList.contains('title-mode')) { onTitle(state); return; }
     quietedFor = null;
+    if (state.week !== losingSeen) { losingSeen = state.week; watchLosing(state); }
     const running = !holdForMoment() && (ctx.controls?.getSpeed?.() ?? 1) > 0 && !isBusy() && !state.pendingDecision && !state.gameOver;
     spacing.tick(dt, running, !!(popups.open || announcer.open || state.pendingDecision), state.week);
     const slow = running ? runwaySlow.check(state, ctx.controls?.getSpeed?.() ?? 1) : null;

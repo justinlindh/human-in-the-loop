@@ -2,8 +2,9 @@
 // why one isn't moving.
 import { h, fmtMoney, setText, setHidden, toggleClass } from '../dom.js';
 import { createWire } from './beads.js';
-import { projectLabel, automatedProject } from '../panels/common.js';
+import { projectLabel, automatedProject, officeStaffs } from '../panels/common.js';
 import { testWork, testWait } from '../firstTest.js';
+import { renewalOutlook } from './renewal.js';
 import { adsMissedLine, adsPoorLine, audienceOn, buildLine, toldLines } from '../audience.js';
 import { audienceFit, audienceCampaign } from '../../sim/audience.js';
 import { B, modelName } from '../content.js';
@@ -26,7 +27,7 @@ export const crewOf = (s, j) => s.staff.filter((p) => p.assignment?.type === 'pr
 export function stuckWhy(s, j) {
   if (automatedProject(s, j)) return null;
   const crew = crewOf(s, j);
-  if (!crew.length) return 'Nobody is on it';
+  if (!crew.length) return officeStaffs(j) ? null : 'Nobody is on it';
   const fighting = new Set(s.outage?.responderIds ?? []);
   if (crew.every((p) => p.mood === 'away' || p.training || fighting.has(p.id))) {
     return crew.every((p) => fighting.has(p.id)) ? 'Its team is on the outage' : 'Its people are away';
@@ -211,9 +212,16 @@ export function createBuilds({ open, openProduct = null, openTools = null, watch
         setText(r.name, (j.kind === 'migration' && s.products.find((p) => p.id === j.productId)?.name) || projectLabel(s, j));
         setText(r.tag, TAGS[j.kind] ?? '');
         setHidden(r.tag, !TAGS[j.kind]);
-        const work = testWork(j);
+        // An update heading for a lower score says so while there is still time to move someone to it.
+        const extra = B.pace?.enabled ? Math.max(0, (j.renewal?.extraUntil ?? 0) - s.week) : 0;
+        const heading = j.kind === 'update' && !extra ? renewalOutlook(s, j.id) : null;
+        const work = extra ? `${extra} more ${extra === 1 ? 'week' : 'weeks'}: it would score lower than the old version`
+          : heading ? `Heading for ★ ${heading.score.toFixed(1)}, was ${heading.was.toFixed(1)}` : testWork(j);
         setText(r.work, work ?? '');
         setHidden(r.work, !work);
+        toggleClass(r.work, 'hud-bad', !!heading);
+        toggleClass(r.work, 'hud-extra', !!extra);
+        toggleClass(r.el, 'hud-warned', !!heading || !!extra);
         // Who it is for and how the work fits their third ask. An update goes by its product's audience.
         const id = audienceOn() && SOLD.has(j.kind) ? (j.kind === 'new' ? j.audience : s.products.find((p) => p.id === j.productId)?.audience) : null;
         const fit = id ? audienceFit(s, j, id) : null;
@@ -222,7 +230,7 @@ export function createBuilds({ open, openProduct = null, openTools = null, watch
         setText(r.poor, short(j) ? adsPoorLine(audienceCampaign(s, j.audience).name, j.audienceCost) : '');
         setHidden(r.poor, !short(j));
         toggleClass(r.el, 'hud-fit', !!fit || short(j) || !!TAGS[j.kind]);
-        setText(r.note, why ?? waiting ?? (left == null ? `${Math.floor(done * 100)}%` : `about ${left} wk`));
+        setText(r.note, why ?? waiting ?? (extra ? '' : left == null ? `${Math.floor(done * 100)}%` : `about ${left} wk`));
         toggleClass(r.el, 'hud-stuck', !!why);
         toggleClass(r.el, 'hud-waiting', !why && !!waiting);
         toggleClass(r.el, 'hud-almost', !why && done >= ALMOST);

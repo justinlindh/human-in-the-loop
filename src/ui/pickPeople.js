@@ -5,12 +5,14 @@ import { B, roleName } from './content.js';
 import { portrait } from './widgets.js';
 import { doingText } from './panels/common.js';
 import { jobDoes, worthLine, worthOf } from './jobWorth.js';
-import { idleStaff, exhaustedStaff } from './needs.js';
+import { idleStaff, exhaustedStaff, dueRows } from './needs.js';
 import { personPoints } from '../sim/work.js';
 import { overseerCandidates, overseerHours } from './panels/automation.js';
 
 const onIt = (p) => p.assignment?.type === 'maintenance';
 const output = (s, p) => { const pts = personPoints(s, p); return pts.features + pts.reliability; };
+// The same people the row counted.
+const counted = (kind, people) => (s) => { const due = dueRows(s); return people(s).filter((p) => due(`${kind}:${p.id}`)); };
 
 // Engineers who are in: those with nothing to do first, then whoever would get most done. Those already on
 // maintenance go last.
@@ -43,12 +45,12 @@ const KINDS = {
     }),
   },
   idle: {
-    title: 'Who has nothing to do?', icon: 'menu.staff', people: idleStaff,
+    title: 'Who has nothing to do?', icon: 'menu.staff', people: counted('idle', idleStaff),
     none: 'Everyone has work.',
     button: (ctx, s, p, redraw, close) => h('button.btn.go', { type: 'button', text: 'Give work', onclick: () => { close(); ctx.open('staff', { staffId: p.id }); } }),
   },
   exhausted: {
-    title: 'Who is exhausted?', icon: 'menu.staff', people: exhaustedStaff,
+    title: 'Who is exhausted?', icon: 'menu.staff', people: counted('strain', exhaustedStaff),
     none: 'Nobody is exhausted now.',
     button: (ctx, s, p, redraw, close) => h('div.pk-acts', null,
       h('button.btn.go', { type: 'button', text: `Give ${B.timeOffWeeks} weeks off`, onclick: () => { if (ctx.act({ type: 'timeOff', staffId: p.id }).ok) redraw(); } }),

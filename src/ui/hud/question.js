@@ -5,6 +5,7 @@ import { h, setText, fmtMoney } from '../dom.js';
 import { portrait, roleChip } from '../widgets.js';
 import { choiceView, totals, shortAmount, hintBeyond } from './model.js';
 import { meaningShown } from '../v2content.js';
+import { isRenewalQuestion, renewalCard } from './renewal.js';
 import { backUpTitle, recoveryText, tookText } from '../incident.js';
 
 // What the incident behind a postmortem question was: the product, how long, and what it took.
@@ -81,7 +82,23 @@ export function createQuestion({ root, choose, onPreview, resolutionFor = () => 
     onPreview(i < 0 ? null : views[i]);
   }
 
+  const off = new Set(); // products unticked on a renewal card
+  function renewal(s, d) {
+    big = false;
+    buttons = [];
+    previewing = -1;
+    el.classList.remove('hud-band', 'hud-looking');
+    scroller = el;
+    // Redrawing replaces the buttons, so the one held in focus is found again by its place.
+    const held = [...el.querySelectorAll('.hud-choice')].indexOf(document.activeElement);
+    el.replaceChildren(...renewalCard(s, d, { choose, off, redraw: () => renewal(latest, d) }), below);
+    if (held >= 0) el.querySelectorAll('.hud-choice')[held]?.focus({ preventScroll: true });
+    requestAnimationFrame(more);
+  }
+
   function build(s, d) {
+    off.clear();
+    if (isRenewalQuestion(d)) { renewal(s, d); return; }
     const parts = sim.choiceEffects?.(s, d) ?? [];
     const here = new Set(s.staff.map((p) => p.id));
     views = d.choices.map((c, i) => choiceView(parts[i] ?? [], here, meaningShown(s)));
@@ -208,8 +225,15 @@ export function createQuestion({ root, choose, onPreview, resolutionFor = () => 
     get big() { return !!shown && big; },
     // In the band the number keys try a choice and Enter agrees to it. True when the key was taken.
     onKey(e) {
-      if (!shown || !big) return false;
+      if (!shown) return false;
       const n = Number(e.key);
+      // A renewal card's numbers press its own buttons, so a number on a product's row only ticks or unticks it.
+      if (isRenewalQuestion(shown)) {
+        const b = el.querySelectorAll('.hud-choice')[n - 1];
+        if (b) b.click();
+        return !!b;
+      }
+      if (!big) return false;
       if (n >= 1 && n <= shown.choices.length) { if (el.classList.contains('hud-looking')) setLooking(false); pick(n - 1); return true; }
       if (e.key !== 'Enter' || el.classList.contains('hud-looking') || e.target?.closest?.('.hud-look, .hud-agree')) return false;
       // Enter on a focused choice tries that one, whatever was picked before.

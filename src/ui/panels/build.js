@@ -24,7 +24,7 @@ import { y2kProjectOpen, y2kSeason } from '../../sim/y2k.js';
 import { Y2K_PROJECT } from '../../data/y2k.js';
 import { hasInventory } from './inventory.js';
 import { liveOnes, productList } from './yourProducts.js';
-import { projectLabel, KIND_LABEL, isAvailable, assignmentText, doingText, suggestName, automatedProject, NAME_MAX } from './common.js';
+import { projectLabel, KIND_LABEL, isAvailable, assignmentText, doingText, suggestName, automatedProject, officeStaffs, NAME_MAX } from './common.js';
 import { testWork, testWait } from '../firstTest.js';
 
 // Product stats as the player sees them (New ideas are stored as novelty).
@@ -294,7 +294,7 @@ export function buildPanel(ctx, arg) {
       const crew = h('div.crew', null, ...people.map((p) => h('span.crewmate', { title: `${p.name}: click to take off this project` },
         portrait(p, 26), h('span', { text: p.name.split(' ')[0] }),
         h('button.x', { onclick: () => ctx.act({ type: 'assign', staffId: p.id, assignment: { type: ROLES[p.role]?.defaultAssignment ?? 'idle', targetId: null } }) }, icon('close', { size: 12 })))),
-      people.length ? null : automatedProject(s, j) ? h('span.small.muted', { text: agentsHere(s) ? 'Agents are building this.' : 'Automation is building this.' }) : h('span.bad-t.small', { text: 'Nobody is working on this!' }), addSel,
+      people.length ? null : automatedProject(s, j) ? h('span.small.muted', { text: agentsHere(s) ? 'Agents are building this.' : 'Automation is building this.' }) : officeStaffs(j) ? h('span.small.muted', { text: 'Somebody starts on it as soon as they are free.' }) : h('span.bad-t.small', { text: 'Nobody is working on this!' }), addSel,
       (s.squads ?? []).length ? h('button.btn.small.blue.addpeople-btn', { title: 'Pick people, or a whole squad', onclick: () => { ctx.sfx('click'); openAddPeople(ctx, j.id); } }, icon('team', { size: 14 }), ' Add people') : null,
       staffUpPool(s).length > 1 ? h('button.btn.small.blue.staffup-btn', { title: 'Move several people from maintenance or idle', onclick: () => { ctx.sfx('click'); openStaffUp(ctx, j.id); } }, icon('menu.staff', { size: 14 }), ' Staff up') : null);
       // A squad posted here gets a chip: its name and how many of it are on the project. Tap opens it.
@@ -372,7 +372,7 @@ export function buildPanel(ctx, arg) {
     // On the screen Marketing is a tab of this menu, and each live product opens it picked.
     // A failing product the player left is off "things need you", so it keeps a mark here.
     const isLeft = ctx.leftNeeds?.for(s);
-    const failing = (p) => p.health < B.needsYou.health && !!isLeft?.(`weak:${p.id}`);
+    const failing = (p) => p.health < B.needsYou.health && !!(isLeft?.(`weak:${p.id}`) || (B.pace?.enabled && isLeft?.('upkeepShort')));
     const promote = (!s.unlocks || s.unlocks.marketing != null) && canPromote(s);
     if (live.length && (promote || live.some(failing))) out.push(h('div.section.newonly', { style: { marginTop: '1em' } }, h('h3', null, 'Live products'),
       ...live.map((p) => h('div.row.liverow', { dataset: { live: p.id } }, h('b', { text: `${p.name} v${p.version}` }), h('span.small.muted', { text: `score ${p.score.toFixed(1)}` }),
