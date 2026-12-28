@@ -16,6 +16,7 @@ import { interviewBlock } from './interviewCard.js';
 import { orderRow, masterLine } from './panels/boxedOrder.js';
 import { pressesControl, tabWithin } from './switch.js';
 import { awaitingFirstOrder } from '../sim/boxed.js';
+import { freeOf } from './releaseCrew.js';
 import { fitCard, audienceOn, verdictLine, campaignLine, campaignNow, BIG_CAMPAIGNS } from './audience.js';
 
 const LEADERSHIP_IDS = new Set(['ceo_replace_support', 'four_day_week', 'ai_first_mandate', 'rebrand', 'pivot_pitch', 'open_plan_office',
@@ -103,10 +104,16 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     const done = (btn, text) => btn.replaceWith(h('span.pill.good', null, icon('check', { size: 12 }), ` ${text}`));
     const crew = crewFor(s, p);
     const updating = (s.projects ?? []).some((j) => j.productId === p.id && ['update', 'migration'].includes(j.kind));
+    // The usual next move: another product, by the people who just shipped this one.
+    if (!p.killed) {
+      const ids = freeOf(s, s.flags?.releaseCrew?.[p.id] ?? crew?.[1].team).map((x) => x.id);
+      row.append(h('button.btn.go.lnew', { onclick: () => { closeLaunch(); ctx.open('build', { view: 'new', team: ids }); } },
+        icon('new', { size: 14 }), ids.length ? ' New product with the same team' : ' New product'));
+    }
     if (!p.killed && !updating) {
       const free = (st) => (crew?.[1].team ?? []).map((id) => st.staff.find((x) => x.id === id)).filter((x) => x && x.assignment?.type !== 'project');
       const n = free(s).length;
-      const btn = h('button.btn.blue', { onclick: () => {
+      const btn = h('button.btn', { onclick: () => {
         const res = ctx.act({ type: 'startProject', kind: 'update', productId: p.id });
         if (!res.ok) return;
         const st = ctx.getState();
@@ -256,7 +263,7 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     const orders = awaitingFirstOrder(p) ? orderRow(ctx, p, { onOrdered: () => closeLaunch() }) : null;
     orders?.update(s);
     const ok = orders ? h('button.btn', { onclick: () => closeLaunch() }, 'Let the team order')
-      : h('button.btn.go.big', { onclick: () => closeLaunch() }, 'Nice!');
+      : h(`button.btn.big.lok${p.killed ? '.go' : ''}`, { onclick: () => closeLaunch() }, 'Nice!');
     const master = masterLine(p);
     const dock = h('div.modal-dock');
     backdrop.classList.remove('docked');

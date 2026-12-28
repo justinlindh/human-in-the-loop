@@ -56,7 +56,7 @@ describe('launch cards', () => {
     p.update(s);
     expect(heading(layer)).toBe('2 launches');
     expect(layer.querySelectorAll('.lbrow')).toHaveLength(2);
-    layer.querySelector('.btn.go').click();
+    layer.querySelector('.lfoot > .btn:last-child').click();
     expect(speed).toBe(2);
   });
 
@@ -65,7 +65,7 @@ describe('launch cards', () => {
     const s = state();
     p.queueLaunch(1);
     p.update(s);
-    layer.querySelector('.btn.go').click();
+    layer.querySelector('.lfoot > .btn:last-child').click();
     p.queueLaunch(2);
     speed = 0;
     pTick(200000);
@@ -85,7 +85,7 @@ describe('launch cards', () => {
     const s = state();
     p.queueLaunch(1);
     p.update(s);
-    layer.querySelector('.btn.go').click();
+    layer.querySelector('.lfoot > .btn:last-child').click();
     p.queueLaunch(2);
     speed = 1;
     pTick(LAUNCH_GAP_MS - 1000);
@@ -104,7 +104,7 @@ describe('launch cards', () => {
     s.products.push(product(3, 'Gamma'));
     p.queueLaunch(1);
     p.update(s);
-    layer.querySelector('.btn.go').click();
+    layer.querySelector('.lfoot > .btn:last-child').click();
     p.queueLaunch(2);
     p.queueLaunch(3);
     p.update(s);
@@ -112,7 +112,7 @@ describe('launch cards', () => {
     sceneEnded(3);
     p.update(s);
     expect(heading(layer)).toBe('2 launches');
-    layer.querySelector('.btn.go').click();
+    layer.querySelector('.lfoot > .btn:last-child').click();
     p.queueLaunch(1);
     p.update(s);
     expect(heading(layer)).toBeUndefined();
@@ -123,7 +123,7 @@ describe('launch cards', () => {
     const s = state();
     p.queueLaunch(1);
     p.update(s);
-    layer.querySelector('.btn.go').click();
+    layer.querySelector('.lfoot > .btn:last-child').click();
     p.queueLaunch(2);
     s.pendingDecision = { id: 'd1', kind: 'event', title: 'A question', text: 'Now?', choices: [{ label: 'Yes' }] };
     sceneEnded(2);
@@ -143,7 +143,7 @@ describe('launch cards', () => {
     const s = state();
     p.queueLaunch(1);
     p.update(s);
-    layer.querySelector('.btn.go').click();
+    layer.querySelector('.lfoot > .btn:last-child').click();
     p.queueLaunch(2);
     speed = 2;
     pTick(LAUNCH_GAP_MS + 5000);
@@ -163,7 +163,7 @@ describe('launch cards', () => {
     const s = state();
     p.queueLaunch(1);
     p.update(s);
-    layer.querySelector('.btn.go').click();
+    layer.querySelector('.lfoot > .btn:last-child').click();
     p.queueLaunch(2);
     // Plenty of UI-clock time passes, but the attention clock has only run 89 s.
     speed = 1;
@@ -182,7 +182,7 @@ describe('launch cards', () => {
     s.products[1].launchedWeek = 3;
     p.queueLaunch(1);
     p.update(s);
-    layer.querySelector('.btn.go').click();
+    layer.querySelector('.lfoot > .btn:last-child').click();
     p.queueLaunch(2);
     p.update(s);
     s.week = 5;
@@ -209,7 +209,7 @@ describe('launch cards', () => {
     }
     pTick(PRESS_GUARD_MS + 10);
     expect(card().classList.contains('fresh')).toBe(false);
-    layer.querySelector('.btn.go').click();
+    layer.querySelector('.lfoot > .btn:last-child').click();
     p.openLaunch(2);
     expect(card().classList.contains('fresh')).toBe(false);
   });
@@ -223,7 +223,7 @@ describe('launch cards', () => {
     const s = state();
     p.queueLaunch(1);
     p.update(s);
-    layer.querySelector('.btn.go').click();
+    layer.querySelector('.lfoot > .btn:last-child').click();
     clock.playSeconds = 5;
     p.queueLaunch(2);
     p.update(s);
@@ -290,15 +290,15 @@ describe('launch cards', () => {
     p.update(s);
     expect(heading(layer)).toBe('Delta launched!');
     expect(layer.querySelector('.final .scorereason').textContent).toBe('Great fit for its category');
-    layer.querySelector('.btn.go').click();
+    layer.querySelector('.lfoot > .btn:last-child').click();
     expect(speed).toBe(2);
     pTick(LAUNCH_GAP_MS * 2);
     p.update(s);
     expect(heading(layer)).toBe('Foxtrot launched!');
-    layer.querySelector('.btn.go').click();
+    layer.querySelector('.lfoot > .btn:last-child').click();
     press(9);
     expect(heading(layer)).toBe('Delta launched!');
-    layer.querySelector('.btn.go').click();
+    layer.querySelector('.lfoot > .btn:last-child').click();
     press(10);
     expect(heading(layer)).toBeUndefined();
     expect(open).toHaveBeenCalledWith('reports', { productId: 10 });
