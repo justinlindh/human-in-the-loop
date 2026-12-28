@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The What's New card of a build, taken from the site changelog's entries: docs/toolkit/whats-new-card.md.
 //
-//   node scripts/tools/whats-new-card.mjs [--from <url|dir>] [--out <dir>] [--version <v>]
+//   node scripts/tools/whats-new-card.mjs [--from <url|dir>] [--out <dir>] [--version <v>] [--released <day>]
 //   node scripts/tools/whats-new-card.mjs --check <dir>
 //
 // Writing never fails a build: an unreachable site, or nothing a player would notice, writes a card with no
@@ -18,7 +18,7 @@ const WIDTH = 480;
 const MIN_ITEMS = 2, MAX_ITEMS = 3;
 // Areas a player does not notice as something new.
 const QUIET = new Set(['fixes', 'behind the scenes']);
-const USAGE = 'usage: node scripts/tools/whats-new-card.mjs [--from <url|dir>] [--out <dir>] [--version <v>] | --check <dir>';
+const USAGE = 'usage: node scripts/tools/whats-new-card.mjs [--from <url|dir>] [--out <dir>] [--version <v>] [--released <day>] | --check <dir>';
 
 const text = (v) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '');
 
@@ -70,11 +70,21 @@ function shrink(data) {
 
 const isWebp = (b) => b.length > 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP';
 
+// The UTC day of the commit being built, as the changelog counts days; '' without git.
+export function releaseDay(cwd = fileURLToPath(new URL('.', import.meta.url))) {
+  try {
+    const seconds = execFileSync('git', ['log', '-1', '--format=%ct'], { cwd, stdio: ['ignore', 'pipe', 'ignore'] });
+    return new Date(Number(seconds) * 1000).toISOString().slice(0, 10);
+  } catch {
+    return '';
+  }
+}
+
 const written = (card, pictures) => ({ card, files: [...pictures, { name: 'card.json', data: Buffer.from(`${JSON.stringify(card, null, 2)}\n`) }] });
 
 // { card, files: [{ name, data }] } with card.json among the files. With nothing to show, the card has no
 // items and the reason is logged.
-export async function buildCard({ from = SITE, version = 'dev', log = console.log } = {}) {
+export async function buildCard({ from = SITE, version = 'dev', released = releaseDay(), log = console.log } = {}) {
   const none = (why) => { log(`whats-new: no card: ${why}`); return written({ version, id: '', items: [] }, []); };
   try {
     const found = pick(JSON.parse(await read(from, 'entries.json')));
@@ -92,8 +102,10 @@ export async function buildCard({ from = SITE, version = 'dev', log = console.lo
       items.push({ title: item.title, line: item.line, image: name });
     }
     if (items.length < MIN_ITEMS) return none(`${found.id} has ${items.length} entr${items.length === 1 ? 'y' : 'ies'} a player would notice with a picture, and a card needs ${MIN_ITEMS}`);
-    log(`whats-new: card ${found.id}: ${items.map((i) => i.title).join(' | ')}`);
-    return written({ version, id: found.id, items }, files);
+    // A day before the release's own says nothing of this version, so the game names the day instead.
+    const older = found.id < released;
+    log(`whats-new: card ${found.id}${older ? `, older than the release of ${released}` : ''}: ${items.map((i) => i.title).join(' | ')}`);
+    return written({ version, id: found.id, ...(older && { older }), items }, files);
   } catch (e) {
     return none(`${from} could not be read: ${e.message.split('\n')[0]}`);
   }
@@ -137,7 +149,7 @@ export function whatsNew({ version, from = process.env.HITL_WHATS_NEW } = {}) {
 }
 
 async function main(argv) {
-  const o = { from: SITE, out: 'dist/whats-new', version: 'dev', check: null };
+  const o = { from: SITE, out: 'dist/whats-new', version: 'dev', released: releaseDay(), check: null };
   if (argv.includes('--help') || argv.includes('-h')) { console.log(USAGE); return 0; }
   for (let i = 0; i < argv.length; i += 2) {
     const key = argv[i].replace(/^--/, '');
@@ -151,7 +163,7 @@ async function main(argv) {
     if (!bad.length) console.log('whats-new: check passed');
     return bad.length ? 1 : 0;
   }
-  const built = await buildCard({ from: o.from, version: o.version });
+  const built = await buildCard({ from: o.from, version: o.version, released: o.released });
   mkdirSync(o.out, { recursive: true });
   for (const f of built.files) writeFileSync(join(o.out, f.name), f.data);
   return 0;

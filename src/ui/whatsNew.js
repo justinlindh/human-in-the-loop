@@ -13,7 +13,15 @@ export const MAX_ITEMS = 3;
 export function readCard(data, version) {
   if (!data || data.version !== version || !data.id || !Array.isArray(data.items)) return null;
   const items = data.items.filter((i) => i?.title && i.line && i.image).slice(0, MAX_ITEMS);
-  return items.length ? { version, id: String(data.id), items } : null;
+  return items.length ? { version, id: String(data.id), older: data.older === true, items } : null;
+}
+
+// What the card's header says beside its title: the version, or the changelog day when that day is older than
+// the version and so says nothing of it.
+function label(card, version) {
+  const day = card?.older ? new Date(`${card.id}T00:00:00Z`) : null;
+  if (!day || Number.isNaN(day.getTime())) return version;
+  return `New on ${day.toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' })}`;
 }
 
 export function createWhatsNew({ layer, sfx = () => {}, version, note = null, base = import.meta.env.BASE_URL, fetcher = (url) => fetch(url) }) {
@@ -59,7 +67,7 @@ export function createWhatsNew({ layer, sfx = () => {}, version, note = null, ba
     const done = h('button.btn.go.wn-done', { type: 'button', onclick: close }, 'Close');
     back = h('div.modal-back.wn-back', null,
       h('div.modal.wn', { role: 'dialog', 'aria-label': "What's new" },
-        h('div.mhead', null, h('h2', { text: "What's new" }), h('span.wn-ver', { text: version }), h('span.spacer'),
+        h('div.mhead', null, h('h2', { text: "What's new" }), h('span.wn-ver', { text: label(card, version) }), h('span.spacer'),
           h('button.btn.x', { type: 'button', title: 'Close (Esc)', onclick: close }, icon('close'))),
         h('div.mbody', null, note ? h('p.wn-note', { text: note.text }) : null, ...(card?.items ?? []).map((i) => h('div.wn-item', null,
           h('img.wn-pic', { src: `${base}whats-new/${i.image}`, alt: '' }),

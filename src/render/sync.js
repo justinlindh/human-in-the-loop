@@ -101,6 +101,8 @@ const LEAVE_SPEED = 1.0;       // and walks to the door at this speed
 const UP_M = 0.7;              // this far from their chair, someone leaving has got up from their desk
 const ENTER_S = 0.7;           // sliding from the front of a couch or chair onto the spot
 const PERSON_GAP = 0.45;       // two people's centres nearer than this overlap
+// How far off a settled pet's body a way round it keeps someone's middle, and from how near they look for one.
+const PET_CLEAR_M = 0.28, PET_SEEN_M = 3;
 const PARTY_MERGE_S = 1.5;     // two company-wide celebrations this close make one party
 const PARTY_CHEER_S = 3;       // how long each person cheers at a company party, once in place
 const PARTY_STAND_M = 1.2;     // a seated cheerer stands up no further than this from their seat
@@ -2397,6 +2399,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       r.yaw = angleLerp(r.yaw, r.temp?.walkYaw ?? Math.atan2(dir.x, dir.z), 1 - Math.exp(-dt * 12));
     }
     keepOffRobot(r, target);
+    goRoundPets(r);
     for (const g of incentives.guests?.cast ?? []) if (g.root.visible) keepOffGuest(r, target, g);
     const passing = incentives.rolling && letCartBy(r, target, was, incentives.rolling);
     r.cartWait = !!passing;
@@ -2738,11 +2741,13 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
 
   // The turns of a way to `target` round the circle b, `spare` metres off it, when there is one not much
   // longer than straight on.
-  function wayRound(r, target, b, spare = BODY_R) {
+  const wayRound = (r, target, b, spare = BODY_R) => wayPast(r, target, [{ x: b.x, z: b.z, r: b.r + spare }]);
+  // The same round several, with at least `least` points on it, both ends counted.
+  function wayPast(r, target, avoid, least = 3) {
     const from = { x: r.pos.x, z: r.pos.z };
-    const way = office.nav().path(from, target, WALK_CLEAR.clear, { avoid: [{ x: b.x, z: b.z, r: b.r + spare }] });
+    const way = office.nav().path(from, target, WALK_CLEAR.clear, { avoid });
     const len = (w) => w.slice(1).reduce((s, q, k) => s + Math.hypot(q.x - w[k].x, q.z - w[k].z), 0);
-    if (!(way?.length > 2 && len(way) < 2 * Math.hypot(target.x - from.x, target.z - from.z) + 1.5)) return null;
+    if (!(way?.length >= least && len(way) < 2 * Math.hypot(target.x - from.x, target.z - from.z) + 1.5)) return null;
     return [...way.slice(1, -1), target];
   }
 
@@ -2771,6 +2776,29 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
       }
     }
     if (r.id !== b.fixer || !inside(target)) slideRound(r, target, b);
+  }
+
+  // The straight leg to their next turn runs over a pet that has settled there: they take a way round it
+  // when there is one not much longer (looked for once per turn and pet), past any turns that lie under
+  // it. Where there is none, or their walk ends there, the pet gets up, and they squeeze by meanwhile, as
+  // crowd.js has it.
+  function goRoundPets(r) {
+    for (const b of pets.settled()) {
+      const next = r.path[0];
+      if (!next) return;
+      const line = [-1, 0, 1].map((k) => ({ x: b.x + b.hx * k, z: b.z + b.hz * k })), clear = b.r + PET_CLEAR_M;
+      const off = (p) => Math.min(...line.map((q) => Math.hypot(q.x - p.x, q.z - p.z)));
+      if (Math.hypot(b.x - r.pos.x, b.z - r.pos.z) > PET_SEEN_M || line.every((q) => segDist(q, r.pos, next) >= clear)) continue;
+      const key = `${next.x},${next.z},${b.x.toFixed(1)},${b.z.toFixed(1)}`;
+      if (r.petLeg === key) continue;
+      const i = r.path.findIndex((p) => off(p) >= clear);
+      const to = r.path[Math.max(0, i)];
+      // Someone who starts beside it has only what room there is there.
+      const avoid = line.map((q) => ({ ...q, r: Math.min(clear, Math.hypot(q.x - r.pos.x, q.z - r.pos.z) - 0.04) }));
+      const way = i < 0 ? null : wayPast(r, to, avoid, 2);
+      if (way) r.path.splice(0, i + 1, ...way); else pets.makeWay(b.id);
+      r.petLeg = way ? `${r.path[0].x},${r.path[0].z},${b.x.toFixed(1)},${b.z.toFixed(1)}` : key;
+    }
   }
 
   // Out of the circle b ({ x, z, r }) someone has walked into, toward the side their way goes on.

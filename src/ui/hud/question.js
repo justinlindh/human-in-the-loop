@@ -148,7 +148,8 @@ export function createQuestion({ root, choose, onPreview, resolutionFor = () => 
           v.vague ? h('span.hud-vague', { text: 'hard to say' }) : null));
       // A finger or a held button previews; letting go on the same row agrees; sliding off takes it back.
       // In the band the picked choice stays previewed.
-      b.addEventListener('pointerenter', () => preview(ctxState(), i));
+      // A move, not an enter: a row that appears under a resting pointer or a lifted finger stays unlit.
+      b.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') preview(ctxState(), i); });
       b.addEventListener('pointerleave', () => preview(ctxState(), picked));
       b.addEventListener('pointerdown', (e) => { b.releasePointerCapture?.(e.pointerId); preview(ctxState(), i); });
       b.addEventListener('focus', () => preview(ctxState(), i));

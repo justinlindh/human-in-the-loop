@@ -34,7 +34,7 @@
   },
   "type": "module",
   "dependencies": {
-    "three": "0.187.0"
+    "three": "0.188.0"
   },
   "devDependencies": {
     "@semantic-release/commit-analyzer": "14.0.0",
