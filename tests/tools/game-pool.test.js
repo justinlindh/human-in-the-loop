@@ -86,13 +86,29 @@ describe('game-pool.mjs', { timeout: 120000 }, () => {
     await until(() => status(dir).includes('0 of 12 places taken'));
   });
 
+  it('names a command in the ticket before the command runs', () => {
+    const dir = temp();
+    // The command's first act is to look for its own pid among the ticket's processes.
+    const look = 'grep -cF "[$$,\\"" "$HITL_GAME_DIR"/*';
+    for (let i = 0; i < 20; i++) {
+      const r = spawnSync(process.execPath, [POOL, 'run', '--games', '2', '--', 'sh', '-c', look], { env: envFor(dir), encoding: 'utf8' });
+      expect([r.status, r.stdout.trim()]).toEqual([0, '1']);
+    }
+  });
+
+  it('says so and exits 127 for a command that is not there', () => {
+    const dir = temp();
+    const r = spawnSync(process.execPath, [POOL, 'run', '--', 'no-such-command-here'], { env: envFor(dir), encoding: 'utf8' });
+    expect([r.status, r.stderr]).toEqual([127, expect.stringContaining('no-such-command-here')]);
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
   it('keeps a killed tool\'s places while any of the processes it adopted lives', async () => {
     const dir = temp(), work = temp();
-    // A tool with two sides, as pair.js has: it takes places, adopts both and tells us their pids.
-    const tool = `import { spawn } from 'node:child_process';
-      const { takeGames } = await import(${JSON.stringify(POOL)});
+    // A tool with two sides, as pair.js has: it takes places, starts both and tells us their pids.
+    const tool = `const { takeGames } = await import(${JSON.stringify(POOL)});
       const lease = await takeGames(4);
-      const pids = [0, 1].map(() => { const c = spawn('sleep', ['60'], { detached: true, stdio: 'ignore' }); c.unref(); lease.adopt(c.pid); return c.pid; });
+      const pids = [0, 1].map(() => { const c = lease.spawn('sleep', ['60'], { detached: true, stdio: 'ignore' }); c.unref(); return c.pid; });
       process.stdout.write(pids.join(' ') + '\\n');
       setInterval(() => {}, 1000);`;
     const child = spawn(process.execPath, ['--input-type=module', '-e', tool], { env: envFor(dir), cwd: work, stdio: ['ignore', 'pipe', 'inherit'] });
