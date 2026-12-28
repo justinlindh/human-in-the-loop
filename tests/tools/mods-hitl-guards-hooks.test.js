@@ -25,8 +25,7 @@ function engine({ loads = [10], answer = () => undefined, cwd = '/w', top = '/w'
     clock: { sleep: async (ms) => { if (ms <= 2000) return; sleeps++; if (cutShort) throw new Error('aborted'); } },
     fs: {
       read: async (path) => {
-        if (path === '/proc/stat') return stat();
-        if (path.endsWith('/scripts/hooks/claude/lanes.txt') && lanes) return 'tools    scripts/tools/\n';
+        if (path === '/proc/stat') return stat();        if (path.endsWith('/scripts/hooks/claude/lanes.txt') && lanes) return 'tools    scripts/tools/\n';
         throw new Error('no such file');
       },
       stat: async () => { throw new Error('no such file'); },
@@ -52,6 +51,31 @@ function engine({ loads = [10], answer = () => undefined, cwd = '/w', top = '/w'
 
 const CREATED = 'https://github.com/me/repo/pull/77\n';
 const view = (info) => (argv) => (argv[1] === 'pr' && argv[2] === 'view' ? { stdout: JSON.stringify(info) } : argv[1] === 'pr' && argv[2] === 'merge' ? { exitCode: 0 } : argv[0] === 'git' ? { stdout: '/w\n' } : undefined);
+
+describe('a teammate pane\'s CPU weight', () => {
+  const pane = '0::/user.slice/user-1000.slice/user@1000.service/app.slice/tmux-spawn-0a1b-22.scope\n';
+  const started = async (cgroup, opts = {}) => {
+    const answer = (argv) => (argv[0] === 'cat' ? (cgroup === undefined ? { exitCode: 1 } : { stdout: cgroup }) : undefined);
+    const t = engine({ ...opts, answer });
+    await t.start();
+    return t.calls.filter((c) => c.startsWith('systemctl'));
+  };
+
+  it('lowers the session\'s own tmux pane scope, not on disk', async () => {
+    expect(await started(pane)).toEqual(['systemctl --user set-property --runtime tmux-spawn-0a1b-22.scope CPUWeight=20']);
+  });
+
+  it('leaves a terminal window or a service alone', async () => {
+    expect(await started('0::/user.slice/app.slice/app-ghostty-surface-transient-12.scope\n')).toEqual([]);
+    expect(await started('0::/user.slice/app.slice/hitl-pr-watch.service\n')).toEqual([]);
+  });
+
+  it('does nothing outside this repo, and lets the session start when the cgroup is unreadable', async () => {
+    // Its own directory: the hooks remember per directory whether it is this repo.
+    expect(await started(pane, { lanes: false, cwd: '/other', top: '/other' })).toEqual([]);
+    expect(await started(undefined)).toEqual([]);
+  });
+});
 
 describe('holding a timing run for the load', () => {
   const BENCH = 'node scripts/perf/bench.js';

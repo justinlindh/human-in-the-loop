@@ -2779,26 +2779,26 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   }
 
   // The straight leg to their next turn runs over a pet that has settled there: they take a way round it
-  // when there is one not much longer (looked for once per turn and pet), past any turns that lie under
-  // it. Where there is none, or their walk ends there, the pet gets up, and they squeeze by meanwhile, as
-  // crowd.js has it.
+  // when there is one not much longer, clear of every other pet near them, past any turns that lie under
+  // one. It is looked for once while the pets lie where they do. Where there is none, or their walk ends
+  // there, the pet gets up, and they squeeze by meanwhile, as crowd.js has it.
   function goRoundPets(r) {
-    for (const b of pets.settled()) {
-      const next = r.path[0];
-      if (!next) return;
-      const line = [-1, 0, 1].map((k) => ({ x: b.x + b.hx * k, z: b.z + b.hz * k })), clear = b.r + PET_CLEAR_M;
-      const off = (p) => Math.min(...line.map((q) => Math.hypot(q.x - p.x, q.z - p.z)));
-      if (Math.hypot(b.x - r.pos.x, b.z - r.pos.z) > PET_SEEN_M || line.every((q) => segDist(q, r.pos, next) >= clear)) continue;
-      const key = `${next.x},${next.z},${b.x.toFixed(1)},${b.z.toFixed(1)}`;
-      if (r.petLeg === key) continue;
-      const i = r.path.findIndex((p) => off(p) >= clear);
-      const to = r.path[Math.max(0, i)];
-      // Someone who starts beside it has only what room there is there.
-      const avoid = line.map((q) => ({ ...q, r: Math.min(clear, Math.hypot(q.x - r.pos.x, q.z - r.pos.z) - 0.04) }));
-      const way = i < 0 ? null : wayPast(r, to, avoid, 2);
-      if (way) r.path.splice(0, i + 1, ...way); else pets.makeWay(b.id);
-      r.petLeg = way ? `${r.path[0].x},${r.path[0].z},${b.x.toFixed(1)},${b.z.toFixed(1)}` : key;
-    }
+    const next = r.path[0];
+    if (!next) return;
+    const near = pets.settled().filter((b) => Math.hypot(b.x - r.pos.x, b.z - r.pos.z) <= PET_SEEN_M).map((b) => ({
+      id: b.id, spot: `${b.x.toFixed(1)},${b.z.toFixed(1)}`, clear: b.r + PET_CLEAR_M,
+      line: [-1, 0, 1].map((k) => ({ x: b.x + b.hx * k, z: b.z + b.hz * k })),
+    }));
+    const over = near.filter((b) => b.line.some((q) => segDist(q, r.pos, next) < b.clear));
+    // r.petWay: the turns that were looked at, and where the pets lay then.
+    if (!over.length || (r.petWay?.turns.includes(next) && over.every((b) => r.petWay.spots.includes(b.spot)))) return;
+    const room = (b, p) => Math.min(...b.line.map((q) => Math.hypot(q.x - p.x, q.z - p.z)));
+    const i = r.path.findIndex((p) => over.every((b) => room(b, p) >= b.clear)), to = r.path[i];
+    // Someone who starts beside one has only what room there is there, and so at the turn they are going to.
+    const left = (q) => Math.min(...[r.pos, to].map((p) => Math.hypot(q.x - p.x, q.z - p.z))) - 0.04;
+    const way = to ? wayPast(r, to, near.flatMap((b) => b.line.map((q) => ({ ...q, r: Math.min(b.clear, left(q)) }))), 2) : null;
+    if (way) r.path.splice(0, i + 1, ...way); else for (const b of over) pets.makeWay(b.id);
+    r.petWay = { turns: way ?? [next], spots: (way ? near.filter((b) => room(b, to) >= b.clear) : over).map((b) => b.spot) };
   }
 
   // Out of the circle b ({ x, z, r }) someone has walked into, toward the side their way goes on.
