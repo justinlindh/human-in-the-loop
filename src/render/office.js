@@ -12,7 +12,8 @@ import { eraArtActive, eraArtCrt, throwbackCrt } from './era-art.js';
 import { createLedBatch } from './led-batch.js';
 import { crateFloor } from './crate-floor.js';
 import { PIECE, pieceOf, lookKey, buildPiece, openPiece, movePiece, piecePanel, hidesFace, setSign, trophyPieces } from './ambition.js';
-import { SEEN_THROUGH, seeThrough, boardPanel, screenPanel, hidesSomeone, stepPanel, createBoardSheets } from './see-through.js';
+import { solidTester } from './solid-hits.js';
+import { SEEN_THROUGH, seeThrough, ownBox, boardPanel, screenPanel, hidesSomeone, stepPanel, createBoardSheets } from './see-through.js';
 
 const T = 0.2;            // wall thickness
 const SILL_Z = 0.18;       // a window sill's centre, out from the wall's centre line (0.15 m into the room)
@@ -1922,7 +1923,13 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     setWaiting,
     mergeWaiting() { startBatch({ waiting: true }); },
     stand: (id) => waits.delete(id),
-    waiting: (id) => waits.has(id),
+    // Not there to be seen, so nothing may stand on it: still being put up, or given way to a picture (clearFor).
+    waiting: (id) => waits.has(id) || !!placed.get(id)?.yields,
+    // Whether somebody at p, on the floor, is at something that has given way: in its chair, on it or right by it.
+    gaveWay(p, by = 0.5) {
+      for (const { yields, target: t } of placed.values()) if (yields && Math.abs(p.x - t.x) < t.w / 2 + by && Math.abs(p.z - t.z) < t.h / 2 + by) return true;
+      return false;
+    },
     // A placed item's model again, before its meshes are merged.
     unmerged(id) { const e = placed.get(id); return e ? buildPlacedModel(e, cur.stage, screens, e.seed, era, artEra) : null; },
     // Builders for these items (an item id, or a model name with its level) as they would look bought now,
@@ -2026,7 +2033,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
         // `leaf`: a door that stands open (fridge.js), where it is now.
         const people = e.tall ? still : standing;
         const covers = () => p.boxes ? hidesFace(p.boxes, e.obj, camera, people) : hidesSomeone(p.box, e.obj, camera, people, p.reach) || (!!p.leaf && hidesSomeone(p.leaf.box, p.leaf, camera, people));
-        const hides = settled && thin.length < cur.sheets.most && covers();
+        const hides = settled && thin.length < cur.sheets.most && (!!e.yields || (!p.only && covers()));
         if (!settled) Object.assign(p, { fade: 1, goal: 1, t: 0 });
         const less = settled && stepPanel(p, hides, dt);
         if (p.skin) p.skin(less ? p.fade : 1); else if (less) thin.push(e);
@@ -2037,8 +2044,32 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
         if (less && !p.loose) { p.loose = true; dropBatch(); }
         for (const m of p.meshes) m.visible = p.whole;
         if (e.obj.userData.noc) e.obj.userData.noc.lampOff = !p.whole;
+        if (p.only && p.whole && !e.yields) e.panel = null;
       }
       cur.sheets.show(thin);
+    },
+    // Whatever stands between any of the `lenses` and any of the `points` ([x, y, z] each) gives way like a
+    // board, all of it, until the next call: for a picture that has to show them. but: the item it is of.
+    clearFor(lenses = [], points = [], but = null) {
+      const drawn = lenses.length && sightBlockers().drawn, ray = new THREE.Raycaster(), from = new THREE.Vector3(), way = new THREE.Vector3();
+      for (const e of placed.values()) {
+        e.yields = false;
+        if (!drawn || e.obj === but || !e.obj.visible) continue;
+        const meets = solidTester(e.obj, drawn);
+        e.yields = lenses.some((l) => points.some((p) => {
+          way.set(...p).sub(from.set(...l));
+          ray.far = way.length();
+          ray.set(from, way.normalize());
+          return meets(ray);
+        }));
+        if (!e.yields || e.panel) continue;
+        const meshes = [];
+        e.obj.traverse((m) => { if (m.isMesh && drawn(m)) meshes.push(m); });
+        const sized = (m) => { m.geometry.computeBoundingBox(); const s = m.geometry.boundingBox.getSize(way); return s.x * s.y * s.z; };
+        const main = meshes.reduce((a, b) => (sized(b) > sized(a) ? b : a));
+        // only: it has no other reason to give way.
+        e.panel = { meshes, box: ownBox(e.obj), color: main.material.color ?? color('wood_honey'), fade: 1, t: 0, whole: true, loose: false, only: true };
+      }
     },
     // Columns standing in front of anyone (on screen, nearer the camera) fade to SEEN_THROUGH. `passing`:
     // (x, z, height) -> how much the camera is flying right by one there, 0 to 1; at 1 it clears away altogether.

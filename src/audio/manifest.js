@@ -131,6 +131,8 @@ export const CUES = {
   // The closing scenes (see SCENE_CUES). A scene's mix is one stereo file, its cheer apart on the voice volume.
   'sfx.scene_treehouse': { bus: 'sfx', files: ['sfx/scene_treehouse'], gain: 1.25, priority: 8, delivered: true },
   'sfx.scene_treehouse_cheer': { bus: 'voice', files: ['sfx/cheer_whoo'], gain: 0.84, priority: 8, delivered: true },
+  'sfx.scene_heart': { bus: 'sfx', files: ['sfx/scene_heart'], gain: 1.25, priority: 8, delivered: true },
+  'sfx.scene_heart_cheer': { bus: 'voice', files: ['sfx/cheer_whoo'], gain: 0.74, priority: 8, delivered: true },
   // The rocket's, one cue a sound.
   'sfx.rocket_press': { bus: 'sfx', files: ['sfx/launch_press'], gain: 0.69, priority: 8, delivered: true },
   'sfx.rocket_beep': { bus: 'sfx', files: ['sfx/rocket_beep'], priority: 8, delivered: true },
@@ -198,6 +200,11 @@ export const SCENE_CUES = {
     // The mix starts with the first face, which pops out just ahead of the `first` beat.
     ['first', -0.1, 'sfx.scene_treehouse'],
     ['cheer', 0.05, 'sfx.scene_treehouse_cheer'],
+  ],
+  craft: [
+    // The mix starts just ahead of the walk up.
+    ['step', -0.05, 'sfx.scene_heart'],
+    ['cheer', 0.05, 'sfx.scene_heart_cheer'],
   ],
 };
 // How much before its announced length a filmed launch can end and still count as having run through.

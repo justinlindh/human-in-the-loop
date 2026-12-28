@@ -155,6 +155,34 @@ function play() {
   let gone = false;
   run(40, () => { if (!gone && A.debug.phase === 'play' && A.debug.t > 1) { gone = true; S.office.placed = S.office.placed.filter((p) => p.itemId !== PIECE); } });
   out.gone = { gone, phase: A.debug.phase, cast: S.staff.filter((p) => R.walkOf(p.id)?.temp?.moment === 'ambition').length, clock: !R.spotlight(), told: told.splice(0) };
+  answer();
+
+  // Plants all round the piece, further out than anybody would stand, desks or not: there is room for the scene,
+  // and no way in.
+  const tiles = pieceTiles(R), { W, D } = R.office.current.L, before = S.office.placed;
+  S.office.placed = [...before, { id: 'piece2', itemId: PIECE, level: 1, rot: 0, ...tiles }];
+  run(25);
+  const fence = [];
+  for (let x = tiles.x - 4; x <= tiles.x + 5; x++) for (let y = tiles.y - 4; y <= tiles.y + 5; y++) {
+    const edge = x === tiles.x - 4 || x === tiles.x + 5 || y === tiles.y - 4 || y === tiles.y + 5;
+    if (edge && x >= 0 && y >= 0 && x < W && y < D) fence.push({ id: 'fence' + x + '_' + y, itemId: 'plant', level: 1, rot: 0, x, y });
+  }
+  const open = S.office.placed;
+  S.office.placed = [...open, ...fence];
+  run(3);
+  reach('growth');
+  let cast = 0;
+  run(12, () => { cast = Math.max(cast, A.cast.length); });
+  out.fenced = { fence: fence.length, called: cast, phase: A.debug.phase, cast: S.staff.filter((p) => R.walkOf(p.id)?.temp?.moment === 'ambition').length, told: told.splice(0) };
+  answer();
+
+  // Two people are too few for the button and somebody to watch.
+  S.office.placed = open;
+  S.staff = S.staff.slice(0, 2);
+  run(25);
+  reach('growth');
+  run(0.1);
+  out.few = { phase: A.debug.phase, told: told.splice(0) };
   console.log('OUT ' + JSON.stringify(out));
   process.exit(0);
   `;
@@ -205,6 +233,13 @@ describe('the marks over heads and the closing scene', () => {
     expect(ids.slice(0, 2)).toEqual(about);
     expect(watching).toEqual([]);
     expect([during, after]).toEqual([[false, false, false], [true, true, true]]);
+  });
+  it('opens the ending without a scene when nobody can get to the piece, and lets them go again', () => {
+    expect(out.fenced).toEqual({ fence: expect.any(Number), called: expect.any(Number), phase: null, cast: 0, told: ['settled growth'] });
+    expect(out.fenced.called).toBeGreaterThan(2);
+  });
+  it('opens the ending at once when the company has too few people', () => {
+    expect(out.few).toEqual({ phase: null, told: ['settled growth'] });
   });
   it('sends people to watch only when they are left over from its extras', () => {
     expect(out.spare[0].watch).toBe(0);

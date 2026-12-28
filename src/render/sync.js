@@ -23,6 +23,7 @@ import { createGrowthScenes } from './growth-scene.js';
 import { createMillion } from './million.js';
 import { createAmbitionScenes } from './ambition-scene.js';
 import { createRocketScene } from './ambition-rocket.js';
+import { createHeartScene } from './ambition-heart.js';
 import { createTreeScene } from './ambition-tree.js';
 import { bodyGeometry, trimGeometry } from './agents.js';
 import { askSwoop } from './swoop.js';
@@ -2307,6 +2308,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   const ambition = createAmbitionScenes({
     office, recs, walkTo, parent: group, spotlights, busy: (r) => !!r.temp, sinceStaged: () => playTime - stagedAt,
     scenes: {
+      craft: createHeartScene({ parent: group }),
       growth: createRocketScene({ parent: group, low, agent: () => ({ body: bodyGeometry(low()), trim: trimGeometry(low()) }) }),
       people: createTreeScene({ parent: group, copy: ({ staff: s }) => characterOf(s) }),
     },
@@ -3459,6 +3461,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     training.posed();
     growthScenes.posed();
     million.posed();
+    ambition.posed();
     announceFaces();
     for (let i = leavers.length - 1; i >= 0; i--) {
       if (!updateLeaver(leavers[i], dt)) { disposeRec(leavers[i]); leavers.splice(i, 1); }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createFrameClock } from './frameclock.js';
+import { createFrameClock, lateOffset } from './frameclock.js';
 import { createDirector } from './director.js';
 
 // Two ui.error requests in one frame, with the audio context stalling in between.
@@ -13,6 +13,15 @@ function twoErrors(stallMs) {
   const second = dir.cue('ui.error', clock.now);
   return { first, second };
 }
+
+describe('a late sound that keeps its place', () => {
+  it('joins as far in as it is late, keeps its attack through frame jitter, and drops once over', () => {
+    expect(lateOffset(10, 10.02, 4)).toBe(0);
+    expect(lateOffset(10.5, 10, 4)).toBe(0);
+    expect(lateOffset(10, 11.5, 4)).toBeCloseTo(1.5);
+    expect(lateOffset(10, 14, 4)).toBeNull();
+  });
+});
 
 describe('frame clock', () => {
   it('does not advance on context time alone', () => {
