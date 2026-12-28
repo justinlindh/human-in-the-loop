@@ -22,17 +22,24 @@ function view() {
   return { state, ctx, v };
 }
 
-it('opens one candidate with their cost, and lists the rest as rows until asked for all', () => {
+const listed = () => [...document.querySelectorAll('.hud-h-card .cname, .hud-h-row b:not(.num)')].map((e) => e.textContent);
+
+it('opens the first candidate with their cost, and lists every other one as a row', () => {
   const t = view();
-  const n = t.state.candidates.length;
-  expect(n).toBeGreaterThan(3);
-  expect(document.querySelectorAll('.hud-h-card')).toHaveLength(1);
-  expect(document.querySelectorAll('.hud-h-row')).toHaveLength(1);
-  expect(document.querySelector('.hud-h-money').textContent).toContain('To hire');
-  expect(document.querySelector('.hud-h-more').textContent).toBe(`${n - 2} more people`);
-  document.querySelector('.hud-h-more').click();
+  while (t.state.candidates.length < 9) t.state.candidates.push({ ...t.state.candidates[0], id: `extra${t.state.candidates.length}`, name: `Extra ${t.state.candidates.length}` });
   t.v.update(t.state, false);
-  expect(document.querySelectorAll('.hud-h-row')).toHaveLength(n - 1);
+  expect(document.querySelectorAll('.hud-h-card')).toHaveLength(1);
+  expect(document.querySelectorAll('.hud-h-row')).toHaveLength(8);
+  expect(document.querySelector('.hud-h-money').textContent).toContain('To hire');
+  expect(listed()).toEqual(t.state.candidates.map((c) => c.name));
+});
+
+it('a card opens in the place its row had, so the list keeps its order', () => {
+  const t = view();
+  const names = listed();
+  document.querySelectorAll('.hud-h-row')[2].click();
+  expect(listed()).toEqual(names);
+  expect(document.querySelector('.hud-h-card .cname').textContent).toBe(names[3]);
 });
 
 it('a row opens that person, and their button hires them once it has settled', () => {

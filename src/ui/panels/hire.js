@@ -110,11 +110,12 @@ export function hireView(ctx) {
   let job = null;
   // Opened from an empty desk in the office.
   let fromDesk = false;
-  // One candidate is open and the rest are rows, one of them until asked for all.
+  // Every candidate is listed, one of them open in its place and the rest as rows.
   let openId = null;
-  let all = false;
+  // Set when the list was opened for one person, whose card may be further down than it shows.
+  let reveal = false;
   const view = liveView(
-    (s) => `${job ?? ''}|${s.candidates.map((c) => c.id).join()}|${s.staff.length}|${s.officeStage}|${capacityOf(s)}|${s.office?.placed?.length ?? ''}|${s.office?.expansion ?? ''}|${s.policies?.ai_interviews ? s.candidates.map((c) => (c.watched ? 1 : 0)).join('') : ''}|${openId}|${all}|${fromDesk}|${refreshIn(s)}`,
+    (s) => `${job ?? ''}|${s.candidates.map((c) => c.id).join()}|${s.staff.length}|${s.officeStage}|${capacityOf(s)}|${s.office?.placed?.length ?? ''}|${s.office?.expansion ?? ''}|${s.policies?.ai_interviews ? s.candidates.map((c) => (c.watched ? 1 : 0)).join('') : ''}|${openId}|${fromDesk}|${refreshIn(s)}`,
     (s, bind) => {
       const cap = capacityOf(s);
       const room = needsDesk(s) ? deskFits(s) : true;
@@ -135,12 +136,26 @@ export function hireView(ctx) {
       // Opened for a job, the people who can take it come first.
       const listed = job ? [...s.candidates].sort((a, b) => canTake(b, job) - canTake(a, job)) : s.candidates;
       const open = listed.find((c) => c.id === openId) ?? listed[0];
-      const others = listed.filter((c) => c !== open);
-      const shown = all || others.length <= 2 ? others : others.slice(0, 1);
-      const rest = others.length - shown.length;
-      return [header, openCard(open, s, bind, room), ...shown.map((c) => row(c, s)),
-        rest ? h('button.btn.hud-h-more', { type: 'button', text: `${rest} more people`, onclick: () => { settle(); all = true; view.invalidate(); } }) : null];
+      const items = listed.map((c) => (c === open ? openCard(c, s, bind, room) : row(c, s)));
+      if (reveal) {
+        reveal = false;
+        const card = items[listed.indexOf(open)];
+        requestAnimationFrame(() => card.scrollIntoView?.({ block: 'nearest' }));
+      }
+      return [header, ...items];
     });
+
+  // A card opens where its row was, and the card that was open folds into a row, so the list is scrolled
+  // by however far that moved the tapped place.
+  function openAt(id, from) {
+    const top = from.getBoundingClientRect().top;
+    openId = id;
+    view.invalidate();
+    view.update(ctx.getState());
+    const card = view.el.querySelector('.hud-h-card');
+    const scroller = view.el.closest('.panel-body');
+    if (card && scroller) scroller.scrollTop += card.getBoundingClientRect().top - top;
+  }
 
   // Hire, why it can't, the interview tape and what the hire means for the job asked for.
   function parts(c, s, bind, room, label) {
@@ -221,7 +236,7 @@ export function hireView(ctx) {
   }
 
   function row(c, s) {
-    return h('button.hud-h-row', { type: 'button', onclick: () => { settle(); ctx.sfx('click'); openId = c.id; view.invalidate(); } },
+    return h('button.hud-h-row', { type: 'button', onclick: (e) => { settle(); ctx.sfx('click'); openAt(c.id, e.currentTarget); } },
       portrait(c, 36),
       h('span.hud-h-name', null, h('b', { text: c.name }),
         h('span', { text: `${titleOf(c)}. Best at ${bestSkill(c).skill.toLowerCase()}` }),
@@ -235,7 +250,7 @@ export function hireView(ctx) {
     job = next ?? null;
     fromDesk = !!desk;
     openId = who;
-    all = false;
+    reveal = !!who;
     view.invalidate();
   };
   return view;
