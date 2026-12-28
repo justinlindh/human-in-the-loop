@@ -381,7 +381,8 @@ export const B = {
     // solvedWeeks. Weak products too small for a row of their own set it off once there are weakCount of them and
     // they are weakShare of all products. Under speaksUpBelow Meaning a founder can run out (founder_burnout) and
     // somebody asks in Yak what the work is for (coasting_check): above lowMeaning, or they'd be home before they could.
-    chores: { awayShare: 0.25, lowMeaning: 45, speaksUpBelow: 48, solvedWeeks: 8, weakCount: 3, weakShare: 0.2 },
+    // Switching Crunch Mode gets at most one line in Yak in crunchNoteWeeks.
+    chores: { awayShare: 0.25, lowMeaning: 45, speaksUpBelow: 48, solvedWeeks: 8, weakCount: 3, weakShare: 0.2, crunchNoteWeeks: 13 },
     // What a product and each customer need in maintenance is multiplied by these. Covered maintenance takes
     // `keepsFresh` off how fast products age.
     upkeep: { product: 1, customer: 1, keepsFresh: 0.5 },

@@ -625,7 +625,9 @@ registerAction('resolveDecision', (ctx, { choice, productIds }) => {
   const ev = EVENTS[d.eventId];
   if (!Number.isInteger(choice) || !ev?.choices || choice < 0 || choice >= ev.choices.length) return { ok: false, reason: 'Invalid choice' };
   const c = ev.choices[choice];
-  const why = choiceBlocker(state, c, d.subjectId);
+  // What an answer to a renewal can do depends on the products or the crew the card opened with, so the card's own word counts.
+  const onCard = c.effects?.renew || c.effects?.letOut ? d.choices[choice].reason : null;
+  const why = onCard ?? choiceBlocker(state, c, d.subjectId);
   if (why) return { ok: false, reason: why };
   const round = d.renewal && c.effects?.renew !== 'later' ? renewalRound(d, c, productIds) : [];
   if (!round) return { ok: false, reason: 'Pick a product' };

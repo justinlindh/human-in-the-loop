@@ -6,16 +6,25 @@ import { strainOf } from '../v2content.js';
 import { projectLabel } from '../panels/common.js';
 import { officeGateReason, officeStage, totalMrr } from '../../sim/products.js';
 import { OFFICE_STAGES } from '../../data/office.js';
+import { UNLOCKS_BY_KEY } from '../../data/unlocks.js';
 
 export { idleStaff as idlePeople, upkeepShort } from '../needs.js';
 
 export const firstName = (p) => String(p?.name ?? '').split(' ')[0];
 
-// Panels that share one menu on the screen, each menu's own panel first. A tab with an unlock shows
-// once the company has it.
+// The line for a system that is still locked, or null. A save that keeps no unlocks has everything.
+// Systems open one at a time, so one whose condition is already met says it is coming, not what to do.
+export function lockLine(s, key) {
+  if (!s?.unlocks || s.unlocks[key] != null) return null;
+  const u = UNLOCKS_BY_KEY[key];
+  return u.when(s) ? 'Opens in a few weeks' : u.reason;
+}
+
+// Panels that share one menu on the screen, each menu's own panel first. A tab with an unlock opens
+// once the company has it. Until then a `shown` one is listed last, locked, and the rest are left out.
 const SECTIONS = [
-  { menu: 'build', title: 'Products', tabs: [{ id: 'build', label: 'Build' }, { id: 'marketing', label: 'Marketing', unlock: 'marketing' }, { id: 'ops', label: 'Ops', unlock: 'ops' }] },
-  { menu: 'reports', title: 'Company', tabs: [{ id: 'reports', label: 'Reports' }, { id: 'goals', label: 'Goals' }, { id: 'policies', label: 'Policies', unlock: 'policies' }] },
+  { menu: 'build', title: 'Products', tabs: [{ id: 'build', label: 'Build' }, { id: 'marketing', label: 'Marketing', unlock: 'marketing', shown: 'marketing' }, { id: 'ops', label: 'Ops', unlock: 'ops', shown: 'ops' }] },
+  { menu: 'reports', title: 'Company', tabs: [{ id: 'reports', label: 'Reports' }, { id: 'goals', label: 'Goals' }, { id: 'policies', label: 'Policies', unlock: 'policies', shown: 'standups', lockedLabel: 'Standups' }] },
   { menu: 'models', title: 'AI', tabs: [{ id: 'models', label: 'Models' }, { id: 'automation', label: 'Automation', unlock: 'automation' }] },
   { menu: 'staff', title: 'People', tabs: [{ id: 'staff', label: 'Team' }] },
 ];
@@ -26,8 +35,10 @@ const has = (unlocks, key) => (key === 'policies'
 export function sectionsFor(id, s) {
   const group = SECTIONS.find((g) => g.tabs.some((t) => t.id === id));
   if (!group) return null;
-  const tabs = group.tabs.filter((t) => !t.unlock || t.id === id || !s.unlocks || has(s.unlocks, t.unlock));
-  return { title: group.title, tabs };
+  const open = (t) => !t.unlock || t.id === id || !s.unlocks || has(s.unlocks, t.unlock);
+  const locked = group.tabs.filter((t) => !open(t) && t.shown && lockLine(s, t.shown))
+    .map((t) => ({ id: t.id, label: t.lockedLabel ?? t.label, locked: lockLine(s, t.shown) }));
+  return { title: group.title, tabs: [...group.tabs.filter(open), ...locked] };
 }
 // The menu a panel is reached through: its own name when it is a menu itself.
 export const menuFor = (id) => SECTIONS.find((g) => g.tabs.some((t) => t.id === id))?.menu ?? id;

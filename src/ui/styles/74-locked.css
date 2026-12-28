@@ -1,0 +1,8 @@
+/* Locked features: gray, small and still, after everything that can be used. */
+.hitl .lockkey.btn, .hitl .lockkey.tab { background: var(--off); color: var(--off-ink); box-shadow: none; transform: none; font-size: 0.85em; }
+.hitl .lockline { display: flex; align-items: center; gap: 0.4em; margin: 0; color: var(--ink-soft); font-size: 0.85em; }
+.hitl .panel > .lockline { padding: 0.35em 0.9em; }
+.hitl .lockline[hidden] { display: none; }
+.hitl .policy.lockcard { background: var(--off); box-shadow: none; }
+/* Short screens drop the tabs' icons; the lock is what says the tab is shut. */
+.hitl.has-hud > .panel-wrap > .panel > .panel-tabs .tab.lockkey .ic { display: inline-block; }

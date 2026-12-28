@@ -11,7 +11,9 @@ const report = join(tmp, 'report.json');
 writeFileSync(report, JSON.stringify({ mode: 'fast', violations: [{ check: 'person', key: 'person|person|person', state: 'seed:1:w0', states: ['seed:1:w0'], detail: 's1 (walking) in s2 (idle)' }] }));
 const run = (...a) => spawnSync(process.execPath, [DUMP, '--out', join(tmp, 'out'), ...a], { encoding: 'utf8' });
 
-describe('dump.mjs --sweep-row', () => {
+// Every case replays a game or a mock in its own process, and a mock is replayed frame by frame with the
+// sweep's checks on: minutes on a busy machine. The limit is for a hung run; dump.mjs has its own.
+describe('dump.mjs --sweep-row', { timeout: 300000 }, () => {
   it('loads the window the report names, by state or by violation key, and checks a person is there', () => {
     const r = run('--sweep-row', report, 'seed:1:w0', 's1');
     expect(r.status).toBe(0);
