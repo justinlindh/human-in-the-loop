@@ -7,10 +7,11 @@ import { dueTip } from './tips.js';
 import { moves, beadCount } from './beads.js';
 
 describe('a menu with more than one panel', () => {
-  const ids = (id, unlocks) => sectionsFor(id, { unlocks })?.tabs.map((t) => t.id) ?? null;
+  const company = (unlocks, met = {}) => ({ unlocks, stats: { launches: 0, incidents: 0 }, flags: {}, staff: [], ...met });
+  const ids = (id, unlocks) => sectionsFor(id, company(unlocks))?.tabs.map((t) => t.id) ?? null;
 
-  const usable = (id, unlocks) => sectionsFor(id, { unlocks }).tabs.filter((t) => !t.locked).map((t) => t.id);
-  const locked = (id, unlocks) => sectionsFor(id, { unlocks }).tabs.filter((t) => t.locked).map((t) => [t.label, t.locked]);
+  const usable = (id, unlocks) => sectionsFor(id, company(unlocks)).tabs.filter((t) => !t.locked).map((t) => t.id);
+  const locked = (id, unlocks, met) => sectionsFor(id, company(unlocks, met)).tabs.filter((t) => t.locked).map((t) => [t.label, t.locked]);
 
   it('lists what is still locked last, with the line that opens it', () => {
     expect(ids('build', { ops: 0 })).toEqual(['build', 'ops', 'marketing']);
@@ -19,6 +20,12 @@ describe('a menu with more than one panel', () => {
     expect(locked('reports', { 'policy.craft_fridays': 9 })).toEqual([]);
     expect(locked('models', {})).toEqual([]);
     expect(locked('build', undefined)).toEqual([]);
+  });
+
+  it('says one that has met its condition and waits its turn is on the way', () => {
+    const met = { stats: { launches: 1, incidents: 1 }, staff: [{}, {}, {}, {}, {}] };
+    expect(locked('build', {}, met)).toEqual([['Marketing', 'Opens in a few weeks'], ['Ops', 'Opens in a few weeks']]);
+    expect(locked('reports', {}, met)).toEqual([['Standups', 'Opens in a few weeks']]);
   });
 
   it('shows a tab once the company has it, and always while it is open', () => {

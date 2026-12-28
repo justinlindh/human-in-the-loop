@@ -10,7 +10,12 @@ export { idleStaff as idlePeople, upkeepShort } from '../needs.js';
 export const firstName = (p) => String(p?.name ?? '').split(' ')[0];
 
 // The line for a system that is still locked, or null. A save that keeps no unlocks has everything.
-export const lockLine = (s, key) => (s?.unlocks && s.unlocks[key] == null ? UNLOCKS_BY_KEY[key].reason : null);
+// Systems open one at a time, so one whose condition is already met says it is coming, not what to do.
+export function lockLine(s, key) {
+  if (!s?.unlocks || s.unlocks[key] != null) return null;
+  const u = UNLOCKS_BY_KEY[key];
+  return u.when(s) ? 'Opens in a few weeks' : u.reason;
+}
 
 // Panels that share one menu on the screen, each menu's own panel first. A tab with an unlock opens
 // once the company has it. Until then a `shown` one is listed last, locked, and the rest are left out.

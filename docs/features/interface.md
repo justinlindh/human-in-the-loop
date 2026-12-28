@@ -42,7 +42,7 @@ The screens are described first, one heading per screen or part.
 
 ## Locked features
 
-- What has not opened yet is shown where it will live, gray with a lock and the line that opens it, after everything that can be used: Marketing and Ops as tabs of Products, Internal tools as a tab of Build, Standups as a tab of Company (once Policies is there, as a card at the end of it), and Career paths as a line at the foot of a person's page. Pressing a locked tab shows its line and nothing else. It carries no dot, count or warning, and when it opens the "New" note comes up. Company itself arrives a few weeks in, so Standups shows from then. Models, Automation and Meaning stay out of sight until the ChatGBT era. `id: marketing` `id: ops` `id: research` `id: standups` `id: paths` media: none (gray entries and their lines, with no picture of their own)
+- What has not opened yet is shown where it will live, gray with a lock and the line that opens it, after everything that can be used: Marketing and Ops as tabs of Products, Internal tools as a tab of Build, Standups as a tab of Company (once Policies is there, as a card at the end of it), and Career paths as a line at the foot of a person's page. Pressing a locked tab shows its line and nothing else. Systems open one at a time, so one whose condition is already met reads "Opens in a few weeks" instead. It carries no dot, count or warning, and when it opens the "New" note comes up. Company itself arrives a few weeks in, so Standups shows from then. Models, Automation and Meaning stay out of sight until the ChatGBT era. `id: marketing` `id: ops` `id: research` `id: standups` `id: paths` media: none (gray entries and their lines, with no picture of their own)
 
 ## New notes
 

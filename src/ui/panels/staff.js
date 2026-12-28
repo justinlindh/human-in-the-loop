@@ -131,7 +131,7 @@ export function staffPanel(ctx, arg) {
   const host = h('div');
 
   const detail = liveView(
-    (s) => { const p = s.staff.find((x) => x.id === detailId); return p ? [p.id, p.assignment.type, p.assignment.targetId, s.staff.map((x) => `${x.menteeId ?? ''}${x.mood}`).join(), p.mood, p.level, p.seniority, p.path, p.pathPending, p.legend, p.traits.join(), p.trainedWeek, landing ?`${landing.assign?.type}${landing.assign?.targetId}${landing.focus}` : '', s.projects.length, s.staff.length, s.policies?.sabbatical ? 1 : 0, s.week, Math.round(strainOf(p) / 5), more, !!s.flags?.leaveBooked?.[p.id], trainReason(s, p.id), s.unlocks?.paths].join('|') : 'gone'; },
+    (s) => { const p = s.staff.find((x) => x.id === detailId); return p ? [p.id, p.assignment.type, p.assignment.targetId, s.staff.map((x) => `${x.menteeId ?? ''}${x.mood}`).join(), p.mood, p.level, p.seniority, p.path, p.pathPending, p.legend, p.traits.join(), p.trainedWeek, landing ?`${landing.assign?.type}${landing.assign?.targetId}${landing.focus}` : '', s.projects.length, s.staff.length, s.policies?.sabbatical ? 1 : 0, s.week, Math.round(strainOf(p) / 5), more, !!s.flags?.leaveBooked?.[p.id], trainReason(s, p.id), lockLine(s, 'paths')].join('|') : 'gone'; },
     (s, bind) => renderDetail(s, bind));
   detail.el.classList.add('hud-pp');
   const hire = hireView(ctx);

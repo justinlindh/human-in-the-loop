@@ -249,7 +249,7 @@ function panelOf(ctx, tab, arg) {
     });
 
   const pol = liveView(
-    (s) => [Object.keys(s.policies).sort().join(), s.staff.length, s.unlocks?.standups,Math.floor(s.week / 13), POLICIES.map((p) => policyUnlocked(s, p) ? 1 : 0).join('')].join('|'),
+    (s) => [Object.keys(s.policies).sort().join(), s.staff.length, lockLine(s, 'standups'),Math.floor(s.week / 13), POLICIES.map((p) => policyUnlocked(s, p) ? 1 : 0).join('')].join('|'),
     // With progressive unlocks, a policy appears only once it has arrived.
     // Standups, while locked, are one gray card after everything that can be used.
     (s) => h('div.policies', null, ...[...POLICIES.filter((p) => !s.unlocks || s.policies[p.id] || policyUnlocked(s, p)).map((p) => {
