@@ -456,6 +456,7 @@ state.flags.motto          // { told: [jokeId], next: week }, saved: the Yak jok
 - Both are looks only. No rule, number or draw of the main random stream depends on them, so a company with a motto plays exactly like one without.
 - Render and ui read both from `state.founding`, and only there. The motto is shown as text, never as markup, and leaves no gap when it is empty.
 - The jokes are ordinary chat events, never important, so they raise no unread count. Each comes at most once per company, spaced by `B.motto`, and none when the motto is empty.
+- The first line of a joke carries `rare: true`. On any chat event it means: an ordinary conversation the player will hardly get another chance to see. The Yak pacer starts it before other ordinary conversations that wait and lets it wait longer than they may. It never goes before important posts or answers to the player, UI shows it like any other post, and nothing but the pacer reads it. Absent means false.
 - Old saves have no `flags.motto` and can get every joke.
 
 ## Growth events (#549)
