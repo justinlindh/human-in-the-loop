@@ -20,6 +20,8 @@ import { createWire } from '../hud/beads.js';
 import { peopleList, groupsOf } from './peopleList.js';
 import { compareView } from './compare.js';
 import { personPage } from './personPage.js';
+import { lockLine } from '../hud/model.js';
+import { lockedRow } from '../locked.js';
 import { recordStats, hasRecord } from '../record.js';
 import { meaningShown, strainOf, agentsHere } from '../v2content.js';
 
@@ -129,7 +131,7 @@ export function staffPanel(ctx, arg) {
   const host = h('div');
 
   const detail = liveView(
-    (s) => { const p = s.staff.find((x) => x.id === detailId); return p ? [p.id, p.assignment.type, p.assignment.targetId, s.staff.map((x) => `${x.menteeId ?? ''}${x.mood}`).join(), p.mood, p.level, p.seniority, p.path, p.pathPending, p.legend, p.traits.join(), p.trainedWeek, landing ?`${landing.assign?.type}${landing.assign?.targetId}${landing.focus}` : '', s.projects.length, s.staff.length, s.policies?.sabbatical ? 1 : 0, s.week, Math.round(strainOf(p) / 5), more, !!s.flags?.leaveBooked?.[p.id], trainReason(s, p.id)].join('|') : 'gone'; },
+    (s) => { const p = s.staff.find((x) => x.id === detailId); return p ? [p.id, p.assignment.type, p.assignment.targetId, s.staff.map((x) => `${x.menteeId ?? ''}${x.mood}`).join(), p.mood, p.level, p.seniority, p.path, p.pathPending, p.legend, p.traits.join(), p.trainedWeek, landing ?`${landing.assign?.type}${landing.assign?.targetId}${landing.focus}` : '', s.projects.length, s.staff.length, s.policies?.sabbatical ? 1 : 0, s.week, Math.round(strainOf(p) / 5), more, !!s.flags?.leaveBooked?.[p.id], trainReason(s, p.id), s.unlocks?.paths].join('|') : 'gone'; },
     (s, bind) => renderDetail(s, bind));
   detail.el.classList.add('hud-pp');
   const hire = hireView(ctx);
@@ -330,6 +332,7 @@ export function staffPanel(ctx, arg) {
       h('button.btn.small.pnav', { type: 'button', title: 'Next person (right arrow)', onclick: () => step(1) }, 'Next ', icon('caret.right')));
     return personPage(ctx, s, p, bind, {
       pager, back, landing: landingCard, acts, assign: assignSelect(ctx, s, p, !!landing?.assign), leave: fire,
+      locked: !p.path && !p.pathPending && lockLine(s, 'paths') ? lockedRow(lockLine(s, 'paths'), 'Career paths') : null,
       path: p.pathPending ? h('button.btn.primary', { onclick: () => openPathPicker(ctx, p.id) }, icon('path'), ' Choose a career path') : null,
       growth: [
         h('div.row', null, h('b.num', { text: `Lv ${p.level}` }), h('div.bar', { style: { flex: 1 } }, xpFill), xpText),

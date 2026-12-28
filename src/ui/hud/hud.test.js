@@ -9,17 +9,29 @@ import { moves, beadCount } from './beads.js';
 describe('a menu with more than one panel', () => {
   const ids = (id, unlocks) => sectionsFor(id, { unlocks })?.tabs.map((t) => t.id) ?? null;
 
+  const usable = (id, unlocks) => sectionsFor(id, { unlocks }).tabs.filter((t) => !t.locked).map((t) => t.id);
+  const locked = (id, unlocks) => sectionsFor(id, { unlocks }).tabs.filter((t) => t.locked).map((t) => [t.label, t.locked]);
+
+  it('lists what is still locked last, with the line that opens it', () => {
+    expect(ids('build', { ops: 0 })).toEqual(['build', 'ops', 'marketing']);
+    expect(locked('build', {})).toEqual([['Marketing', 'Unlocks with your first launch'], ['Ops', 'Unlocks after your first incident']]);
+    expect(locked('reports', {})).toEqual([['Standups', 'Unlocks at 5 people']]);
+    expect(locked('reports', { 'policy.craft_fridays': 9 })).toEqual([]);
+    expect(locked('models', {})).toEqual([]);
+    expect(locked('build', undefined)).toEqual([]);
+  });
+
   it('shows a tab once the company has it, and always while it is open', () => {
-    expect(ids('build', {})).toEqual(['build']);
-    expect(ids('build', { marketing: 3, ops: 9 })).toEqual(['build', 'marketing', 'ops']);
-    expect(ids('marketing', {})).toEqual(['build', 'marketing']);
-    expect(ids('ops', {})).toEqual(['build', 'ops']);
+    expect(usable('build', {})).toEqual(['build']);
+    expect(usable('build', { marketing: 3, ops: 9 })).toEqual(['build', 'marketing', 'ops']);
+    expect(usable('marketing', {})).toEqual(['build', 'marketing']);
+    expect(usable('ops', {})).toEqual(['build', 'ops']);
     expect(ids('build', undefined)).toEqual(['build', 'marketing', 'ops']);
     expect(ids('office', {})).toBe(null);
   });
 
   it('brings Policies to Company with the first policy or standups, and Automation to AI', () => {
-    expect(ids('reports', {})).toEqual(['reports', 'goals']);
+    expect(usable('reports', {})).toEqual(['reports', 'goals']);
     expect(ids('reports', { standups: 4 })).toEqual(['reports', 'goals', 'policies']);
     expect(ids('reports', { 'policy.pairing': 12 })).toEqual(['reports', 'goals', 'policies']);
     expect(ids('models', {})).toEqual(['models']);

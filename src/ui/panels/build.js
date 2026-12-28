@@ -6,6 +6,8 @@ import { icon } from '../icons.js';
 import { researchView } from './research.js';
 import { agentsHere } from '../v2content.js';
 import { looked, unlooked } from '../hud/unlockNote.js';
+import { lockLine } from '../hud/model.js';
+import { lockedKey } from '../locked.js';
 import { STATS } from '../stats.js';
 import { picker, personOption } from '../picker.js';
 import { openStaffUp, staffUpPool, leavesNoMaintenance, NO_MAINTENANCE_NOTE } from './bulkAssign.js';
@@ -63,8 +65,14 @@ export function buildPanel(ctx, arg) {
     ctx.act(looked('research'));
     toolsMark?.remove();
   };
-  const u0 = ctx.getState().unlocks;
-  if (u0 && !u0.research) { t.setHidden('research', true); if (tab === 'research') { tab = 'new'; t.set(tab); } }
+  // Until Internal tools opens, its tab is a locked one.
+  const toolsLine = lockLine(ctx.getState(), 'research');
+  const toolsKey = toolsLine ? lockedKey('tab', 'Internal tools', toolsLine) : null;
+  if (toolsKey) {
+    t.setHidden('research', true);
+    t.el.append(toolsKey.btn);
+    if (tab === 'research') { tab = 'new'; t.set(tab); }
+  }
   let focusProject = arg?.projectId ?? null;
   const host = h('div');
   const inventoryLink = h('button.btn.inventory-link', { onclick: () => ctx.open('reports', { tab: 'inventory' }) }, 'Inventory and box sales: open Reports');
@@ -102,7 +110,7 @@ export function buildPanel(ctx, arg) {
     inventoryLink.hidden = inventoryHidden(ctx.getState());
     back.hidden = !(tab === 'new' && view === newView && hasProducts());
     // The list leads with the money; the way to the inventory follows it.
-    host.replaceChildren(...(view === listView ? [view.el, inventoryLink] : [back, inventoryLink, view.el]));
+    host.replaceChildren(...(toolsKey ? [toolsKey.note] : []), ...(view === listView ? [view.el, inventoryLink] : [back, inventoryLink, view.el]));
     viewFor().update(ctx.getState(), true);
     // The form opens at its first choice, however far down the list its button was.
     const body = view === newView && view !== shownView ? host.closest('.panel-body') : null;
