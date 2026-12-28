@@ -128,6 +128,30 @@ describe('cleanup', () => {
     for (const path of [newer, recent, clone, record]) expect(existsSync(path), `${path}\n${r.stdout}`).toBe(true);
   });
 
+  it('keeps the guard logs of a commit a release-red issue names and of the newest release run', () => {
+    const [titled, commented, latest, earlier, other] = ['aaaaaaa', 'bbbbbbb', 'ccccccc', 'ddddddd', 'eeeeeee'];
+    const issue = { title: `release blocked at ${titled}1: test:full`, body: '', comments: [{ body: `failed on \`${commented}2\`` }] };
+    writeFileSync(gh, `#!/bin/sh\n[ "$1" = issue ] && echo '${JSON.stringify([issue]).replaceAll('`', '')}' && exit\necho '[]'\n`);
+    file(join(cache, 'release', `${earlier}${'0'.repeat(33)}.tsv`), 10, 5);
+    file(join(cache, 'release', `${latest}${'0'.repeat(33)}.tsv`), 10, 3);
+    const steps = (sha) => join(cache, 'main-guard', `${sha}-steps`);
+    for (const sha of [titled, commented, latest, earlier, other]) { file(join(steps(sha), 'test.log'), 2e6, 9); age(steps(sha), 9); }
+    const r = run('--apply', '--cache-gb', '0');
+    expect(r.status, r.stderr).toBe(0);
+    for (const sha of [titled, commented, latest]) expect(existsSync(steps(sha)), `${sha}\n${r.stdout}`).toBe(true);
+    for (const sha of [earlier, other]) expect(existsSync(steps(sha)), `${sha}\n${r.stdout}`).toBe(false);
+  });
+
+  it('removes nothing when the release-red issues cannot be listed', () => {
+    const s = scene();
+    writeFileSync(gh, '#!/bin/sh\n[ "$1" = issue ] && exit 1\necho \'[]\'\n');
+    const r = run('--apply');
+    expect(r.status).toBe(1);
+    expect(r.stdout).toContain('release-red issues cannot be listed');
+    expect(existsSync(s.done)).toBe(true);
+    expect(existsSync(s.finished)).toBe(true);
+  });
+
   it('leaves a large cache entry holding a read-only folder', () => {
     const entry = join(cache, 'gates', 'theirs'), locked = join(entry, 'locked');
     file(join(entry, 'log'), 2e6, 9);
