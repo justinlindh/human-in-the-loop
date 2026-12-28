@@ -48,7 +48,11 @@ const OFFICE = (weeks, until, time = 'day', turns = 0) => ({
 // The growth timelapse (eras section): one company, seed 5, grown by the balanced bot and then, from
 // Consolidation, run by the automate-everything bot without hiring, so headcount peaks at HQ and then
 // falls. Each stage is the game played to `week`, then shown live with nothing over the office.
-const GROWTH_STAGES = [['garage', 6, 'Classic'], ['floor', 138, 'Classic'], ['floor-full', 262, 'ChatGBT'], ['hq', 600, 'Consolidation'], ['late', 680, 'Consolidation']];
+// Each row ends with the office stage and the fewest and most people at work that tell its part of
+// the story: the company grows until it has filled out HQ, then thins out there.
+const GROWTH_STAGES = [['garage', 6, 'Classic', 0, 1, 4], ['floor', 138, 'Classic', 1, 8, 20], ['floor-full', 262, 'ChatGBT', 2, 20, 60], ['hq', 600, 'Consolidation', 2, 10, 20], ['late', 680, 'Consolidation', 2, 1, 12]];
+// The game is in the stage, era and size the row says, and its people are drawn.
+const GROWN = (era, stage, least, most) => `(() => { const s = window.__HITL.state; const n = s.staff.filter((p) => p.mood !== 'away').length; let drawn = 0; window.__hitlRender.scene.traverse((o) => { if (o.userData.staffId !== undefined) drawn++; }); return !s.gameOver && s.office.stage === ${stage} && s.era.id === '${era.toLowerCase()}' && n >= ${least} && n <= ${most} && drawn > 0; })()`;
 // Where the camera looks at the start: the stage's own fitted view.
 const VIEW0 = { js: '(window.__view0 ??= window.__hitlRender.view())' };
 // The people's centre, for a tighter frame on a filled room.
@@ -150,7 +154,10 @@ const SCENE_GUARD = (length, playing) => [
 ];
 // Fails the item unless the page JS `holds` at second `at`. `why` goes into a quoted string: no apostrophes.
 const MUST = (at, holds, why) => ({ at, js: `(() => { if (!(${holds})) console.error('capture: ${why}'); })()` });
-const PROP_UP = (prop) => `window.__hitlRender.props.current().some((p) => p.prop === '${prop}')`;
+// A staged prop is up and its middle falls inside `crop` of the frame (fractions, as an output's crop).
+const SHOWN = (prop, crop = { x: 0, y: 0, w: 1, h: 1 }) => `(() => { const R = window.__hitlRender, T = R.THREE; const o = R.props.current().find((p) => p.prop === '${prop}')?.obj; if (!o || !o.visible) return false; const v = new T.Box3().setFromObject(o).getCenter(new T.Vector3()).project(R.camera); const x = (v.x + 1) / 2, y = (1 - v.y) / 2; return x >= ${crop.x} && x <= ${crop.x + crop.w} && y >= ${crop.y} && y <= ${crop.y + crop.h}; })()`;
+// The stranger's chair (hidden while they sit at a desk) and both people hiding from them fall inside `crop`.
+const VISIT_SHOWN = (crop) => `(() => { const R = window.__hitlRender, T = R.THREE; const inside = (p) => { const v = p.project(R.camera), x = (v.x + 1) / 2, y = (1 - v.y) / 2; return x >= ${crop.x} && x <= ${crop.x + crop.w} && y >= ${crop.y} && y <= ${crop.y + crop.h}; }; const chair = R.props.current().find((p) => p.prop === 'visitor_chair')?.obj; let hiding = 0; R.scene.traverse((o) => { if (o.userData.staffId !== undefined && R.walkOf(o.userData.staffId)?.temp?.moment === 'visitor' && inside(o.parent.getWorldPosition(new T.Vector3()))) hiding++; }); return !!chair && inside(new T.Box3().setFromObject(chair).getCenter(new T.Vector3())) && hiding >= 2; })()`;
 const SEEN_ON_SCREEN = (selector) => `[...document.querySelectorAll('${selector}')].some((e) => e.getClientRects().length)`;
 const SAYS = (words) => `document.body.innerText.includes('${words}')`;
 // Somebody is acting in the named staged moment (walkOf(id).temp.moment).
@@ -545,7 +552,7 @@ const ALL_ITEMS = [
     // Every monitor shows the ransom skull while the decision is open; the office holds still under
     // the card, so the camera sits on one person at their desk. The window keeps the card out.
     id: 'site-loop-ransomware', title: 'Landing page loop: ransomware on every screen', query: 'seed=9&speed=1', seconds: 14, warmup: 6.5,
-    setup: `(async () => { await ${PIN_LOAD('ransomware-floor', { eventId: 'ransomware', subjectId: 'p169' })}; ${BARE}; })()`, actions: [{ at: 0, js: NO_SAY }, ...FOLLOW(SEATED, 3.2, 0, 14, -320), ...CAMLOG(14)], screenshots: [3, 6, 9],
+    setup: `(async () => { await ${PIN_LOAD('ransomware-floor', { eventId: 'ransomware', subjectId: 'p169' })}; ${BARE}; })()`, actions: [{ at: 0, js: NO_SAY }, ...FOLLOW(SEATED, 3.2, 0, 14, -320), ...CAMLOG(14), ...[5, 7, 9.1].map((at) => MUST(at, `window.__hitlRender.props.overlay === 'skull'`, 'no ransom skull on the screens'))], screenshots: [3, 6, 9],
     out: [LOOP('ransomware', 5, 4.2, { x: 0, y: 1 / 6, w: 2 / 3, h: 2 / 3 }, 27)],
   },
   {
@@ -653,7 +660,7 @@ const ALL_ITEMS = [
     // No follow camera: the game's own swoop lies beside the printer for the blows, and a follow turns it off.
     id: 'site-printer', title: 'Landing page loop: the printer taken out back', query: 'seed=1&speed=1', moment: 'printer_jam --stage floor --seed 3', pre: true, seconds: 31, warmup: 6.5,
     setup: CLEAN,
-    actions: [{ at: 0, js: NO_SAY }, ...OPEN(), { at: 3.5, js: KEY('1', 'Digit1') }, ...DISMISS_AT([4, 4.5, 5.5], { escape: false }), ...CAMLOG(31)],
+    actions: [{ at: 0, js: NO_SAY }, ...OPEN(), { at: 3.5, js: KEY('1', 'Digit1') }, ...DISMISS_AT([4, 4.5, 5.5], { escape: false }), ...CAMLOG(31), ...[25, 29].map((at) => MUST(at, SHOWN('printer_wrecked'), 'the wrecked printer is not in frame'))],
     screenshots: [25, 29],
     out: [LOOP('printer', 23.5, 7.3)],
   },
@@ -661,7 +668,7 @@ const ALL_ITEMS = [
     // "Let them keep it" leaves the stapler on the desk. Recorded at 4K for a native crop.
     id: 'site-stapler', title: 'Landing page: the red stapler', query: 'seed=1&speed=1', moment: 'the_stapler', pre: true, warmup: 6.5, still: true, record: '3840x2160',
     setup: CLEAN,
-    actions: [...OPEN(['stapler']), ...FOLLOW(['stapler'], 3.2, 0, 9), { at: 4, js: KEY('2', 'Digit2') }, ...DISMISS_AT([4.5, 5], { escape: false }), MUST(7.9, PROP_UP('stapler'), 'the stapler is not on the desk')],
+    actions: [...OPEN(['stapler']), ...FOLLOW(['stapler'], 3.2, 0, 9), { at: 4, js: KEY('2', 'Digit2') }, ...DISMISS_AT([4.5, 5], { escape: false }), MUST(7.9, SHOWN('stapler', { x: 0.4297, y: 0.4069, w: 0.15, h: 0.15 }), 'the stapler is not in the still')],
     screenshots: [8],
     out: [STILL('stapler', 8, { x: 0.4297, y: 0.4069, w: 0.15, h: 0.15 })], publish: true,
   },
@@ -669,7 +676,7 @@ const ALL_ITEMS = [
     // Both choices clear the stack, so it is shot while the decision is open, the card hidden.
     id: 'site-cover-sheets', title: 'Landing page: the TPS cover sheets', query: 'seed=1&speed=1', moment: 'cover_sheets', pre: true, warmup: 6.5, still: true, record: '3840x2160',
     setup: `(() => { ${CLEAN}; ${NO_CARD}; })()`,
-    actions: [...OPEN(['cover_sheets']), ...FOLLOW(['cover_sheets'], 3.2, 0, 5), MUST(4.4, PROP_UP('cover_sheets'), 'the cover sheets are not up')],
+    actions: [...OPEN(['cover_sheets']), ...FOLLOW(['cover_sheets'], 3.2, 0, 5), MUST(4.4, SHOWN('cover_sheets', { x: 0.3917, y: 0.4125, w: 0.2083, h: 0.2083 }), 'the cover sheets are not in the still')],
     screenshots: [4.5],
     out: [STILL('cover-sheets', 4.5, { x: 0.3917, y: 0.4125, w: 0.2083, h: 0.2083 })], publish: true,
   },
@@ -686,7 +693,7 @@ const ALL_ITEMS = [
     // The sign moving, for the decisions loop (scripts/reels/decisions.sh).
     id: 'site-rival-sign-beat', title: 'Landing page loop: days since they copied us', query: 'seed=1&speed=1', moment: 'rival_jab --stage floor', pre: true, warmup: 6.5, seconds: 18, record: '3840x2160',
     setup: `(async () => { ${CLEAN}; ${NO_LABELS}; })()`,
-    actions: [...CLEAR_EARLY, ...CHOOSE_WHEN('rival_jab', 0, 1, 14), ...DISMISS_AT([12, 13], { escape: false }), ...FOLLOW(BOX('sign_rival_copied'), 3.2, 0, 20)],
+    actions: [...CLEAR_EARLY, ...CHOOSE_WHEN('rival_jab', 0, 1, 14), ...DISMISS_AT([12, 13], { escape: false }), ...FOLLOW(BOX('sign_rival_copied'), 3.2, 0, 20), ...[14, 15.5, 16.9].map((at) => MUST(at, SHOWN('sign_rival_copied'), 'the sign is not in frame'))],
     screenshots: [15],
     out: [{ path: 'moments/rival-sign-beat.mp4', size: '1280x720', from: 14, seconds: 3, loop: 'none' }],
   },
@@ -703,7 +710,7 @@ const ALL_ITEMS = [
     // decisions loop (scripts/reels/decisions.sh).
     id: 'site-whiteboard', title: 'Landing page: the whiteboard, the market has spoken', query: 'seed=1&speed=1', moment: 'pivot_pitch --stage floor', pre: true, warmup: 6.5, seconds: 8, record: '3840x2160',
     setup: `(() => { ${CLEAN}; ${NO_CARD}; })()`,
-    actions: [...OPEN(['whiteboard_scrawl']), ...FOLLOW(['whiteboard_scrawl'], 3.2, 0, 8)],
+    actions: [...OPEN(['whiteboard_scrawl']), ...FOLLOW(['whiteboard_scrawl'], 3.2, 0, 8), MUST(4.4, SHOWN('whiteboard_scrawl', { x: 0.3125, y: 0.2106, w: 0.375, h: 0.375 }), 'the scrawl is not in the still')],
     screenshots: [4.5],
     out: [STILL('whiteboard', 4.5, { x: 0.3125, y: 0.2106, w: 0.375, h: 0.375 })],
   },
@@ -711,7 +718,7 @@ const ALL_ITEMS = [
     // "Watch in silence": the founders flinch together behind the visitor.
     id: 'site-visitor', title: 'Landing page loop: the first user test, the founders hiding', query: 'seed=1&speed=1', moment: 'first_user_test', pre: true, seconds: 16, warmup: 6.5,
     setup: BARE,
-    actions: [{ at: 0, js: NO_SAY }, ...OPEN(), { at: 5, js: KEY('1', 'Digit1') }, ...DISMISS_AT([5.5, 6], { escape: false }), ...CAMLOG(16)],
+    actions: [{ at: 0, js: NO_SAY }, ...OPEN(), { at: 5, js: KEY('1', 'Digit1') }, ...DISMISS_AT([5.5, 6], { escape: false }), ...CAMLOG(16), ...[5, 7, 10.9].map((at) => MUST(at, VISIT_SHOWN(MIDDLE), 'the visitor or the founders hiding are not in frame'))],
     screenshots: [7],
     // Framed between the founders and the person they are watching, so all three are in.
     camera: [{ at: 0, target: EASED(`((m, o) => { if (!m || !o) return undefined; const v = o.getWorldPosition(new o.position.constructor()); return { x: 0.65 * m.x + 0.35 * v.x, z: 0.65 * m.z + 0.35 * v.z }; })(${MEAN}(${STAFF_AT}), window.__hitlRender.props.current().find((p) => p.prop === 'visitor_chair')?.obj)`), zoom: 2.2 }],
@@ -721,11 +728,12 @@ const ALL_ITEMS = [
   // The growth timelapse, one clip per stage (cut, labelled and joined by scripts/reels/growth.sh). Each
   // records its headcount as a mark. The filled floor frames a little tighter on the people; the late
   // HQ pushes in from the wide view onto its row of empty desks.
-  ...GROWTH_STAGES.map(([name, week, era]) => ({
+  ...GROWTH_STAGES.map(([name, week, era, stage, least, most]) => ({
     id: `growth-${name}`, title: `Growth timelapse: ${name}, ${era} (week ${week})`, query: 'seed=5&speed=1&time=day', seconds: 6, warmup: 3,
     setup: GROW(week, { lateHires: false }),
     actions: [...CLEAR_EARLY, ...CHOOSE_WHEN(null, 0, 1, 6, 1),...CAMLOG(6),
-      { at: 0.5, js: `(() => { const s = window.__HITL.state; (window.__captureMarks ??= []).push({ t: 0, label: 'headcount ' + s.staff.filter((p) => p.mood !== 'away').length + ' era ${era}' }); })()` }],
+      { at: 0.5, js: `(() => { const s = window.__HITL.state; (window.__captureMarks ??= []).push({ t: 0, label: 'headcount ' + s.staff.filter((p) => p.mood !== 'away').length + ' era ${era}' }); })()` },
+      ...[2, 5.5].map((at) => MUST(at, GROWN(era, stage, least, most), 'the office is not at the stage and size this shot is for'))],
     ...(GROWTH_CAMERA[name] ? { camera: GROWTH_CAMERA[name] } : {}),
     screenshots: [2, 5.5],
   })),
