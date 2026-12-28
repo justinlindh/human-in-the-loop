@@ -6,6 +6,7 @@ import { itemBonus } from './bonus.js';
 import { VACATION_PUSHES } from '../data/modifiers.js';
 import { goAway, leavingNow, SICK_LEAVE, staffMods, startBookedLeave } from './staff.js';
 import { emitChat } from './chat.js';
+import { paceOn } from './pace.js';
 import { pick } from './rng.js';
 import { isPeriod, PERIOD_VACATIONS } from '../data/period-content.js';
 
@@ -37,7 +38,8 @@ export function strainSystem(ctx) {
   for (const p of state.staff) {
     const before = p.strain ?? 0;
     p.strain = clamp(before + strainDelta(state, p, burntOut - (p.mood === 'burnout' ? 1 : 0)), 0, 100);
-    if (before < B.strainWarn && p.strain >= B.strainWarn && p.mood !== 'away') {
+    // Under B.pace the office sends them home by itself, so there is nothing to warn about.
+    if (!paceOn() && before < B.strainWarn && p.strain >= B.strainWarn && p.mood !== 'away') {
       ctx.emit({ type: 'toast', text: `${p.name} looks exhausted.`, tone: 'warn', topic: 'mood', subjectId: p.id, short: 'Exhausted' });
     }
   }

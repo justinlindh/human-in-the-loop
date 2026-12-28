@@ -120,8 +120,8 @@ async function touchPlacement({ page, tap, touch, vp, shot, n0 }) {
   return fails;
 }
 
-const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'smallask', 'testline', 'captip', 'skip','nextskip', 'compare', 'costing', 'startbar', 'shortform', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score', 'stillcards', 'tabletbar'];
-const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio', 'founding']);
+const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'smallask', 'testline', 'captip', 'skip','nextskip', 'compare', 'costing', 'startbar', 'shortform', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score', 'stillcards', 'tabletbar', 'cardpress'];
+const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio', 'founding', 'cardpress']);
 // Open bugs a case runs into. A result that is exactly one of these is printed as KNOWN with its
 // issue and does not fail the run; anything else in the same case still does.
 const KNOWN = {};
@@ -2372,6 +2372,75 @@ const CHECKS = {
     const after = await page.evaluate(() => { const H = window.__HITL; return { week: H.state.week, acc: H.clock.acc, busy: H.clock.busy, pending: !!H.state.pendingDecision }; });
     if (after.busy) fails.push('the clock is still held after the decision was answered');
     else if (after.week === t0.week && after.acc === t0.acc && !after.pending) fails.push('the clock did not advance after the decision was answered');
+    return { fails };
+  },
+
+  // A card that opens under a finger takes nothing from that press: no choice is lit, picked or taken. Both
+  // a finger still down when the card comes up and one lifted just before it.
+  async cardpress({ page, tap, touch, shot }) {
+    const fails = [];
+    const raise = (id) => page.evaluate(async (eventId) => {
+      const { raiseDecision } = await import('/src/sim/events.js');
+      const s = window.__HITL.state;
+      s.pendingDecision = null; s.asks = [];
+      const ctx = { state: s, rng: { next: () => 0.3, int: (a) => a, pick: (a) => a[0], chance: () => false }, emit: () => {} };
+      try { return !!raiseDecision(ctx, eventId, null, { asked: true, quiet: true }); } catch { return false; }
+    }, id);
+    const drop = () => page.evaluate(() => { const s = window.__HITL.state; s.pendingDecision = null; s.asks = []; });
+    const CHOICE = '.hud-card .hud-choice, .modal.decision .choice';
+    const seen = () => page.evaluate((sel) => {
+      const s = window.__HITL.state;
+      return {
+        open: !!s.pendingDecision,
+        lit: [...document.querySelectorAll('.hud-choice.hud-on, .hud-choice[aria-pressed="true"]')].length,
+        cards: [...document.querySelectorAll(sel)].filter((e) => e.getBoundingClientRect().width).length,
+      };
+    }, CHOICE);
+    await clearCards(page);
+    let tried = 0;
+    for (const id of ['founding_funding', 'mission_statement', 'four_day_week', 'senior_grumble']) {
+      if (!await raise(id)) continue;
+      await wait(page, 1200);
+      const at = await page.evaluate((sel) => { const e = [...document.querySelectorAll(sel)].filter((x) => x.getBoundingClientRect().width)[1]; if (!e) return null; const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + Math.min(r.height / 2, 24)]; }, CHOICE);
+      await drop();
+      await wait(page, 600);
+      if (!at) continue;
+      tried++;
+      // Down before the card, up after it.
+      await touch('touchStart', [at]);
+      await raise(id);
+      await wait(page, 900);
+      await touch('touchEnd', []);
+      await wait(page, 500);
+      let got = await seen();
+      if (!got.open) fails.push(`${id}: a press that began before the card took a choice`);
+      else if (got.lit) fails.push(`${id}: a press that began before the card lit a choice`);
+      await shot(`cardpress-${id}`);
+      await drop();
+      await wait(page, 600);
+      // Lifted just before the card.
+      await page.touchscreen.tap(...at);
+      await raise(id);
+      await wait(page, 900);
+      got = await seen();
+      if (!got.open) fails.push(`${id}: a tap made before the card took a choice`);
+      else if (got.lit) fails.push(`${id}: a tap made before the card left a choice lit`);
+      // A press that begins on the open card still works.
+      if (got.open) {
+        await clearCards(page);
+        await raise(id);
+        await wait(page, 1200);
+        await page.locator(CHOICE).nth(0).evaluate((e) => e.scrollIntoView({ block: 'center' }));
+        await tap(page.locator(CHOICE).nth(0));
+        await wait(page, 500);
+        const agree = page.locator('.hud-card .hud-agree:visible');
+        if (await agree.count() && !await agree.isDisabled()) { await tap(agree); await wait(page, 500); }
+        if ((await seen()).open) fails.push(`${id}: a tap on the open card did not answer it`);
+      }
+      await drop();
+      await wait(page, 600);
+    }
+    if (!tried) fails.push('no card could be raised');
     return { fails };
   },
 

@@ -5,7 +5,7 @@ import { h, fmtMoney } from './dom.js';
 import { B } from '../sim/balance.js';
 import { roleName } from './content.js';
 import { portrait, confirmButton } from './widgets.js';
-import { fitCard, campaignOn, brandHeld, canPromote } from './audience.js';
+import { fitCard, campaignNow, brandHeld, canPromote } from './audience.js';
 import { releaseBlock } from './releaseStats.js';
 import { ownerLine, productMoney, productTrend, weekMoney } from './panels/yourProducts.js';
 import { assignmentText, projectLabel } from './panels/common.js';
@@ -40,17 +40,19 @@ const num = (n) => Math.round(n).toLocaleString('en-US');
 const trend = (net) => (net < 0 ? `losing ${num(-net)} a week` : net > 0 ? `gaining ${num(net)} a week` : 'holding steady');
 
 // What a cause costs the product, from the sim's estimate; never worded as something a fix would bring in. A
-// weekly estimate is a boxed product's, averaged over the coming year.
-export function costWords({ amount, per, kind }) {
+// weekly estimate is a boxed product's, averaged over the coming year. An online product's is worked out for
+// settled sales, so one above its monthly income says when it applies.
+export function costWords({ amount, per, kind }, monthly) {
   const sum = amount < 100 ? 'under $100' : null;
   if (kind === 'missed') return `missed ${sum ?? `about ${fmtMoney(amount)}`} of sales this week`;
+  if (per === 'month' && !sum && amount > monthly) return `could cost up to ${fmtMoney(amount)} a month once sales settle`;
   return `costs ${sum ?? `up to ${fmtMoney(amount)}`} a ${per}${per === 'week' ? ' over the next year' : ''}`;
 }
 
 // The line under a cause. A boxed product's cause with no amount and nothing urgent about it would lose no
 // sales this year, and says so, or its row would look broken.
 export function causeCost(p, c) {
-  if (c.cost) return costWords(c.cost);
+  if (c.cost) return costWords(c.cost, p.mrr);
   return p.boxed && !c.urgent ? 'loses no sales this year: everyone who wants it has a copy' : null;
 }
 
@@ -211,7 +213,8 @@ export function createProductPage(ctx) {
     const causes = productCauses(s, p.id);
     const sig = JSON.stringify([causes, s.outage, customerChange(s, p.id).net, p.customers, p.boxed?.installed, brokenTime(s, p).words, causes.flatMap((c) => c.helpers.map((x) => helperCost(s, x))),
       causes.map((c) => (c.fix === 'staff' && !c.helpers.length ? runwayAfterHire(s, { job: CAUSE_JOBS[c.key] }) : null)),
-      p.version, p.scoreReason?.text, p.ownerId, campaignOn(s, p), brandHeld(s, p),
+      p.version, p.scoreReason?.text, p.ownerId, campaignNow(s, p), brandHeld(s, p),
+      [p.audienceFit?.brought?.hype, p.audienceFit?.brought?.brand].map((n) => Math.round(n ?? 0)),
       Object.values(productMoney(s, p)).map(weekMoney), productTrend(s, p).word,
       s.projects.some((j) => j.kind === 'update' && j.productId === p.id), s.unlocks?.marketing,
       // What each responder's row says moves with their job, which the outage itself does not record.

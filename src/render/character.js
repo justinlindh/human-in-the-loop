@@ -483,6 +483,7 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
   });
   const mug = P('mug');
   mug.position.set(0, -0.06, 0.04);
+  if (look.mug) mug.traverse((o) => { if (o.isMesh && o.material === mat('mug')) o.material = mat(look.mug); });
   const mugParent = arms[1].wrist;
   const cup = new THREE.Mesh(CUP_GEO, mat('paper_sheet'));
   cup.position.copy(mug.position);

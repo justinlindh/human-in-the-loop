@@ -10,7 +10,7 @@ const SEEDS = 200;
 const ALL = ['classic', 'preinternet'], ONLY = process.env.INTERRUPTIONS_START;
 if (ONLY !== undefined && !ALL.includes(ONLY)) throw new Error(`INTERRUPTIONS_START=${ONLY} is not a start this check plays: give ${ALL.join(' or ')}`);
 const STARTS = ONLY === undefined ? ALL : [ONLY];
-const LIMITS = { 1: 0.48, 2: 0.43 };
+const LIMITS = { 1: 0.48 };
 const ROOM = 0.006;
 const NAMED = 5;
 

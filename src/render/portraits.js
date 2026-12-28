@@ -71,7 +71,7 @@ export function fitAcross(c, camera) {
     .addScaledVector(new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), -mid * metres);
 }
 
-export function createPortraits({ ready, lowQuality = () => false, wardrobe = () => null }) {
+export function createPortraits({ ready, lowQuality = () => false, wardrobe = () => null, dressed = (person) => person }) {
   let gl = null;
   let compiled = false;
   let scene, camera, probe;
@@ -182,6 +182,7 @@ export function createPortraits({ ready, lowQuality = () => false, wardrobe = ()
 
   function portrait(person, { size = 64 } = {}) {
     if (!person) return null;
+    person = dressed(person);
     const px = bucketFor(Math.round(size * Math.min(2, devicePixelRatio || 1)));
     const era = wardrobe();
     const k = `${keyOf(person, px)}|${era ?? ''}`;
@@ -196,7 +197,7 @@ export function createPortraits({ ready, lowQuality = () => false, wardrobe = ()
     const el = document.createElement('canvas');
     el.width = el.height = px;
     el.style.width = el.style.height = `${size}px`;
-    const entry = { el, ctx: el.getContext('2d'), person: { ...person }, px, char: null, dead: false };
+    const entry = { el, ctx: el.getContext('2d'), person: { ...dressed(person) }, px, char: null, dead: false };
     // Low quality keeps a single live portrait and redraws it at half rate.
     if (live.size >= (lowQuality() ? 1 : MAX_LIVE)) {
       // Over the cap: a static image drawn once it exists.
@@ -288,7 +289,7 @@ export function createPortraits({ ready, lowQuality = () => false, wardrobe = ()
   // the head itself: hat or hair to chin, then a band of shoulder below.
   function caricature(person, px = 256) {
     if (!ready() || !init()) return null;
-    const c = build({ ...person, mood: 'ok' }, true);
+    const c = build({ ...dressed(person), mood: 'ok' }, true);
     c.setAnim('celebrate');
     c.update(0.25);
     c.root.updateMatrixWorld(true);

@@ -7,7 +7,7 @@ import { fullSize, salesForce, totalMrr } from './products.js';
 import { generateStaff } from './staff.js';
 import { assignSeats, deskCapacity } from './office.js';
 import { emitChat } from './chat.js';
-import { CATEGORIES } from '../data/categories.js';
+import { categoryPrice } from './pace.js';
 import { ANGLES } from '../data/angles.js';
 import { FOR_SALE, ACQUIRED_LINES } from '../data/forsale.js';
 
@@ -83,9 +83,8 @@ export function acquireCompany(ctx, targetId) {
   if (deskCapacity(state) - state.staff.length < t.staff) return { ok: false, reason: 'No desks for their team' };
   state.cash -= t.price;
   state.market.forSale = state.market.forSale.filter((c) => c.id !== t.id);
-  const cat = CATEGORIES[t.categoryId];
   const mrr = t.arr / 12;
-  const customers = Math.max(1, Math.round(mrr / cat.price));
+  const customers = Math.max(1, Math.round(mrr / categoryPrice(t.categoryId)));
   const angles = Object.values(ANGLES).filter((a) => a.id !== 'boxed' && (!a.ai || eraAtLeast(state, a.era)));
   const angle = pick(rng, angles.filter((a) => !a.ai)).id;
   const product = {
