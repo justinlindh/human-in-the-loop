@@ -5,7 +5,8 @@
 //   setGame(id)          the game being played, by its seed.
 //   beforeMove()         an office move is about to start: null, or { wait, back }, the seconds the new
 //                        office should hold off for the camera, and whether that comes from the far side.
-//   move()               the new office and its furniture are in place: films it, or drops it at once.
+//   move(theirs)         the new office and its furniture are in place: films it, or drops it at once.
+//                        theirs: the ids of the desks somebody has, who will be sitting there.
 //   step(dt, playDt)     true while a swoop draws the frame, with `camera`.
 //   spotlight(s)         the spotlight on show, marked holds: true while a swoop films it: the game
 //                        clock stops for all of it.
@@ -35,6 +36,7 @@ const HANDS_OFF_MS = 4000;   // the player steered the camera this recently: lea
 const SEEN_S = 1;            // a swoop that ran this long counts as seen
 const TALL = 0.9;           // metres: something this high beside the desks hides them from a low camera
 const HAIR = 0.33, HEAD_CLEAR = 0.5;   // a head with its hair, metres; radians off the middle of the picture
+const SITS_Y = 1;            // metres up: the middle of the head of somebody at a desk
 const BESIDE = 1.6, IN_FRONT = 0.12;   // a head nearer the lens than this fills the picture, metres; one this near the line, radians, is in the way
 const ROUND = 6;             // metres round a desk whose furniture can hide a goodbye there
 const PILLAR = 0.45;         // metres from the middle of a pillar that a clear line keeps
@@ -130,7 +132,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     moving = free() && rules.want('office_move');
     return moving ? { wait: MOVE.fall, back: Math.cos(rig.yaw) < 0 } : null;
   }
-  function move() {
+  function move(theirs = new Set()) {
     if (!moving) return false;
     const office = getOffice(), { L, columns } = office.current, { gy, street } = getSurroundings().exterior();
     const placed = [...office.placed.values()];
@@ -143,7 +145,9 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     const tall = items.filter((e) => !e.desk && box.setFromObject(e.obj).max.y - box.min.y > TALL);
     const inside = apart(items.map((e) => e.target), 0.7), pillars = apart(columns ?? [], 0.9);
     const ok = (p) => pillars(p) && inside(p), sees = apart([...tall.map((e) => e.target), ...(columns ?? [])], 0.75);
-    const keys = clearest((fly) => moveShot({ hw: L.W / 2 + 0.2, hd: L.D / 2 + 0.2, gy, street, focus: { x: mid('x'), z: mid('z') }, yaw: rig.yaw, ok, sees, fly }), sight());
+    const heads = [...office.placed].filter(([id, e]) => theirs.has(id) && e.desk?.seat).map(([, e]) => e.desk.seat);
+    const nearest = (p) => Math.min(...heads.map((q) => Math.hypot(q.x - p[0], SITS_Y - p[1], q.z - p[2])));
+    const keys = clearest((fly) => moveShot({ hw: L.W / 2 + 0.2, hd: L.D / 2 + 0.2, gy, street, focus: { x: mid('x'), z: mid('z') }, yaw: rig.yaw, ok, sees, nearest, fly }), sight());
     if (!keys) { moving = false; office.dropNow(); return false; }
     getSurroundings().holdTraffic(MOVE.fall);
     return swoop.play('office_move', keys, { beats: [{ t: MOVE.land, amp: THUMP }] });
