@@ -2,8 +2,9 @@
 // records come from visible DOM surfaces, never from event delivery counts.
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { glMode, holdRenderLock, launchChromium } from './lib/gl.js';
 import { waitForBoot } from './lib/boot.js';
 import { parseSize } from './tools/drive.mjs';
@@ -71,6 +72,10 @@ export function installObservation() {
     },
     present(events, state, ui) {
       // Preserve batching for grouping (era/unlocks and growth).
+      if (P.demands) for (const e of events) {
+        (P.eventLog ??= []).push({ ...e, week: state?.week, by: e.__paceOrigin ?? 'game', __paceOrigin: undefined, lines: undefined, card: undefined });
+        if (e.type === 'launch' || e.type === 'unlock') P.attention = true;
+      }
       const before = P.origin;
       P.origin = events.every(e => e.__paceOrigin === 'player') ? 'player' : 'game';
       try { ui?.handleEvents(events, state); } finally { P.origin = before; }
@@ -153,6 +158,37 @@ export function readPresentations() {
   for (const el of document.querySelectorAll('.yprompt:not(.done)')) add(el, 'yak-prompt', el.dataset.prompt, { chatId: el.closest('.msg')?.dataset.id });
   for (const el of document.querySelectorAll('.advitem')) add(el, 'advisor-prompt', el.dataset.adviceKey);
   for (const el of document.querySelectorAll('[data-need-key^="office-move-"]')) add(el, 'office-prompt', el.dataset.needKey);
+  if (!P.demands) return rows;
+  // Also the needs list's rows, the signs in the office and the marks over heads.
+  for (const el of document.querySelectorAll('[data-need-key]:not([data-need-key^="office-move-"])')) add(el, 'need', el.dataset.needKey);
+  for (const el of document.querySelectorAll('.hitl-lbl')) add(el, /hitl-say/.test(el.className) ? 'bubble' : 'sign', `${own(el)}:${el.textContent.trim()}`, { group: el.className.replace(/hitl-lbl|hitl-tone-|tone-|mood-/g, '').trim() });
+  for (const el of document.querySelectorAll('.hud-menu .hud-item.hud-new')) add(el, 'new-mark', el.textContent.trim());
+  for (const el of document.querySelectorAll('.hud-yakkey .hud-badge, .hud-yakunread')) add(el, 'unread', 'yak');
+  // A staged moment that holds the clock.
+  const spot = window.__HITL.clock?.spotlight;
+  if (spot) rows.push({ kind: 'moment', id: spot.key, group: spot.kind, text: String(spot.kind), words: 0, actionable: false, actions: [], origin: 'game' });
+  // The marks on the Products list and page: the way a product is heading and what is wrong with it.
+  const Y = P.products, st = window.__HITL.state;
+  if (Y) for (const p of Y.liveOnes(st)) {
+    const trend = Y.productTrend(st, p).word;
+    for (const word of [...(trend === 'Falling' ? [trend] : []), ...Y.productProblems(st, p)]) {
+      rows.push({ kind: 'product-sign', id: `${p.id}:${word}`, group: word, who: p.id, text: word, words: 0, actionable: false, actions: [], origin: 'game' });
+    }
+  }
+  const E = P.emotes, scene = window.__hitlRender?.scene;
+  if (E && scene) {
+    const kindOf = new Map(E.EMOTES.map(k => [E.emoteMaterial(k), k]));
+    scene.traverse((o) => {
+      if (!o.isSprite || !kindOf.has(o.material)) return;
+      for (let p = o; p; p = p.parent) if (!p.visible) return;
+      // The mark hangs on its person's own group, which also holds the parts that carry their id.
+      let who;
+      o.parent?.traverse((c) => { who ??= c.userData?.staffId; });
+      const emote = kindOf.get(o.material);
+      // One sprite showing one mark is one record for as long as it shows.
+      rows.push({ kind: 'mark', id: `${own(o)}:${emote}`, group: emote, who, text: emote, words: 0, actionable: false, actions: [], origin: 'game' });
+    });
+  }
   return rows;
 }
 
@@ -194,6 +230,27 @@ export function collectPresentations() {
   P.quiet = open.length ? 0 : (P.quiet ?? 0) + (ran ? dt : 0);
   P.longestQuiet = Math.max(P.longestQuiet ?? 0, P.quiet);
   const next = new Map(), fresh = [];
+  const company = () => {
+    const staff = s.staff ?? [], live = (s.products ?? []).filter((p) => !p.killed);
+    const mean = (f) => staff.length ? Math.round(staff.reduce((n, p) => n + f(p), 0) / staff.length * 100) / 100 : null;
+    return { cash: Math.round(s.cash), people: staff.length, products: live.length, strain: mean((p) => p.strain ?? 0),
+      meaning: mean((p) => p.meaning ?? 0), customers: Math.round(live.reduce((n, p) => n + (p.customers ?? 0), 0)), officeStage: s.officeStage };
+  };
+  // What a surface is about: the event or type it is, and whom it concerns.
+  const about = (row) => {
+    if (row.kind === 'decision') { const d = s.pendingDecision ?? {}; return { group: d.eventId, who: d.subjectId ?? d.staffId ?? d.productId }; }
+    if (row.kind === 'mail') { const m = (s.mail ?? []).find((x) => x.id === row.id); return { group: m && `${m.category ?? ''}/${m.kind ?? ''}`, who: m?.subjectId ?? m?.from }; }
+    if (row.kind === 'yak-prompt') { const p = (s.chatPrompts ?? []).find((x) => x.id === row.id); return { group: p?.kind, who: p?.subjectId ?? p?.fromId }; }
+    if (row.kind === 'need' || row.kind === 'office-prompt') {
+      const [group, who] = String(row.id).split(':');
+      // A shared row is keyed by a count; who is on it comes from the list the row is left under.
+      const on = (P.needs?.needRows(s) ?? []).find((r) => r.key === row.id)?.leave?.map((k) => k.split(':')[1]).filter(Boolean);
+      return { group: group === 'upkeep' && who ? 'upkeep short' : group, who: on?.length ? on.join(',') : who };
+    }
+    // A line or a sign names whom it is about.
+    const named = [...(s.staff ?? []), ...(s.products ?? [])].filter((x) => String(row.text ?? '').includes(String(x.name).split(' ')[0])).map((x) => x.id);
+    return named.length ? { who: named.join(',') } : {};
+  };
   // A letter that needs an answer is an ask the moment it lands (the mail button shows it), whether or
   // not the inbox is open.
   P.mailSeen ??= new Set();
@@ -206,7 +263,8 @@ export function collectPresentations() {
   for (const row of P.read()) {
     const key = `${row.kind}:${row.id}`;
     const prev = P.active.get(key);
-    const record = prev ?? { ...context, ...row, sequence: ++P.serial, transition: 'shown' };
+    const known = P.demands && !prev ? about(row) : {};
+    const record = prev ?? { ...context, ...row, ...known, ...(P.demands ? { group: known.group ?? row.group, who: known.who ?? row.who, company: company() } : {}), sequence: ++P.serial, transition: 'shown' };
     next.set(key, { ...record, actionable: row.actionable, actions: row.actions, opportunity: row.opportunity });
     if (!prev) fresh.push(record);
     else if (prev.actionable !== row.actionable) fresh.push({ ...record, ...row, ...context, transition: 'updated' });
@@ -233,7 +291,39 @@ export function collectPresentations() {
     if (p && p.resolved && p.resolved.choice == null) (P.expired ??= []).push({ key, t, week: s.week });
   }
   P.lastOpen = openKeys;
-  return { ...context, held: P.held ?? 0, heldBy: P.heldBy ?? {}, task: P.task ?? null, missed: P.missed ?? [], expired: P.expired ?? [], asks: P.asks, openMax: P.openMax, longestQuiet: P.longestQuiet ?? 0, fresh, gameOver: s.gameOver, active: [...next.values()] };
+  const extra = [];
+  if (P.demands) {
+    if (P.sampledWeek !== s.week) {
+      P.sampledWeek = s.week;
+      const live = (s.products ?? []).filter((p) => !p.killed);
+      extra.push({ type: 'week', ...context, company: { ...company(), mrr: Math.round(live.reduce((n, p) => n + (p.mrr ?? 0), 0)) },
+        names: Object.fromEntries([...(s.staff ?? []), ...(s.products ?? [])].map((x) => [x.id, x.name])),
+        staff: (s.staff ?? []).map((p) => ({ id: p.id, mood: p.mood, strain: Math.round(p.strain ?? 0), meaning: Math.round(p.meaning ?? 0), job: p.assignment?.type ?? null, seniority: p.seniority, salary: p.salary })),
+        products: live.map((p) => ({ id: p.id, health: Math.round(p.health ?? 0), customers: Math.round(p.customers ?? 0), mrr: Math.round(p.mrr ?? 0) })) });
+    }
+    // The questions waiting, the chat questions and the letters: what joined and what left, since some leave with no event.
+    const waiting = new Map([
+      ...(s.asks ?? []).map((a) => [`ask:${a.id}`, a]),
+      ...(s.chatPrompts ?? []).filter((p) => !p.resolved).map((p) => [`prompt:${p.id}`, p]),
+      ...(s.mail ?? []).filter((m) => m.options?.length && !m.resolved && !m.archived).map((m) => [`mail:${m.id}`, { id: m.id, kind: m.kind, category: m.category, subjectId: m.subjectId, expiresWeek: m.expiresWeek }]),
+      ...(s.pendingDecision ? [[`decision:${P.decisionN}`, s.pendingDecision]] : []),
+    ]);
+    const before = P.waiting ?? new Map();
+    const added = [...waiting].filter(([k]) => !before.has(k)), removed = [...before].filter(([k]) => !waiting.has(k));
+    for (const [key, v] of added) extra.push({ type: 'asked', t, week: s.week, key, ask: JSON.parse(JSON.stringify(v)) });
+    for (const [key] of removed) extra.push({ type: 'closed', t, week: s.week, key });
+    P.waiting = waiting;
+    // The whole game every 4 weeks and at each new question, so a later study can play a moment both ways.
+    const asked = added.some(([k]) => !k.startsWith('ask:'));
+    if (asked || s.week >= (P.nextState ?? 0)) {
+      if (s.week >= (P.nextState ?? 0)) P.nextState = s.week + 4;
+      extra.push({ type: 'state', week: s.week, actions: P.actionN ?? 0, state: JSON.stringify(s) });
+    }
+    for (const a of window.__paceActions?.splice(0) ?? []) extra.push({ type: 'action', n: (P.actionN = (P.actionN ?? 0) + 1), t, ...a });
+    for (const e of P.eventLog?.splice(0) ?? []) extra.push({ type: 'event', t, event: e });
+    for (const p of P.presses?.splice(0) ?? []) extra.push({ type: 'press', ...p });
+  }
+  return { ...context, extra, held: P.held ?? 0, heldBy: P.heldBy ?? {}, task: P.task ?? null, missed: P.missed ?? [], expired: P.expired ?? [], asks: P.asks, openMax: P.openMax, longestQuiet: P.longestQuiet ?? 0, fresh, gameOver: s.gameOver, active: [...next.values()] };
 }
 
 // The paused share of wall time and the answerable series: asks ({ kind, run }, in order), the gaps
@@ -271,7 +361,11 @@ export async function installPlayer(o) {
   const due = (key, secs) => { if (!P.due.has(key)) P.due.set(key, now() + secs); return now() >= P.due.get(key); };
   const on = { onEvents: (events) => { P.tag(events, 'player'); H.emit(events); } };
   const shown = (el) => !!el?.isConnected && el.checkVisibility();
-  const click = (el) => { if (!shown(el) || el.disabled) return false; P.player(() => el.click()); return true; };
+  const click = (el) => {
+    if (!shown(el) || el.disabled) return false;
+    if (P.demands) (P.presses ??= []).push({ t: now(), week: H.state.week, on: `${el.className} ${el.textContent.trim().slice(0, 60)}`, task: P.task?.kind ?? null });
+    P.player(() => el.click()); return true;
+  };
   const closePanel = () => click(document.querySelector('.panel-head button.x'))
     || P.player(() => dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })));
   const ui = window.__uiSurfaces;
@@ -372,7 +466,18 @@ export async function installPlayer(o) {
         if (click(staff)) { P.task = { kind: 'menu', until: t + P.owed }; P.owed = 0; }
       } else if (P.task?.kind === 'menu' && t >= P.task.until) { closePanel(); P.task = null; }
     }
-    if (!P.task && !H.state.pendingDecision && !shown(letterCard) && !window.__HITL_UI.isBusy() && P.lastTurn !== H.state.week && performance.now() - P.weekAt >= 2000) {
+    // With --sessions the player manages every few weeks, and sooner after a launch, an unlock, a question or
+    // cash falling below zero; without it, every week.
+    const sooner = o.sessions && (P.attention || (P.asks?.length ?? 0) !== (P.asksAtTurn ?? 0) || (H.state.cash < 0 && !P.wasBroke));
+    const due_ = !o.sessions || H.state.week >= (P.nextSession ?? 0) || sooner;
+    if (due_ && !P.task && !H.state.pendingDecision && !shown(letterCard) && !window.__HITL_UI.isBusy() && P.lastTurn !== H.state.week && performance.now() - P.weekAt >= 2000) {
+      if (o.sessions) {
+        // Its own seeded draw, so the game's random numbers are left alone.
+        P.draw = ((P.draw ?? o.seed * 2654435761) * 1664525 + 1013904223) % 4294967296;
+        const [a, b] = o.sessions;
+        P.nextSession = H.state.week + a + Math.floor(P.draw / 4294967296 * (b - a + 1));
+        P.attention = false; P.asksAtTurn = P.asks?.length ?? 0; P.wasBroke = H.state.cash < 0;
+      }
       turn(); P.lastTurn = H.state.week;
     }
   };
@@ -417,6 +522,8 @@ export async function runBrowserPacing(args) {
   };
   const choose = nonNegative('choose', 4), menuSeconds = flat ? 0 : nonNegative('menu-seconds', 10);
   if (menuSeconds >= 60) throw new Error('pace: --menu-seconds is per running minute, so under 60');
+  const sessions = args.sessions === undefined ? null : String(args.sessions).split('-').map(Number);
+  if (sessions && !(sessions.length === 2 && sessions.every((n) => Number.isInteger(n) && n > 0) && sessions[0] <= sessions[1])) throw new Error('pace: --sessions needs weeks, like 3-6');
   if (args.era !== undefined && args.load !== undefined) throw new Error('pace: --era and --load are exclusive');
   if (args.era === true || args.load === true) throw new Error(`pace: --${args.era === true ? 'era' : 'load'} needs a value`);
   const { ERA_STARTS } = await import('../src/data/era-modes.js');
@@ -436,7 +543,23 @@ export async function runBrowserPacing(args) {
   const missing = missingHooks();
   if (missing.length) throw new Error(missing.join('\n'));
   const mode = glMode(); holdRenderLock(mode);
-  const server = await createServer({ server: { port: 0 }, logLevel: 'error' });
+  // With --demands, every action on the game being played is noted: the server wraps the sim's dispatch.
+  const actionLog = {
+    name: 'pace-actions', enforce: 'pre',
+    transform(code, id) {
+      if (!args.demands || !id.split('?')[0].endsWith('/src/sim/actions.js')) return null;
+      const from = 'export function dispatch(state, action) {';
+      if (!code.includes(from)) throw new Error('pace: src/sim/actions.js has no dispatch to note actions from');
+      return `${code.replace(from, 'function dispatchNoted(state, action) {')}
+export function dispatch(state, action) {
+  const r = dispatchNoted(state, action);
+  if (globalThis.__HITL?.state === state) (globalThis.__paceActions ??= []).push({ week: state.week, action, ok: r.ok });
+  return r;
+}
+`;
+    },
+  };
+  const server = await createServer({ server: { port: 0 }, logLevel: 'error', plugins: [actionLog] });
   let browser;
   try {
     await server.listen();
@@ -465,14 +588,37 @@ export async function runBrowserPacing(args) {
       return { week: H.state.week, era: H.state.era?.id };
     }, { seed, era: args.era ?? null, saved });
     if (start.error) throw new Error(`pace: ${start.error}`);
-    await page.evaluate(installPlayer, { bot, speed, reader: readPresentations.toString(), dwell: dwellSeconds.toString(), wpm, choose, flat, menuSeconds, peopleWord: MENU_KEYS.staff });
+    // --demands: also read needs rows, marks and signs, and append every record to log.jsonl as it happens.
+    const demands = !!args.demands;
+    if (demands) {
+      await page.evaluate(async () => {
+        const P = window.__pace;
+        P.demands = true;
+        P.emotes = await import('/src/render/emotes.js');
+        P.needs = await import('/src/ui/hud/model.js');
+        P.products = await import('/src/ui/panels/yourProducts.js');
+      });
+      mkdirSync(`${out}/states`, { recursive: true });
+      writeFileSync(`${out}/log.jsonl`, JSON.stringify({ type: 'run', seed, bot, era: start.era, speed, wpm, choose, menuSeconds, sessions, size }) + '\n');
+    }
+    await page.evaluate(installPlayer, { bot, speed, reader: readPresentations.toString(), dwell: dwellSeconds.toString(), wpm, choose, flat, menuSeconds, peopleWord: MENU_KEYS.staff, sessions, seed });
     const records = [], samples = [];
     let result, lastProgress = -1;
     while (true) {
       result = await page.evaluate(collectPresentations);
       records.push(...result.fresh);
+      if (demands) {
+        const extra = result.extra.map((l) => {
+          if (l.type !== 'state') return l;
+          const file = `states/w${String(l.week).padStart(5, '0')}-a${l.actions}.json.gz`;
+          writeFileSync(`${out}/${file}`, gzipSync(l.state));
+          return { ...l, state: undefined, file };
+        });
+        const lines = [...extra, ...result.fresh.map(r => ({ type: 'seen', ...r, at: result.t }))];
+        if (lines.length) appendFileSync(`${out}/log.jsonl`, lines.map(l => JSON.stringify(l) + '\n').join(''));
+      }
       const sampleStart = (sampleMinute - 1) * 60;
-      if (result.t >= sampleStart && result.t < sampleStart + 60 && (result.fresh.length || !samples.length)) {
+      if (!demands && result.t >= sampleStart && result.t < sampleStart + 60 && (result.fresh.length || !samples.length)) {
         const name = `sample-${result.t.toFixed(3).padStart(8, '0')}.png`;
         await page.screenshot({ path: `${out}/${name}` });
         samples.push({ t: result.t, file: name, sequences: result.active.map(r => r.sequence), shown: result.fresh.filter(r => r.transition === 'shown').map(r => r.sequence) });

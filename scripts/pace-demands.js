@@ -1,0 +1,177 @@
+#!/usr/bin/env node
+// Tables from the raw logs of `pace.js --browser --demands`: what came to the player, each kind on its own
+// line, by company size. Reads only; the logs stay as they are.
+//   node scripts/pace-demands.js <log.jsonl>... [--top 40] [--timeline <log.jsonl>]
+import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+
+// A surface gone for less than this and back is the same occurrence (a menu covered it, or it was redrawn).
+const REDRAW_SECONDS = 20;
+const AFTER_WEEKS = 8;
+
+export const HOW = {
+  decision: 'stops', card: 'stops', tutorial: 'stops', panel: 'stops',
+  need: 'list', 'office-prompt': 'list', mail: 'list', 'yak-prompt': 'list', 'advisor-prompt': 'list',
+  toast: 'passes', confirmation: 'passes', yak: 'passes', unread: 'passes', 'new-mark': 'passes', mark: 'office', sign: 'office', bubble: 'office',
+  moment: 'stops', 'product-sign': 'product list',
+};
+// Rows that gather several people or things under one count are one row growing, whoever is on it.
+const SHARED = ['strain', 'burnout', 'coasting', 'deskless', 'idle', 'proj', 'upkeep', 'upkeep short'];
+// A mark over a head comes again every few seconds while the mood lasts: one person in one mood is counted once.
+const POPS_SECONDS = 60;
+// The fewest presses the interface needs to answer one, where it asks for an answer.
+const PRESSES = { decision: '1 (2 on a company card)', card: '1', tutorial: '1', 'yak-prompt': '1', mail: '4 (inbox, letter, choice, close)' };
+export const PEOPLE_BANDS = [[5, '1-5'], [10, '6-10'], [20, '11-20'], [40, '21-40'], [Infinity, '41+']];
+export const PRODUCT_BANDS = [[0, '0'], [1, '1'], [3, '2-3'], [6, '4-6'], [Infinity, '7+']];
+const band = (bands, n) => bands.find(([max]) => n <= max)[1];
+
+// Words that differ between two of the same kind of line: the company's names and any figures.
+export function template(text, names) {
+  // A news line carries its own heading and button in its text.
+  let out = String(text).replace(/^News|Show me$|Got it$/g, '');
+  // A deal names a customer who is nobody on the company's list.
+  if (/ closed .+ on .+: \+/.test(out)) return 'X closed a deal';
+  if (/ launched!Launch day/.test(out)) return 'launch';
+  for (const n of names) out = out.split(n).join('X');
+  return out.replace(/\$?\d[\d,.]*[KMB%]?/g, 'N').replace(/\s+/g, ' ').trim().slice(0, 70);
+}
+
+export function readLog(file) {
+  return readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+}
+
+// One run's occurrences: what showed, when, for how long, what it was about and the company around it.
+export function occurrences(lines) {
+  const weeks = lines.filter((l) => l.type === 'week');
+  const names = [...new Set(weeks.flatMap((w) => Object.values(w.names ?? {})))]
+    .flatMap((n) => [n, String(n).split(' ')[0]]).filter((n) => n && n.length > 2).sort((a, b) => b.length - a.length);
+  const out = [], last = new Map();
+  for (const l of lines) {
+    if (l.type !== 'seen') continue;
+    // A chat or news line is redrawn as a new element, so its words are its identity.
+    const key = l.kind === 'yak' || l.kind === 'toast' ? `${l.kind}:${l.text}`
+      : l.kind === 'mark' ? `mark:${l.who}:${l.group}`
+      : l.kind === 'need' && SHARED.includes(l.group) ? `need:${l.group}` : `${l.kind}:${l.id}`;
+    const prev = last.get(key);
+    if (l.transition === 'hidden') { if (prev) { prev.goneAt = l.at; if (l.resolution) prev.resolution = l.resolution; } continue; }
+    if (l.transition !== 'shown') continue;
+    if (prev && (prev.goneAt === null || l.at - prev.goneAt < (l.kind === 'mark' ? POPS_SECONDS : REDRAW_SECONDS))) { prev.goneAt = null; prev.pops++; continue; }
+    // A panel the player opened is not something that came to them; a notice answering their own press is kept apart.
+    if (l.kind === 'panel' && l.origin === 'player') continue;
+    const kind = l.kind === 'toast' && l.origin === 'player' ? 'confirmation' : l.kind;
+    const byWords = ['toast', 'panel', 'card', 'tutorial'].includes(l.kind);
+    const group = byWords ? template(l.text, names) : (l.group ?? '').replace(/^hitl-(stat )?/, '');
+    const o = { kind, group, line: group ? `${kind}: ${group}` : kind, how: HOW[kind] ?? 'passes', who: l.who ?? null,
+      t: l.at, week: l.week, goneAt: null, pops: 0, company: l.company, text: l.text };
+    out.push(o);
+    last.set(key, o);
+  }
+  const end = Math.max(0, ...lines.map((l) => l.at ?? l.t ?? 0));
+  return { out, weeks, end };
+}
+
+const median = (xs) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
+const r1 = (n) => (n === null || n === undefined ? '-' : Math.round(n * 10) / 10);
+const pct = (n, of) => (of ? `${Math.round(n / of * 100)}%` : '-');
+
+export function analyse(runs) {
+  const lines = new Map(), seconds = { people: {}, products: {} }, bandCounts = { people: {}, products: {} };
+  let total = 0, weeksPlayed = 0;
+  for (const run of runs) {
+    const { out, weeks, end } = run;
+    total += end;
+    weeksPlayed += weeks.length;
+    weeks.forEach((w, i) => {
+      const dt = (weeks[i + 1]?.t ?? end) - w.t;
+      for (const [dim, bands, n] of [['people', PEOPLE_BANDS, w.company.people], ['products', PRODUCT_BANDS, w.company.products]]) {
+        const b = band(bands, n);
+        seconds[dim][b] = (seconds[dim][b] ?? 0) + dt;
+      }
+    });
+    const prevOfLine = new Map(), streak = {};
+    for (const o of out) {
+      const L = lines.get(o.line) ?? { line: o.line, kind: o.kind, how: o.how, n: 0, since: [], soon: 0, again: 0, same: 0, run: 0, on: [], back: [], stayed: 0, expired: 0, people: {}, products: {}, delta: { cash: [], people: [], strain: [], meaning: [], customers: [] } };
+      lines.set(o.line, L);
+      L.n++;
+      const prev = prevOfLine.get(o.line);
+      if (prev) {
+        L.since.push(o.t - prev.t);
+        L.again++;
+        if (o.t - prev.t <= 600) L.soon++;
+        if (o.who !== null && o.who === prev.who) L.same++;
+        if (prev.goneAt !== null) L.back.push(Math.max(0, o.t - prev.goneAt));
+      }
+      prevOfLine.set(o.line, o);
+      // In a row: nothing else that reaches the player the same way came between.
+      streak[o.how] = streak[o.how]?.line === o.line ? { line: o.line, n: streak[o.how].n + 1 } : { line: o.line, n: 1 };
+      L.run = Math.max(L.run, streak[o.how].n);
+      if (o.goneAt === null) L.stayed++; else L.on.push(o.goneAt - o.t);
+      if (o.resolution && o.resolution.choice == null) L.expired++;
+      if (o.company) {
+        for (const [dim, bands] of [['people', PEOPLE_BANDS], ['products', PRODUCT_BANDS]]) {
+          const b = band(bands, o.company[dim]);
+          L[dim][b] = (L[dim][b] ?? 0) + 1;
+          bandCounts[dim][b] ??= {};
+          bandCounts[dim][b][o.how] = (bandCounts[dim][b][o.how] ?? 0) + 1;
+        }
+        const later = weeks.find((w) => w.week >= o.week + AFTER_WEEKS);
+        if (later) for (const k of Object.keys(L.delta)) L.delta[k].push(later.company[k] - o.company[k]);
+      }
+    }
+  }
+  return { lines: [...lines.values()].sort((a, b) => b.n - a.n), seconds, bandCounts, total, weeksPlayed };
+}
+
+export function report(runs, { top = 40 } = {}) {
+  const A = analyse(runs);
+  const hours = A.total / 3600, years = A.weeksPlayed / 52;
+  const table = (head, rows) => [`| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${r.join(' | ')} |`)].join('\n');
+  const asks = (L) => L.how === 'stops' || L.how === 'list';
+  const shown = [...A.lines.filter(asks).slice(0, top), ...A.lines.filter((L) => !asks(L)).slice(0, top)];
+  const often = (rows) => table(['kind', 'seen', 'per hour', 'per game year', 'shows', 'presses', 's on screen', 'min since last', 'back within 10 min', 'longest run', 'same one again'],
+    rows.map((L) => [L.line.replace(/\|/g, '/'), L.n, r1(L.n / hours), r1(L.n / years), L.how, PRESSES[L.kind] ?? '-', r1(median(L.on)),
+      r1(median(L.since) === null ? null : median(L.since) / 60), pct(L.soon, L.again), L.run, L.who === 0 ? '-' : pct(L.same, L.again)]));
+  const kinds = new Map();
+  for (const L of A.lines) kinds.set(L.kind, { how: L.how, n: (kinds.get(L.kind)?.n ?? 0) + L.n });
+  const byKind = table(['kind', 'shows', 'seen', 'per hour', 'per game year'],
+    [...kinds].sort((a, b) => b[1].n - a[1].n).map(([k, v]) => [k, v.how, v.n, r1(v.n / hours), r1(v.n / years)]));
+  const after = table(['kind', 'left on screen at the end', 'ran out unanswered', 'min gone before back', 'cash', 'people', 'strain', 'meaning', 'customers'],
+    shown.filter(asks).map((L) => [L.line.replace(/\|/g, '/'), L.stayed, L.expired, r1(median(L.back) === null ? null : median(L.back) / 60),
+      ...['cash', 'people', 'strain', 'meaning', 'customers'].map((k) => (median(L.delta[k]) === null ? '-' : Math.round(median(L.delta[k]) * 100) / 100))]));
+  const growth = (dim, bands) => {
+    const names = bands.map(([, n]) => n).filter((b) => A.seconds[dim][b]);
+    const per = (n, b) => r1((n ?? 0) / (A.seconds[dim][b] / 3600));
+    return table([dim, ...names], [
+      ['hours measured', ...names.map((b) => r1(A.seconds[dim][b] / 3600))],
+      ...['stops', 'list', 'passes', 'office'].map((how) => [`all that ${how === 'office' ? 'show in the office' : how === 'list' ? 'sit in a list' : how === 'stops' ? 'stop the game' : 'pass by'}, per hour`, ...names.map((b) => per(A.bandCounts[dim][b]?.[how], b))]),
+      ...shown.map((L) => [L.line.replace(/\|/g, '/'), ...names.map((b) => per(L[dim][b], b))]),
+    ]);
+  };
+  return [`${runs.length} games, ${r1(hours)} hours of play, ${r1(years)} game years, ${A.lines.length} kinds seen.`, '',
+    '## By kind', '', byKind, '', '## What asks something of you (stops the game or sits in a list)', '', often(shown.filter(asks)), '',
+    '## What passes by or only shows', '', often(shown.filter((L) => !asks(L))), '', '## By employees (per hour of play)', '', growth('people', PEOPLE_BANDS), '',
+    '## By products (per hour of play)', '', growth('products', PRODUCT_BANDS), '',
+    `## Afterwards (median change ${AFTER_WEEKS} weeks after it showed)`, '', after].join('\n');
+}
+
+// Everything that asked for the player, minute by minute.
+export function timeline(run) {
+  const by = new Map();
+  for (const o of run.out) if (o.how === 'stops' || o.how === 'list') {
+    const m = Math.floor(o.t / 60);
+    by.set(m, [...(by.get(m) ?? []), o.line]);
+  }
+  return [...by].sort((a, b) => a[0] - b[0]).map(([m, xs]) => `${m}: ${xs.join(' · ')}`).join('\n');
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  const args = process.argv.slice(2), files = [];
+  let top = 40, line = null;
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--top') top = Number(args[++i]);
+    else if (args[i] === '--timeline') line = args[++i];
+    else files.push(args[i]);
+  }
+  if (!files.length && !line) { console.error('usage: pace-demands.js <log.jsonl>... [--top 40] [--timeline <log.jsonl>]'); process.exit(2); }
+  console.log(line ? timeline(occurrences(readLog(line))) : report(files.map((f) => occurrences(readLog(f))), { top }));
+}

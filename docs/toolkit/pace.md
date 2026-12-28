@@ -42,6 +42,19 @@ Panel coverage includes management and advisor dialogs, the automatic incident c
 
 The decision policy uses the existing bot's `botDecide`: after reading a visible decision it can resolve a chain of follow-up decisions in the same turn. Follow-ups that never reach the UI are not presentations. The browser player does not voluntarily browse management panels or switch Yak channels, so its panel and actionable-Yak rates depend on that viewing policy.
 
+## What a game asks of the player
+
+`--browser --demands` also reads the needs list's rows, the marks over heads, the signs and speech in the office, staged moments, the signs on products, new-marks and the unread badge. It appends to `log.jsonl` as it goes: every surface shown and hidden with the company's figures, every sim event, every action on the game with its week, every press, every question, chat question and letter that opened or closed, and each week's staff and product figures. `states/` holds the whole game, gzipped, every 4 weeks and at each new question, for playing a moment both ways. It takes no sample screenshots.
+
+`--sessions 3-6` has the player manage every 3 to 6 weeks, and sooner after a launch, an unlock, a question or cash falling below zero, instead of two seconds after every week. The three players: careful is `--bot sensible --sessions 3-6`; thorough is `--bot balanced`; slower is `--bot follower --sessions 3-6 --wpm 150 --choose 8` (that reading speed is an assumption).
+
+```bash
+node scripts/pace-demands.js <log.jsonl>... [--top 40]   # tables: by kind, what asks, what passes, by employees and products, afterwards
+node scripts/pace-demands.js --timeline <log.jsonl>      # everything that asked, minute by minute
+```
+
+A surface gone under 20 s and back counts once; a person's mark under one mood counts once a minute; a shared needs row counts as one row growing. The player's own panels are left out, and notices answering its own presses are `confirmation`. A simulated player never presses "Leave it", never looks away, and answers from its bot's rules.
+
 ## Modeled mode
 
 Reports `spotlight.count`, `skipped`, `byKind`, and `addedSeconds`/`addedMinutes` in JSON, plus a summary line. These are presentation estimates from the render lane's `src/render/spotlight-kinds.js`, not browser measurements: travel, absent actors, manual skips and player camera input are not simulated. Only spotlight time outside decisions and menus counts as added time. At 4x scenes are counted as skipped. `--no-spotlights` removes modelled holds for comparison; `--weeks 1040 --seed 1 --speed 1` models a full run.
