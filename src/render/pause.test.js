@@ -53,6 +53,13 @@ function play(mock) {
     for (let i = 0; i < 20; i++) frame();
   }
 
+  // The title screen, with a paused company behind it: main.js stops the renderer and says that nobody is playing.
+  R.setSpeed(0); R.setPaused(true); R.setPlaying(false); frame();
+  out.title = changes(30, outside); out.titleInside = changes(30, inside);
+  R.setPlaying(true); frame();
+  out.playingAgain = changes(30, outside);
+  R.setSpeed(1); R.setPaused(false); for (let i = 0; i < 5; i++) frame();
+
   out.props = changes(30, inside);
   R.setSpeed(0); for (let i = 0; i < 40; i++) frame();
   out.propsStopped = changes(75, inside);
@@ -102,6 +109,12 @@ describe('a paused game', () => {
     it('stops the smoke, the fire and the lamps inside', () => {
       expect(got[mock].props).toBeGreaterThan(3);
       expect(got[mock].propsStopped).toBe(0);
+    });
+
+    it('keeps the world outside going behind the title, and only that', () => {
+      expect(got[mock].title).toBeGreaterThan(3);
+      expect(got[mock].titleInside).toBe(0);
+      expect(got[mock].playingAgain).toBe(0);
     });
 
     it('still turns the view and changes the light', () => {

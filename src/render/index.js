@@ -308,6 +308,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   let washT = 0;   // seconds the red takeover has been up
   let speedZero = false;
   let menuPaused = false;
+  let playing = true;
   let menuOpen = false;
   let firstSync = true;
 
@@ -493,6 +494,9 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     // Speed 0 or a menu pause freezes the diorama (camera and build mode keep working).
     setSpeed(k) { speedZero = k === 0; if (k > 0) staff?.setSpeed(k); },
     setPaused(on) { menuPaused = !!on; },
+    // Whether a game is being played. Behind the title and while founding a company the office holds still, as when
+    // paused, but the world outside goes on.
+    setPlaying(on) { playing = !!on; },
     // The player has a panel or dialog open, whether or not it stops the clock.
     setMenuOpen(on) { menuOpen = !!on; },
     get paused() { return speedZero || menuPaused; },
@@ -677,7 +681,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       nocT += simDt;
       paintNoc(office?.current?.dyn.noc?.look, !!noc?.alert && !screens.nocAllClear, nocT, q === 'low');
       surroundings?.setViewYaw(rig.yaw, inside);
-      surroundings?.update(simDt, lighting.env);
+      surroundings?.update(playing ? simDt : dt, lighting.env);
       screens.setWindowView(surroundings?.windowView ?? null);
       // In first person and in a swoop nobody is hidden behind a column the way the overhead view hides
       // them (a swoop stops clear of columns), and a faded one reads as a ghost: all solid, but for any
