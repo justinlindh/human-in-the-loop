@@ -103,7 +103,7 @@ run "main-guard: abc1234 PASS in 5s" 0 --bogus
 {
   echo 'source "'"$HERE"'/tools/step-ledger.sh"; ledger_init'
   grep -E '^(record|now|bal_running)\(\)' "$HERE/ci-local.sh"
-  for f in reused_step step pstep pjoin; do sed -n "/^$f() {/,/^}/p" "$HERE/ci-local.sh"; done
+  for f in reused_step only_skip step pstep pjoin; do sed -n "/^$f() {/,/^}/p" "$HERE/ci-local.sh"; done
   cat <<'SH'
 timing_log() { :; }; timing_child_cpu() { echo 0; }; note() { :; }; load1() { echo 0; }; CI_INFRA_RETRY_WAIT=0
 machine_why() { grep -q 'no space left' "$2" && echo "out of disk"; }
@@ -122,6 +122,7 @@ step alpha work alpha
 pstep gamma work gamma
 pjoin "$(now)" >/dev/null
 step beta work beta
+for i in "${!NAMES[@]}"; do echo "${NAMES[$i]}=${RESULTS[$i]}"; done >"$T/results"
 rm -rf "$LOGS"
 red=""; for i in "${!NAMES[@]}"; do [[ "${RESULTS[$i]}" != FAIL && "${RESULTS[$i]}" != error:* ]] || red+="${red:+,}${NAMES[$i]}"; done
 [ -z "$red" ] && { echo "main-guard: abc1234 PASS in 1s"; exit 0; }
@@ -177,6 +178,16 @@ commit skipped; : >"$tmp/fail-beta"; suite; rm "$tmp/fail-beta"
 : >"$tmp/skip-beta"; resume; rc=$?
 [ $rc -eq 1 ] && ! published && told 'not passed since: beta' || fail "a failed step that then only skipped itself has not passed: $rc $(cat "$tmp/out")"
 rm "$tmp/skip-beta"
+
+# A step that only printed why it skipped itself says so, never pass, and --resume runs it again.
+commit says-skipped; : >"$tmp/skip-beta"; : >"$tmp/skip-gamma"; : >"$tmp/fail-alpha"; suite
+for step in beta gamma; do
+  grep -qx "$step=skipped: nothing it reads changed" "$tmp/results" || fail "a skipped $step is not a pass: $(cat "$tmp/results")"
+done
+rm "$tmp/fail-alpha"; resume; rc=$?
+[ $rc -eq 0 ] && [ "$(ran)" = "alpha beta gamma" ] && grep -qx 'alpha=pass' "$tmp/results" \
+  || fail "--resume runs a skipped step again: $rc ran=[$(ran)] $(cat "$tmp/results")"
+rm "$tmp/skip-beta" "$tmp/skip-gamma"
 
 # A run cut off during a step voids the pass an earlier run recorded for it.
 commit cut; suite; : >"$tmp/hang-beta"
@@ -312,11 +323,12 @@ judged redfull full 1; judged redfull exits 0; judged redfull balance 0; judged 
 judged band exits 1; grep -q "Error: preinternet balanced: 0 of 400 games against Classic's 196: outside its band" "$tmp/out" || fail "a rate outside its band is red: $(cat "$tmp/out")"
 judged nocounts exits 75; grep -q 'NOT JUDGED' "$tmp/out" || fail "games that are not all there are not judged: $(cat "$tmp/out")"
 judged pass exits 0
-for p in "for balanced, costs" "for sensible, is absorbed" "^(?!.*(for balanced, costs|for sensible, is absorbed))"; do
+for p in "dot-com handoff, for balanced" "dot-com handoff, for sensible" "^(?!.*(dot-com handoff, for balanced|dot-com handoff, for sensible))"; do
   grep -qF "preinternet-runway.full.test.js -t '$p'" "$tmp/remote" || fail "the runway file plays in three parts by name: $p"
 done
 # A renamed test falls to the third part, so the two named ones must still be names in the file.
-grep -q "'balanced', 'costs" "$HERE/../tests/sim/preinternet-runway.full.test.js" && grep -q "'sensible', 'is absorbed" "$HERE/../tests/sim/preinternet-runway.full.test.js" \
+runway_test="$HERE/../tests/sim/preinternet-runway.full.test.js"
+grep -qF "('the dot-com handoff, for %s, " "$runway_test" && grep -qF "['balanced', '" "$runway_test" && grep -qF "['sensible', '" "$runway_test" \
   || fail "the runway handoff tests are no longer named as release-remote.sh splits them"
 for s in classic preinternet; do
   grep -qF "INTERRUPTIONS_START=$s npx vitest run tests/sim/interruptions.full.test.js ;;" "$tmp/remote" || fail "the interruption check plays $s in a shard of its own"

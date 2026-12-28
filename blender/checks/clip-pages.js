@@ -256,6 +256,8 @@ export const OWN_PAGES = {
   'ambition-hq': { mock: 'hq', rig: false, fn: ambitionPage, prefix: 'hq:' },
   'ambition-heart': { mock: 'floor', rig: true, fn: ambitionPage, arg: { id: 'craft' } },
   'ambition-heart-hq': { mock: 'hq', rig: false, fn: ambitionPage, arg: { id: 'craft' }, prefix: 'hq:' },
+  'ambition-light': { mock: 'floor', rig: true, fn: ambitionPage, arg: { id: 'trust' } },
+  'ambition-light-hq': { mock: 'hq', rig: false, fn: ambitionPage, arg: { id: 'trust' }, prefix: 'hq:' },
   'ambition-tree': { mock: 'floor', rig: true, fn: treePage, prefix: 'tree:' },
   'ambition-tree-hq': { mock: 'hq', rig: false, fn: treePage, prefix: 'tree-hq:' },
   'cart-garage': { mock: 'garage', rig: false, fn: cartPage, prefix: 'garage:' },

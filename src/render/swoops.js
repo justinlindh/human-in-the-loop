@@ -25,8 +25,8 @@
 // busy(closing, cardWaits): with cardWaits an open question doesn't count, since its card waits for the shot.
 
 import * as THREE from 'three';
-import { createSwoop, setSwoopAsk, stretches, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, y2kShot, offLine, endShot, rocketShot, heartShot, treeShot, MOVE, SMASH, GOODBYE, RESTS_S, ALARM, ENDING, Y2K } from './swoop.js';
-import { ROCKET_SHOT as ROCKET, HEART_SHOT as HEART, TREE_SHOT as TREE } from './ambition-beats.js';
+import { createSwoop, setSwoopAsk, stretches, moveShot, smashShot, launchShot, againShot, goodbyeShot, alarmShot, y2kShot, offLine, endShot, rocketShot, heartShot, trustShot, treeShot, MOVE, SMASH, GOODBYE, RESTS_S, ALARM, ENDING, Y2K } from './swoop.js';
+import { ROCKET_SHOT as ROCKET, HEART_SHOT as HEART, TRUST_SHOT as TRUST, TREE_SHOT as TREE } from './ambition-beats.js';
 import { createSwoopRules } from './swoop-rules.js';
 import { showMarks } from './emotes.js';
 import { solidTester } from './solid-hits.js';
@@ -54,6 +54,7 @@ const STRIP = { x: 0.84, z: 0.66 };   // where the rocket's cable starts, from i
 // home takes, and its shot, from { at, yaw, flip, layout, ok, fly }.
 const CLOSING = {
   craft: { times: HEART, shot: heartShot },
+  trust: { times: TRUST, shot: trustShot },
   growth: {
     times: ROCKET,
     shot: ({ at, ...o }) => {
@@ -314,7 +315,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // else's are. launch_again is a later launch's. For a goodbye it is { mark, lens, rests }: which of
   // `marks` they stop at to look back, where the camera stands, and the extra seconds it stays on what
   // they leave behind (`thing`, a point); its heads are models or points. For the
-  // printer it is { lens }, where the camera stands.
+  // printer it is { lens }, where the camera stands; `watchers` is where those who carried it will stand.
   // A training scene, a career path and a legend bring their own shot (`keys`); the last two ask as a
   // menu closes, which doesn't hold them off; with `plan` they, and a goodbye, only ask whether the
   // camera is free, the last seconds of 1999 whether it may come seconds later, and with `ended` they say
@@ -322,12 +323,12 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // the player turned the view. 'sight' is for finding a spot the camera will see (`without`: past that
   // piece of furniture), and 'filming' is whether some other moment has the camera. The closing scene of an
   // ambition (`id`) asks with `plan` whether it may be filmed at all, and with a `layout` too, how well that one
-  // can be: { well, keys }, well from 1 to 3, the best, or null for not at all; `strict` asks for a way that
+  // can be: { well, keys }, well from 1 to 3.5, the best, or null for not at all; `strict` asks for a way that
   // doesn't pass through a pillar either. `at` is where the piece stands: { group, x, z, yaw }. It hands the
   // keys back when it starts, and they are flown if the way is still clear.
   // For the first of the worst incidents it is { who }: which of `stars` it films. 'why' is what keeps the
   // camera from a shot `of` a kind before any place is tried, or null.
-  setSwoopAsk((kind, { id, c, bat, hits = [], seat, screen, head, facing, heads = [], marks = [], thing = null, stars = [], clock, rotY, row, plan = false, strict = false, keys: given, ended = false, at = null, yaw = 0, flip = 1, layout, without = null, of = null } = {}) => {
+  setSwoopAsk((kind, { id, c, bat, watchers = [], hits = [], seat, screen, head, facing, heads = [], marks = [], thing = null, stars = [], clock, rotY, row, plan = false, strict = false, keys: given, ended = false, at = null, yaw = 0, flip = 1, layout, without = null, of = null } = {}) => {
     if (kind === 'sight') return sight(null, true, without);
     if (kind === 'filming') return swoop.active && swoop.kind !== 'training';
     if (kind === 'why') return taken(...HOW(of)) ?? rules.why(of);
@@ -340,10 +341,15 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
       if (plan && !layout) return true;
       // The piece is what it looks at, so it is only in the way of the flight.
       const clear = sight(), past = sight(null, true, at.group), ok = remember((p, q) => past(p, q, -0.25));
-      const film = (fly) => scene.shot({ at, yaw, flip, layout, ok, fly });
+      // Outside a back wall the panelling that stays when the wall is cut away covers people's legs in the last
+      // picture: from in front of it where that is as tidy.
+      const { L } = getOffice().current, before = (p) => p[0] > -L.W / 2 && p[2] > -L.D / 2, clean = (s) => s.keys.slice(-3).every((k) => before(k.pos));
+      const film = (fly, may = ok) => scene.shot({ at, yaw, flip, layout, ok: may, fly });
       if (plan) {
-        const s = strict ? film(flight(clear)) : clearest(film, clear);
-        return s && { well: 1 + s.tidy, keys: s.keys };
+        const best = (may) => (strict ? film(flight(clear), may) : clearest((fly) => film(fly, may), clear));
+        let s = best(ok);
+        if (s && !clean(s)) { const inner = best((p, q) => before(p) && ok(p, q)); if (inner?.tidy >= s.tidy) s = inner; }
+        return s && { well: 1 + s.tidy + (clean(s) ? 0.5 : 0), keys: s.keys };
       }
       const kept = given && flight(clear)(given, 0, scene.times.settle);
       if (kept) way = 'clear';
@@ -402,7 +408,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     }
     if (kind !== 'printer_jam' || !rules.want(kind)) return null;
     const floor = (c.y ?? 0) + 0.12, ok = remember(smashSight({ c, bat }));
-    const keys = clearest((fly) => smashShot({ c, bat, yaw: rig.yaw, ok, fly }), sight(), floor);
+    const keys = clearest((fly) => smashShot({ c, bat, watchers, yaw: rig.yaw, aspect: swoop.camera.aspect, ok, fly }), sight(), floor);
     return swoop.play(kind, keys, { beats: hits.map((t) => ({ t, amp: BLOW })), floor }) ? { lens: keys.find((k) => k.t === SMASH.in + SMASH.hold).pos } : null;
   });
 

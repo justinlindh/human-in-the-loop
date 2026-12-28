@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { wideView } from './wide-view.js';
-import { ROCKET_SHOT as ROCKET, HEART_SHOT as HEART, HEART_SPOTS, TREE_SHOT as TREE } from './ambition-beats.js';
+import { ROCKET_SHOT as ROCKET, HEART_SHOT as HEART, HEART_SPOTS, TRUST_SHOT as TRUST, TREE_SHOT as TREE } from './ambition-beats.js';
 
 // The swoop: for a few big moments the camera leaves the overhead view, flies in close and low, and
 // comes back to exactly the view the player had. This is the camera and its shots; swoops.js decides
@@ -370,9 +370,11 @@ export function moveShot({ hw, hd, gy, street, focus, yaw = PI / 4, ok = () => t
 // straight way there isn't clear.
 export const SMASH = { over: 0.35, in: 0.78, hold: 3.72, seconds: 5.4 };
 const SIDE_ON = 1.7;   // radians: the furthest round from facing them the camera stands
-// c is the printer, bat where the one with the bat stands, yaw the overhead view's; ok(pos) says
-// whether the camera fits there and sees them.
-export function smashShot({ c, bat, yaw, ok = () => true, fly = () => true }) {
+const SMASH_FOV = 54, NEAR = 1.5, FURTHEST = 3;   // degrees; metres from the printer: where it stands with room at the sides, and the furthest back
+const PRINTER_R = 0.6, SWING_R = 0.5, WATCHER_R = 0.35;   // metres: how far the printer and whoever swings reach from their middles; the room those who watch leave the view of them
+// c is the printer, bat where the one with the bat stands, watchers where the others will stand, yaw the
+// overhead view's, aspect the window's shape; ok(pos) says whether the camera fits there and sees them.
+export function smashShot({ c, bat, yaw, watchers = [], aspect = 16 / 9, ok = () => true, fly = () => true }) {
   const ux = bat.x - c.x, uz = bat.z - c.z, ul = hypot(ux, uz) || 1;
   const away = atan2(-ux / ul, -uz / ul);
   let turn = yaw - away;
@@ -381,13 +383,40 @@ export function smashShot({ c, bat, yaw, ok = () => true, fly = () => true }) {
   // Toward the overhead view's side, but never behind whoever has the bat: their back would hide it all.
   turn = side * Math.min(Math.abs(turn), SIDE_ON);
   const look = [c.x + (ux / ul) * 0.42, 0.78, c.z + (uz / ul) * 0.42];
-  // Side on to the swing if there is room, so the printer doesn't stand in front of whoever has the bat.
-  for (const R of [1.5, 1.3]) for (const k of [0.95, 1.1, 0.8, 1.25, 0.65, 0.45]) {
-    const a = away + turn * k;
+  const wide = Math.atan(lensHalf(SMASH_FOV, aspect) * aspect);
+  // Where to look from pos to have the printer and whoever swings in the picture from side to side:
+  // at `look`, or else halfway between their outer edges. fits: whether the lens is wide enough, as it
+  // is in any window that isn't narrow.
+  const aim = (pos) => {
+    if (aspect >= SHOT_ASPECT) return { look, fits: true };
+    const dx = look[0] - pos[0], dz = look[2] - pos[2], l = hypot(dx, dz);
+    const edges = [[c, PRINTER_R], [bat, SWING_R]].flatMap(([p, r]) => {
+      const x = p.x - pos[0], z = p.z - pos[2], off = atan2(x * dz - z * dx, x * dx + z * dz), reach = Math.asin(Math.min(1, r / hypot(x, z)));
+      return [off - reach, off + reach];
+    });
+    const lo = Math.min(...edges), hi = Math.max(...edges);
+    if (lo >= -wide && hi <= wide) return { look, fits: true };
+    const w = atan2(dx, dz) + (lo + hi) / 2;
+    return { look: [pos[0] + sin(w) * l, look[1], pos[2] + cos(w) * l], fits: hi - lo <= 2 * wide };
+  };
+  const stands = (round, R) => {
+    const a = away + round, way = Math.sign(round) || 1;
     const at = (da, r, y) => [c.x + sin(a + da) * r, y, c.z + cos(a + da) * r];
-    const from = at(-0.12 * side, R * 1.12, 0.14), to = at(0.16 * side, R * 0.95, 0.18);
-    if (!ok(from) || !ok(to)) continue;
-    const first = { t: SMASH.in, pos: from, look, fov: 54 }, last = { t: SMASH.in + SMASH.hold, pos: to, look, fov: 54 }, home = { t: SMASH.seconds, overhead: true };
+    return [at(-0.12 * way, R * 1.12, 0.14), at(0.16 * way, R * 0.95, 0.18)];
+  };
+  // From further back, those who watch can come between the camera and the two of them.
+  const hides = (pos) => watchers.some((w) => [c, bat].some((p) => offLine(w, { x: pos[0], z: pos[2] }, p) < WATCHER_R));
+  // Side on to the swing if there is room, so the printer doesn't stand in front of whoever has the bat.
+  // In a narrow window it first tries as far back as the two of them need, more toward their face, where
+  // they need less, and on the other side of the swing (below 0) when those who watch stand on this one.
+  const tries = [NEAR, 1.3].flatMap((R) => [0.95, 1.1, 0.8, 1.25, 0.65, 0.45].map((k) => [turn * k, R]));
+  if (aspect < SHOT_ASPECT) tries.unshift(...[0.65, 0.8, -0.65, -0.8, 0.95, -0.95, 1.1, 1.25].map((k) => [side * SIDE_ON * k, null]));
+  for (const [round, near] of tries) {
+    let R = near ?? NEAR;
+    while (near == null && R < FURTHEST && !stands(round, R).every((p) => aim(p).fits)) R += 0.1;
+    const [from, to] = stands(round, R);
+    if (!ok(from) || !ok(to) || (R > NEAR && (hides(from) || hides(to)))) continue;
+    const first = { t: SMASH.in, pos: from, look: aim(from).look, fov: SMASH_FOV }, last = { t: SMASH.in + SMASH.hold, pos: to, look: aim(to).look, fov: SMASH_FOV }, home = { t: SMASH.seconds, overhead: true };
     const keys = route({ body: [first, last], ins: [[OVERHEAD], [OVERHEAD, above(first, SMASH.in - SMASH.over)]], outs: [[home], [above(last, last.t + SMASH.over), home]], fly });
     if (keys) return keys;
   }
@@ -688,6 +717,41 @@ export function heartShot({ at: c, yaw, flip, ok = () => true, fly = () => true 
       if (n < 0) continue;
       const keys = [...ins[n], ...body, tail];
       if (free(`lift ${own}`, keys, HEART.hops, HEART.stay) && free(`back ${side} ${out}`, keys, HEART.stay, HEART.settle) && free(`all ${own} ${out}`, keys, 0, HEART.settle)) return { keys, tidy };
+    }
+  }
+  return null;
+}
+// The lighthouse: the star beside it, a step back for the way of the beam, close on the back of their head when it
+// has come back to the note, and out to the last picture with the note in their hands.
+const TRUST_LAST = { from: [[4.6, 42], [4, 47], [3.5, 53]], over: [0.35, 0, 0.8, -0.4], eye: 1.45, aim: { side: 0.6, y: 0.85 }, upright: 0.8, across: 1.5, drift: 0.6, low: false };
+export function trustShot({ at: c, yaw, flip = 1, layout: { star }, ok = () => true, fly = () => true }) {
+  const { at, open, free, ends } = closing({ at: c, yaw, flip, ok, fly }), head = at(star.side, star.deep, 0.72), lamp = at(0, 0, 1.7), two = at(star.side * 0.66, star.deep * 0.5, 1), all = at(star.side * 0.3, 0, 0.95);
+  // A window taller than it is wide gets a wider lens, turned to the star, or they are cut off at its edge.
+  const upright = (pos, side, across) => ({ pos, view: (aspect) => (aspect < 1 ? { pos, look: at(side, 0, 0.95), fov: (Math.atan(Math.min(TALLEST, across / aspect)) * 360) / PI } : null) });
+  for (const { tidy, id: out, wide, settle, tail } of ends(TRUST, [lamp, head, ...[-0.2, 0.2].map((s) => at(star.side + s, star.deep + 0.25, 0.45))], TRUST_LAST)) {
+    for (const [deep, y] of [[2.7, 1.05], [2.4, 1.15], [3, 1.1]]) for (const s of [0.9, 0.5, 1.3]) for (const turn of [-46, -34, -56]) {
+      const a = (turn * PI) / 180, near = (far, h) => at(star.side + Math.sin(a) * far, star.deep + Math.cos(a) * far, h);
+      const first = at(s, deep, y), held = at(s - 0.1, deep + 0.1, y), back = at(s - 0.4, deep + 0.7, y + 0.35), on = at(s - 0.3, deep + 0.65, y + 0.3), close = near(1.25, 0.98), stay = near(1.12, 0.94);
+      const chest = at(star.side + 0.08, star.deep, 0.62), proud = at(star.side - 0.15, star.deep + 1.75, 0.95), read = at(star.side - 0.12, star.deep + 1.65, 0.93);
+      if (![first, held, back, on].every((p) => ok(p, head) && ok(p, lamp)) || ![close, stay, proud].every((p) => ok(p, head))) continue;
+      if (tidy > 1 && !(open(first, two, 46) && open(back, all, 50))) continue;
+      const lead = { t: TRUST.in, look: two, fov: 46, ...upright(first, star.side - 0.3, 0.33) };
+      const body = [
+        lead,
+        { t: TRUST.held, look: two, fov: 46, ...upright(held, star.side - 0.3, 0.33) },
+        { t: TRUST.round, look: all, fov: 50, ...upright(back, 0.75, 0.34) },
+        { t: TRUST.follow, look: all, fov: 50, ...upright(on, 0.75, 0.34) },
+        { t: TRUST.close, pos: close, look: head, fov: 38 },
+        { t: TRUST.stay, pos: stay, look: head, fov: 38 },
+        { t: TRUST.proud, pos: proud, look: chest, fov: 38 },
+        { t: TRUST.read, pos: read, look: chest, fov: 38 },
+        wide, settle,
+      ];
+      const ins = [[OVERHEAD], [OVERHEAD, above(lead, TRUST.in - TRUST.over)]], own = `${deep} ${s}`;
+      const n = ins.findIndex((into, i) => free(`in ${i} ${own}`, [...into, ...body], 0, TRUST.follow));
+      if (n < 0) break;
+      const keys = [...ins[n], ...body, tail];
+      if (free(`near ${own} ${turn}`, keys, TRUST.follow, TRUST.stay) && free(`back ${turn} ${out}`, keys, TRUST.stay, TRUST.settle) && free(`all ${own} ${turn} ${out}`, keys, 0, TRUST.settle)) return { keys, tidy };
     }
   }
   return null;

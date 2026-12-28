@@ -47,7 +47,7 @@ export function whereAt(t, home) {
   const { step, there, hop, bump, hop2, near, come, hold, click, back, cheer } = BEATS;
   const off = ease((t - back) / (cheer - back - 0.1)), nearer = SPOTS.leanIn * ease((t - click + GOES_IN + 0.05) / GOES_IN) * (1 - down(t));
   const star = mix(home.star, SPOTS.star, ease((t - step) / (there - step)) - off);
-  star.side -= nearer + 0.14 * arc(t, hop, bump) + 0.07 * arc(t, hop2, near);
+  star.side -= nearer + 0.12 * arc(t, hop, bump) + 0.07 * arc(t, hop2, near);
   const helper = mix(home.prop, SPOTS.helper, ease((t - come) / (hold - come - 0.05)) - off);
   helper.side -= nearer;
   return { star, helper };

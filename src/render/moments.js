@@ -880,11 +880,12 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
   // column between a standing person there (legs, chest, head) and the camera.
   const ray = new THREE.Raycaster(), rayFrom = new THREE.Vector3();
   // With `body`, the whole standing body: shoulders and head too, and both sides of it.
+  // Without `legs`, a desk may hide them from the waist down.
   // `covered`: a coverTest already made, for many places in one search.
-  function inView(at, { body = false, turn = 0, walls = false, covered = coverTest({ turn, walls }) } = {}) {
-    if (covered) for (const y of body ? [0.25, 0.5, 0.85, 1.1] : [0.25, 0.5, 0.85]) for (const a of body ? [-0.13, 0, 0.13] : [0]) if (covered(at, a, y)) return false;
-    if (covered && body && personInFront(at, getYaw() + turn)) return false;
-    return !columnInFront(at, getYaw() + turn);
+  function inView(at, { body = false, legs = true, turn = 0, walls = false, covered = coverTest({ turn, walls }) } = {}) {
+    if (columnInFront(at, getYaw() + turn) || (covered && body && personInFront(at, getYaw() + turn))) return false;
+    if (covered) for (const y of [...(legs ? [0.25, 0.5] : []), 0.85, ...(body ? [1.1] : [])]) for (const a of body ? [-0.13, 0, 0.13] : [0]) if (covered(at, a, y)) return false;
+    return true;
   }
   // Whether something hides a point from the camera: `across` metres to the camera's right of `at`, at
   // height `y`. Null while there is no camera to ask. Good for as long as nothing moves.
@@ -1961,6 +1962,8 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     if (pm.phase === 'gather') {
       if (pm.people.every((r) => !r.path.length) || pm.t > 12) {
         pm.phase = 'lift'; pm.t = 0;
+        // Whoever is still on the way walks the rest as part of the lift, not along their old path.
+        for (const r of pm.people) r.path = [];
         pm.liftFrom = pm.people.map((r) => ({ x: r.pos.x, z: r.pos.z }));
         // Each steps onto their grip over at least LIFT_STEP_S, and slowly enough that the step's top
         // speed (1.5 times its average, since it eases in and out) is their walking speed.
@@ -1994,7 +1997,7 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     const t = pm.cue;
     if (bat && t >= SWOOP_AT && pm.swingSpot && !pm.swooped) {
       pm.swooped = true;
-      pm.lens = askSwoop('printer_jam', { c: pm.aim ?? pm.end, bat: pm.swingSpot, hits: CUE.hits.map((h) => h - t) })?.lens ?? null;
+      pm.lens = askSwoop('printer_jam', { c: pm.aim ?? pm.end, bat: pm.swingSpot, watchers: [0, 1].map((i) => stepBack(pm, i, WATCH_S)), hits: CUE.hits.map((h) => h - t) })?.lens ?? null;
     }
     if (pm.phase === 'carry') {
       pm.s = Math.min(pm.len, pm.s + pm.speed * dt);
@@ -2326,5 +2329,5 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     const needs = ['clear', 'chairClear', 'bagClear', 'apart'];
     return find([...needs, 'bendClear', 'shortWalk']) ?? find([...needs, 'shortWalk']) ?? find(needs);
   }
-  return { growthSpot, wavingSpot, inView, cardHold, hour: y2k.hour, get y2k() { return y2k.debug; }, get testDeskId() { return visitor?.test?.stuckT > 0 ? visitor.desk?.id ?? null : null; }, get guests() { return guests; }, update, releaseLetters, reset, decided, staging, extras, kinds: KINDS, get visitorState() { return visitor; }, get printerState() { return printer; }, get printer() { return printer && { phase: printer.phase, cue: +printer.cue.toFixed(2), s: +printer.s.toFixed(2), len: +printer.len.toFixed(2), hit: printer.hit, ids: printer.people.map((r) => r.id), at: printer.people.map((r) => [+r.pos.x.toFixed(2), +r.pos.y.toFixed(2), +r.pos.z.toFixed(2)]) }; }, get hammer() { return hammer && { id: hammer.r.id, phase: hammer.phase, watchers: hammer.watchers.map((r) => r.id), path: hammer.r.path.length, temp: hammer.r.temp && { anim: hammer.r.temp.anim, t: +hammer.r.temp.t.toFixed(2), moment: hammer.r.temp.moment } }; }, set full(on) { full = !!on; }, get active() { return [...recs.values()].filter((r) => stagedAs(r.temp)).map((r) => [r.id, stagedAs(r.temp)]); } };
+  return { growthSpot, wavingSpot, inView, coverTest, cardHold, hour: y2k.hour, get y2k() { return y2k.debug; }, get testDeskId() { return visitor?.test?.stuckT > 0 ? visitor.desk?.id ?? null : null; }, get guests() { return guests; }, update, releaseLetters, reset, decided, staging, extras, kinds: KINDS, get visitorState() { return visitor; }, get printerState() { return printer; }, get printer() { return printer && { phase: printer.phase, cue: +printer.cue.toFixed(2), s: +printer.s.toFixed(2), len: +printer.len.toFixed(2), hit: printer.hit, ids: printer.people.map((r) => r.id), at: printer.people.map((r) => [+r.pos.x.toFixed(2), +r.pos.y.toFixed(2), +r.pos.z.toFixed(2)]) }; }, get hammer() { return hammer && { id: hammer.r.id, phase: hammer.phase, watchers: hammer.watchers.map((r) => r.id), path: hammer.r.path.length, temp: hammer.r.temp && { anim: hammer.r.temp.anim, t: +hammer.r.temp.t.toFixed(2), moment: hammer.r.temp.moment } }; }, set full(on) { full = !!on; }, get active() { return [...recs.values()].filter((r) => stagedAs(r.temp)).map((r) => [r.id, stagedAs(r.temp)]); } };
 }
