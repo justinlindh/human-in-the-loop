@@ -273,7 +273,7 @@ if [ "${CI_BOT:-}" = 1 ] && [ "${CI_FULL:-}" != 1 ]; then
   bot_rc=0; bot_deps="$(node "$SELF/ci-game-deps.mjs" --root "$PWD" --base "$BASE" 2>"$LOGS/game-deps.log")" || bot_rc=$?
   case $bot_rc in
     1) bot=tools; note "Dependency update: no package the game is built with or runs on changes (release tools or Actions only), so test:fast, build, built-boot, lifecycle and soak were skipped." ;;
-    0) bot=game; note "Dependency update: ${bot_deps} reach the game, so test:fast, build, built-boot, lifecycle and soak ran here." ;;
+    0) bot=game; note "Dependency update: it reaches the game (${bot_deps}), so test:fast, build, built-boot, lifecycle and soak ran here." ;;
     *) bot=game; note "Dependency update: could not tell what it reaches ($(head -c 200 "$LOGS/game-deps.log")), so test:fast, build, built-boot, lifecycle and soak ran here." ;;
   esac
 fi
