@@ -11,11 +11,10 @@ import { FIRST_ASKS } from './first-asks.js';
 import { DATED_ASKS } from './dated-asks.js';
 
 // The first user test's choices, with B.pacing.firstTest on and off. {testStuck} is what the stranger got stuck on.
-// doneHint: the hint once the product's work is done and only the question holds the launch.
 const FIRST_TEST_CHOICES = [
-  { label: 'Watch in silence', hint: 'See what goes wrong. About a week to fix it, and better reviews at launch', effects: { userTest: 'watch' }, outcome: '{testStuck} Fixing it takes about a week.' },
+  { label: 'Watch in silence', hint: 'See what goes wrong and fix it', effects: { userTest: 'watch' }, outcome: '{testStuck} Fixing it takes about a week.' },
   { label: 'Explain everything as they go', hint: 'The team feels great. Any problem is still there at launch', effects: { teamMeaning: 3, userTest: 'explain' }, outcome: 'They love it! They loved the explanation, anyway.' },
-  { label: 'Skip it and keep building', hint: 'Launch about a week sooner. Any problem is still there at launch', doneHint: 'Launch right away. Any problem is still there at launch', effects: { userTest: 'skip' }, outcome: 'You will find out what users think at launch. Like everyone does.' },
+  { label: 'Skip it and keep building', hint: 'Any problem is still there at launch', effects: { userTest: 'skip' }, outcome: 'You will find out what users think at launch. Like everyone does.' },
 ];
 const QUIET_TEST_CHOICES = [
   { label: 'Watch in silence', hint: 'It hurts. Everyone learns faster for 8 weeks', effects: { teamMeaning: -1, modifier: { key: 'xp', value: 0.15, weeks: 8, label: 'Lessons from the user test' } }, outcome: 'They look for the save button for four minutes. Nobody breathes. Nobody forgets it.' },
@@ -120,7 +119,7 @@ const list = [
     choices: [
       { label: 'Counter-offer', hint: '+15% salary; they love it', effects: { salaryPct: 15, meaning: 20 }, outcome: '{name} stays. For now.' },
       { label: 'Suggest a sabbatical', hint: 'Needs the Sabbatical Program', requires: 'sabbaticalPolicy', effects: { assign: { type: 'sabbatical' } }, outcome: '{name} is going somewhere with no Wi-Fi.' },
-      { label: 'Accept it gracefully', hint: 'They leave', effects: { resign: true }, outcome: 'Cake in the kitchen at 4. Nobody eats it.' },
+      { label: 'Accept it gracefully', hint: 'You will need someone new for their work', effects: { resign: true }, outcome: 'Cake in the kitchen at 4. Nobody eats it.' },
     ],
   },
   {
@@ -137,7 +136,7 @@ const list = [
     text: '{incumbent} offered {name} a job with a title that has three words and one of them is "Principal".',
     choices: [
       { label: 'Match the offer', hint: '+20% salary; they and the team see loyalty pay', effects: { salaryPct: 20, meaning: 8, teamMeaning: 2 }, outcome: '{name} stays and buys a nicer chair. Word gets around that staying pays.' },
-      { label: 'Wish them well', hint: 'They leave', effects: { resign: 'poached' }, outcome: '{name} leaves for {incumbent}. They will be back in #alumni.' },
+      { label: 'Wish them well', hint: 'You will need someone new for their work', effects: { resign: 'poached' }, outcome: '{name} leaves for {incumbent}. They will be back in #alumni.' },
       { label: 'Make a small counter-offer', hint: '+8% salary', effects: { salaryPct: 8, meaning: 1 }, outcome: '{name} stays, for now. They keep the recruiter\'s number in a drawer, next to the good pens.' },
     ],
   },
@@ -242,7 +241,7 @@ const list = [
     text: 'Same empty desk, same "focusing" status. The plant has given up.',
     choices: [
       { label: 'Have a real conversation', hint: 'Costs a little; they love it', effects: { cash: -1000, meaning: 12 }, outcome: 'It turns out a lot was going on. It usually is.' },
-      { label: 'Let them go', hint: 'They leave', effects: { resign: true }, outcome: 'The desk is cleared. The plant is adopted by support.' },
+      { label: 'Let them go', hint: 'You will need someone new for their work', effects: { resign: true }, outcome: 'The desk is cleared. The plant is adopted by support.' },
     ],
   },
   {
@@ -896,7 +895,7 @@ const list = [
     text: '{rival} is running out of money. {rivalFounder} proposes a merger: their customers, their team, and your name on the door. The bigger they got, the more they want for it.',
     choices: [
       { label: 'Merge', hint: '-{mergePrice}; their customers join your product in that market; {rival} is gone', effects: { rivalMerge: true, rivalFate: 'merged' }, outcome: '{rivalFounder} gets a nice title and a nicer chair. Their customers get your product. Most of them are fine with it.' },
-      { label: 'Let them fall', hint: '{rival} shuts down', effects: { rivalFate: 'dead' }, outcome: 'Their last blog post is titled "What we learned". It is very long.' },
+      { label: 'Let them fall', hint: 'You get none of their customers', effects: { rivalFate: 'dead' }, outcome: 'Their last blog post is titled "What we learned". It is very long.' },
     ],
   },
   // Mid-era beats (raised by the beats system): the agent bill, the rival's mega-round, the floor next

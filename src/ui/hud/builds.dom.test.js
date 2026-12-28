@@ -96,7 +96,7 @@ describe('what is being built', () => {
     builds.update(s, 'phone');
     const notes = () => [...builds.el.querySelectorAll('.hud-bnote')].map((n) => n.textContent);
     expect(notes()).toEqual(['20%']);
-    expect(builds.el.querySelector('.hud-morebuilds').textContent).toBe('+1');
+    expect(builds.el.querySelector('.hud-morebuilds').textContent).toBe('+2');
     s.week += 1;
     s.projects[0].progress = 80;
     builds.update(s, 'phone');
@@ -149,6 +149,54 @@ describe('what is being built', () => {
     builds.update(s, 'phone');
     expect(builds.el.querySelectorAll('.hud-build')).toHaveLength(1);
     expect(opened).toHaveLength(1);
+  });
+
+  const tool = (over = {}) => job({ id: 'r1', kind: 'research', name: 'CI/CD Pipeline', researchId: 'ci_cd', ...over });
+  const shown = (builds, sel) => [...builds.el.querySelectorAll(sel)].map((n) => n.textContent);
+
+  it('gives an internal tool its card, behind a product where there is room for one', () => {
+    const builds = createBuilds({ open: () => {}, watch: () => {} });
+    document.body.append(builds.el);
+    builds.update(game([tool()]), 'phone');
+    expect(shown(builds, '.hud-bname')).toEqual(['CI/CD Pipeline']);
+    expect(shown(builds, '.hud-bkind')).toEqual(['Internal tool']);
+    builds.update(game([tool({ progress: 90 }), job({ progress: 5 })]), 'phone');
+    expect(shown(builds, '.hud-bname')).toEqual(['Inboxer']);
+    expect(builds.el.querySelector('.hud-morebuilds').textContent).toBe('+1');
+  });
+
+  it('says what a finished tool gave and opens Internal tools, and says nothing of a cancelled one', () => {
+    const opened = [];
+    const builds = createBuilds({ open: () => {}, openTools: () => opened.push('tools'), watch: () => {} });
+    document.body.append(builds.el);
+    const s = game([tool({ progress: 95 }), tool({ id: 'r2', name: 'Design System', researchId: 'design_system', progress: 99 })]);
+    builds.update(s, 'desktop');
+    s.week += 1;
+    s.projects = [];
+    s.research.done = ['ci_cd'];
+    builds.update(s, 'desktop');
+    expect(shown(builds, '.hud-bname')).toEqual(['CI/CD Pipeline']);
+    expect(shown(builds, '.hud-btold > :not([hidden])')).toEqual([expect.stringMatching(/^Done: \+10% reliability, products wear out 20% slower/)]);
+    builds.el.querySelector('.hud-build').click();
+    expect(opened).toEqual(['tools']);
+  });
+
+  it('names a migration by its product and says what it runs on when done', () => {
+    const opened = [];
+    const builds = createBuilds({ open: () => {}, openProduct: (id) => opened.push(id), watch: () => {} });
+    document.body.append(builds.el);
+    const s = game([job({ id: 'm1', kind: 'migration', name: 'Mailer migration', productId: 'p1', model: 'chatgbt', progress: 90 })]);
+    s.products = [{ id: 'p1', name: 'Mailer', migrationDueWeek: 30 }];
+    builds.update(s, 'desktop');
+    expect(shown(builds, '.hud-bname')).toEqual(['Mailer']);
+    expect(shown(builds, '.hud-bkind')).toEqual(['Migration']);
+    s.week += 1;
+    s.projects = [];
+    s.products[0].migrationDueWeek = null;
+    builds.update(s, 'desktop');
+    expect(shown(builds, '.hud-btold > :not([hidden])')).toEqual([expect.stringMatching(/^Done: Mailer runs on .+/)]);
+    builds.el.querySelector('.hud-build').click();
+    expect(opened).toEqual(['p1']);
   });
 
   it('never calls the last company\'s project shipped', () => {

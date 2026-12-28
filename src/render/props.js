@@ -11,6 +11,7 @@ import { holdSeconds } from './reading.js';
 import { packOn } from './packs.js';
 import { groundY } from './surroundings.js';
 import { cupSpot } from './tired.js';
+import { EDGE, lettersOn } from './company-sign.js';
 
 // Staged props (contract: Staged props): the open decision's stage prop and the lingering
 // office.props, diffed each sync. New props pop in, gone ones shrink away, on the frame clock.
@@ -204,8 +205,9 @@ export function createProps(office, screens = null, { upAndGone = () => true } =
   function pin(obj) { pinned.set(obj, floorRect(obj)); pushObstacles(); }
   function unpin(obj) { if (pinned.delete(obj)) pushObstacles(); }
 
-  // playDt: running play only (0 while paused or in a menu), which a quiet event's hold counts.
-  function update(dt, playDt = dt) {
+  // playDt: running play only (0 while paused or in a menu), which a quiet event's hold counts. liveDt: for what a
+  // prop does by itself (its smoke, a lamp), which plays on behind the card of the question that staged it.
+  function update(dt, playDt = dt, liveDt = playDt) {
     clock += dt;
     while (gone.length && clock - gone[0].at > 8) gone.shift();
     let ended = false;
@@ -214,7 +216,7 @@ export function createProps(office, screens = null, { upAndGone = () => true } =
     let moved = false, replace = false, bared = false;
     for (const [k, e] of live) {
       e.t += dt;
-      e.obj.userData.tick?.(dt);
+      e.obj.userData.tick?.(liveDt);
       const f = e.obj.userData.follow;
       if (f && !e.gone) {
         const desk = office.placed?.get(f.deskId);
@@ -501,12 +503,13 @@ const invoice = () => canvasTex('invoice', 384, 512, (ctx, W, H) => {
 // The pre-rebrand sign: the company name in its own colour, kept for posterity.
 const oldSign = (state) => {
   const name = String(state?.companyName ?? 'Our Company').slice(0, 24);
-  const col = state?.logoColor ?? P.role_engineer;
+  const col = state?.founding?.logoColor ?? P.role_engineer;
   return canvasTex(`old_sign|${name}|${col}`, 512, 256, (ctx, W, H) => {
     ctx.fillStyle = P.paper; ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(24, 24, W - 48, 150, 20); ctx.fill();
-    const label = name.toUpperCase();
-    text(ctx, label, W / 2, 100, fitPx(ctx, label, 72, W - 48 - 56), P.paper);
+    const label = name.toUpperCase(), px = fitPx(ctx, label, 72, W - 48 - 56), { fill, edge } = lettersOn(col);
+    text(ctx, label, W / 2, 100, px, fill);
+    if (edge) { ctx.strokeStyle = edge; ctx.lineWidth = px * EDGE; ctx.lineJoin = 'round'; ctx.strokeText(label, W / 2, 100); ctx.fillText(label, W / 2, 100); }
     text(ctx, 'the old logo. we miss it.', W / 2, 212, 28, P.ink, 600);
   });
 };

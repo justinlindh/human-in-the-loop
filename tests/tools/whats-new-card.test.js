@@ -56,6 +56,13 @@ describe.skipIf(!MAGICK)('the card built with ImageMagick', () => {
     expect(run('--check', out).status, log.join()).toBe(0);
   }, 60000);
 
+  it('is marked older while the newest day is before the release, and not once that day is there', async () => {
+    const card = async (released) => (await buildCard({ from: site, version: 'v2', released, log: () => {} })).card;
+    expect(await card('2030-01-04')).toMatchObject({ version: 'v2', id: '2030-01-03', older: true });
+    expect(await card('2030-01-03')).not.toHaveProperty('older');
+    expect(await card('')).not.toHaveProperty('older');
+  }, 60000);
+
   it('is not written for an unreachable site, a broken file or one noticeable entry, and the run still succeeds', async () => {
     const one = join(dir, 'one');
     feed(one, [{ date: '2030-02-01', items: [item('Only', { media: [{ kind: 'image', src: join(site, 'media/a.png') }] })] }]);

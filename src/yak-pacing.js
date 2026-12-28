@@ -21,13 +21,25 @@ export function createYakPacer() {
   const answered = new Set();
   // Ids of the player's own posts (shown at once and not important): their replies go before other priority posts.
   const mine = new Set();
+  // The conversation of each line shown from the queue, by line id: when it last showed a line.
+  const begun = new Map();
   const pri = (e) => importantChat(e) || answered.has(e.replyTo);
+  // An ordinary reply to a line the player has seen.
+  const continues = (e) => !pri(e) && begun.has(e.replyTo);
   const omit = (e) => { if (e.id) omitted.set(e.id, now); };
   function reserve(e) {
     const words = String(e.text ?? '').trim().split(/\s+/).filter(Boolean).length;
     free = now + Math.max(B.yakMinGapSeconds, words * B.readSecondsPerWord + B.yakReadingGapSeconds);
-    // A flavour post also keeps the next flavour post back for B.attention.yakGap.
-    if (!pri(e)) quiet = now + B.attention.yakGap;
+    // Every flavour line costs B.attention.yakGap before the next conversation may start. A reply adds its
+    // share to what the lines before it still owe, so finishing conversations means starting fewer.
+    if (!pri(e)) quiet = (continues(e) ? Math.max(quiet, now) + (free - now) : now) + B.attention.yakGap;
+  }
+  function follow(e) {
+    const thread = begun.get(e.replyTo) ?? {};
+    thread.at = now;
+    if (!e.id) return;
+    begun.set(e.id, thread);
+    if (begun.size > MAX_TRACKED_POST_IDS) begun.delete(begun.keys().next().value);
   }
   function prune(state) {
     const parents = new Set();
@@ -45,13 +57,18 @@ export function createYakPacer() {
       const x = pending[i];
       const ended = x.outage !== undefined && state
         && (!state.outage || x.outage !== (state.flags?.outageSeq ?? 0));
-      const stale = now - x.at > B.yakMaxWaitSeconds || gameNow - x.gameAt > B.yakMaxWaitGameSeconds;
+      // A rare line outlasts the gap a long conversation leaves, at any game speed.
+      const stale = x.e.rare ? now - x.at > B.yakMemorySeconds
+        : now - x.at > B.yakMaxWaitSeconds || gameNow - x.gameAt > B.yakMaxWaitGameSeconds;
       // Important posts outlive ordinary ones but still expire in game time, so a fast game can't back
       // them up for minutes. The incident alerts themselves (bot posts in #incidents) never expire, and
       // neither do the awards bot's lines, which can be the only place an award is said.
       const kept = (x.e.channel === 'incidents' && !x.e.fromId) || x.e.from === '@saasies';
       const staleImportant = !kept && gameNow - x.gameAt > B.yakImportantMaxWaitGameSeconds;
-      const expired = pri(x.e) ? staleImportant : stale || omitted.has(x.e.replyTo);
+      // A begun conversation waits for its turn until it has gone cold; a reply still behind its first
+      // line stays as long as that line does.
+      const late = continues(x.e) ? now - begun.get(x.e.replyTo).at > B.yakMemorySeconds : stale && !byId.has(x.e.replyTo);
+      const expired = pri(x.e) ? staleImportant : late || omitted.has(x.e.replyTo);
       if (ended || (!parents.has(x.e.id) && expired)) {
         omit(x.e); pending.splice(i, 1);
       } else i++;
@@ -59,7 +76,7 @@ export function createYakPacer() {
     for (const [id, at] of omitted) if (now - at > B.yakMemorySeconds) omitted.delete(id);
   }
   return {
-    reset() { answered.clear(); mine.clear(); now = 0; gameNow = 0; free = 0; quiet = 0; pending = []; omitted.clear(); },
+    reset() { answered.clear(); mine.clear(); begun.clear(); now = 0; gameNow = 0; free = 0; quiet = 0; pending = []; omitted.clear(); },
     enqueue(events, { urgentIds = new Set(), state, gameTime = gameNow } = {}) {
       const urgent = [];
       for (const e of events) {
@@ -70,7 +87,8 @@ export function createYakPacer() {
           if (!importantChat(e)) remember(mine, e.id);
           continue;
         }
-        if (!pri(e) && pending.filter(x => !pri(x.e)).length >= B.yakPendingLimit) { omit(e); continue; }
+        // The limit is on conversations waiting to start: a reply goes wherever its first line goes.
+        if (!pri(e) && !e.replyTo && !e.rare && pending.filter(x => !pri(x.e) && !x.e.replyTo).length >= B.yakPendingLimit) { omit(e); continue; }
         pending.push({ e, at: now, gameAt: gameTime, outage: state?.flags?.outageChat?.[e.id] });
       }
       return urgent;
@@ -83,9 +101,11 @@ export function createYakPacer() {
       if (now < free || !pending.length) return [];
       let i = pending.findIndex(x => mine.has(x.e.replyTo));
       if (i < 0) i = pending.findIndex(x => pri(x.e));
+      if (i < 0) i = pending.findIndex(x => continues(x.e));
       if (i < 0) {
         if (now < quiet) return [];
-        i = 0;
+        // A rare conversation starts before the others that are waiting.
+        i = Math.max(0, pending.findIndex(x => x.e.rare && !x.e.replyTo));
       }
       // A priority reply still follows its parent when both are waiting, and takes it along without
       // the quiet gap.
@@ -98,6 +118,7 @@ export function createYakPacer() {
       }
       const [{ e }] = pending.splice(i, 1);
       reserve(e);
+      follow(e);
       // A copy flagged priority when it only counts as important for answering an earlier post.
       return [pri(e) && !importantChat(e) ? { ...e, priority: true } : e];
     },

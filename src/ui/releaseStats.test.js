@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { movers, releaseScore, statChanges } from './releaseStats.js';
+import { releaseScore, scoreFell, statChanges } from './releaseStats.js';
 
 const update = {
   score: 7.4, stats: { features: 101, polish: 175.6, reliability: 89, novelty: 40 },
@@ -14,14 +14,16 @@ describe('what an update changed', () => {
     expect(rows.features.way).toBeNull();
     expect(rows.novelty.way).toBeNull();
   });
-  it('names the biggest rise and drop for the note', () => {
-    expect(movers(update).map((m) => m.text)).toEqual(['Polish +40', 'Reliability -51']);
+  it('writes the score before and after, and knows a fall', () => {
     expect(releaseScore(update)).toBe('6.9 \u2192 7.4');
+    expect(scoreFell(update)).toBe(false);
+    expect(scoreFell({ ...update, score: 6.2 })).toBe(true);
+    expect(scoreFell({ ...update, score: 6.88 })).toBe(false);
   });
   it('shows a launch without a change', () => {
     const launch = { score: 8, stats: update.stats, before: null };
     expect(statChanges(launch).every((r) => r.was === null && !r.way && !r.biggest)).toBe(true);
-    expect(movers(launch)).toEqual([]);
+    expect(scoreFell(launch)).toBe(false);
     expect(releaseScore(launch)).toBe('8.0');
   });
 });

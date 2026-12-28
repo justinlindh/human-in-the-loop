@@ -67,5 +67,14 @@ out="$(gates)"; [ "$(grep -c skipped <<<"$out")" -eq 2 ] || fail "a full run who
 CI_FULL=''; full_delta=0; have_delta=0; delta=""
 out="$(gates)"; [ "$(grep -c skipped <<<"$out")" -eq 2 ] || fail "a PR run judges its own change since the merge base: $out"
 
+
+# A dependency update that reaches the game changes no source file and still runs the picture checks.
+mkdir -p blender/checks && touch blender/checks/stage.mjs && echo blender/checks/stage.mjs >>.git/info/exclude
+eval "$(sed -n '/^stage_check() {/,/^}/p' "$HERE/ci-local.sh")"
+pictures() { phone_check; stage_check; }
+out="$(bot=tools pictures)"; [ "$(grep -c skipped <<<"$out")" -eq 2 ] || fail "a release-tool update skips the picture checks: $out"
+out="$(bot=game pictures)"; grep -q 'ran phone check' <<<"$out" && grep -q 'ran stage' <<<"$out" && ! grep -q skipped <<<"$out" \
+  || fail "a game dependency update runs the picture checks: $out"
+
 [ $fails -eq 0 ] && echo "ci-delta: all cases pass"
 exit $fails

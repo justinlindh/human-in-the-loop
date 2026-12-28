@@ -39,7 +39,7 @@ export function resumeFirstTest(state) {
     return;
   }
   startFirstTest(state, builds.reduce((a, b) => (b.progress / b.pointsNeeded > a.progress / a.pointsNeeded ? b : a)));
-  card?.choices.forEach((c, i) => { c.hint = periodText(state, firstTestHint(state, EVENTS[EVENT_ID].choices[i])); });
+  card?.choices.forEach((c, i) => { c.hint = periodText(state, EVENTS[EVENT_ID].choices[i].hint); });
 }
 
 // What the stranger did, for the card's result line.
@@ -70,8 +70,7 @@ export function holdFirstLaunch(state, project) {
   return state.week - state.flags.firstLaunchHeld < B.firstTest.holdWeeks;
 }
 
-// A choice's hint while the test is open: its doneHint once the product's work is done.
-export const firstTestHint = (state, choice) => (choice.doneHint && firstTestDone(state) ? choice.doneHint : choice.hint);
+// Whether the product under test has its work done, so only the question holds its launch.
 export const firstTestDone = (state) => workDone(openTest(state));
 
 // A project that ends before its question was shown takes the question with it.

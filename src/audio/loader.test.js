@@ -29,11 +29,11 @@ describe('delivered files', () => {
 });
 
 describe('sounds loaded up front', () => {
-  it('covers every effect and interface sound but the training ones', () => {
+  it('covers every effect and interface sound but the training and closing scene ones', () => {
     const ids = shortSounds();
     expect(ids).toEqual(expect.arrayContaining(['sfx/fridge_open', 'sfx/fridge_close', 'sfx/cooler_glug', 'sfx/stapler', 'sfx/memo', 'ui/click']));
-    expect(ids.some((id) => id.startsWith('sfx/train_'))).toBe(false);
-    const all = Object.keys(ASSETS.sfx).filter((n) => !n.startsWith('train_')).length + Object.keys(ASSETS.ui).length;
+    expect(ids.some((id) => id.startsWith('sfx/train_') || id.startsWith('sfx/scene_'))).toBe(false);
+    const all = Object.keys(ASSETS.sfx).filter((n) => !n.startsWith('train_') && !n.startsWith('scene_')).length + Object.keys(ASSETS.ui).length;
     expect(ids).toHaveLength(all);
   });
 });

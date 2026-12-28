@@ -5,7 +5,7 @@ import { footprintCells, frontCells } from '../sim/office.js';
 import { crowdMeasure } from './crowd-measure.js';
 import { emoteMaterial } from './emotes.js';
 import { besideHinge } from './fridge.js';
-import { ROCKET_BEATS } from './ambition-beats.js';
+import { HEART_BEATS, ROCKET_BEATS, TREE_BEATS, TRUST_BEATS } from './ambition-beats.js';
 import { solidHits } from './solid-hits.js';
 import { ROUND_S, cupFooting } from './tired.js';
 import { CARD_GAP_S } from './training-beats.js';
@@ -2292,11 +2292,12 @@ export async function runCelebrationChecks(R, S, { dt = 1 / 30 } = {}) {
   promoted.path = null;
   for (let i = 0; i < 180; i++) step();
   // 'farewell' and 'fired' go last: each takes the person leaving out of the state.
-  for (const kind of ['growth', 'company_party', 'deal', 'click', 'ai_interview', 'game', 'farewell', 'fired']) {
+  for (const kind of ['growth', 'company_party', 'deal', 'ambition_step', 'click', 'ai_interview', 'game', 'farewell', 'fired']) {
     // A career path that isn't due a scene of its own (growth-scene.js).
     if (kind === 'growth') promoted.path = 'tech_lead';
     else if (kind === 'game') setupGame(R, S, { seconds: 8, walker: false });
     else if (kind === 'deal') setupDeal(R, S);
+    else if (kind === 'ambition_step') await setupAmbitionStep(R, S, { passer: true });
     else if (kind === 'click') setupClick(R, S);
     else if (kind === 'ai_interview') setupAiInterview(R, S, { settle: 0 });
     else if (kind === 'farewell') setupFired(R, S, { reason: 'moved_on' });
@@ -2308,14 +2309,14 @@ export async function runCelebrationChecks(R, S, { dt = 1 / 30 } = {}) {
       const actors = R.moments.active.filter(([, m]) => m === kind);
       if (actors.length) seen = true;
       // Everyone at a company party gets up at once, from desks side by side and back to back.
-      if (kind === 'company_party' && actors.length) (cast ??= crowdMeasure(R, S, { ids: actors.map(([id]) => id) })).sample(dt);
+      if ((kind === 'company_party' || kind === 'ambition_step') && actors.length) (cast ??= crowdMeasure(R, S, { ids: actors.map(([id]) => id) })).sample(dt);
       if (seen && !actors.length) { ended = true; break; }
       if (i % 3) continue;
       for (const [id] of actors) {
         const root = charOf(R.scene, id), st = R.moments.staging(id), rec = R.perks.peek(id);
         // Seated cheers and the first steps away from a seat may occupy their own chair.
         const leaving = kind === 'fired' || kind === 'farewell';
-        const own = kind === 'company_party' || kind === 'deal' || kind === 'click' || kind === 'game' || leaving || st.role === 'coworker' || st.beat === 'walk' ? new Set([rec.seat]) : new Set();
+        const own = kind === 'company_party' || kind === 'deal' || kind === 'ambition_step' || kind === 'click' || kind === 'game' || leaving || st.role === 'coworker' || st.beat === 'walk' ? new Set([rec.seat]) : new Set();
         // A seated bystander stays in the chair they were in while desks are reassigned round them.
         if (leaving && R.isSeated(id)) own.add(nearestDesk(R, root.position.x, root.position.z));
         // The interview sits at the meeting table, in its chair, until they get up from it.
@@ -2926,6 +2927,57 @@ export function pieceTiles(R) {
   return best ? { x: best.x, y: best.y } : null;
 }
 
+// Whether the player really sees somebody cheer in this frame, arms included: { good, visible, why }. visible: the
+// share of their body with nothing in front of it. A hand counts when it is up, inside the window, and has no
+// furniture and nobody else in front of it.
+export function cheersSeen(R, id) {
+  const root = charOf(R.scene, id), { visible, hands, eyes } = R.probe(id), why = [];
+  if (visible < 0.75) why.push(`body ${visible}`);
+  const ray = new THREE.Raycaster(), solid = [];
+  R.scene.traverseVisible((o) => { if (o.isMesh && !o.userData.pickProxy) solid.push(o); });
+  const own = (o) => { for (let x = o; x; x = x.parent) if (x === root) return true; return false; };
+  const clearly = (m) => m?.visible !== false && !(m?.transparent && m.opacity < 0.5);
+  for (const hand of hands) {
+    const to = new THREE.Vector3(...hand), px = to.clone().project(R.camera);
+    if (to.y < eyes[1] - 0.12) why.push('hand down');
+    if (Math.abs(px.x) > 1 || Math.abs(px.y) > 1) { why.push('hand off screen'); continue; }
+    const from = new THREE.Vector3(px.x, px.y, -1).unproject(R.camera);
+    ray.set(from, to.clone().sub(from).normalize());
+    ray.far = from.distanceTo(to) - 0.02;
+    ray.layers.mask = R.camera.layers.mask;
+    const hit = ray.intersectObjects(solid, false).find((h) => !own(h.object) && clearly(Array.isArray(h.object.material) ? h.object.material[h.face?.materialIndex ?? 0] : h.object.material));
+    if (hit) why.push(`hand behind ${hit.object.name || hit.object.parent?.name || 'something'}`);
+  }
+  return { good: !why.length, visible, why };
+}
+
+// The first or second step of what the company is for (ambition-step.js), as if it had just been reached: its piece
+// stands in the office as that step leaves it, and the nearest cheer. passer: whether somebody is just walking past it.
+export async function setupAmbitionStep(R, S, { id = 'craft', stage = 1, passer = false } = {}) {
+  const { loadModels } = await import('./models.js'), { PIECE, ambitionModels } = await import('./ambition.js');
+  await loadModels(ambitionModels({ ambition: { id } }));
+  if (!S.office.placed.some((p) => p.itemId === PIECE)) {
+    const tiles = pieceTiles(R);
+    if (tiles) S.office.placed = [...S.office.placed, { id: 'ambition', itemId: PIECE, level: 1, rot: 0, ...tiles }];
+  }
+  R.perks.hold = true;
+  S.pendingDecision = null;
+  S.ambition = { id, stage, steps: [], finished: [], paidSteps: [], closing: null };
+  R.sync(S);
+  if (passer) {
+    const at = R.office.current.ambition.group.position, nav = R.office.nav();
+    const beside = Array.from({ length: 12 }, (_, i) => nav.freePoint(at.x + Math.cos(i * Math.PI / 6) * 2, at.z + Math.sin(i * Math.PI / 6) * 2));
+    // The two places beside it with the longest way between them, and somebody who has no chair to be in.
+    const ways = beside.flatMap((a) => beside.map((b) => ({ a, b, far: Math.hypot(a.x - b.x, a.z - b.z), way: nav.path(a, b) }))).filter((w) => w.way?.length && w.far < 6);
+    const { a, b } = ways.sort((p, q) => q.far - p.far)[0];
+    const who = S.staff.find((p) => { const w = R.walkOf(p.id); return w && !w.hidden && !w.temp && !p.remote && p.mood !== 'away' && p.mood !== 'burnout'; }).id;
+    R.standAt(who, a.x, a.z);
+    R.walkTo(who, b.x, b.z);
+    window.__advance(6);
+  }
+  R.handleEvents([{ type: 'ambitionStep', id, step: stage - 1, stage, name: '', paid: 0 }], S);
+}
+
 // The last step of what the company is for (ambition-scene.js), as if it had just been reached, with its piece
 // in the office; close: whether the close camera films it.
 export async function setupAmbition(R, S, { id = 'growth', close = true } = {}) {
@@ -2945,33 +2997,273 @@ export async function setupAmbition(R, S, { id = 'growth', close = true } = {}) 
   R.handleEvents([{ type: 'ambitionDone', id, step: 2, name: '', paid: 0, closing }], S);
 }
 
-// The rocket in each of the four views, with the close camera and without. Nobody in the scene, the agent
-// included, stands in furniture, in the piece or in each other; the star's hand comes down on the button;
-// the rocket goes up and is back on its pad with its lights out; the agent's screen is turned to whoever
-// watches the last picture; the close camera goes through nothing; and once the ending is answered nothing of
-// it is left and the piece is the office's again.
-export async function runAmbitionChecks(R, S, { dt = 1 / 30 } = {}) {
-  const { RISE } = await import('./ambition-rocket.js');
-  const results = [], pos = new THREE.Vector3(), was = new THREE.Vector3(), way = new THREE.Vector3(), cast = new THREE.Raycaster();
+// What a closing scene has of its own to check, by what the company is for. now(): what it measures, for one
+// play. frame(out, { R, scene, d, people }): every frame; `d` is ambition-scene.js's debug. last(out, { R,
+// scene, lens }): in the last picture; lens(p) points from p toward whoever looks at it. row(out): what is
+// reported, and `ok`. bodies(scene): whoever else is in it. together(d): whether the star and their partner
+// hold each other. left: objects that must be gone once the ending is answered.
+const ways = { a: new THREE.Vector3(), b: new THREE.Vector3() };
+const CLOSING_CHECKS = {
+  // The star's hand comes down on the button; the rocket goes up and is back on its pad with its lights out;
+  // the agent's screen is turned to whoever watches the last picture.
+  growth: {
+    now: () => ({ hand: Infinity, high: 0, screen: 180, back: false, dark: false }),
+    bodies: ({ parts: { agent } }) => (agent.scale.x > 0.99 ? [['the agent', agent]] : []),
+    frame(out, { scene, d, people }) {
+      out.high = Math.max(out.high, scene.ship.position.y);
+      if (Math.abs(d.t - ROCKET_BEATS.press) >= 0.1) return;
+      for (const h of people.find((c) => c.role === 'star').hands) out.hand = Math.min(out.hand, scene.button.distanceTo(ways.a.set(h.x, h.y, h.z)));
+    },
+    last(out, { scene, lens }) {
+      const { agent } = scene.parts, to = lens(agent.position), off = Math.atan2(to.x, to.z) - agent.rotation.y, lamps = meshes(scene.ship).filter((m) => m.name === 'ship_light');
+      out.screen = Math.round((Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) * 180) / Math.PI);
+      out.back = scene.ship.position.y < 0.01;
+      out.dark = lamps.length > 0 && lamps.every((m) => m.material.emissiveIntensity === 0);
+    },
+    row: ({ hand, high, screen, back, dark }, { RISE }) => ({
+      ok: hand < 0.09 && Math.abs(high - RISE) < 0.01 && back && dark && screen <= 60,
+      handToButtonM: +hand.toFixed(3), rocketM: +high.toFixed(2), back, dark, screenDeg: screen,
+    }),
+    left: ['ambition_agent', 'ambition_smoke'],
+  },
+  // The pixel stays by the star's hands until it goes in, straight into its gap; the rows go dull and are all
+  // bright again in the last picture, in which the heart is seen from the front.
+  craft: {
+    now: () => ({ held: 0, gap: Infinity, first: null, dull: 1, bright: 0, front: 180, filled: false }),
+    bodies: () => [],
+    together: (d) => d.t >= HEART_BEATS.come && d.t < HEART_BEATS.cheer,
+    rows: (R) => [1, 2, 3, 4, 5].map((n) => { const { r, g, b } = meshes(R.office.current.ambition.parts[`stage3_row${n}`])[0].material.color; return r + g + b; }),
+    frame(out, { R, scene, d, people }) {
+      const rows = this.rows(R), { pixel } = scene;
+      out.first ??= rows;
+      out.dull = Math.min(out.dull, Math.max(...rows.map((v, i) => v / out.first[i])));
+      if (!pixel) return;
+      out.gap = scene.gap.distanceTo(pixel);
+      const { hands } = people.find((c) => c.role === 'star');
+      if (d.t < HEART_BEATS.click - 0.2) out.held = Math.max(out.held, Math.min(...hands.map((h) => pixel.distanceTo(ways.a.set(h.x, h.y, h.z)))));
+    },
+    last(out, { R, scene, lens }) {
+      out.bright = Math.min(...this.rows(R).map((v, i) => v / out.first[i]));
+      const { heart } = R.office.current.ambition.parts, face = heart.getWorldDirection(ways.a), to = lens(heart.getWorldPosition(ways.b)), l = Math.hypot(to.x, to.z) * Math.hypot(face.x, face.z);
+      // Its two sides are alike but for where the gap is.
+      out.front = Math.round((Math.acos(Math.min(1, Math.abs(to.x * face.x + to.z * face.z) / l)) * 180) / Math.PI);
+      out.filled = !scene.pixel;
+    },
+    row: ({ held, gap, dull, bright, front, filled }) => ({
+      ok: held < 0.2 && gap < 0.05 && dull < 0.8 && bright > 0.97 && filled && front <= 50,
+      pixelToHandM: +held.toFixed(3), pixelToGapM: +gap.toFixed(3), rowsDull: +dull.toFixed(2), rowsBright: +bright.toFixed(2), filled, frontDeg: front,
+    }),
+    left: [],
+  },
+  // The room goes dark and is as light as before in the last picture; whoever watches sees the whole note and
+  // its front, on the back of the star's head for as long as the beam rests on it and in both hands at the end.
+  trust: {
+    now: () => ({ first: null, dark: 1, lit: false, found: 1, foundDeg: 0, held: 0, heldDeg: 180, hand: Infinity }),
+    bodies: () => [],
+    lights(R) { const out = []; R.scene.traverse((o) => { if (o.isLight) out.push(o.intensity); }); return out; },
+    // The share of six points on the note that nothing solid stands before, and how far its front is turned away.
+    note(R, note, lens) {
+      const shows = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
+      const solid = meshes(R.scene).filter((o) => o !== note && !o.material?.transparent && shows(o)), ray = new THREE.Raycaster();
+      note.updateWorldMatrix(true, false);
+      let seen = 0;
+      for (const x of [-0.1, 0, 0.1]) for (const y of [-0.08, 0.08]) {
+        const from = note.localToWorld(new THREE.Vector3(x, y, 0.01)), to = lens(from).clone();
+        ray.far = R.swoop.active ? to.length() : 40;
+        ray.set(from, to.normalize());
+        if (!ray.intersectObjects(solid, false).length) seen++;
+      }
+      const to = lens(note.getWorldPosition(new THREE.Vector3())).clone().normalize(), front = new THREE.Vector3(0, 0, 1).transformDirection(note.matrixWorld);
+      return { seen: seen / 6, deg: Math.round((Math.acos(Math.min(1, front.dot(to))) * 180) / Math.PI) };
+    },
+    frame(out, { R, scene, d }) {
+      const lights = this.lights(R), sum = (l) => l.reduce((a, b) => a + b, 0);
+      out.first ??= lights;
+      if (d.t > TRUST_BEATS.dark + 0.1 && d.t < TRUST_BEATS.lamp) out.dark = Math.min(out.dark, sum(lights) / sum(out.first));
+      if (out.frames % 3 || d.t < TRUST_BEATS.back + 0.15 || d.t > TRUST_BEATS.round) return;
+      const cam = R.swoop.active ? R.swoop.camera : null;
+      const { seen, deg } = scene.note ? this.note(R, scene.note, (p) => (cam ? cam.getWorldPosition(new THREE.Vector3()).sub(p) : R.camera.getWorldDirection(new THREE.Vector3()).negate())) : { seen: 0, deg: 180 };
+      out.found = Math.min(out.found, seen); out.foundDeg = Math.max(out.foundDeg, deg);
+    },
+    last(out, { R, scene, lens }) {
+      const now = this.lights(R);
+      out.lit = now.length === out.first.length && now.every((v, i) => Math.abs(v - out.first[i]) < 0.02);
+      if (!scene.note) return;
+      const { seen, deg } = this.note(R, scene.note, lens), at = scene.note.getWorldPosition(ways.a);
+      // From overhead a plant or a lamp of the office may stand before a corner of it.
+      out.held = R.swoop.active || seen < 0.6 ? seen : 1; out.heldDeg = deg;
+      out.hand = Math.max(...R.ambition.cast.find((c) => c.role === 'star').hands.map((h) => at.distanceTo(ways.b.set(h.x, h.y, h.z))));
+    },
+    row: ({ dark, lit, found, foundDeg, held, heldDeg, hand }) => ({
+      ok: dark < 0.6 && lit && found === 1 && foundDeg <= 55 && held === 1 && heldDeg <= 50 && hand < 0.35,
+      dark: +dark.toFixed(2), lit, noteFound: +found.toFixed(2), foundDeg, noteHeld: +held.toFixed(2), heldDeg, noteToHandsM: +hand.toFixed(3),
+    }),
+    left: ['ambition_beam', 'ambition_note'],
+  },
+};
+
+// One play of a closing scene, from the event to the last picture, and what it measured. blocked: a bookcase
+// is put between that picture's camera and the piece while it plays.
+async function playClosing(R, S, { id, close, dt, blocked = false }) {
+  const own = CLOSING_CHECKS[id], pos = new THREE.Vector3(), was = new THREE.Vector3(), way = new THREE.Vector3(), cast = new THREE.Raycaster();
   const frame = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
-  for (let i = 0; i < 240; i++) frame();
+  const { placedTransform } = await import('./layout.js');
+  await setupAmbition(R, S, { id, close });
+  const out = { frames: 0, inside: 0, pair: 0, piece: 0, through: null, by: null, shelf: null, walled: [], ...own.now() }, { targets, drawn } = inTheWay(R);
+  const worst = (key, value, who) => { if (value > out[key]) { out[key] = value; if (value >= 0.01) out.by = `${who} at ${R.ambition.debug.t} s`; } };
+  let people = [];
+  for (let i = 0; i < 30 * 110 && R.ambition.debug.phase !== 'settled' && R.ambition.wanted; i++) {
+    frame();
+    const d = R.ambition.debug, scene = R.ambition.scene;
+    if (d.phase !== 'play' && d.phase !== 'settled') continue;
+    out.frames++;
+    const { piece } = scene.parts;
+    people = R.ambition.cast;
+    if (blocked && !out.shelf && d.lens) out.shelf = shelfBefore(R, S, placedTransform, d.lens, piece.getWorldPosition(new THREE.Vector3()), people);
+    own.frame(out, { R, scene, d, people });
+    if (R.swoop.active) {
+      R.swoop.camera.getWorldPosition(pos);
+      if (out.frames > 1 && pos.y < 4) {
+        way.subVectors(pos, was);
+        cast.set(was, way.clone().normalize());
+        cast.far = way.length() + 0.05;
+        const hit = way.length() > 1e-4 && solidHits(cast, targets).find((h) => drawn(h.object));
+        if (hit) out.through ??= `${hit.object.material?.name || hit.object.name || 'mesh'} at ${d.t.toFixed(2)} s`;
+      }
+      was.copy(pos);
+    }
+    if (out.frames % 6 || blocked) continue;
+    // A mat under a desk is there to be stood on.
+    const box = new THREE.Box3(), stand = piece.parent, near = (e) => e.obj !== stand && Math.hypot(e.obj.position.x - stand.position.x, e.obj.position.z - stand.position.z) < 5;
+    const furniture = [...R.office.placed.values()].filter(near).flatMap((e) => meshes(e.obj)).filter((m) => box.setFromObject(m).max.y > 0.03);
+    const bodies = people.map((c) => [c.id, charOf(R.scene, c.id), c.role]), holding = ['star', 'partner'];
+    // Not the ring on the floor under them, which is no part of a body.
+    const solid = (b) => meshes(b).filter((m) => !isArm(m) && m.userData.part);
+    for (const [who, body, role] of [...bodies, ...own.bodies(scene)]) {
+      worst('inside', bodyInside(body, furniture, false), `${who} in furniture`);
+      worst('piece', bodyInside(body, meshes(piece), false), `${who} in the piece`);
+      for (const [other, b, its] of bodies) {
+        if (other === who || (own.together?.(d) && holding.includes(role) && holding.includes(its))) continue;
+        worst('pair', bodyInside(body, solid(b), false), `${who} in ${other}`);
+      }
+    }
+  }
+  const { phase, filmed } = R.ambition.debug, scene = R.ambition.scene;
+  if (phase === 'settled') {
+    out.hanging = leftHanging(R, S, people.map((c) => c.id));
+    const cam = filmed && R.swoop.active ? R.swoop.camera : R.camera;
+    own.last(out, { R, scene, lens: (at) => (cam === R.camera ? R.camera.getWorldDirection(new THREE.Vector3()).negate() : cam.getWorldPosition(new THREE.Vector3()).sub(at)) });
+    if (cam !== R.camera) out.walled = behindPanelling(R, cam, people);
+  }
+  return { out, phase, filmed, people: people.length, frame };
+}
+
+// Whose feet ({ id, x, z }) the panelling of a back wall covers from `cam`: it stands on when the wall itself is cut away.
+function behindPanelling(R, cam, feet) {
+  const bands = R.office.current.root.getObjectByName('era'), from = cam.getWorldPosition(new THREE.Vector3()), cast = new THREE.Raycaster();
+  return !bands ? [] : feet.filter((c) => {
+    const way = new THREE.Vector3(c.x, 0.1, c.z).sub(from);
+    cast.far = way.length();
+    cast.set(from, way.normalize());
+    return solidHits(cast, bands).length > 0;
+  }).map((c) => c.id);
+}
+
+// Who still shows at furniture that has given way for a picture, but for the `cast`, and whose nameplate.
+function leftHanging(R, S, cast) {
+  const gone = [...R.office.placed.values()].filter((e) => e.yields).map((e) => e.target), plates = R.scene.getObjectByName('nameplates'), at = new THREE.Vector3();
+  const near = ({ x, z }, m) => gone.some((t) => Math.abs(x - t.x) < t.w / 2 + m && Math.abs(z - t.z) < t.h / 2 + m);
+  const who = S.staff.filter((p) => { const root = cast.includes(p.id) ? null : charOf(R.scene, p.id); return root?.visible && near(root.position, 0.5); }).map((p) => p.id);
+  const pts = plates?.geometry.attributes.position;
+  for (let i = 0; i < (pts?.count ?? 0); i++) if (near(at.fromBufferAttribute(pts, i), 0)) return [...who, 'a nameplate'];
+  return who;
+}
+
+// The ending is answered: whether anything of the scene is still there three seconds later, or anybody missing.
+function answerClosing(R, S, id, frame) {
+  S.ambition = { ...S.ambition, closing: null };
+  for (let i = 0; i < 90; i++) frame();
+  return S.staff.some((p) => { const w = R.walkOf(p.id); return w && !w.hidden && charOf(R.scene, p.id)?.visible === false; }) || CLOSING_CHECKS[id].left.some((name) => R.scene.getObjectByName(name)) || S.staff.some((p) => R.walkOf(p.id)?.temp?.moment === 'ambition') || !!R.spotlight() || !!R.office.current.ambition?.parts;
+}
+
+// Puts a bookcase as near half way between a camera and the piece as there is room for one that stands in its
+// line of sight and in nobody. Its id, or null.
+function shelfBefore(R, S, placedTransform, lens, at, people) {
+  const { L } = R.office.current, nav = R.office.nav(), dx = at.x - lens[0], dz = at.z - lens[2], l = Math.hypot(dx, dz), spots = [];
+  for (const rot of [0, 1]) for (let x = 0; x < L.W - 1; x++) for (let y = 0; y < L.D - 1; y++) {
+    const p = { itemId: 'bookshelf', level: 1, rot, x, y }, c = placedTransform(L, p), k = ((c.x - lens[0]) * dx + (c.z - lens[2]) * dz) / (l * l);
+    const off = Math.abs((c.x - lens[0]) * dz - (c.z - lens[2]) * dx) / l;
+    if (k < 0.15 || k > 0.85 || off > 0.35 || people.some((q) => Math.abs(q.x - c.x) < c.w / 2 + 0.3 && Math.abs(q.z - c.z) < c.h / 2 + 0.3)) continue;
+    if ([-0.25, 0.25].some((i) => [-0.25, 0.25].some((j) => nav.isBlocked(c.x + i * c.w, c.z + j * c.h, 0.1)))) continue;
+    spots.push({ p: { ...p, id: 'in_the_way' }, miss: Math.abs(k - 0.5) });
+  }
+  const [best] = spots.sort((a, b) => a.miss - b.miss);
+  if (!best) return null;
+  S.office.placed = [...S.office.placed, best.p];
+  return best.p.id;
+}
+
+// A closing scene in each of the four views, with the close camera and without. Nobody in the scene stands in
+// furniture, in the piece or in each other; the close camera goes through nothing, and no low wall stands
+// before anybody's feet in its last picture; nobody is left sitting on air where a desk gave way to it; once
+// the ending is answered nothing of it is left and the piece is the office's again; and what CLOSING_CHECKS
+// asks of it holds. Then once more with a bookcase in front of the last picture, which gives way and is whole
+// again afterwards.
+export async function runAmbitionChecks(R, S, { id = 'growth', dt = 1 / 30 } = {}) {
+  const extra = id === 'growth' ? await import('./ambition-rocket.js') : {}, results = [], pct = (v) => +(100 * v).toFixed(1);
+  for (let i = 0; i < 240; i++) { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); }
   for (let view = 0; view < 4; view++) for (const close of [true, false]) {
-    await setupAmbition(R, S, { close });
-    const out = { frames: 0, inside: 0, pair: 0, piece: 0, hand: Infinity, high: 0, through: null, screen: 180, by: null }, { targets, drawn } = inTheWay(R);
+    const { out, phase, filmed, people, frame } = await playClosing(R, S, { id, close, dt }), { ok, ...own } = CLOSING_CHECKS[id].row(out, extra), left = answerClosing(R, S, id, frame);
+    const pass = phase === 'settled' && filmed === close && people >= 3 && out.inside < 0.01 && out.piece < 0.01 && out.pair < 0.01 && !out.through && !out.walled.length && !out.hanging?.length && !left && ok;
+    results.push({ name: `moment:ambition:${id}-${close ? 'close' : 'overhead'}-${view}`, pass, phase, filmed, seconds: +(out.frames / 30).toFixed(2), people, insidePct: pct(out.inside), piecePct: pct(out.piece), pairPct: pct(out.pair), by: out.by, ...own, cameraThrough: out.through, behindWall: out.walled, hanging: out.hanging, left });
+    if (close) continue;
+    R.rotateView(1);
+    for (let i = 0; i < 150; i++) frame();
+  }
+  const before = S.office.placed, { out, phase, filmed, frame } = await playClosing(R, S, { id, close: true, dt, blocked: true });
+  for (let i = 0; i < 30; i++) frame();
+  const shelf = () => R.office.placed.get(out.shelf), gives = !!shelf()?.yields && shelf().panel?.whole === false;
+  const left = answerClosing(R, S, id, frame), whole = !!shelf() && !shelf().yields && shelf().panel?.whole !== false;
+  results.push({ name: `moment:ambition:${id}-in-the-way`, pass: phase === 'settled' && filmed && !!out.shelf && gives && whole && !left, phase, filmed, shelf: out.shelf, gives, whole, left });
+  S.office.placed = before;
+  for (let i = 0; i < 30; i++) frame();
+  return results;
+}
+
+// The treehouse in each of the four views, with the close camera and without, and then in a company of five. At
+// the end as many heads look out as there are people for, and the founder's on top; none of them is to be seen
+// anywhere else in the office once their head is out, nor the founder once the house creaks; whoever watches stands in no
+// furniture, nor in the tree; the close camera goes through nothing; and once the ending is answered everybody
+// is back and nothing of it is left.
+export async function runTreeChecks(R, S, { dt = 1 / 30, few = 5 } = {}) {
+  const { HEADS } = await import('./ambition-tree.js'), results = [], pos = new THREE.Vector3(), was = new THREE.Vector3(), way = new THREE.Vector3(), cast = new THREE.Raycaster(), all = S.staff;
+  const frame = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
+  const seen = (id) => { for (let o = charOf(R.scene, id); o; o = o.parent) if (!o.visible) return false; return !!charOf(R.scene, id); };
+  for (let i = 0; i < 240; i++) frame();
+  const cases = [0, 1, 2, 3].flatMap((view) => [[view, true, all.length], [view, false, all.length]]).concat([[4, true, few]]);
+  for (const [view, close, most] of cases) {
+    if (S.staff.length !== most) { S.staff = all.slice(0, most); for (let i = 0; i < 300; i++) frame(); }
+    const there = S.staff.filter((p) => seen(p.id)).map((p) => p.id);
+    await setupAmbition(R, S, { id: 'people', close });
+    const out = { frames: 0, inside: 0, piece: 0, through: null, twice: null, by: null }, { targets, drawn } = inTheWay(R), box = new THREE.Box3();
     const worst = (key, value, who) => { if (value > out[key]) { out[key] = value; if (value >= 0.01) out.by = who; } };
-    let people = [];
+    const inside = new Set();   // the extras who have looked out of the house
+    let watchers = [], star = null, extras = 0, jumped = false;
     for (let i = 0; i < 30 * 110 && R.ambition.debug.phase !== 'settled' && R.ambition.wanted; i++) {
       frame();
-      const d = R.ambition.debug, scene = R.ambition.scene;
+      const d = R.ambition.debug;
       if (d.phase !== 'play' && d.phase !== 'settled') continue;
       out.frames++;
-      const { piece, agent } = scene.parts;
-      out.high = Math.max(out.high, scene.ship.position.y);
-      people = R.ambition.cast;
-      if (Math.abs(d.t - ROCKET_BEATS.press) < 0.1) for (const h of people.find((c) => c.role === 'star').hands) out.hand = Math.min(out.hand, scene.button.distanceTo(way.set(h.x, h.y, h.z)));
+      watchers = R.ambition.cast.filter((c) => c.role === 'watcher'); star = R.ambition.cast.find((c) => c.role === 'star').id; extras = R.ambition.extras.length;
+      for (const { who } of R.ambition.scene.heads) if (who !== 'top') inside.add(who);
+      R.ambition.extras.forEach((r, i) => { if (inside.has(i) && seen(r.id)) out.twice ??= `${r.id} at ${d.t.toFixed(2)} s`; });
+      if (d.t > TREE_BEATS.creak + dt && seen(star)) out.twice ??= `the founder at ${d.t.toFixed(2)} s`;
       if (R.swoop.active) {
         R.swoop.camera.getWorldPosition(pos);
-        if (out.frames > 1 && pos.y < 4) {
+        // The cut is no flight.
+        const cut = !jumped && d.t >= TREE_BEATS.creak;
+        jumped ||= cut;
+        if (out.frames > 1 && pos.y < 4 && !cut) {
           way.subVectors(pos, was);
           cast.set(was, way.clone().normalize());
           cast.far = way.length() + 0.05;
@@ -2980,41 +3272,28 @@ export async function runAmbitionChecks(R, S, { dt = 1 / 30 } = {}) {
         }
         was.copy(pos);
       }
-      if (out.frames % 6) continue;
-      // A mat under a desk is there to be stood on.
-      const box = new THREE.Box3(), stand = piece.parent, near = (e) => e.obj !== stand && Math.hypot(e.obj.position.x - stand.position.x, e.obj.position.z - stand.position.z) < 5;
+      if (out.frames % 10) continue;
+      const stand = R.office.current.ambition.group, near = (e) => e.obj !== stand && Math.hypot(e.obj.position.x - stand.position.x, e.obj.position.z - stand.position.z) < 5;
       const furniture = [...R.office.placed.values()].filter(near).flatMap((e) => meshes(e.obj)).filter((m) => box.setFromObject(m).max.y > 0.03);
-      const bodies = people.map((c) => [c.id, charOf(R.scene, c.id)]);
-      if (agent.scale.x > 0.99) bodies.push(['the agent', agent]);
-      // Not the ring on the floor under them, which is no part of a body.
-      const solid = (b) => meshes(b).filter((m) => !isArm(m) && (b === agent || m.userData.part));
-      for (const [who, body] of bodies) {
-        worst('inside', bodyInside(body, furniture, false), `${who} in furniture`);
-        worst('piece', bodyInside(body, meshes(piece), false), `${who} in the piece`);
-        for (const [other, b] of bodies) if (other !== who && b !== agent) worst('pair', bodyInside(body, solid(b), false), `${who} in ${other}`);
+      for (const c of watchers) {
+        const body = charOf(R.scene, c.id);
+        worst('inside', bodyInside(body, furniture, false), `${c.id} in furniture`);
+        worst('piece', bodyInside(body, meshes(stand).filter((m) => m.visible), false), `${c.id} in the tree`);
       }
     }
-    const { phase, filmed } = R.ambition.debug, scene = R.ambition.scene;
-    if (phase === 'settled') {
-      const { agent } = scene.parts, cam = filmed && R.swoop.active ? R.swoop.camera : R.camera;
-      cam.getWorldPosition(pos).sub(agent.position);
-      if (cam === R.camera) R.camera.getWorldDirection(pos).negate();
-      const off = Math.atan2(pos.x, pos.z) - agent.rotation.y;
-      out.screen = Math.round((Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) * 180) / Math.PI);
-    }
-    const back = scene?.ship.position.y < 0.01, lamps = scene ? meshes(scene.ship).filter((m) => m.name === 'ship_light') : [];
-    const dark = lamps.length > 0 && lamps.every((m) => m.material.emissiveIntensity === 0);
+    // Whoever is here goes into the house, and only who is left over watches.
+    const { phase, filmed } = R.ambition.debug, heads = (R.ambition.scene?.heads ?? []).map((h) => h.who), wants = Math.min(HEADS, extras + watchers.length) + 1;
+    const tree = R.office.current.ambition.group.position, walled = filmed && R.swoop.active ? behindPanelling(R, R.swoop.camera, [...watchers, { id: 'the tree', x: tree.x, z: tree.z }]) : [];
     S.ambition = { ...S.ambition, closing: null };
     for (let i = 0; i < 90; i++) frame();
-    const left = !!R.scene.getObjectByName('ambition_agent') || !!R.scene.getObjectByName('ambition_smoke') || S.staff.some((p) => R.walkOf(p.id)?.temp?.moment === 'ambition') || !!R.spotlight() || !!R.office.current.ambition?.parts;
-    const pass = phase === 'settled' && filmed === close && dark && people.length >= 3 && out.inside < 0.01 && out.piece < 0.01 && out.pair < 0.01 && out.hand < 0.09
-      && Math.abs(out.high - RISE) < 0.01 && back && out.screen <= 60 && !out.through && !left;
-    results.push({ name: `moment:ambition:growth-${close ? 'close' : 'overhead'}-${view}`, pass, phase, filmed, seconds: +(out.frames / 30).toFixed(2), people: people.length, insidePct: +(100 * out.inside).toFixed(1), piecePct: +(100 * out.piece).toFixed(1), pairPct: +(100 * out.pair).toFixed(1), by: out.by,
-      handToButtonM: +out.hand.toFixed(3), rocketM: +out.high.toFixed(2), back, dark, screenDeg: out.screen, cameraThrough: out.through, left });
+    const missing = there.filter((id) => S.staff.some((p) => p.id === id) && !seen(id)), left = !!R.scene.getObjectByName('ambition_heads') || !!R.spotlight() || !!R.office.current.ambition?.parts;
+    const pass = phase === 'settled' && filmed === close && heads.length === wants && heads.at(-1) === 'top' && extras > 0 && !out.twice && !out.through && !walled.length && out.inside < 0.01 && out.piece < 0.01 && !missing.length && !left;
+    results.push({ name: `moment:ambition:people-${view > 3 ? `few-${most}` : `${close ? 'close' : 'overhead'}-${view}`}`, pass, phase, filmed, seconds: +(out.frames / 30).toFixed(2), heads: heads.length, extras, watchers: watchers.length, twice: out.twice, insidePct: +(100 * out.inside).toFixed(1), piecePct: +(100 * out.piece).toFixed(1), by: out.by, cameraThrough: out.through, behindWall: walled, missing, left });
     if (close) continue;
     R.rotateView(1);
     for (let i = 0; i < 150; i++) frame();
   }
+  S.staff = all;
   return results;
 }
 
@@ -3987,6 +4266,62 @@ export async function runPetChecks(R, S, { part = 0, parts = 1 } = {}) {
     }
     results.push({ name: `moment:pet:${species}:${name}`, pass: samples >= 80 && stroke >= 80 && resumed && resumedDistance > 0.3 && worst < 0.01 && petInside < 0.01,
       yaw, samples, stroke, resumed, resumedDistance: +resumedDistance.toFixed(2), firstInsidePct: firstInside === null ? null : +(firstInside * 100).toFixed(2), petInsidePct: +(petInside * 100).toFixed(2), insidePct: +(worst * 100).toFixed(2), worstFrame, worstActor });
+  });
+  // A visit: the pet comes up to somebody and sits looking at them, clear of their body all the way.
+  for (const species of ['dog', 'cat']) for (const how of ['seated', 'standing']) todo.push(() => {
+    R.pets.reset(); R.setQuality('medium');
+    const { id, at } = setupPetPasser(R, S, species);
+    if (how === 'standing') { R.standAt(id, at.x, at.z); R.catchFor(id, { anim: 'idle', t: 60, moment: 'other' }); }
+    else for (let f = 0; f < 900 && !(charOf(R.scene, id) && R.walkOf(id)?.goal?.seated && !R.walkOf(id).path.length && !R.walkOf(id).temp); f++) window.__advance(1);
+    // The cat only goes to its owner; the dog picks somebody, so it is asked until it picks them.
+    if (species === 'cat') S.pets = [{ ...S.pets[0], ownerId: id }];
+    window.__advance(1);
+    let sent = false;
+    for (let i = 0; i < 300 && !sent; i++) sent = R.pets.force('check_pet', 'visit') && R.pets.peek('check_pet').target?.staffId === id;
+    const root = charOf(R.scene, id);
+    let petRoot = null; R.scene.traverse(o => { if (o.name === 'pet') petRoot = o; });
+    let sat = 0, heart = 0, inside = 0, worstFrame = null, gap = null;
+    for (let f = 0; f < 1200 && sent; f++) {
+      window.__advance(1);
+      const p = R.pets.peek('check_pet');
+      if (p.plan !== 'visit') break;
+      const far = Math.hypot(petRoot.position.x - root.position.x, petRoot.position.z - root.position.z);
+      if (far > 1.6) continue;
+      if (!p.path) { sat++; gap = far; if (petRoot.children.some((o) => o.isSprite && o.visible)) heart++; }
+      const k = Math.max(bodyInside(petRoot, meshes(root)), bodyInside(root, meshes(petRoot)));
+      if (k > inside) { inside = k; worstFrame = f; }
+    }
+    results.push({ name: `moment:pet:visit-${species}-${how}`, pass: sent && sat >= 60 && heart >= 20 && inside < 0.005, sent, sat, heart, gap: gap && +gap.toFixed(2), insidePct: +(inside * 100).toFixed(2), worstFrame });
+  });
+  // Somebody's walk leads over a pet that lies on open floor: across it, along it, or to the very spot it is on.
+  // They go round it, or it gets up; either way they are soon where they were going.
+  for (const species of ['dog', 'cat']) for (const how of ['across', 'along', 'ends-there']) todo.push(() => {
+    R.pets.reset(); R.setQuality('medium');
+    const { id } = setupPetPasser(R, S, species);
+    const nav = R.office.nav(), L = R.office.current.L, spots = [];
+    for (let z = 1.5 - L.D / 2; z < L.D / 2 - 1.5; z += 0.5) for (let x = 2.2 - L.W / 2; x < L.W / 2 - 2.2; x += 0.5) {
+      if ([-1.8, -1.2, -0.6, 0, 0.6, 1.2, 1.8].every((dx) => [-1, -0.5, 0, 0.5, 1].every((dz) => !nav.isBlocked(x + dx, z + dz)))) spots.push({ x, z });
+    }
+    const near = (p) => Math.min(9, ...S.staff.filter((s) => s.id !== id).map((s) => R.walkOf(s.id)).filter((w) => w && !w.hidden).map((w) => Math.hypot(w.at.x - p.x, w.at.z - p.z)));
+    const at = spots.sort((p, q) => near(q) - near(p))[0];
+    if (!at) { results.push({ name: `moment:pet:round-${species}-${how}`, pass: false, why: 'no open floor' }); return; }
+    R.pets.standAt('check_pet', at.x, at.z, { petYaw: how === 'along' ? Math.PI / 2 : 0, pose: 'lie' });
+    R.standAt(id, at.x - 1.7, at.z + 0.1);
+    window.__advance(1);
+    const to = how === 'ends-there' ? { x: at.x, z: at.z + 0.2 } : { x: at.x + 1.7, z: at.z + 0.1 };
+    R.walkTo(id, to.x, to.z);
+    const end = nav.freePoint(to.x, to.z), root = charOf(R.scene, id);
+    let petRoot = null; R.scene.traverse(o => { if (o.name === 'pet') petRoot = o; });
+    let inside = 0, arrived = null, worstFrame = null, moved = 0;
+    for (let f = 0; f < 120 && arrived === null; f++) {
+      window.__advance(1);
+      const k = Math.max(bodyInside(petRoot, meshes(root)), bodyInside(root, meshes(petRoot)));
+      if (k > inside) { inside = k; worstFrame = f; }
+      moved = Math.max(moved, Math.hypot(petRoot.position.x - at.x, petRoot.position.z - at.z));
+      const w = R.walkOf(id).at;
+      if (Math.hypot(w.x - end.x, w.z - end.z) < 0.3) arrived = f;
+    }
+    results.push({ name: `moment:pet:round-${species}-${how}`, pass: arrived !== null && inside < 0.005 && (how === 'ends-there' ? moved > 0.3 : moved < 0.3), arrived, moved: +moved.toFixed(2), insidePct: +(inside * 100).toFixed(2), worstFrame });
   });
   for (const phase of ['turn', 'approach', 'stroke']) for (const interrupt of ['remove', 'staff-remove', 'away', 'priority', 'decision', 'low']) todo.push(() => {
     R.pets.reset(); R.setQuality('medium');

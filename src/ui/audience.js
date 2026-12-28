@@ -6,6 +6,7 @@ import { STAT } from './stats.js';
 import { eraAtLeast } from '../sim/eras.js';
 import { liveProducts } from '../sim/projects.js';
 import { campaignBrandShare } from '../sim/index.js';
+import { campaignWeek } from '../sim/audience.js';
 import { productCauses } from '../sim/causes.js';
 import { icon } from './icons.js';
 
@@ -52,9 +53,11 @@ export function askRow(label, met) {
   return el;
 }
 
-// A strength also says what the product has, so the amount it needs never reads as the amount it has.
-const askSaid = (a, angle) => (a.key === 'strength' && a.have !== null && a.have !== undefined
-  ? strengthFigure(a) : askLabel(a, angle));
+// A strength says its figure is the amount needed, beside what the product has once there is any work to count.
+export const askSaid = (a, angle) => {
+  if (a.key !== 'strength') return askLabel(a, angle);
+  return a.have === null || a.have === undefined ? `${statName(a.stat)}, needs ${a.need}%` : strengthFigure(a);
+};
 
 export const askList = (asks, angle) => h('span.asks', null, ...asks.map((a) => askRow(askSaid(a, angle), a.met)));
 
@@ -125,28 +128,59 @@ export function brandHeld(s, product) {
     : `${name} builds your name at only ${Math.min(99, Math.max(1, Math.round(share * 100)))}%. ${why}`;
 }
 
-// How hard a campaign ran, against the most a fit can give it.
-function strengthWords(met) {
+// Why a campaign brings less than it could: its share of the most a fit can give, from how many asks are met. One
+// that is running and bringing nothing has no share to name: its hype is over and poor health holds its brand back.
+function shareWords(met, running, nothing) {
+  if (nothing) return ` ${met} of 3 asks met, but poor health stops it bringing anything.`;
   const share = B.audience.campaign[met] / B.audience.campaign.at(-1);
   if (!Number.isFinite(share)) return '';
-  if (share >= 1) return ' at full strength';
-  const pct = Math.round(share * 100);
-  return pct === 50 ? ' at half strength' : ` at ${pct}% strength`;
+  const brings = running ? 'brings' : 'brought';
+  if (share >= 1) return ` All 3 asks met, so it ${brings} all it can.`;
+  return ` ${met} of 3 asks met, so it ${brings} ${Math.round(share * 100)}% of what it could.`;
+}
+
+// What a running campaign has added so far; nothing until a week has counted.
+function soFarWords(brought) {
+  const said = [['hype', brought?.hype], ['brand', brought?.brand]].map(([name, n]) => [name, Math.round(n ?? 0)])
+    .filter(([, n]) => n > 0).map(([name, n]) => `+${n} ${name}`);
+  return said.length ? ` So far ${said.join(', ')}.` : '';
 }
 
 // Whether the campaign this product's last release started is still running.
 export const campaignOn = (s, product) => !!s?.campaigns?.some((c) => c.audience && c.productId === product.id);
 
+// What that campaign is bringing this week, or false once it is over. Its hype stops long before it does, and a
+// product in poor health gets no brand from it.
+export function campaignNow(s, product) {
+  const c = s?.campaigns?.find((x) => x.audience && x.productId === product.id);
+  if (!c) return false;
+  const week = campaignWeek(c, product);
+  return { hype: week.hype > 0, brand: week.brand > 0 };
+}
+
+// A name this high has so little room left that a campaign's brand rounds to nothing.
+const BRAND_FULL = 90;
+
+// What a finished campaign added. Without the room for more brand, that is said instead of "no brand".
+function broughtWords(brought, brandNow) {
+  if (brought?.brand === undefined) return '';
+  const brand = Math.round(brought.brand);
+  const hype = Math.round(brought.hype ?? 0);
+  if (brand > 0) return ` It brought ${hype > 0 ? `+${hype} hype, ` : ''}+${brand} brand.`;
+  if (brandNow >= BRAND_FULL) return hype > 0 ? ` It brought +${hype} hype. Your brand was already full.` : ' Your brand was already full.';
+  return hype > 0 ? ` It brought +${hype} hype and no brand.` : ' It brought no brand.';
+}
+
 // What became of the campaign at the last release, from the product's saved fit and whether it still runs.
-export function campaignLine(fit, running = true) {
+export function campaignLine(fit, running = true, brandNow = 0) {
   if (!fit?.name) return '';
   if (fit.campaign === 'noCash') return adsMissedLine(fit.name, fit.cost);
   if (fit.campaign === 'update') return running ? `${fit.name} runs again, smaller and free.` : `${fit.name} ran again after the update, smaller and free.`;
-  const strength = strengthWords(fit.met);
-  const did = running ? `is running${strength}` : `ran${strength || ' at launch'}`;
-  const brand = !running && fit.brought?.brand !== undefined ? Math.round(fit.brought.brand) : null;
-  const brought = brand === null ? '' : ` It brought ${brand > 0 ? `+${brand}` : 'no'} brand.`;
-  return `${fit.name} ${did}${fit.cost > 0 ? `. Paid ${fmtMoney(fit.cost)}` : ', free'}.${brought}`;
+  const now = running === true ? { hype: true, brand: true } : running;
+  const bringing = [now && now.hype && 'hype (sign-ups)', now && now.brand && 'brand (your name)'].filter(Boolean);
+  const did = !running ? 'ran at launch' : bringing.length ? `is bringing ${bringing.join(' and ')}` : 'is still running';
+  const figures = running ? soFarWords(fit.brought) : broughtWords(fit.brought, brandNow);
+  return `${fit.name} ${did}${fit.cost > 0 ? `. Paid ${fmtMoney(fit.cost)}` : ', free'}.${shareWords(fit.met, running, !!running && !bringing.length)}${figures}`;
 }
 
 // The card for a released product: how its people took it, the three asks, and the campaign. Null while
@@ -161,7 +195,7 @@ export function fitCard(product, s) {
       h('b.fitverdict', { text: verdictLine(product.audience, fit.met) }),
       askList(fit.asks, product.angle))),
     next ? h('div.small.fitnext', { text: next }) : null,
-    fit.name ? h(`div.small.fitcampaign${fit.campaign === 'noCash' ? '.bad-t' : ''}`, { text: campaignLine(fit, campaignOn(s, product)) }) : null,
+    fit.name ? h(`div.small.fitcampaign${fit.campaign === 'noCash' ? '.bad-t' : ''}`, { text: campaignLine(fit, campaignNow(s, product), s?.brand) }) : null,
     held ? h('div.small.bad-t.fitheld', { text: held }) : null);
 }
 

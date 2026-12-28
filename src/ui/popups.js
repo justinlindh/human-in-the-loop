@@ -7,7 +7,7 @@ import { icon } from './icons.js';
 import { moreBelow } from './moreBelow.js';
 import { pressOutlet } from './press.js';
 import { releaseBlock } from './releaseStats.js';
-import { portrait, portraitLive, roleChip } from './widgets.js';
+import { portrait, portraitLive, roleChip, companyHead } from './widgets.js';
 import { resolutionBlock, backUpTitle, recoveryText } from './incident.js';
 import { B } from '../sim/balance.js';
 import { letterView } from './letterView.js';
@@ -16,7 +16,7 @@ import { interviewBlock } from './interviewCard.js';
 import { orderRow, masterLine } from './panels/boxedOrder.js';
 import { pressesControl, tabWithin } from './switch.js';
 import { awaitingFirstOrder } from '../sim/boxed.js';
-import { fitCard, audienceOn, verdictLine, campaignLine, campaignOn, BIG_CAMPAIGNS } from './audience.js';
+import { fitCard, audienceOn, verdictLine, campaignLine, campaignNow, BIG_CAMPAIGNS } from './audience.js';
 
 const LEADERSHIP_IDS = new Set(['ceo_replace_support', 'four_day_week', 'ai_first_mandate', 'rebrand', 'pivot_pitch', 'open_plan_office',
   'hackathon_week', 'founder_burnout', 'ceo_support_fallout', 'four_day_week_review', 'ai_first_review']);
@@ -266,13 +266,14 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     const body = h('div.mbody', null, missedAds, h('div.revs', null, ...cards), final, fitCard(p, s),
       releaseBlock(p, s),
       master ? h('div.small.masterline', { text: master }) : null,
-      orders ? h('div.ordercard', null, h('b', { text: 'Order your first batch' }), h('span.small.muted', { text: 'Boxes only sell once copies are in stock.' }), orders.el) : null,
-      h('div.row.lfoot', null, nextSteps(s, p), h('span.spacer'), ok));
+      orders ? h('div.ordercard', null, h('b', { text: 'Order your first batch' }), h('span.small.muted', { text: 'Boxes only sell once copies are in stock.' }), orders.el) : null);
     body.append(moreBelow(body));
     backdrop.replaceChildren(h('div.modal.launch', null,
-      h('div.mhead', null, icon('launch', { size: 24 }), h('h2', { text: p.version > 1 ? `${p.name} v${p.version} is out!` : `${p.name} launched!` }), h('span.spacer'),
+      companyHead(s, h('h2', { text: p.version > 1 ? `${p.name} v${p.version} is out!` : `${p.name} launched!` }), h('span.spacer'),
         h('span.mtag', { text: 'Launch day' })),
       body,
+      // Pinned under what scrolls, so the buttons are never half off the card.
+      h('div.row.lfoot', null, nextSteps(s, p), h('span.spacer'), ok),
       dock));
     backdrop.style.display = '';
     toasts.setDock(dock);
@@ -319,7 +320,7 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
           h('span.small.muted', { text: p.version > 1 ? 'update' : 'new' }), h('span.spacer'),
           h(`span.lbscore.num.${tier(p.score)}`, { text: p.score.toFixed(1) }), h('span.verdict.small', { text: verdict })),
         p.scoreReason ? h('div.small.scorereason', { text: p.scoreReason.text }) : null,
-        audienceOn() && p.audienceFit ? h(`div.small.fitcampaign${p.audienceFit.campaign === 'noCash' ? '.bad-t' : ''}`, { text: `${verdictLine(p.audience, p.audienceFit.met)}. ${campaignLine(p.audienceFit, campaignOn(s, p))}` }) : null,
+        audienceOn() && p.audienceFit ? h(`div.small.fitcampaign${p.audienceFit.campaign === 'noCash' ? '.bad-t' : ''}`, { text: `${verdictLine(p.audience, p.audienceFit.met)}. ${campaignLine(p.audienceFit, campaignNow(s, p), s?.brand)}` }) : null,
         releaseBlock(p, s),
         best ? h('div.batch-review', null, pressOutlet(best.outlet, { compact: true }), h('div.rquote.small', { text: `"${best.quote}"` })) : null,
         (() => {
@@ -335,11 +336,12 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     const ok = h('button.btn.go.big', { onclick: () => closeLaunch() }, 'Nice!');
     const dock = h('div.modal-dock');
     backdrop.classList.remove('docked');
-    const body = h('div.mbody', null, h('div.lbrows', null, ...rows), h('div.row.lfoot', null, h('span.spacer'), ok));
+    const body = h('div.mbody', null, h('div.lbrows', null, ...rows));
     body.append(moreBelow(body));
     backdrop.replaceChildren(h('div.modal.launch.batch', null,
-      h('div.mhead', null, icon('launch', { size: 24 }), h('h2', { text: `${items.length} launches` }), h('span.spacer'), h('span.mtag', { text: 'Launch day' })),
+      companyHead(s, h('h2', { text: `${items.length} launches` }), h('span.spacer'), h('span.mtag', { text: 'Launch day' })),
       body,
+      h('div.row.lfoot', null, h('span.spacer'), ok),
       dock));
     backdrop.style.display = '';
     toasts.setDock(dock);

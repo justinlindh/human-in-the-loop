@@ -1,6 +1,7 @@
 // The camera going to a person, as when the player presses their name in the chat.
 //
-// createGoTo(rig, positionOf) -> { go(id), step(dt) }
+// createGoTo(rig, positionOf) -> { go(id), stop(), step(dt) }
+//   stop   the camera has been asked to go somewhere else
 //
 // It never goes further out than the player already is, and comes close enough to recognise somebody
 // on any window. The person's own panel opens over the scene at the same moment, so for a short while
@@ -46,5 +47,5 @@ export function createGoTo(rig, positionOf) {
     rig.focus(rig.lookFor({ x: p.x, y: 0.6, z: p.z }, x - home.x, y - home.y, rig.zoomGoal));
   }
 
-  return { go, step };
+  return { go, stop() { on = null; }, step };
 }

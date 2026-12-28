@@ -12,7 +12,7 @@ import { moreBelow } from '../moreBelow.js';
 import { priceOf } from '../price.js';
 import { leavesNoMaintenance, NO_MAINTENANCE_NOTE } from './bulkAssign.js';
 import { AUDIENCES, audienceFit, audienceCampaign } from '../../sim/audience.js';
-import { audienceOn, AUDIENCE_WORDS, audienceArt, askList, askLabel } from '../audience.js';
+import { audienceOn, AUDIENCE_WORDS, audienceArt, askList, askSaid } from '../audience.js';
 
 const SIZE_NAME = { small: 'Small', medium: 'Medium', large: 'Large' };
 const FACES = 3;
@@ -36,7 +36,21 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
     for (const [k, g] of groups) g.hidden = k !== id;
     for (const [k, c] of slots) { toggleClass(c, 'on', k === id); c.setAttribute('aria-expanded', String(k === id)); }
   };
-  const open = (id) => { show(id); box?.dispatchEvent(new Event('scroll')); };
+  const open = (id) => {
+    show(id);
+    // Pictures that open under the foot, or below the screen, are brought up: a press has to show something.
+    const tiles = [...(groups.get(id)?.querySelectorAll('.hud-tile') ?? [])];
+    const first = tiles[0]?.getBoundingClientRect();
+    const under = bar.getBoundingClientRect().top;
+    // Who it is for is chosen by reading all three, so all of them come clear; of the others, the first is enough.
+    const clear = id === 'who' ? tiles.at(-1)?.getBoundingClientRect() : first;
+    if (box && first && (id === 'who' ? clear.bottom > under : first.top + 24 > under)) {
+      // Only as far as that, so the slots stay near, and never the first one's top under the line that needs the player.
+      const over = Math.max(box.getBoundingClientRect().top, box.closest('.panel-wrap')?.querySelector('.hud-inmenu')?.getBoundingClientRect().bottom ?? 0);
+      box.scrollTop += Math.max(0, Math.min(clear.bottom - under, first.top - over));
+    }
+    box?.dispatchEvent(new Event('scroll'));
+  };
   const slot = (id, label, art, name) => {
     const pic = h('span.hud-slotart', null, art);
     const text = h('span.hud-slotname', { text: name });
@@ -132,7 +146,7 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
   const whoSays = h('div.whosays');
   const whoTiles = audienceOn() ? AUDIENCES.map((id) => {
     const { asks } = audienceFit(s, { category: form.category, angle: form.angle }, id);
-    const said = asks.map((a) => `${askLabel(a, form.angle)}: ${a.met === null ? 'not known yet' : a.met ? 'met' : 'not met'}`).join(', ');
+    const said = asks.map((a) => `${askSaid(a, form.angle)}: ${a.met === null ? 'not known yet' : a.met ? 'met' : 'not met'}`).join(', ');
     return tile(form.audience === id, false, pick('audience', id), audienceArt(id, 56), AUDIENCE_WORDS[id].name, null, said, askList(asks, form.angle));
   }) : [];
 

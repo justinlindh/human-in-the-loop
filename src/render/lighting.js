@@ -55,11 +55,25 @@ export function createLighting(scene, { shadowSize = 2048 } = {}) {
   const picture = new THREE.SpotLight(C('lamp_warm'), 0, 4, 0.45, 0.5, 1.2);
   picture.position.set(0, -50, 0);
   scene.add(picture, picture.target);
+  let hung = null, beam = null;
+  function aimPicture() {
+    const l = beam ?? hung;
+    if (!l) { picture.intensity = 0; return; }
+    picture.position.set(l.from.x, l.from.y, l.from.z);
+    picture.target.position.set(l.to.x, l.to.y, l.to.z);
+    picture.target.updateMatrixWorld();
+    picture.intensity = l.intensity;
+    picture.angle = l.angle ?? 0.45; picture.distance = l.distance ?? 4;
+  }
   function setPictureLight(from, to, intensity = 0) {
-    if (!from) { picture.intensity = 0; return; }
-    picture.position.set(from.x, from.y, from.z);
-    picture.target.position.set(to.x, to.y, to.z);
-    picture.intensity = intensity;
+    hung = from ? { from: { ...from }, to: { ...to }, intensity } : null;
+    aimPicture();
+  }
+  // The same light lent to a scene, for a beam that goes round the room; null gives it back to the picture.
+  function setBeam(from, to, intensity = 0, angle = 0.25) {
+    if (!from && !beam) return;
+    beam = from ? { from, to, intensity, angle, distance: 6 } : null;
+    aimPicture();
   }
 
   const center = new THREE.Vector3();
@@ -235,7 +249,7 @@ export function createLighting(scene, { shadowSize = 2048 } = {}) {
     sun.shadow.map = null;
   }
 
-  return { env, hemi, sun, outside, interior, fitShadow, setInteriorLights, setInteriorBudget, setTimeOfDay, setViewYaw, setShadowSize, setQuality, setAlarm, setEraTone, setSkeleton, setAccent, setPictureLight };
+  return { env, hemi, sun, outside, interior, fitShadow, setInteriorLights, setInteriorBudget, setTimeOfDay, setViewYaw, setShadowSize, setQuality, setAlarm, setEraTone, setSkeleton, setAccent, setPictureLight, setBeam };
 }
 
 export function createBackdrop() {

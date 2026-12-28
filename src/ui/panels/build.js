@@ -5,6 +5,7 @@ import { faceOf } from './peopleList.js';
 import { icon } from '../icons.js';
 import { researchView } from './research.js';
 import { agentsHere } from '../v2content.js';
+import { looked, unlooked } from '../hud/unlockNote.js';
 import { STATS } from '../stats.js';
 import { picker, personOption } from '../picker.js';
 import { openStaffUp, staffUpPool, leavesNoMaintenance, NO_MAINTENANCE_NOTE } from './bulkAssign.js';
@@ -28,7 +29,7 @@ import { testWork, testWait } from '../firstTest.js';
 export const STAT_INFO = STATS.map((s) => ({ id: s.id, name: s.product, color: s.color, icon: s.icon }));
 
 export function buildPanel(ctx, arg) {
-  let tab = arg?.projectId || arg?.productId ? 'projects' : 'new';
+  let tab = arg?.tab ?? (arg?.projectId || arg?.productId ? 'projects' : 'new');
   const form = { name: suggestName(null, ctx.getState().era.id, ctx.getState().seed), category: null, angle: null, model: 'chatgbt', size: 'small', team: null, audience: null };
   let getPlan = null; // the team picker's plan for confirming: squads to post and people to assign
   // A starter preset: fields plus the founders as the team.
@@ -51,6 +52,17 @@ export function buildPanel(ctx, arg) {
   let asked = !!preset || arg?.view === 'new' || !hasProducts();
   const listing = () => !asked && hasProducts();
   const t = tabs([{ id: 'new', icon: 'new', label: 'New Product' }, { id: 'projects', icon: 'project', label: 'Projects' }, { id: 'research', icon: 'research', label: 'Internal tools' }], tab, (id) => { tab = id; asked = !hasProducts(); t.set(id); render(); });
+  // Internal tools is marked on its tab until it has been looked at.
+  const toolsMark = unlooked(ctx.getState(), 'research') ? h('span.section-new', { title: 'New' }) : null;
+  if (toolsMark) {
+    t.el.lastElementChild.style.position = 'relative';
+    t.el.lastElementChild.append(toolsMark);
+  }
+  const lookAtTools = () => {
+    if (tab !== 'research' || !unlooked(ctx.getState(), 'research')) return;
+    ctx.act(looked('research'));
+    toolsMark?.remove();
+  };
   const u0 = ctx.getState().unlocks;
   if (u0 && !u0.research) { t.setHidden('research', true); if (tab === 'research') { tab = 'new'; t.set(tab); } }
   let focusProject = arg?.projectId ?? null;
@@ -85,6 +97,7 @@ export function buildPanel(ctx, arg) {
   let shownView = null;
   function render() {
     firstTab();
+    lookAtTools();
     const view = viewFor();
     inventoryLink.hidden = inventoryHidden(ctx.getState());
     back.hidden = !(tab === 'new' && view === newView && hasProducts());
@@ -282,13 +295,14 @@ export function buildPanel(ctx, arg) {
         return h('button.pill.squadpill.projsq', { type: 'button', title: 'Open this squad', onclick: () => ctx.open('staff', { tab: 'squads', squadId: q.id }) },
           icon('team', { size: 12 }), ` ${q.name} · ${on} of ${q.memberIds.length}`);
       });
-      const meta = j.kind === 'research' ? 'Internal tool' : j.kind === 'new' ? `${CATEGORY[j.category]?.name ?? j.category} × ${ANGLES.find((a) => a.id === j.angle)?.name ?? j.angle}${j.model ? ` · ${MODEL[j.model]?.name ?? j.model}` : ''}` : KIND_LABEL[j.kind];
+      // What a new product is; any other kind is told by its chip alone.
+      const meta = j.kind === 'new' ? `${CATEGORY[j.category]?.name ?? j.category} × ${ANGLES.find((a) => a.id === j.angle)?.name ?? j.angle}${j.model ? ` · ${MODEL[j.model]?.name ?? j.model}` : ''}` : null;
       // Who it is for, and how the work so far fits them. An update goes by the product's audience.
       const updated = j.kind === 'update' ? s.products.find((p) => p.id === j.productId) : null;
       const forWhom = audienceOn() ? (j.kind === 'new' ? j.audience : updated?.audience) : null;
       const who = forWhom ? fitProgress(forWhom, audienceFit(s, j, forWhom), j.angle ?? updated?.angle) : null;
       out.push(h('div.card.proj', { dataset: { project: j.id } },
-        h('div.row', null, h('span.pill.ink', { text: KIND_LABEL[j.kind] ?? j.kind }), h('b.ptitle', { text: projectLabel(s, j) }), ...squadChips, h('span.faint.small', { text: meta }), h('span.spacer'), pct,
+        h('div.row', null, h('span.pill.ink', { text: KIND_LABEL[j.kind] ?? j.kind }), h('b.ptitle', { text: projectLabel(s, j) }), ...squadChips, meta ? h('span.faint.small', { text: meta }) : null, h('span.spacer'), pct,
           // Cancelling loses the progress, so it takes a second tap to confirm.
           confirmButton('Cancel', 'Lose progress?', 'small.danger.pcancel', () => { if (ctx.act({ type: 'cancelProject', projectId: j.id }).ok) ctx.sfx('close'); })),
         testWork(j) ? h('div.small.testwork', { text: testWork(j) }) : null,
