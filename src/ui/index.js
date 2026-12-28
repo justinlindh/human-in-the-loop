@@ -64,7 +64,7 @@ import { createTrainingCard } from './trainingCard.js';
 import { createGrowthCard } from './growthCard.js';
 import { createStopWatch } from './stopWatch.js';
 import { retireOptions } from './retire.js';
-import { dealBeats } from './deals.js';
+import { createSalesBeats } from './deals.js';
 import { letterArrived, mailOn } from './mail.js';
 import { pressesControl, letGoIn, tabWithin } from './switch.js';
 import { watchStateClasses } from './stateClasses.js';
@@ -671,12 +671,12 @@ export function createUI({ root, getState, dispatch, controls }) {
     if (menu.current !== 'staff') newMenus.add('staff');
   }
 
-  // Sales: a toast for a week worth a beat, else one quiet line in #wins.
+  // Sales: every week goes in #wins, and a deal that matters updates the small chat's one sales line.
+  const salesBeats = createSalesBeats();
   function onDeals(events, state) {
-    if (!events.some((e) => e.type === 'deal')) return;
-    const beats = dealBeats(events, state);
-    for (const t of beats.toasts) toasts.push(t.text, 'good', { person: t.person ?? undefined, glyph: t.person ? undefined : 'launch', action: () => goTo('reports', { productId: t.productId }) });
-    beats.quiet.forEach((text, i) => chat.add({ channel: 'wins', from: '@sales', text, id: `deal${state.week}-${i}` }, state.week));
+    const { line, wins } = salesBeats(events, state);
+    wins.forEach((text, i) => chat.add({ channel: 'wins', from: '@sales', text, id: `deal${state.week}-${i}` }, state.week));
+    if (line && !title.isOpen) hud.sales({ ...line, action: () => goTo('reports', { productId: line.productId }) }, state);
   }
 
   function handleEvents(events, state) {

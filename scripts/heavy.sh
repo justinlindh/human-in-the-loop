@@ -96,6 +96,9 @@ if [ $status = 1 ]; then
     n=$((n + 1))
   done
   [ $n -gt 0 ] || echo "nothing waiting"
+  # The machine's games too, by lane, and GitHub's free places; a queue of its own (a test's) has none.
+  pool="$(dirname "$0")/tools/game-pool.mjs"
+  if [ -z "${HITL_HEAVY_DIR:-}" ] && [ -f "$pool" ]; then node "$pool" status; fi
   exit 0
 fi
 

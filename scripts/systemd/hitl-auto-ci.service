@@ -8,6 +8,7 @@ Description=Human in the Loop: PR upkeep (auto-merge, review carry, temp cleanup
 Type=oneshot
 KillMode=process
 Nice=10
+CPUWeight=20
 TimeoutStartSec=5min
 Environment=AUTO_CI_TREE=%h/.cache/hitl-ci/auto/worktree
 Environment=TMPDIR=%h/.cache/hitl-ci/tmp

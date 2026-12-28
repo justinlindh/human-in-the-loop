@@ -7,6 +7,7 @@ import { Soup, Pools, KIND, seeded, mix, pane, hasPiece, pieceBox } from './outd
 // office it is left out. Things that are left out in the same turns share one soup, and so one draw.
 
 export const ROAD = 0.1;           // how far a road lies below its pavement
+export const OWN_TOP = 0.35;       // how far the roof under the Office Floor lies below where the ground is at the other offices
 export const ALL_TURNS = 15;
 // The ground direction toward the camera in each turn.
 export const TURNS = [0, 1, 2, 3].map((k) => { const y = Math.PI / 4 + (k * Math.PI) / 2; return [Math.sin(y), Math.cos(y)]; });
@@ -202,7 +203,7 @@ export function createLayout({ stage, L, hw, hd, up, gy, plot = null, life = nul
   }
 
   function building(x, z, w, d, { floors = 4, sh = 1.75, gh = 2.3, style = 'brick', wall = pick(WALLS[style]), shops = true, haze = 0, own = false, seed = roll() * 90, lit = 0.42, roof = null } = {}) {
-    const H = own ? up - 0.35 : gh + floors * sh, f = footprint(x, z, w, d);
+    const H = own ? up - OWN_TOP : gh + floors * sh, f = footprint(x, z, w, d);
     if (own) floors = Math.round((H - gh) / sh);
     if (!own && plot && hits(f, plot, 0.2)) return null;
     const mask = own ? ALL_TURNS : turnsOf(f, H + 0.8, 0, up ? 2 : 9);
@@ -223,7 +224,8 @@ export function createLayout({ stage, L, hw, hd, up, gy, plot = null, life = nul
       if (own) F.box(0, H - 0.2, 0, F.W + 0.1, 0.12, 0.08, b.trim);
       if (shops) shopFronts(F, b, q);
     }
-    if (!own) roofOf(S, b, roof);
+    if (own) ownRoof(S, b);
+    else roofOf(S, b, roof);
     if (near && !own) feet.push({ id: 'building', ...f });
     return b;
   }
@@ -328,6 +330,20 @@ export function createLayout({ stage, L, hw, hd, up, gy, plot = null, life = nul
         y: H + 0.024, mask, over: true, ry: name === 'solar' ? 0 : quarter(Math.floor(roll() * 4)), haze: near ? null : ['out_haze', 0.35],
         slots: { wall: name === 'hut' ? mix(wall, 'floor_tile_alt', 0.5) : wall, trim: 'floor_concrete', door: 'fabric_teal', roof: 'slab_edge', cloth: pick(CLOTH), cloth2: 'pot_cream', leaf: pick(LEAVES), flower: 'out_pink' },
       });
+    }
+  }
+
+  // The roof under the office shows only while a move is on: the old office stands on it until the new
+  // one lands. A lawn with a paved edge, inside a parapet that reaches just up to the underside of the
+  // office's floor slab, so from then on the slab rests on it and covers the rest.
+  const OWN_RIM = { inset: 0.1, wide: 0.2, high: 0.3, paved: 0.95 };
+  function ownRoof(S, { x, z, w, d, H, wall, trim, kind }) {
+    const { inset, wide, high, paved } = OWN_RIM, y = gy + H, hw = w / 2 - inset, hd = d / 2 - inset;
+    S.rect(x - hw, x + hw, z - hd, z + hd, y + 0.012, 'out_plaza', KIND.paving);
+    S.rect(x - hw + paved, x + hw - paved, z - hd + paved, z + hd - paved, y + 0.024, 'out_lawn', KIND.mown);
+    for (const e of [-1, 1]) {
+      S.box(x, y, z + e * (hd - wide / 2), 2 * hw, high, wide, wall, { kind, top: trim });
+      S.box(x + e * (hw - wide / 2), y, z, wide, high, 2 * (hd - wide), wall, { kind, top: trim });
     }
   }
 
