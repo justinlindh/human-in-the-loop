@@ -153,8 +153,17 @@ const MUST = (at, holds, why) => ({ at, js: `(() => { if (!(${holds})) console.e
 const PROP_UP = (prop) => `window.__hitlRender.props.current().some((p) => p.prop === '${prop}')`;
 const SEEN_ON_SCREEN = (selector) => `[...document.querySelectorAll('${selector}')].some((e) => e.getClientRects().length)`;
 const SAYS = (words) => `document.body.innerText.includes('${words}')`;
-// Somebody has left their desk for a scene or a rush.
-const CAST_UP = 'window.__HITL.state.staff.some((p) => window.__hitlRender.walkOf(p.id)?.temp)';
+// Somebody is acting in the named staged moment (walkOf(id).temp.moment).
+const CAST_IN = (moment) => `window.__HITL.state.staff.some((p) => window.__hitlRender.walkOf(p.id)?.temp?.moment === '${moment}')`;
+const IN_SCENE = (test) => `(() => { let found = false; window.__hitlRender.scene.traverse((o) => { found ||= (${test})(o); }); return found; })()`;
+// What each pack still is there to show, which its camera target alone does not prove: a CRT desk, a
+// medallion's face on the shelf, and the plaque (the dartboard shares its wall and is narrower).
+const PACK_SHOWS = {
+  // The desk itself is merged into one mesh; its tube screen stays its own.
+  throwback: IN_SCENE("(o) => o.name.startsWith('crt_screen')"),
+  'pack-medallions': IN_SCENE("(o) => o.geometry?.type === 'CircleGeometry' && Math.abs(o.geometry.parameters.radius - 0.085 * 0.78) < 0.001"),
+  'rival-trophies': IN_SCENE("(o) => o.userData.movesOver && o.userData.span && Math.abs(o.userData.span.b - o.userData.span.a - 0.7) < 0.01"),
+};
 // A question already open in a snapshot holds the clock, so the week that brings the shot never ticks.
 const ANSWER_FIRST = { at: 0.2, js: "(() => { const H = window.__HITL; if (H.state.pendingDecision) H.dispatch({ type: 'resolveDecision', choice: 0 }); })()" };
 // Yak prompts the index reaches too rarely: a real game played into the situation that raises them (the weeks of
@@ -508,7 +517,7 @@ export const ITEMS = [
   },
   {
     id: 'site-loop-waffle', title: 'Landing page loop: the Waffle Party', query: 'seed=1&speed=1', seconds: 30,
-    setup: `(async () => { await ${WAFFLE_SETUP}; ${CLEAN}; })()`, actions: [{ at: 0, js: NO_SAY }, ...WAFFLE_ACTIONS(30), ...[16.5, 19.5].map((at) => MUST(at, 'window.__hitlRender.spotlight()', 'no party during the loop')), ...CAMLOG(30)], screenshots: [12, 16, 20, 24],
+    setup: `(async () => { await ${WAFFLE_SETUP}; ${CLEAN}; })()`, actions: [{ at: 0, js: NO_SAY }, ...WAFFLE_ACTIONS(30), ...[16.5, 19.5].map((at) => MUST(at, "window.__hitlRender.spotlight()?.kind === 'waffle_party'", 'no party during the loop')), ...CAMLOG(30)], screenshots: [12, 16, 20, 24],
     camera: [{ at: 0, target: SCENE_AT, zoom: 2.6 }],
     out: [LOOP('waffle', 16, 4.2, MIDDLE, 28)], publish: true,
   },
@@ -517,7 +526,7 @@ export const ITEMS = [
     // genre is picked by key and the dance break plays.
     id: 'site-loop-music', title: 'Landing page loop: music night', query: 'seed=1&speed=1', seconds: 40, warmup: 0.5,
     setup: `(async () => { await ${PLAY({ weeks: 176, after: `${IN_OFFICE}${DROP_UNSTAFFED}${STAFF_IDLE} sim.stageIncentive(s, 'music_night');` })}; await ${PRE_DECISION('music_night_genre', 16)}; ${CLEAN}; })()`,
-    actions: [{ at: 0, js: NO_SAY }, ...CLEAR_EARLY, ...CHOOSE_WHEN('music_night_genre', 0, 1, 20, 3), ...Array.from({ length: 36 }, (_, i) => ({ at: i + 4.5, js: CLICK('Onward') })), ...[19.5, 22.5].map((at) => MUST(at, 'window.__hitlRender.spotlight()', 'no music night during the loop')), ...CAMLOG(40)],
+    actions: [{ at: 0, js: NO_SAY }, ...CLEAR_EARLY, ...CHOOSE_WHEN('music_night_genre', 0, 1, 20, 3), ...Array.from({ length: 36 }, (_, i) => ({ at: i + 4.5, js: CLICK('Onward') })), ...[19.5, 22.5].map((at) => MUST(at, "window.__hitlRender.spotlight()?.kind === 'music_night'", 'no music night during the loop')), ...CAMLOG(40)],
     screenshots: [16, 20, 24, 28],
     camera: [{ at: 0, target: SCENE_AT, zoom: 2.6 }],
     out: [LOOP('music', 19, 4.2, MIDDLE, 30)], publish: true,
@@ -920,7 +929,7 @@ export const ITEMS = [
   {
     id: 'moment-incident-rush', title: 'Staged moment: the incident rush', query: 'mock=floor&time=day&speed=1', seconds: 28, warmup: 1,
     setup: `(async () => { ${CLEAN}; })()`,
-    actions: [...OPEN(), ...FOLLOW('() => window.__hitlRender.office.current?.dyn.racks[0]?.position ?? null', 3, 0, 28), ...[[2, false], [16, true]].map(([at, caught]) => ({ at, js: `(() => { const s = window.__HITL.state; window.__HITL.emit([{ type: 'incident', kind: 'credential_stuffing', productId: s.products[0].id, caught: ${caught}, severity: 3 }]); })()` })), ...[6, 19].map((at) => MUST(at, CAST_UP, 'nobody ran to the servers')), ...CAMLOG(28)],
+    actions: [...OPEN(), ...FOLLOW('() => window.__hitlRender.office.current?.dyn.racks[0]?.position ?? null', 3, 0, 28), ...[[2, false], [16, true]].map(([at, caught]) => ({ at, js: `(() => { const s = window.__HITL.state; window.__HITL.emit([{ type: 'incident', kind: 'credential_stuffing', productId: s.products[0].id, caught: ${caught}, severity: 3 }]); })()` })), ...[6, 19].map((at) => MUST(at, CAST_IN('respond'), 'nobody ran to the servers')), ...CAMLOG(28)],
     screenshots: [6, 18],
     out: [{ path: 'moments/incident-rush.mp4', size: '1280x720', from: 1, seconds: 26, loop: 'none' }],
     publish: true,
@@ -998,7 +1007,8 @@ export const ITEMS = [
     })()`,
     camera: [{ at: 0, target: { js: '(() => window.__at)()' }, zoom: 3.4 }],
     // The fixture throws when it finds nobody; this checks the reaction itself is on at the still.
-    actions: [MUST(name === 'fired' ? 3 : 1, name === 'fired' ? 'window.__hitlRender.stats.leavers > 0' : CAST_UP, `no ${name} reaction on screen`)],
+    // The reaction is over by the still, so it is asked for early; a firing also needs the person leaving.
+    actions: [MUST(1, CAST_IN(name), `no ${name} reaction on screen`), ...(name === 'fired' ? [MUST(3, 'window.__hitlRender.stats.leavers > 0', 'nobody is leaving')] : [])],
     screenshots: [3],
     // The clicked person is a single seated figure: recorded at 4K and cropped round the middle of the frame.
     ...(name === 'click' ? { record: '3840x2160' } : {}),
@@ -1448,7 +1458,7 @@ export const ITEMS = [
         const spot = suggestPlacement(s, itemId);
         if (!spot || !H.dispatch({ type: 'placeItem', itemId, x: spot.x, y: spot.y, rot: spot.rot }).ok) throw new Error('capture: no spot for ' + itemId);
       }`} })()`,
-    actions: [...Array.from({ length: 15 }, (_, i) => ({ at: i + 0.2, js: CLEAR_CARDS })), ...CHOOSE_WHEN(null, 0, 1, 14, 3), ...FOLLOW(find, zoom, 2, 15), MUST(13.9, `(${find})()`, `the ${name} subject is not in the scene`)],
+    actions: [...Array.from({ length: 15 }, (_, i) => ({ at: i + 0.2, js: CLEAR_CARDS })), ...CHOOSE_WHEN(null, 0, 1, 14, 3), ...FOLLOW(find, zoom, 2, 15), MUST(13.9, PACK_SHOWS[name] ?? `(${find})()`, `the ${name} subject is not in the scene`)],
     screenshots: [14],
     out: [{ path: `packs/${name}.webp`, size: '1280x720', from: 14, crop: { x, y, w: size, h: size }, publishAs: `still-${name}` }],
     publish: true,
