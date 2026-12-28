@@ -4,9 +4,9 @@ section: sim
 who: sim, reviewer
 covers: scripts/events/pair.js scripts/events/pair-report.js scripts/events/side-cache.js
 ---
-A paired bot-run comparison between two checkouts, for any change that can move balance. Every bot plays seeds 1 to N on each side's own sim code, in parallel under nice, and the runs are compared seed by seed. `--a` is the base (default: origin/main, in a temporary worktree removed afterwards) and `--b` the change (default: this checkout). The comparison waits on both sides' processes, never on a sleep.
+A paired bot-run comparison between two checkouts, for any change that can move balance. A local run takes its games from the machine's [game pool](game-pool.md), so it can wait in line there before it starts, and plays fewer at once than `--jobs` when the pool is short. Every bot plays seeds 1 to N on each side's own sim code, in parallel under nice, and the runs are compared seed by seed. `--a` is the base (default: origin/main, in a temporary worktree removed afterwards) and `--b` the change (default: this checkout). The comparison waits on both sides' processes, never on a sleep.
 
-**Screen first.** Run it under the heavy queue with a screen: `scripts/tools/job.sh run pair -- scripts/heavy.sh -- node scripts/events/pair.js --screen 30 --seeds 200` (with `run_in_background`). `--screen N` plays seeds 1 to N and prints that table first.
+**Screen first.** Run it with a screen: `scripts/tools/job.sh run pair -- node scripts/events/pair.js --screen 30 --seeds 200` (with `run_in_background`; not under `heavy.sh`, since it takes its places in the [game pool](game-pool.md)). `--screen N` plays seeds 1 to N and prints that table first.
 - Every screened run identical, and the change claims no movement (`--expect same`, the default): it prints `screen: X/X runs identical on seeds 1-N; the 200-seed run is skipped` and stops. Paste the screen table.
 - Any run that differs: it says so and plays the full `--seeds` run. Paste that table; with 30 seeds a few points of exit % are noise, so read the 200-seed lost and gained.
 - A change meant to move balance passes `--expect change`, and the full run is played whatever the screen shows.
