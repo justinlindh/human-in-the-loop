@@ -361,9 +361,14 @@ const SEND_ON_COURSE = [
 ];
 
 // The landing page shows one company throughout, in the founding screen's blue: the default yellow reads
-// as the interface's own color.
-const PAGE_COLOR = { at: 0, js: "(() => { const f = window.__HITL.state.founding; if (f) f.logoColor = '#4f8cff'; })()" };
-const forPage = (item) => (/^(site|growth)-/.test(item.id) ? { ...item, actions: [PAGE_COLOR, ...(item.actions ?? [])] } : item);
+// as the interface's own color. It is set before an item's setup, so the office is dressed in it, and
+// again after, for a setup that loads another game.
+const PAGE_COMPANY = "(() => { const s = window.__HITL.state; s.companyName = 'Loopworks'; if (s.founding) s.founding.logoColor = '#4f8cff'; })()";
+const forPage = (item) => {
+  if (!/^(site|growth)-/.test(item.id)) return item;
+  const own = item.setup ? `await (${item.setup.trim().replace(/;$/, '')});` : '';
+  return { ...item, setup: `(async () => { ${PAGE_COMPANY}; ${own} ${PAGE_COMPANY}; })()` };
+};
 
 const ALL_ITEMS = [
   // The office, by stage and time.
@@ -462,7 +467,7 @@ const ALL_ITEMS = [
     // The live week launches the first product; a decision raised the same week is answered first.
     // The results card then waits out the UI's spacing after the last card (about 30 s of play).
     id: 'site-launch', title: 'Landing page: launch day reviews', query: 'seed=33&speed=1', warmup: 0.5, still: true,
-    setup: `(async () => { await${PRE_UNTIL({ weeks: 120, bot: 'balanced', hit: "(c, ev) => ev.some((e) => e.type === 'launch')" })}; ${BARE}; })()`,
+    setup: `(async () => { await ${PRE_UNTIL({ weeks: 120, bot: 'balanced', hit: "(c, ev) => ev.some((e) => e.type === 'launch')" })}; ${BARE}; })()`,
     actions: [...DISMISS_AT([0.1, 0.6, 1.5, 3, 4, 5, 6, 8, 10], { escape: false }), ...CHOOSE_WHEN(null, 0, 1, 20, 2)],
     screenshots: [44],
     // 16:10, the shape of the page's card, so it shows the whole picture.
@@ -719,7 +724,7 @@ const ALL_ITEMS = [
   ...GROWTH_STAGES.map(([name, week, era]) => ({
     id: `growth-${name}`, title: `Growth timelapse: ${name}, ${era} (week ${week})`, query: 'seed=5&speed=1&time=day', seconds: 6, warmup: 3,
     setup: GROW(week, { lateHires: false }),
-    actions: [...CLEAR_EARLY,...CHOOSE_WHEN(null, 0, 1, 6, 1), ...CAMLOG(6),
+    actions: [...CLEAR_EARLY, ...CHOOSE_WHEN(null, 0, 1, 6, 1),...CAMLOG(6),
       { at: 0.5, js: `(() => { const s = window.__HITL.state; (window.__captureMarks ??= []).push({ t: 0, label: 'headcount ' + s.staff.filter((p) => p.mood !== 'away').length + ' era ${era}' }); })()` }],
     ...(GROWTH_CAMERA[name] ? { camera: GROWTH_CAMERA[name] } : {}),
     screenshots: [2, 5.5],
