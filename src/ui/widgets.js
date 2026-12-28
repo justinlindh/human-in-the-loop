@@ -3,6 +3,8 @@ import { roleColor, roleName, traitInfo, MOOD_INFO } from './content.js';
 import { icon } from './icons.js';
 import { confirmGate } from './confirm-gate.js';
 import { characterLook } from '../render/look.js';
+import { LOGO_COLORS } from './v2content.js';
+import { inkOn } from './companyColor.js';
 
 
 // Portraits come from the renderer's 3D characters when it offers them (renderer.portrait returns a
@@ -92,9 +94,16 @@ function upgradePending() {
 // The small face for how someone is, named for a screen reader and a long press.
 // `worn` is someone low on energy whose mood has not turned yet: the flat face, never the smile.
 // The company's mark: its initial on the color picked at founding.
+const companyColor = (state) => state?.founding?.logoColor ?? state?.logoColor ?? LOGO_COLORS[0];
 export function companyMark(state) {
   const name = String(state?.companyName ?? '').trim();
-  return h('span.comark', { style: { background: state?.founding?.logoColor ?? state?.logoColor ?? '' }, text: ([...name][0] ?? '?').toUpperCase(), 'aria-label': name || 'Your company', role: 'img' });
+  return h('span.comark', { text: ([...name][0] ?? '?').toUpperCase(), 'aria-label': name || 'Your company', role: 'img' });
+}
+
+// A card's title strip in the company's color, led by its mark.
+export function companyHead(state, ...rest) {
+  const color = companyColor(state);
+  return h('div.mhead.cohead', { style: { '--co': color, '--co-ink': inkOn(color) } }, companyMark(state), ...rest);
 }
 
 export function moodFace(mood, size = 22, says = null) {

@@ -10,8 +10,9 @@
 /* Fades only: a card's buttons can be pressed from its first frame, so nothing on it may move. */
 @keyframes hitl-modal-in { from { opacity: 0; } to { opacity: 1; } }
 .hitl .modal .mhead { display: flex; align-items: center; gap: 0.5em; padding: 0.6em 0.9em; background: var(--paper); border-bottom: 2px solid var(--line); }
-/* The company's mark. The ink around the letter keeps it readable on every color a company can pick. */
-.hitl .comark { flex: none; display: grid; place-items: center; width: 2.1em; height: 2.1em; border-radius: var(--radius-chip); border: 0.15em solid var(--ink); background: var(--yellow); font-weight: 800; line-height: 1; color: #fff; text-shadow: -1px -1px 0 var(--ink), 1px -1px 0 var(--ink), -1px 1px 0 var(--ink), 0 0.1em 0 var(--ink), 1px 1px 0 var(--ink); }
+/* A launch card's title strip is the company's color, its initial on a light tile. */
+.hitl .modal .mhead.cohead { background: var(--co); color: var(--co-ink); border-bottom: 3px solid var(--ink); }
+.hitl .comark { flex: none; display: grid; place-items: center; width: 1.65em; height: 1.65em; border-radius: var(--radius-chip); border: 0.12em solid var(--ink); background: var(--paper); font-size: 1.3em; font-weight: 800; line-height: 1; color: var(--ink); }
 /* A question waits for you, so its title is a yellow plaque; anything only told has a plain head. */
 .hitl .modal.decision:not(.incdone) .mhead { margin: 0.45em 0.5em 0; border: 0; border-radius: var(--radius-row); background: var(--gloss), var(--turn); box-shadow: 0 4px 0 var(--turn-edge); }
 .hitl .modal .mhead h2 { margin: 0; font-size: 1.3em; font-weight: 700; line-height: 1.15; }

@@ -3,6 +3,7 @@
 import { fmtMoney, fmtNum, calendarDate } from './dom.js';
 import { B } from '../sim/balance.js';
 import { ERA_STARTS, CAREER_MODES, careerMode } from '../data/era-modes.js';
+import { inkOn } from './companyColor.js';
 
 export const CARD_W = 1200;
 export const CARD_H = 630;
@@ -10,7 +11,7 @@ const WEEKS_PER_YEAR = 52;
 // The ending headline stops short of the stat tiles on the right (tile column 270 wide, 64 margins, 24 of air).
 const HEAD_MAX = CARD_W - 64 - 270 - 64 - 24;
 const SITE = 'humanintheloopgame.com';
-const C = { ink: '#2a2630', inkSoft: '#5b5361', cream: '#fbf5ea', cream3: '#e9dbc2', yellow: '#ffb020', blue: '#4f8cff', lost: '#cfc6d6' };
+const C = { ink: '#2a2630', inkSoft: '#5b5361', cream: '#fbf5ea', cream3: '#e9dbc2', blue: '#4f8cff' };
 
 // One line of the in-game press: the best review of the run's best product when the run was won, and the worst
 // review of its weakest product when it was lost. Null when no product was ever reviewed.
@@ -81,20 +82,20 @@ export async function drawRunCard(data, canvas = document.createElement('canvas'
   // Frame with a sticker shadow.
   ctx.fillStyle = C.cream3; roundRect(ctx, 24, 32, CARD_W - 48, CARD_H - 48, 36); ctx.fill();
   ctx.fillStyle = C.cream; roundRect(ctx, 24, 24, CARD_W - 48, CARD_H - 48, 36); ctx.fill();
-  ctx.lineWidth = 8; ctx.strokeStyle = C.ink; ctx.stroke();
-  // The ending banner.
-  ctx.save(); roundRect(ctx, 24, 24, CARD_W - 48, 150, 36); ctx.clip();
-  ctx.fillStyle = data.won ? C.yellow : C.lost; ctx.fillRect(0, 0, CARD_W, 174);
+  // The top band is the company's color, square at its foot so it meets the frame on both sides.
+  ctx.save(); roundRect(ctx, 24, 24, CARD_W - 48, CARD_H - 48, 36); ctx.clip();
+  ctx.fillStyle = data.logoColor; ctx.fillRect(0, 0, CARD_W, 174);
   ctx.restore();
   ctx.fillStyle = C.ink; ctx.fillRect(28, 170, CARD_W - 56, 8);
+  roundRect(ctx, 24, 24, CARD_W - 48, CARD_H - 48, 36);
+  ctx.lineWidth = 8; ctx.strokeStyle = C.ink; ctx.stroke();
   // Logo tile and company.
-  ctx.fillStyle = data.logoColor; roundRect(ctx, 64, 52, 96, 96, 22); ctx.fill();
+  ctx.fillStyle = C.cream; roundRect(ctx, 64, 52, 96, 96, 22); ctx.fill();
   ctx.lineWidth = 6; ctx.strokeStyle = C.ink; ctx.stroke();
-  ctx.fillStyle = '#fff'; ctx.font = '700 62px "Baloo 2", system-ui, sans-serif'; ctx.textAlign = 'center';
-  // The ink around the letter keeps it readable on every color a company can pick.
-  ctx.lineJoin = 'round'; ctx.strokeText(data.initial, 112, 122);
+  ctx.fillStyle = C.ink; ctx.font = '700 62px "Baloo 2", system-ui, sans-serif'; ctx.textAlign = 'center';
   ctx.fillText(data.initial, 112, 122);
-  ctx.textAlign = 'left'; ctx.fillStyle = C.ink;
+  const onBand = inkOn(data.logoColor);
+  ctx.textAlign = 'left'; ctx.fillStyle = onBand;
   // A motto takes the line under the name, and the two lines around it close up to make room.
   const at = data.motto ? { name: 90, size: 50, foot: 156, footSize: 24 } : { name: 98, size: 58, foot: 138, footSize: 28 };
   fit(ctx, data.company, 700, at.size, 760);
@@ -103,7 +104,7 @@ export async function drawRunCard(data, canvas = document.createElement('canvas'
     fit(ctx, data.motto, 600, 30, CARD_W - 186 - 64);
     ctx.fillText(data.motto, 186, 126);
   }
-  ctx.fillStyle = C.inkSoft; ctx.font = `600 ${at.footSize}px "Baloo 2", system-ui, sans-serif`;
+  ctx.font = `600 ${at.footSize}px "Baloo 2", system-ui, sans-serif`;
   ctx.fillText(`${data.route} · ${data.years} ${data.years === 1 ? 'year' : 'years'} survived`, 186, at.foot);
   // Ending headline.
   ctx.fillStyle = C.ink;
