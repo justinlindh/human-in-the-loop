@@ -17,6 +17,7 @@ import { lockedReason } from './unlocks.js';
 import { eraAtLeast, eraIndex } from './eras.js';
 import { emitChat } from './chat.js';
 import { squadsAfterProject } from './squads.js';
+import { noteReleaseCrew } from './release-crew.js';
 import { bumpDebt } from './debt.js';
 import { raiseDecision } from './events.js';
 import { startFirstTest, holdFirstLaunch, endFirstTest, firstTestReviews } from './first-test.js';
@@ -362,6 +363,8 @@ function complete(ctx, j) {
     ctx.emit({ type: 'celebrate', staffId: p.id });
   }
   squadsAfterProject(ctx, j, team, launched ?? (pr && !pr.killed ? pr : null));
+  const released = launched ?? (j.kind === 'update' && pr && !pr.killed ? pr : null);
+  if (released) noteReleaseCrew(state, released, team);
   state.projects = state.projects.filter((x) => x.id !== j.id);
 }
 

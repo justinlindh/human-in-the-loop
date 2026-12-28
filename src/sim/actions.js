@@ -4,6 +4,7 @@ import { checkUnlocks } from './unlocks.js';
 import { checkGoals } from './goals.js';
 import { checkHold } from './clock.js';
 import { checkMenus, menuForAction, menuForRefusal } from './menus.js';
+import { dropFromCrews, jobsBefore } from './release-crew.js';
 
 // Handlers validate first and return { ok: false, reason } before mutating anything. All a refusal can change is
 // that the menu which could answer it arrives.
@@ -12,6 +13,7 @@ export function dispatch(state, action) {
   if (!handler) return { ok: false, reason: 'Unknown action', events: [] };
   if (state.gameOver && action.type !== 'resolveDecision' && action.type !== 'keepPlaying') return { ok: false, reason: 'The run is over', events: [] };
   const ctx = makeCtx(state);
+  const before = jobsBefore(state);
   const res = handler(ctx, action) ?? { ok: true };
   if (!res.ok) {
     menuForRefusal(state, res.reason);
@@ -27,5 +29,6 @@ export function dispatch(state, action) {
     checkMenus(ctx);
   }
   checkHold(state);
+  dropFromCrews(state, before);
   return { ...extra, ok: true, events: ctx.events };
 }
