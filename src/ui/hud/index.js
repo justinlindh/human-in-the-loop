@@ -633,16 +633,26 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     yak.classList.remove('hud-quiet');
   }
 
-  // The one line about sales: a newer one takes its place where it stands. It joins the chat once a quarter, so
-  // once other news has passed it by it stays gone until the next.
+  // The one line about sales: newer words are written into the line where it stands, so its button stays the one
+  // being pressed. It joins the chat once a quarter, so once other news has passed it by it stays gone until the
+  // next.
   let salesQuarter = null;
+  let salesAction = null;
   function sales({ text, name, person, action, quarter }, s) {
     seedChat(s);
+    salesAction = action;
     const face = person ? portraitImg(person, 34) : h('div.hud-face', null, icon('bot.news', { size: 24 }));
+    const held = newsLines.find('sales');
+    if (held) {
+      salesQuarter = quarter;
+      held.firstChild.replaceWith(face);
+      setText(held.querySelector('b'), name);
+      setText(held.querySelector('b + span'), text);
+      return;
+    }
     const el = h('div.hud-line.hud-news.hud-sales', { 'data-key': 'sales' }, face,
       h('div', null, h('b', { text: name }), h('span', { text })),
-      h('button.hud-btn.hud-show', { type: 'button', text: 'Show me', onclick: action }));
-    if (newsLines.swap(el)) { salesQuarter = quarter; return; }
+      h('button.hud-btn.hud-show', { type: 'button', text: 'Show me', onclick: () => salesAction() }));
     if (salesQuarter === quarter) return;
     salesQuarter = quarter;
     yak.classList.remove('hud-quiet');

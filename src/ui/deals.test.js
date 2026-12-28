@@ -39,12 +39,19 @@ describe('sales beats', () => {
     expect(beat([deal({ mrr: 1100 })], company({ week: 14 })).line.text).toBe('Closed Initech on Notes: +$1,100/mo.');
   });
 
-  it('counts the biggest deal so far whatever its share', () => {
+  it('counts the biggest deal so far whatever its share, from the quarter after the first it heard', () => {
     const beat = createSalesBeats();
-    const big = company({ products: [{ id: 'p1', name: 'Notes', mrr: 5e6 }] });
-    expect(beat([deal({ mrr: 500 })], big).line).toBe(null);
-    expect(beat([deal({ mrr: 300 })], big).line).toBe(null);
-    expect(beat([deal({ mrr: 900 })], big).line).not.toBe(null);
+    const big = (week) => company({ week, products: [{ id: 'p1', name: 'Notes', mrr: 5e6 }] });
+    expect(beat([deal({ mrr: 500 })], big(9)).line).toBe(null);
+    expect(beat([deal({ mrr: 900 })], big(10)).line).toBe(null);
+    expect(beat([deal({ mrr: 300 })], big(14)).line).toBe(null);
+    expect(beat([deal({ mrr: 1000 })], big(15)).line).not.toBe(null);
+  });
+
+  it('ends on one full stop after a name that has its own', () => {
+    const beat = createSalesBeats();
+    beat([deal({ mrr: 1200 })], company());
+    expect(beat([deal({ mrr: 1700, customer: 'Whisperers Inc.' })], company({ week: 10 })).line.text).toMatch(/The biggest: Whisperers Inc\.$/);
   });
 
   it('starts over with another game', () => {

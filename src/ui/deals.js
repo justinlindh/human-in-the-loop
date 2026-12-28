@@ -13,11 +13,14 @@ const firstName = (p) => p?.name?.split(' ')[0] ?? null;
 const most = (list, key) => list.reduce((a, b) => (!a || (b[key] ?? 0) > (a[key] ?? 0) ? b : a), null);
 
 const fresh = () => ({ count: 0, total: 0, units: 0, top: null, told: false });
+// A name that ends a sentence, with one full stop.
+const stop = (name) => (name.endsWith('.') ? name : `${name}.`);
 
 // Returns beat(events, state) -> { line: { text, name, person, productId, quarter } | null, wins: [text] }. The
 // line is present when this batch holds a deal that matters, and replaces the one before it.
 export function createSalesBeats() {
-  let game = null, week = 0, quarter = null;
+  // The quarter first heard: what was sold before it is unknown, so no deal in it counts as the biggest so far.
+  let game = null, week = 0, quarter = null, firstHeard = null;
   let tally = { sales: fresh(), boxes: fresh() };
   const best = { sales: null, boxes: null };
 
@@ -25,11 +28,12 @@ export function createSalesBeats() {
     const out = { line: null, wins: [] };
     const deals = events.filter((e) => e.type === 'deal');
     if (!deals.length) return out;
-    if (game !== state.seed || state.week < week) { game = state.seed; quarter = null; best.sales = best.boxes = null; }
+    if (game !== state.seed || state.week < week) { game = state.seed; quarter = firstHeard = null; best.sales = best.boxes = null; }
     week = state.week;
     const d = calendarDate(state);
     const q = `${d.year}.${d.quarter}`;
     if (q !== quarter) { quarter = q; tally = { sales: fresh(), boxes: fresh() }; }
+    firstHeard ??= q;
 
     const product = (id) => state.products.find((p) => p.id === id)?.name ?? 'a product';
     const seller = (id) => state.staff.find((p) => p.id === id) ?? null;
@@ -41,7 +45,7 @@ export function createSalesBeats() {
       const t = tally[kind];
       const lead = most(list, key);
       const past = best[kind];
-      const counts = list.some((x) => x[key] >= floor || (past !== null && x[key] > past));
+      const counts = list.some((x) => x[key] >= floor || (q !== firstHeard && past !== null && x[key] > past));
       best[kind] = Math.max(past ?? 0, lead[key] ?? 0);
       t.count += list.length;
       t.total += sum(list, key);
@@ -66,13 +70,13 @@ export function createSalesBeats() {
     if (sales.told) {
       parts.push(sales.count === 1
         ? `Closed ${sales.top.customer} on ${product(sales.top.productId)}: +${fmtMoney(sales.total)}/mo.`
-        : `Closed ${fmtNum(sales.count)} deals this quarter, +${fmtMoney(sales.total)}/mo. The biggest: ${sales.top.customer}.`);
+        : `Closed ${fmtNum(sales.count)} deals this quarter, +${fmtMoney(sales.total)}/mo. The biggest: ${stop(sales.top.customer)}`);
     }
     if (boxes.told) {
       const moved = plural(boxes.units, 'copy', 'copies');
       parts.push(sales.told ? `Retail: ${moved}, ${fmtMoney(boxes.total)} net.`
         : boxes.count === 1 ? `Sold ${moved} of ${product(boxes.top.productId)}: ${fmtMoney(boxes.total)} net.`
-        : `Sold ${moved} this quarter, ${fmtMoney(boxes.total)} net. The best seller: ${product(boxes.top.productId)}.`);
+        : `Sold ${moved} this quarter, ${fmtMoney(boxes.total)} net. The best seller: ${stop(product(boxes.top.productId))}`);
     }
     out.line = {
       text: parts.join(' '), person, quarter: q,

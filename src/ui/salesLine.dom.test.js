@@ -18,8 +18,11 @@ it('holds one sales line, updated where it stands, and adds it once a quarter', 
   const lines = () => [...root.querySelectorAll('.hud-lines:not(.hud-hush) .hud-sales b + span')].map((x) => x.textContent);
 
   sell(100);
+  const button = root.querySelector('.hud-lines:not(.hud-hush) .hud-sales .hud-show');
   sell(200);
   expect(lines()).toEqual(['Closed 2 deals this quarter, +$300/mo. The biggest: Buyer 200.']);
+  // The button under a finger is still the line's button after a deal comes in.
+  expect(root.querySelector('.hud-lines:not(.hud-hush) .hud-sales .hud-show')).toBe(button);
   for (let i = 0; i < 4; i++) ui.handleEvents([{ type: 'toast', text: `News ${i}`, tone: 'info' }], s);
   expect(lines()).toEqual([]);
   sell(300);

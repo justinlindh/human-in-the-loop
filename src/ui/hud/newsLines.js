@@ -84,15 +84,8 @@ export function createNewsLines(list) {
       }
       draw();
     },
-    // Puts el where the ordinary line with its key stands. False when no line with that key is held.
-    swap(el) {
-      const at = plain.findIndex((x) => x.dataset.key === el.dataset.key);
-      if (at < 0) return false;
-      if (plain[at].classList.contains('hud-read')) el.classList.add('hud-read');
-      plain = plain.with(at, el);
-      draw();
-      return true;
-    },
+    // The ordinary line held under a key, for its owner to rewrite where it stands.
+    find(key) { return plain.find((x) => x.dataset.key === key) ?? null; },
     // ms: how long the bottom line has just been readable.
     seen(ms) {
       const now = kept[0];
