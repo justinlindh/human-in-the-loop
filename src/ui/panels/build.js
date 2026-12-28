@@ -295,13 +295,14 @@ export function buildPanel(ctx, arg) {
         return h('button.pill.squadpill.projsq', { type: 'button', title: 'Open this squad', onclick: () => ctx.open('staff', { tab: 'squads', squadId: q.id }) },
           icon('team', { size: 12 }), ` ${q.name} · ${on} of ${q.memberIds.length}`);
       });
-      const meta = j.kind === 'research' ? 'Internal tool' : j.kind === 'new' ? `${CATEGORY[j.category]?.name ?? j.category} × ${ANGLES.find((a) => a.id === j.angle)?.name ?? j.angle}${j.model ? ` · ${MODEL[j.model]?.name ?? j.model}` : ''}` : KIND_LABEL[j.kind];
+      // What a new product is; any other kind is told by its chip alone.
+      const meta = j.kind === 'new' ? `${CATEGORY[j.category]?.name ?? j.category} × ${ANGLES.find((a) => a.id === j.angle)?.name ?? j.angle}${j.model ? ` · ${MODEL[j.model]?.name ?? j.model}` : ''}` : null;
       // Who it is for, and how the work so far fits them. An update goes by the product's audience.
       const updated = j.kind === 'update' ? s.products.find((p) => p.id === j.productId) : null;
       const forWhom = audienceOn() ? (j.kind === 'new' ? j.audience : updated?.audience) : null;
       const who = forWhom ? fitProgress(forWhom, audienceFit(s, j, forWhom), j.angle ?? updated?.angle) : null;
       out.push(h('div.card.proj', { dataset: { project: j.id } },
-        h('div.row', null, h('span.pill.ink', { text: KIND_LABEL[j.kind] ?? j.kind }), h('b.ptitle', { text: projectLabel(s, j) }), ...squadChips, h('span.faint.small', { text: meta }), h('span.spacer'), pct,
+        h('div.row', null, h('span.pill.ink', { text: KIND_LABEL[j.kind] ?? j.kind }), h('b.ptitle', { text: projectLabel(s, j) }), ...squadChips, meta ? h('span.faint.small', { text: meta }) : null, h('span.spacer'), pct,
           // Cancelling loses the progress, so it takes a second tap to confirm.
           confirmButton('Cancel', 'Lose progress?', 'small.danger.pcancel', () => { if (ctx.act({ type: 'cancelProject', projectId: j.id }).ok) ctx.sfx('close'); })),
         testWork(j) ? h('div.small.testwork', { text: testWork(j) }) : null,
