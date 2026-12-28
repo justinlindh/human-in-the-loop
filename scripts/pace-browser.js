@@ -162,6 +162,9 @@ export function readPresentations() {
   // Also the needs list's rows, the signs in the office and the marks over heads.
   for (const el of document.querySelectorAll('[data-need-key]:not([data-need-key^="office-move-"])')) add(el, 'need', el.dataset.needKey);
   for (const el of document.querySelectorAll('.hitl-lbl')) add(el, /hitl-say/.test(el.className) ? 'bubble' : 'sign', `${own(el)}:${el.textContent.trim()}`, { group: el.className.replace(/hitl-lbl|hitl-tone-|tone-|mood-/g, '').trim() });
+  // The notes on the main screen that stay until pressed: a new system, a launch.
+  for (const el of document.querySelectorAll('.hud-unlocknote .hud-unrow')) add(el, 'unlock-note', el.dataset.unlock);
+  for (const el of document.querySelectorAll('.hud-launchnote')) add(el, 'launch-note', el.querySelector('.hud-lnname')?.textContent ?? 'launch');
   for (const el of document.querySelectorAll('.hud-menu .hud-item.hud-new')) add(el, 'new-mark', el.textContent.trim());
   for (const el of document.querySelectorAll('.hud-yakkey .hud-badge, .hud-yakunread')) add(el, 'unread', 'yak');
   // A staged moment that holds the clock.
@@ -313,13 +316,14 @@ export function collectPresentations() {
     for (const [key, v] of added) extra.push({ type: 'asked', t, week: s.week, key, ask: JSON.parse(JSON.stringify(v)) });
     for (const [key] of removed) extra.push({ type: 'closed', t, week: s.week, key });
     P.waiting = waiting;
+    // Ahead of any saved state, so a state's action count covers everything already done to it.
+    for (const a of window.__paceActions?.splice(0) ?? []) extra.push({ type: 'action', n: (P.actionN = (P.actionN ?? 0) + 1), t, ...a });
     // The whole game every 4 weeks and at each new question, so a later study can play a moment both ways.
     const asked = added.some(([k]) => !k.startsWith('ask:'));
     if (asked || s.week >= (P.nextState ?? 0)) {
       if (s.week >= (P.nextState ?? 0)) P.nextState = s.week + 4;
       extra.push({ type: 'state', week: s.week, actions: P.actionN ?? 0, state: JSON.stringify(s) });
     }
-    for (const a of window.__paceActions?.splice(0) ?? []) extra.push({ type: 'action', n: (P.actionN = (P.actionN ?? 0) + 1), t, ...a });
     for (const e of P.eventLog?.splice(0) ?? []) extra.push({ type: 'event', t, event: e });
     for (const p of P.presses?.splice(0) ?? []) extra.push({ type: 'press', ...p });
   }
@@ -628,7 +632,8 @@ export function dispatch(state, action) {
         console.error(`pace browser: ${result.t.toFixed(1)}s week ${result.week} ${records.filter(r => r.transition === 'shown').length} presentations`);
         writeFileSync(`${out}/progress.json`, JSON.stringify({ ...result, records: records.length }));
       }
-      if (errors.length || result.gameOver || result.week >= weeks || result.t >= minutes * 60) break;
+      // A long measuring run notes page errors in its report instead of ending on them.
+      if ((errors.length && !demands) || result.gameOver || result.week >= weeks || result.t >= minutes * 60) break;
       await page.evaluate(() => window.__pace.act());
       await page.waitForTimeout(100);
     }
