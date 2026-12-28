@@ -169,7 +169,7 @@ const BODY_BOX = { r: 0.45, h: 1.3 };
 // Nobody takes a break at an item within `noBreaks` metres of it.
 // Rings searched round each kind of hub (metres): the rack's middle, the lead's chair.
 const SPOT_RADII = { rack: [0.9, 1.1, 1.4, 1.8], desk: [0.6, 0.9, 1.2, 1.6] };
-const RESPOND = { ring: 1.1, ringStep: 0.5, apart: 0.6, turn: 0.45, tries: 21, turnS: 3.4, anims: ['rackfix', 'point', 'rackfix'], huddleAnims: ['pointscreen', 'idle', 'idle'], cheers: ['celebrate', 'growthpump', 'growthclap'], clap: 2.4, back: 0.3, paceRadii: [1.4, 1.8, 2.2, 2.6, 3, 3.5, 4], seatClear: 0.5, sideWeight: 0.3, hideAcross: 0.4, hideAlong: 2.2, keepOut: 0.55, columnCost: 2, backCost: 0.7, retry: 2, noBreaks: 2.5, cameraWait: 3, near: 2.5 };
+const RESPOND = { ring: 1.1, ringStep: 0.5, apart: 0.6, turn: 0.45, tries: 21, turnS: 3.4, anims: ['rackfix', 'point', 'rackfix'], huddleAnims: ['pointscreen', 'idle', 'idle'], cheers: ['celebrate', 'growthpump', 'growthclap'], clap: 2.4, back: 0.3, paceRadii: [1.4, 1.8, 2.2, 2.6, 3, 3.5, 4], seatClear: 0.5, sideWeight: 0.3, hideAcross: 0.4, hideAlong: 2.2, keepOut: 0.55, columnCost: 2, backCost: 0.7, legsHidden: 0.1, retry: 2, noBreaks: 2.5, cameraWait: 3, near: 2.5 };
 const NEAR_M = 1.8;            // closer than this, a conversation needs no walk
 const WALK_MAX_S = 1.0;        // a walk-over longer than this, along the way they would take, is skipped; the opener talks from where they are
 const FAST_HOLD = 0.9;         // at 4x, a line waits this long for a reply before showing
@@ -1975,25 +1975,36 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   // rack they work it; without one they crowd round a responder seated at a desk, who types while
   // the rest watch the screen. Someone busy (a moment, a standup, a walk in or out) joins once free.
   let hub = null;
-  // How many places there are round a desk's chair, none when a column stands in front of it.
-  const roomAt = (desk) => (!desk || columnFront(desk.seat) ? 0 : [...spotRing(desk.seat, { radii: SPOT_RADII.desk, count: 16 })].filter((q) => spotFree(q, desk.seat, [])).length);
+  // The places there are round a desk's chair beside those `taken`, none when a column stands in front of it.
+  const placesAt = (desk, taken = []) => (!desk || columnFront(desk.seat) ? [] : [...spotRing(desk.seat, { radii: SPOT_RADII.desk, count: 16 })].filter((q) => spotFree(q, desk.seat, taken)));
+  const roomAt = (desk) => placesAt(desk).length;
+  // A test for one search: whether the camera sees somebody standing at a place, whole or, without `legs`,
+  // from the waist up. An office just built, as when a game is loaded, has not been drawn yet, so its
+  // matrices are brought up to date first.
+  function sight() {
+    let covered;
+    return (q, legs = true) => {
+      if (covered === undefined) { office.current?.root.updateMatrixWorld(); covered = moments.coverTest({ walls: true }); }
+      return moments.inView(q, { body: true, legs, covered });
+    };
+  }
   // The hub holds for the whole outage while it stays usable: a rack still standing, a lead still
   // named and at the same desk. A rack whose every nearby spot is out of the camera's sight (its
   // front turned away) gives way to a desk.
   function findHub(ids) {
     if (hub?.kind === 'rack' && office.current?.dyn.racks.includes(hub.target)) return hub;
     if (hub?.kind === 'desk' && ids.has(hub.lead.id) && inOffice(hub.lead) && recs.get(hub.lead.id) === hub.lead && office.deskById(hub.lead.seat) === hub.desk) return hub;
-    const rack = incidentRack();
-    if (rack && [...spotRing(rack.position, { radii: SPOT_RADII.rack, count: 16 })].some((q) => spotFree(q, null, []) && moments.inView(q, { body: true, walls: true }))) return { kind: 'rack', target: rack };
-    // The responder with the most room round their chair, and no column in front of it, leads, among
-    // those free to come: one still away from it gives up room for each second of the way. Ties go to
-    // the first named.
+    const rack = incidentRack(), seen = sight();
+    if (rack && [...spotRing(rack.position, { radii: SPOT_RADII.rack, count: 16 })].some((q) => spotFree(q, null, []) && seen(q))) return { kind: 'rack', target: rack };
+    // The responder with the most room round their chair that the camera sees, and no column in front of
+    // it, leads, among those free to come: one still away from it gives up room for each second of the
+    // way. Ties go to the first named.
     let best = null, room = 0;
     for (const id of ids) {
       const r = recs.get(id), desk = inOffice(r) && r.seat != null ? office.deskById(r.seat) : null;
       if (!desk || !r.goal?.seated) continue;
       const away = Math.hypot(r.pos.x - desk.seat.x, r.pos.z - desk.seat.z);
-      const n = roomAt(desk) - (away > 0.3 ? 2 * away / RUN : 0) - (canCome(r) ? 0 : 100);
+      const n = placesAt(desk, rackPlaces(r)).reduce((sum, q) => sum + (!seen(q, false) ? 0 : seen(q) ? 1 : RESPOND.legsHidden), 0) - (away > 0.3 ? 2 * away / RUN : 0) - (canCome(r) ? 0 : 100);
       if (!best || n > room) { best = { kind: 'desk', lead: r, desk, target: desk.screen ?? desk.obj }; room = n; }
     }
     return best;
@@ -2073,15 +2084,17 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   function hubSpot(r, h, places) {
     const c = h.kind === 'rack' ? h.target.position : h.desk.seat;
     const aim = h.kind === 'rack' ? rackMiddle.setFromObject(h.target).getCenter(rackAim) : { x: c.x + Math.sin(c.rotY) * 0.55, z: c.z + Math.cos(c.rotY) * 0.55 };
-    const spot = pickSpot(c, {
+    const seen = sight();
+    const search = (legs) => pickSpot(c, {
       ring: { radii: SPOT_RADII[h.kind], count: 16 },
       needs: [...SPOT_NEEDS, 'inView'],
-      checks: { ...spotTests(h.kind === 'desk' ? c : null, places, r), inView: (q) => moments.inView(q, { body: true, walls: true }) },
+      checks: { ...spotTests(h.kind === 'desk' ? c : null, places, r), inView: (q) => seen(q, legs) },
       score: (q) => Math.hypot(q.x - c.x, q.z - c.z) + RESPOND.sideWeight * Math.hypot(q.x - r.pos.x, q.z - r.pos.z) + (columnFront(q) ? RESPOND.columnCost : 0)
         // Side on to the camera rather than with their back to it.
         + RESPOND.backCost * Math.max(0, -Math.cos(Math.atan2(aim.x - q.x, aim.z - q.z) - (rig?.yaw ?? Math.PI / 4))),
-      debug: debugSpots, moment: 'respond', search: h.kind,
+      debug: debugSpots, moment: 'respond', search: legs ? h.kind : `${h.kind}:waist up`,
     });
+    const spot = search(true) ?? (h.kind === 'desk' ? search(false) : null);
     return spot && { x: spot.x, z: spot.z, yaw: Math.atan2(aim.x - spot.x, aim.z - spot.z), anim: 'idle' };
   }
 
