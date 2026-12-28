@@ -113,8 +113,9 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
   // The closing scene while it plays (hitl:ambitionScene): which, when it began, and how many of its
   // sounds have played. Each waits for its beat on frame time, which the scene runs on too.
   let scene = null;
-  // The level of the latest step's sounds: its cheers follow it.
+  // The level of the latest step's sounds: its cheers follow it. And the recordings its cheers have used.
   let stepGain = 1;
+  const cheered = new Set();
   let closingFor = null; // the ambition whose closing scene's sounds have been asked for
   // The end of a run being filmed (hitl:ending): the score screen waits for the shot and sounds its own
   // fanfare or game over as it opens, so the gameOver event stays quiet.
@@ -784,6 +785,7 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
     // hitl:ambitionStep from the renderer: the piece in the office grows. `inView` false: nobody is looking.
     ambitionStep(detail, t) {
       stepGain = detail?.inView === false ? STEP_CHEER.unseen : 1;
+      cheered.clear();
       return playCue('sfx.step_pop', t, { gain: stepGain, inMoment: true });
     },
 
@@ -792,9 +794,10 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
       const p = state?.staff?.find((x) => x.id === detail?.staffId);
       if (!p) return [];
       const ids = STEP_CHEER.ids[p.voice?.set === 'masc' ? 'masc' : 'fem'];
-      const heard = (id) => lastCue.get(id) ?? -1e9;
       const own = ids[Math.abs(Math.floor(p.voice?.variant ?? 0)) % ids.length];
-      const id = t - heard(own) < STEP_CHEER.apart ? ids.reduce((a, b) => (heard(b) < heard(a) ? b : a)) : own;
+      const id = [own, ...ids].find((x) => !cheered.has(x));
+      if (!id) return [];
+      cheered.add(id);
       return playCue(id, t, { gain: stepGain, inMoment: true });
     },
 
