@@ -1114,10 +1114,11 @@ export async function runPartyCheck(R, S, { dt = 1 / 30 } = {}) {
 // first ends, while everyone is on their way back. pops: the scenes ('party', 'music') whose cart has no way
 // into this office, so that it has to pop up in its place; any other has to roll. Finding its place and its way takes CART_STEPS steps in
 // one frame at most, so that no frame waits for them, and the scene begins within CART_START_S.
+// brushes: a limit of its own for one case, by its name without 'moment:cart:'.
 const CART_STEPS = 3300, CART_START_S = 1.6;
 const CART_BODY_M = 0.17, CART_BRUSH_M = 0.1, CART_GRAZE_M = 0.01;     // half a body's width, how much of it a sleeve may take, and how deep a corner may be in furniture
 const CART_LATE_S = 9, CART_WATCH_S = 12, CART_PARKED_S = 4.2, CART_AGAIN_S = 1;
-export async function runCartChecks(R, S, { dt = 1 / 30, brush = CART_BRUSH_M, pops = [] } = {}) {
+export async function runCartChecks(R, S, { dt = 1 / 30, brush = CART_BRUSH_M, brushes = {}, pops = [] } = {}) {
   const { MODEL } = await import('./mascots.js'), { loadModels } = await import('./models.js'), { offCart, cartGap, searched } = await import('./cart-way.js');
   await loadModels([MODEL]);
   const step = (n) => { for (let i = 0; i < n; i++) { window.__tick?.(dt * 1000); R.sync(S); R.render(dt, { draw: false }); } };
@@ -1153,7 +1154,7 @@ export async function runCartChecks(R, S, { dt = 1 / 30, brush = CART_BRUSH_M, p
         for (const g of s.goals) if (g.goal && there[g.id] === undefined && Math.hypot(roots.get(g.id).position.x - g.goal.x, roots.get(g.id).position.z - g.goal.z) < 0.3) there[g.id] = s.t;
       }
       out.last = +Math.max(...calls.map((id) => there[id] ?? Infinity)).toFixed(1);
-      results.push({ name: `moment:cart:${name}-${view}-${k}`, pass: out.rolls === !pops.includes(name) && out.steps <= CART_STEPS && startS <= CART_START_S && out.inCart <= brush && !out.desks && out.parkedS !== null && out.parkedS <= CART_PARKED_S && out.last <= CART_LATE_S, ...out, inCart: +out.inCart.toFixed(3) });
+      results.push({ name: `moment:cart:${name}-${view}-${k}`, pass: out.rolls === !pops.includes(name) && out.steps <= CART_STEPS && startS <= CART_START_S && out.inCart <= (brushes[`${name}-${view}-${k}`] ?? brush) && !out.desks && out.parkedS !== null && out.parkedS <= CART_PARKED_S && out.last <= CART_LATE_S, ...out, inCart: +out.inCart.toFixed(3) });
       if (k) { R.incentives.reset(); step(16 / dt); } else { for (let i = 0; i < 30 / dt && scene(); i++) step(1); step(CART_AGAIN_S / dt); }
     }
     R.rotateView(1);
