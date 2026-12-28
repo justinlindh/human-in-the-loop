@@ -86,6 +86,33 @@ describe('game-pool.mjs', { timeout: 120000 }, () => {
     await until(() => status(dir).includes('0 of 12 places taken'));
   });
 
+  it('keeps a killed tool\'s places while any of the processes it adopted lives', async () => {
+    const dir = temp(), work = temp();
+    // A tool with two sides, as pair.js has: it takes places, adopts both and tells us their pids.
+    const tool = `import { spawn } from 'node:child_process';
+      const { takeGames } = await import(${JSON.stringify(POOL)});
+      const lease = await takeGames(4);
+      const pids = [0, 1].map(() => { const c = spawn('sleep', ['60'], { detached: true, stdio: 'ignore' }); c.unref(); lease.adopt(c.pid); return c.pid; });
+      process.stdout.write(pids.join(' ') + '\\n');
+      setInterval(() => {}, 1000);`;
+    const child = spawn(process.execPath, ['--input-type=module', '-e', tool], { env: envFor(dir), cwd: work, stdio: ['ignore', 'pipe', 'inherit'] });
+    children.push(child);
+    let out = '';
+    child.stdout.on('data', (d) => { out += d; });
+    await until(() => out.includes('\n'));
+    const [one, two] = out.trim().split(' ').map(Number);
+    try {
+      child.kill('SIGKILL');
+      process.kill(one, 'SIGKILL');
+      await until(() => !existsSync(`/proc/${child.pid}`));
+      expect(status(dir)).toContain('4 of 12 places taken');
+      process.kill(two, 'SIGKILL');
+      await until(() => status(dir).includes('0 of 12 places taken'));
+    } finally {
+      for (const pid of [one, two]) { try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } }
+    }
+  });
+
   it('takes no second place under one already held, and none under vitest or on GitHub', () => {
     const dir = temp();
     const run = (extra) => spawnSync(process.execPath, [POOL, 'run', '--games', '30', '--', 'sh', '-c', 'echo {games}; ls "$HITL_GAME_DIR" 2>/dev/null | wc -l'], { env: envFor(dir, extra), encoding: 'utf8' }).stdout.trim().split(/\s+/);

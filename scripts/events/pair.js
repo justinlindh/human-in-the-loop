@@ -223,13 +223,16 @@ if (!isMainThread) {
       const out = join(tmp, `${name}.json`);
       const child = spawn(process.execPath, [SELF, '--side', root, '--out', out], { env: { ...process.env, PAIR_SPEC: JSON.stringify({ ...JSON.parse(spec), jobs: perSide }), PAIR_SIDE_NAME: name }, stdio: ['ignore', 'inherit', 'inherit'] });
       sides.add(child);
+      lease.adopt(child.pid);
       const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
       child.on('exit', (c) => { clearTimeout(timer); sides.delete(child); res({ name, code: c, out }); });
     });
     // Wait on both processes, never on a sleep.
     if (cachedA) console.log(`pair: side a read from the cache (${keyA.slice(0, 8)}), not played`);
     run.games = bots.length * seeds * (cachedA ? 1 : 2);
-    const [sa, sb] = await Promise.all([cachedA ? { name: 'a', code: 0 } : side(a, 'a'), side(b, 'b')]);
+    const first = () => (cachedA ? { name: 'a', code: 0 } : side(a, 'a'));
+    // With one place the sides take turns, since each plays at least one game at a time.
+    const [sa, sb] = lease.games < playing ? [await first(), await side(b, 'b')] : await Promise.all([first(), side(b, 'b')]);
     if (sa.code !== 0 || sb.code !== 0) { console.error(`pair: side ${sa.code !== 0 ? 'a' : 'b'} failed (exit ${sa.code !== 0 ? sa.code : sb.code}) or timed out`); code = 2; }
     else {
       const A = cachedA ?? JSON.parse(readFileSync(sa.out, 'utf8')), B = JSON.parse(readFileSync(sb.out, 'utf8'));

@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path';
 import { availableParallelism } from 'node:os';
 import { CACHE, simHash, indexDir } from './lib.js';
 import { guardCrash } from '../studio/crash-retry.mjs';
+import { takeGames } from '../tools/game-pool.mjs';
 
 // Set by a SIGINT or SIGTERM: the process then leaves by finishing, never by process.exit, because
 // exiting the process while worker threads are still shutting down can abort it.
@@ -91,6 +92,8 @@ async function build() {
     console.log(`events: an index for this code (${hash}) already exists at ${dir}; --force rebuilds it`);
     return;
   }
+  // Taken before the interrupt handlers below, so a signal during the wait in line ends the build at once.
+  const lease = await takeGames(Math.min(jobs, seeds.length * bots.length));
   const staging = mkdtempSync(join(CACHE, `.build-${hash}-${process.pid}-`));
   const backup = `${staging}-previous`;
   const workers = new Set();
@@ -114,7 +117,7 @@ async function build() {
     const runs = bots.flatMap((bot) => seeds.map((seed) => ({ bot, seed, weeks, dir: staging, profile: !!profile })));
     const results = new Array(runs.length);
     let next = 0, done = 0;
-    await Promise.all(Array.from({ length: Math.min(jobs, runs.length) }, async () => {
+    await Promise.all(Array.from({ length: lease.games }, async () => {
       const w = new Worker(new URL(import.meta.url), { workerData: { stop } });
       workers.add(w);
       try {
@@ -133,6 +136,8 @@ async function build() {
         }
       } finally { await w.terminate(); workers.delete(w); }
     }));
+    // The games are over; writing the index holds nobody else up.
+    lease.release();
     if (interrupted) throw new Error('interrupted');
     const finish = performance.now();
     const all = results.flatMap((r) => r.rows);
@@ -158,7 +163,7 @@ async function build() {
     // Ignore unpublished builds when retaining the three most recent completed indexes.
     const old = readdirSync(CACHE).filter((d) => /^[a-f0-9]{16}$/.test(d) && d !== hash && existsSync(join(CACHE, d, 'meta.json'))).sort((a, b) => statSync(join(CACHE, b)).mtimeMs - statSync(join(CACHE, a)).mtimeMs);
     for (const d of old.slice(2)) rmSync(join(CACHE, d), { recursive: true, force: true });
-    if (profile) writeFileSync(resolve(profile), JSON.stringify({ jobs: Math.min(jobs, runs.length), wall: performance.now() - started, runs: results.map((r) => r.profile), final: { sort: sorted - finish, serialization: serialized - sorted, compression: compressed - serialized, io } }, null, 2));
+    if (profile) writeFileSync(resolve(profile), JSON.stringify({ jobs: Math.min(lease.games, runs.length), wall: performance.now() - started, runs: results.map((r) => r.profile), final: { sort: sorted - finish, serialization: serialized - sorted, compression: compressed - serialized, io } }, null, 2));
     console.log(`events: ${all.length} rows, ${snaps.length} snapshots (${(bytes / 1e6).toFixed(1)} MB) from ${runs.length} runs in ${Math.round((performance.now() - started) / 1000)} s -> ${dir}`);
   } finally {
     await Promise.all([...workers].map((w) => w.terminate()));

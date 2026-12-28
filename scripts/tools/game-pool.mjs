@@ -59,7 +59,7 @@ function tickets(dir = poolDir()) {
   return names.flatMap((name) => {
     let t;
     try { t = JSON.parse(readFileSync(join(dir, name), 'utf8')); } catch { return []; }
-    if (!alive(t.owner) && !alive(t.child)) { rmSync(join(dir, name), { force: true }); return []; }
+    if (!alive(t.owner) && !(t.children ?? []).some(alive)) { rmSync(join(dir, name), { force: true }); return []; }
     return [{ ...t, name }];
   });
 }
@@ -99,10 +99,11 @@ export async function takeGames(want, { label, log = (m) => console.error(m) } =
       writeTicket(file, { ...ticket, games, since: Date.now() });
       if (said) log(`games: got ${games} of ${ask} asked after ${Math.round((Date.now() - t0) / 1000)}s`);
       else if (games < want) log(`games: playing ${games} at once, not ${want} (this machine's pool is ${total})`);
+      const children = [], since = Date.now();
       return {
         games,
-        // A child that outlives this process keeps the places.
-        adopt: (pid) => writeTicket(file, { ...ticket, games, since: Date.now(), child: [pid, started(pid)] }),
+        // A child that outlives this process keeps the places, as long as any of them lives.
+        adopt: (pid) => { children.push([pid, started(pid)]); writeTicket(file, { ...ticket, games, since, children }); },
         release,
       };
     }
