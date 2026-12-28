@@ -633,6 +633,34 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     yak.classList.remove('hud-quiet');
   }
 
+  // The one line about sales: newer words are written into the line where it stands, so its button stays the one
+  // being pressed. It joins the chat once a quarter, so once other news has passed it by it stays gone until the
+  // next.
+  let salesQuarter = null;
+  let salesAction = null;
+  function sales({ text, name, person, action, quarter }, s) {
+    seedChat(s);
+    salesAction = action;
+    const face = person ? portraitImg(person, 34) : h('div.hud-face', null, icon('bot.news', { size: 24 }));
+    const held = newsLines.find('sales');
+    if (held) {
+      salesQuarter = quarter;
+      held.firstChild.replaceWith(face);
+      setText(held.querySelector('b'), name);
+      setText(held.querySelector('b + span'), text);
+      return;
+    }
+    const el = h('div.hud-line.hud-news.hud-sales', { 'data-key': 'sales' }, face,
+      h('div', null, h('b', { text: name }), h('span', { text })),
+      h('button.hud-btn.hud-show', { type: 'button', text: 'Show me', onclick: () => salesAction() }));
+    if (salesQuarter === quarter) return;
+    salesQuarter = quarter;
+    yak.classList.remove('hud-quiet');
+    newsLines.push(el, { text });
+    if (calm.on && !layer.classList.contains('hud-chat') && yakLevel() !== 'off') unread++;
+    freshen();
+  }
+
   // A small window keeps the chat folded, so fresh news unfolds its line for a while.
   const FRESH_MS = 9000;
   let freshUntil = 0;
@@ -719,6 +747,7 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     chatState = s;
     unread = 0;
     newsLines.clear();
+    salesQuarter = null;
     yak.classList.add('hud-quiet');
     for (const e of (s.chatLog ?? []).slice(-3)) say(e, s);
   }
@@ -781,6 +810,7 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     // urgent (a warning) and important (news with no other home: an unlock, a company moment) wait until they
     // have been readable, under a panel or not. Routine news passes by as an ordinary line.
     news(text, s, action, { urgent = false, important = false, soon = false, stillTrue } = {}) { seedChat(s); if (calm.on && !layer.classList.contains('hud-chat') && yakLevel() !== 'off') unread++;say({ from: 'News', text, action }, s, { news: true, keep: urgent || important || soon, urgent, soon, stillTrue }); freshen(); },
+    sales,
     // Whether the player can read this award in the chat: only a full screen shows the chat's lines.
     showsAward: (e) => root.dataset.size === 'desktop' && chatCarriesAward(e),
     handles,
