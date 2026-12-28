@@ -46,6 +46,20 @@ describe.concurrent('studio page host', () => {
     expect(out, err).toEqual({ text: 'hello there', connected: true });
   }, 210000);
 
+  // What the game draws once at no size to compile its shader hides itself in its after-draw callback.
+  it('leaves nothing drawn at no size once stepped, as a page that has drawn does', async () => {
+    const { out, err } = await node(`const { openPage } = await import(${JSON.stringify(HOST)});
+      const { R } = await openPage({ mock: 'floor', quality: 'low' });
+      window.__step(2);
+      const empty = [];
+      R.scene.traverseVisible((o) => {
+        if (!o.isInstancedMesh || !o.count) return;
+        if (o.instanceMatrix.array.subarray(0, o.count * 16).every((v, i) => i % 16 === 15 || v === 0)) empty.push((o.parent?.name || 'unnamed') + ' x' + o.count);
+      });
+      console.log(JSON.stringify(empty)); process.exit(0);`);
+    expect(out, err).toEqual([]);
+  }, 210000);
+
   it('runs each case in its own process with imports by site path, and reports an error per case', async () => {
     const dir = mkdtempSync(join(toolTmp(), 'page-host-test-'));
     try {
@@ -91,7 +105,7 @@ describe.concurrent('studio page host', () => {
       p.kill = () => {};
       p.send = () => queueMicrotask(() => {
         if (end.reply) p.emit('message', end.reply);
-        p.emit('exit', end.signal ? null : end.code ?? 0, end.signal ?? null);
+        p.emit('close', end.signal ? null : end.code ?? 0, end.signal ?? null);
       });
       return p;
     };

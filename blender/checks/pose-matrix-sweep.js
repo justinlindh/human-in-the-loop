@@ -13,7 +13,7 @@ import { cpus } from 'node:os';
 import { readFileSync, rmSync } from 'node:fs';
 import { makeTemp } from '../../scripts/tools/tmp.mjs';
 import { join } from 'node:path';
-import { retryCrash } from '../../scripts/studio/crash-retry.mjs';
+import { retriedHere, retryCrash } from '../../scripts/studio/crash-retry.mjs';
 import { parseAxis, cartesian } from './param-sweep.js';
 import { PRESETS, guideOf, margin, rowLabel, tally, worstOf } from './pose-matrix.js';
 
@@ -39,7 +39,7 @@ export function sensitivity(rows, axes) {
 const running = new Set();
 
 // One value's matrix run. A process that crashes runs once more, and says so (crash-retry.mjs).
-export const runOne = (script, args, { start = () => spawn(process.execPath, [script, ...args], { stdio: ['ignore', 'pipe', 'pipe'] }), warn } = {}) =>
+export const runOne = (script, args, { start = () => spawn(process.execPath, [script, ...args], { stdio: ['ignore', 'pipe', 'pipe'], env: retriedHere('pose') }), warn } = {}) =>
   retryCrash(() => new Promise((resolve) => {
     const p = start();
     running.add(p);
@@ -48,7 +48,7 @@ export const runOne = (script, args, { start = () => spawn(process.execPath, [sc
     p.stdout.on('data', (d) => { out += d; });
     p.stderr.on('data', (d) => { out += d; });
     p.on('error', (e) => resolve({ replied: true, result: { status: -1, out: String(e) } }));
-    p.on('close', (status, signal) => resolve({ replied: !signal, signal, error: `signal ${signal}`, result: { status: status ?? signal, out } }));
+    p.on('close', (status, signal) => resolve({ replied: !signal, signal, stderr: out, error: `signal ${signal}`, result: { status: status ?? signal, out } }));
   }), 'pose: matrix sweep value', warn);
 
 async function pool(items, jobs, fn) {

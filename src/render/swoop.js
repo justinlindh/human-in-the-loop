@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { wideView } from './wide-view.js';
+import { ROCKET_SHOT as ROCKET, HEART_SHOT as HEART, HEART_SPOTS, TRUST_SHOT as TRUST, TREE_SHOT as TREE } from './ambition-beats.js';
 
 // The swoop: for a few big moments the camera leaves the overhead view, flies in close and low, and
 // comes back to exactly the view the player had. This is the camera and its shots; swoops.js decides
@@ -8,7 +9,8 @@ import { wideView } from './wide-view.js';
 // createSwoop({ rig, onEnd, onSettle }) ->
 //   { play(kind, keys, { beats, floor, settle }), step(dt), cancel(), home(seconds), hold(on), camera, active, kind, t, settled, held }
 //   keys: [{ t, pos: [x, y, z], look: [x, y, z], fov }], seconds from the start; `overhead: true` in
-//     place of a position is the player's own view. The first and last keys are overhead.
+//     place of a position is the player's own view. The first and last keys are overhead. `cut: true`: the
+//     camera jumps to this key, and stands at the one before until then.
 //   beats: [{ t, amp }], when the camera is knocked (a blow, a landing).
 //   floor: the lowest the camera may go: pulling back while it looks up would sink it.
 //   onEnd(kind, skipped): it ended, by itself or because the player pressed something.
@@ -54,10 +56,23 @@ export function slopes(t, v) {
   return m;
 }
 export function curve(t, v, m, s) {
+  if (t.length < 2) return v[0];
   let i = 0;
   while (i < t.length - 2 && s > t[i + 1]) i++;
   const h = t[i + 1] - t[i], u = Math.min(1, Math.max(0, (s - t[i]) / h)), u2 = u * u, u3 = u2 * u;
   return (2 * u3 - 3 * u2 + 1) * v[i] + (u3 - 2 * u2 + u) * h * m[i] + (3 * u2 - 2 * u3) * v[i + 1] + (u3 - u2) * h * m[i + 1];
+}
+
+// A shot's keys from one cut to the next: the camera flies within each, and jumps between them.
+const takes = (keys) => {
+  const first = keys.flatMap((k, i) => (!i || k.cut ? [i] : []));
+  return first.map((a, i) => keys.slice(a, first[i + 1]));
+};
+const CUT_S = 1e-4;            // seconds before a cut that still show the last of what was before it
+// [from, to] in seconds, in the stretches the camera flies without a cut.
+export function stretches(keys, from, to) {
+  const cuts = keys.filter((k) => k.cut && k.t > from && k.t <= to).map((k) => k.t);
+  return [from, ...cuts].map((a, i) => [a, i < cuts.length ? cuts[i] - CUT_S : to]);
 }
 
 // Any press while a swoop plays: it ends the swoop and reaches nothing else, so neither the button
@@ -149,10 +164,14 @@ export function createSwoop({ rig, onEnd = () => {}, onSettle = () => {} }) {
   // Where the camera is at each of these seconds of a shot, and what it looks at.
   function along(keys, at) {
     // The overhead view goes on easing under the swoop, so its keys are read afresh.
-    let near = null;
-    const rows = keys.map((k) => { const c = channels(k, near); near = c[3]; return c; });
-    const ts = keys.map((k) => k.t), all = rows[0].map((_, j) => { const v = rows.map((r) => r[j]); return [v, slopes(ts, v)]; });
+    const ways = takes(keys).map((part) => {
+      let near = null;
+      const rows = part.map((k) => { const c = channels(k, near); near = c[3]; return c; });
+      const ts = part.map((k) => k.t);
+      return { ts, all: rows[0].map((_, j) => { const v = rows.map((r) => r[j]); return [v, slopes(ts, v)]; }) };
+    });
     return at.map((s) => {
+      const { ts, all } = ways.filter((w) => w.ts[0] <= s).at(-1) ?? ways[0];
       const [x, y, z, yaw, pitch, ld, ll] = all.map(([v, m]) => curve(ts, v, m, s)), dist = exp(ld);
       return { x, y, z, dist, lens: exp(ll), pos: [x + sin(yaw) * cos(pitch) * dist, y + sin(pitch) * dist, z + cos(yaw) * cos(pitch) * dist] };
     });
@@ -233,13 +252,18 @@ export function createSwoop({ rig, onEnd = () => {}, onSettle = () => {} }) {
     aim(t);
     return true;
   }
+  // So many seconds from now, or as near to it as the camera flies without a cut.
+  function flown(s) {
+    const [from, to] = stretches(shot.keys, 0, shot.keys.at(-1).t).filter(([a]) => a <= t).at(-1);
+    return Math.min(to, Math.max(from, t + s));
+  }
   // The camera's way just before and just after now, as points `at` seconds from now.
   let ahead = { t: null, way: [] };
   function wayNow() {
     if (ahead.t === t && ahead.shot === shot) return ahead.way;
-    const last = shot.keys.at(-1).t, at = [];
+    const at = [];
     for (let s = -PASSES.span[1]; s < PASSES.span[1] + 1e-6; s += PASSES.step) at.push(s);
-    const way = along(shot.keys, at.map((s) => Math.min(last, Math.max(0, t + s)))).map((f, i) => ({ at: at[i], pos: f.pos }));
+    const way = along(shot.keys, at.map(flown)).map((f, i) => ({ at: at[i], pos: f.pos }));
     ahead = { t, shot, way };
     return way;
   }
@@ -251,7 +275,7 @@ export function createSwoop({ rig, onEnd = () => {}, onSettle = () => {} }) {
     // How fast the camera flies: 0 while it stands or drifts, 1 on its way somewhere.
     get pace() {
       if (!shot || held) return 0;
-      const last = shot.keys.at(-1).t, [a, b] = along(shot.keys, [Math.max(0, t - PACE_S), Math.min(last, t + PACE_S)]).map((f) => f.pos);
+      const [a, b] = along(shot.keys, [flown(-PACE_S), flown(PACE_S)]).map((f) => f.pos);
       return THREE.MathUtils.smoothstep(hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / (2 * PACE_S), ...PACE);
     },
     // Whether the camera is flying right by an upright at x, z, `h` metres tall: 1 as it passes, 0 a moment
@@ -346,9 +370,11 @@ export function moveShot({ hw, hd, gy, street, focus, yaw = PI / 4, ok = () => t
 // straight way there isn't clear.
 export const SMASH = { over: 0.35, in: 0.78, hold: 3.72, seconds: 5.4 };
 const SIDE_ON = 1.7;   // radians: the furthest round from facing them the camera stands
-// c is the printer, bat where the one with the bat stands, yaw the overhead view's; ok(pos) says
-// whether the camera fits there and sees them.
-export function smashShot({ c, bat, yaw, ok = () => true, fly = () => true }) {
+const SMASH_FOV = 54, NEAR = 1.5, FURTHEST = 3;   // degrees; metres from the printer: where it stands with room at the sides, and the furthest back
+const PRINTER_R = 0.6, SWING_R = 0.5, WATCHER_R = 0.35;   // metres: how far the printer and whoever swings reach from their middles; the room those who watch leave the view of them
+// c is the printer, bat where the one with the bat stands, watchers where the others will stand, yaw the
+// overhead view's, aspect the window's shape; ok(pos) says whether the camera fits there and sees them.
+export function smashShot({ c, bat, yaw, watchers = [], aspect = 16 / 9, ok = () => true, fly = () => true }) {
   const ux = bat.x - c.x, uz = bat.z - c.z, ul = hypot(ux, uz) || 1;
   const away = atan2(-ux / ul, -uz / ul);
   let turn = yaw - away;
@@ -357,13 +383,40 @@ export function smashShot({ c, bat, yaw, ok = () => true, fly = () => true }) {
   // Toward the overhead view's side, but never behind whoever has the bat: their back would hide it all.
   turn = side * Math.min(Math.abs(turn), SIDE_ON);
   const look = [c.x + (ux / ul) * 0.42, 0.78, c.z + (uz / ul) * 0.42];
-  // Side on to the swing if there is room, so the printer doesn't stand in front of whoever has the bat.
-  for (const R of [1.5, 1.3]) for (const k of [0.95, 1.1, 0.8, 1.25, 0.65, 0.45]) {
-    const a = away + turn * k;
+  const wide = Math.atan(lensHalf(SMASH_FOV, aspect) * aspect);
+  // Where to look from pos to have the printer and whoever swings in the picture from side to side:
+  // at `look`, or else halfway between their outer edges. fits: whether the lens is wide enough, as it
+  // is in any window that isn't narrow.
+  const aim = (pos) => {
+    if (aspect >= SHOT_ASPECT) return { look, fits: true };
+    const dx = look[0] - pos[0], dz = look[2] - pos[2], l = hypot(dx, dz);
+    const edges = [[c, PRINTER_R], [bat, SWING_R]].flatMap(([p, r]) => {
+      const x = p.x - pos[0], z = p.z - pos[2], off = atan2(x * dz - z * dx, x * dx + z * dz), reach = Math.asin(Math.min(1, r / hypot(x, z)));
+      return [off - reach, off + reach];
+    });
+    const lo = Math.min(...edges), hi = Math.max(...edges);
+    if (lo >= -wide && hi <= wide) return { look, fits: true };
+    const w = atan2(dx, dz) + (lo + hi) / 2;
+    return { look: [pos[0] + sin(w) * l, look[1], pos[2] + cos(w) * l], fits: hi - lo <= 2 * wide };
+  };
+  const stands = (round, R) => {
+    const a = away + round, way = Math.sign(round) || 1;
     const at = (da, r, y) => [c.x + sin(a + da) * r, y, c.z + cos(a + da) * r];
-    const from = at(-0.12 * side, R * 1.12, 0.14), to = at(0.16 * side, R * 0.95, 0.18);
-    if (!ok(from) || !ok(to)) continue;
-    const first = { t: SMASH.in, pos: from, look, fov: 54 }, last = { t: SMASH.in + SMASH.hold, pos: to, look, fov: 54 }, home = { t: SMASH.seconds, overhead: true };
+    return [at(-0.12 * way, R * 1.12, 0.14), at(0.16 * way, R * 0.95, 0.18)];
+  };
+  // From further back, those who watch can come between the camera and the two of them.
+  const hides = (pos) => watchers.some((w) => [c, bat].some((p) => offLine(w, { x: pos[0], z: pos[2] }, p) < WATCHER_R));
+  // Side on to the swing if there is room, so the printer doesn't stand in front of whoever has the bat.
+  // In a narrow window it first tries as far back as the two of them need, more toward their face, where
+  // they need less, and on the other side of the swing (below 0) when those who watch stand on this one.
+  const tries = [NEAR, 1.3].flatMap((R) => [0.95, 1.1, 0.8, 1.25, 0.65, 0.45].map((k) => [turn * k, R]));
+  if (aspect < SHOT_ASPECT) tries.unshift(...[0.65, 0.8, -0.65, -0.8, 0.95, -0.95, 1.1, 1.25].map((k) => [side * SIDE_ON * k, null]));
+  for (const [round, near] of tries) {
+    let R = near ?? NEAR;
+    while (near == null && R < FURTHEST && !stands(round, R).every((p) => aim(p).fits)) R += 0.1;
+    const [from, to] = stands(round, R);
+    if (!ok(from) || !ok(to) || (R > NEAR && (hides(from) || hides(to)))) continue;
+    const first = { t: SMASH.in, pos: from, look: aim(from).look, fov: SMASH_FOV }, last = { t: SMASH.in + SMASH.hold, pos: to, look: aim(to).look, fov: SMASH_FOV }, home = { t: SMASH.seconds, overhead: true };
     const keys = route({ body: [first, last], ins: [[OVERHEAD], [OVERHEAD, above(first, SMASH.in - SMASH.over)]], outs: [[home], [above(last, last.t + SMASH.over), home]], fly });
     if (keys) return keys;
   }
@@ -537,6 +590,224 @@ export function alarmShot({ stars, yaw, ok = () => true, fly = () => true }) {
         });
         if (keys) return { who, side, keys };
       }
+    }
+  }
+  return null;
+}
+// The closing scenes of what the company is for (ambition-beats.js has their times) start at the star and end
+// far enough out that the piece and everybody round it stand in the upper two thirds of the picture, where
+// the camera stays and drifts. What their shots share:
+//   at(side, deep, y)   a place in the scene's layout (ambition-scene.js), in the room
+//   open(p, q, fov)     nothing beside the lens either, where it would fill a side of the picture
+//   free(id, keys, a, b)   whether the way from a to b is clear. Many shots share a stretch of it, and each is
+//                       tested once. The keys before and after a stretch bend it a little, so a shot whose
+//                       stretches are all clear is tested once more as a whole.
+//   ends(T, see, how)   every last picture there is room for that sees the places in `see`, the best first:
+//                       { tidy, id, wide, settle, tail }, the last three keys for the times T. From as far as
+//                       there is room for, with a wider lens the nearer it has to be, and moved over to where
+//                       nothing tall stands in the side of it. how: LAST, or what a scene has otherwise:
+//                       from [[metres away, fov]], over [metres to the star's side, the best first], eye its
+//                       height, aim { side, y } what it looks at and upright the side a window taller than it
+//                       is wide has in its middle, `across` metres of it either way (else as wide as the
+//                       lens goes), drift how far it goes on, low: whether what is only waist high counts as
+//                       tall, sill: how far below that window's middle the floor a metre before the piece is,
+//                       as a share of half its height (else it looks at the aim's own height)
+// Shots take: at, the piece's middle; yaw, flip and layout, ambition-scene.js's arrange(); ok(pos, target) as
+// in againShot. -> { keys, tidy } or null; tidy: 2 where nothing tall stands in the side of any picture, 1
+// where nothing does in the last one, else 0.
+const LAST = { from: [[5.2, 45], [4.6, 50], [4, 56], [3.5, 62]], over: [0, 0.5, 0.9, -0.5], eye: 1.5, aim: { side: 0.15, y: 0.72 }, upright: 0.6, across: null, drift: 0.9, low: false, sill: null };
+const WAIST = 0.7;           // metres
+const TALLEST = 1.2;         // the most of a window taller than it is wide that a lens may show, as lensHalf has it
+function closing({ at: c, yaw, flip = 1, ok, fly }) {
+  const at = (side, deep, y) => [c.x + sin(yaw) * deep + cos(yaw) * side * flip, y, c.z + cos(yaw) * deep - sin(yaw) * side * flip];
+  const open = (p, q, fov, y = p[1]) => [-1, 1].every((s) => {
+    const x = q[0] - p[0], z = q[2] - p[2], k = s * 1.3 * Math.tan((fov * PI) / 360);
+    return ok(p, [q[0] + z * k, y, q[2] - x * k]);
+  });
+  const known = new Map(), free = (id, keys, from, to) => {
+    if (!known.has(id)) known.set(id, fly(keys, from, to));
+    return known.get(id);
+  };
+  function* ends(T, see, how = {}) {
+    const { from, over: overs, eye, aim, upright, across, drift, low, sill } = { ...LAST, ...how };
+    for (const tidy of [2, 1, 0]) for (const [far, fov] of from) for (const over of tidy ? overs : overs.slice(0, 1)) {
+      const on = over < 0 ? -drift : drift, turn = (over - overs[0]) * 0.7;
+      const wide = at(over, far, eye), end = at(over + on, far * 0.98, eye + 0.15), all = at(aim.side + turn, 0, aim.y);
+      if (![wide, end].every((p) => see.every((q) => ok(p, q)))) continue;
+      if (tidy && ![wide, end].every((p) => open(p, all, fov) && (!low || open(p, all, fov, WAIST)))) continue;
+      // The drift is tested as if it took a second: it is slow, and nearly straight.
+      // A window taller than it is wide has the star's side in its middle, so what happens there is not cut off.
+      const tall = at(upright + turn, 0, aim.y), lens = (aspect) => (across ? Math.min(TALLEST, across / (far * aspect)) : lensHalf(fov, aspect));
+      // The aim that has the floor before the piece `sill` below the middle, in a window that shows `lens` to its top.
+      const aimed = (pos, k) => (sill == null ? tall : [tall[0], pos[1] + hypot(tall[0] - pos[0], tall[2] - pos[2]) * tan(Math.atan(sill * k) - Math.atan(pos[1] / (far - 1))), tall[2]]);
+      const last = (pos) => ({ pos, look: all, fov, view: (aspect) => (aspect < 1 ? { pos, look: aimed(pos, lens(aspect)), fov: (Math.atan(lens(aspect)) * 360) / PI } : null) });
+      const id = `${far} ${over}`, tail = { t: T.seconds, ...last(end) };
+      if (free(`drift ${id}`, [{ ...tail, t: 0, pos: wide }, { ...tail, t: 1 }], 0, 1)) yield { tidy, id, wide: { t: T.wide, ...last(wide) }, settle: { t: T.settle, ...last(at(over + on / 15, far, eye + 0.01)) }, tail };
+    }
+  }
+  return { at, open, free, ends };
+}
+// The rocket: the two at the button, the press, then low at the rocket's foot, and out. strip: where its cable
+// starts, on the floor.
+const AIMS = [0.05, -0.15, -0.3, -0.45], EDGE = 0.72, STAR_HEAD = 0.29;   // EDGE: of the way from the middle of a wide picture to its side; STAR_HEAD: metres, hair and all
+export function rocketShot({ at: c, strip, yaw, flip, layout: { star, prop }, ok = () => true, fly = () => true }) {
+  const { at, open, free, ends } = closing({ at: c, yaw, flip, ok, fly });
+  const mid = (star.side + prop.side) / 2, two = at(mid, star.deep, 0.74), button = at(mid + 0.02, star.deep, 0.66);
+  const nose = at(0.05, 0, 1.3), pull = [(strip.x + c.x) / 2, 0.5, (strip.z + c.z) / 2];
+  // The low pictures look past the star's shoulder, and turn away from them until their head is at the very
+  // edge: the first of AIMS (metres to the rocket's other side) that does it, or the last.
+  const head = at(star.side, star.deep, 0), aside = (p, q, fov) => {
+    const x = q[0] - p[0], z = q[2] - p[2], hx = head[0] - p[0], hz = head[2] - p[2];
+    const off = Math.abs(Math.atan2(x * hz - z * hx, x * hx + z * hz)) - Math.asin(Math.min(1, STAR_HEAD / hypot(hx, hz)));
+    return off > Math.atan((EDGE * half(fov) * 16) / 9);
+  };
+  const past = (p, fov, look) => look(AIMS.find((s) => aside(p, look(s), fov)) ?? AIMS.at(-1));
+  for (const { tidy, id: out, wide, settle, tail } of ends(ROCKET, [nose, two])) {
+    for (const [deep, y] of [[2.2, 1.05], [1.9, 1.25], [1.7, 1.5]]) for (const [side, low] of [[-0.6, 1.9], [-0.9, 1.8], [-0.4, 1.8], [-0.2, 1.8], [-0.1, 2.1]]) {
+      const first = at(mid + 0.15, star.deep + deep, y), near = at(mid + 0.05, star.deep + deep - 0.45, y + 0.04), foot = at(side, low, 0.34);
+      const back = at(side, low + 0.45, 0.72), held = at(side + 0.08, low + 0.55, 0.8);
+      if (!ok(first, two) || !ok(near, button) || !ok(foot, nose) || !ok(back, pull) || !ok(held, pull)) continue;
+      const up = past(foot, 60, (s) => at(s, 0, 1.3)), cord = past(back, 46, (s) => at(s, 0.3, 0.45)), drop = past(held, 46, (s) => at(s, 0.3, 0.45));
+      if (tidy > 1 && !(open(foot, up, 60) && open(held, drop, 46))) continue;
+      const lead = { t: ROCKET.in, pos: first, look: two, fov: 40 };
+      const body = [
+        lead,
+        { t: ROCKET.near, pos: near, look: button, fov: 38 },
+        { t: ROCKET.press, pos: near, look: button, fov: 38 },
+        { t: ROCKET.low, pos: foot, look: up, fov: 60 },
+        { t: ROCKET.look, pos: at(side + 0.02, low + 0.05, 0.36), look: [up[0], 1.35, up[2]], fov: 62 },
+        { t: ROCKET.cable, pos: back, look: cord, fov: 46 },
+        { t: ROCKET.land, pos: held, look: drop, fov: 46 },
+        wide, settle,
+      ];
+      const ins = [[OVERHEAD], [OVERHEAD, above(lead, ROCKET.in - ROCKET.over)]];
+      const n = ins.findIndex((into, i) => free(`in ${i} ${deep}`, [...into, ...body], 0, ROCKET.press));
+      if (n < 0) break;
+      const keys = [...ins[n], ...body, tail];
+      if (free(`foot ${side}`, keys, ROCKET.low, ROCKET.land) && free(`dive ${deep} ${side}`, keys, ROCKET.press, ROCKET.low)
+        && free(`back ${side} ${out}`, keys, ROCKET.land, ROCKET.settle) && free(`all ${deep} ${side} ${out}`, keys, 0, ROCKET.settle)) return { keys, tidy };
+    }
+  }
+  return null;
+}
+// The heart: the star and the gap they can't reach, still through both jumps and the lift, close on the gap as
+// the pixel goes in, and out as the heart lights up. The last picture is full of the heart and the people,
+// who stand to the star's other side more than to theirs.
+const HEART_LAST = { from: [[4.2, 46], [3.8, 50], [3.4, 55]], over: [-0.25, -0.7, 0.2, 0.6], eye: 1.45, aim: { side: -0.25, y: 0.5 }, upright: 0.12, across: 2.25, drift: 0.6, low: true, sill: 0.3 };
+export function heartShot({ at: c, yaw, flip, ok = () => true, fly = () => true }) {
+  const { at, open, free, ends } = closing({ at: c, yaw, flip, ok, fly }), { gap, star, helper } = HEART_SPOTS;
+  const hole = at(gap.side, gap.deep, gap.y), face = at(star.side, star.deep, 0.8), m2 = (gap.side + star.side) / 2 - 0.25, m3 = (gap.side + helper.side) / 2 - 0.25, two = at(m2, 0, 0.98), pair = at(m3, 0, 1);
+  // A window taller than it is wide gets a wider lens still, turned to the heart, or half of it is cut off.
+  const upright = (pos, side, y, across) => ({ pos, view: (aspect) => (aspect < 1 ? { pos, look: at(side, 0, y), fov: (Math.atan(Math.min(TALLEST, across / aspect)) * 360) / PI } : null) });
+  for (const { tidy, id: out, wide, settle, tail } of ends(HEART, [at(0, 0, 1.1), face], HEART_LAST)) {
+    for (const [deep, y] of [[2.5, 1.05], [2.2, 1.2], [1.9, 1.5]]) for (const side of [0.9, 1.3, 0.5, 1.7]) {
+      const first = at(side, deep, y), near = at(side - 0.02, deep - 0.18, y), back = at(side + 0.08, deep, y + 0.05), close = at(side * 0.6 + 0.35, 1.35, 1.2);
+      if (!ok(first, face) || !ok(first, hole) || !ok(near, hole) || !ok(back, face) || !ok(close, hole)) continue;
+      if (tidy > 1 && !(open(first, two, 42) && open(back, pair, 46))) continue;
+      const lead = { t: HEART.in, look: two, fov: 42, ...upright(first, m2 - 0.2, 0.98, 0.45) }, held = { pos: close, look: at(gap.side + 0.14, 0, gap.y), fov: 40 };
+      const body = [
+        lead,
+        { t: HEART.hops, look: two, fov: 42, ...upright(near, m2 - 0.2, 0.98, 0.45) },
+        { t: HEART.hold, look: pair, fov: 46, ...upright(back, m3 - 0.12, 1, 0.5) },
+        { t: HEART.close, ...held }, { t: HEART.stay, ...held },
+        wide, settle,
+      ];
+      const ins = [[OVERHEAD], [OVERHEAD, above(lead, HEART.in - HEART.over)]], own = `${deep} ${side}`;
+      const n = ins.findIndex((into, i) => free(`in ${i} ${own}`, [...into, ...body], 0, HEART.hops));
+      if (n < 0) continue;
+      const keys = [...ins[n], ...body, tail];
+      if (free(`lift ${own}`, keys, HEART.hops, HEART.stay) && free(`back ${side} ${out}`, keys, HEART.stay, HEART.settle) && free(`all ${own} ${out}`, keys, 0, HEART.settle)) return { keys, tidy };
+    }
+  }
+  return null;
+}
+// The lighthouse: the star beside it, a step back for the way of the beam, close on the back of their head when it
+// has come back to the note, and out to the last picture with the note in their hands.
+const TRUST_LAST = { from: [[4.6, 42], [4, 47], [3.5, 53]], over: [0.35, 0, 0.8, -0.4], eye: 1.45, aim: { side: 0.6, y: 0.85 }, upright: 0.8, across: 1.5, drift: 0.6, low: false };
+export function trustShot({ at: c, yaw, flip = 1, layout: { star }, ok = () => true, fly = () => true }) {
+  const { at, open, free, ends } = closing({ at: c, yaw, flip, ok, fly }), head = at(star.side, star.deep, 0.72), lamp = at(0, 0, 1.7), two = at(star.side * 0.66, star.deep * 0.5, 1), all = at(star.side * 0.3, 0, 0.95);
+  // A window taller than it is wide gets a wider lens, turned to the star, or they are cut off at its edge.
+  const upright = (pos, side, across) => ({ pos, view: (aspect) => (aspect < 1 ? { pos, look: at(side, 0, 0.95), fov: (Math.atan(Math.min(TALLEST, across / aspect)) * 360) / PI } : null) });
+  for (const { tidy, id: out, wide, settle, tail } of ends(TRUST, [lamp, head, ...[-0.2, 0.2].map((s) => at(star.side + s, star.deep + 0.25, 0.45))], TRUST_LAST)) {
+    for (const [deep, y] of [[2.7, 1.05], [2.4, 1.15], [3, 1.1]]) for (const s of [0.9, 0.5, 1.3]) for (const turn of [-46, -34, -56]) {
+      const a = (turn * PI) / 180, near = (far, h) => at(star.side + Math.sin(a) * far, star.deep + Math.cos(a) * far, h);
+      const first = at(s, deep, y), held = at(s - 0.1, deep + 0.1, y), back = at(s - 0.4, deep + 0.7, y + 0.35), on = at(s - 0.3, deep + 0.65, y + 0.3), close = near(1.25, 0.98), stay = near(1.12, 0.94);
+      const chest = at(star.side + 0.08, star.deep, 0.62), proud = at(star.side - 0.15, star.deep + 1.75, 0.95), read = at(star.side - 0.12, star.deep + 1.65, 0.93);
+      if (![first, held, back, on].every((p) => ok(p, head) && ok(p, lamp)) || ![close, stay, proud].every((p) => ok(p, head))) continue;
+      if (tidy > 1 && !(open(first, two, 46) && open(back, all, 50))) continue;
+      const lead = { t: TRUST.in, look: two, fov: 46, ...upright(first, star.side - 0.3, 0.33) };
+      const body = [
+        lead,
+        { t: TRUST.held, look: two, fov: 46, ...upright(held, star.side - 0.3, 0.33) },
+        { t: TRUST.round, look: all, fov: 50, ...upright(back, 0.75, 0.34) },
+        { t: TRUST.follow, look: all, fov: 50, ...upright(on, 0.75, 0.34) },
+        { t: TRUST.close, pos: close, look: head, fov: 38 },
+        { t: TRUST.stay, pos: stay, look: head, fov: 38 },
+        { t: TRUST.proud, pos: proud, look: chest, fov: 38 },
+        { t: TRUST.read, pos: read, look: chest, fov: 38 },
+        wide, settle,
+      ];
+      const ins = [[OVERHEAD], [OVERHEAD, above(lead, TRUST.in - TRUST.over)]], own = `${deep} ${s}`;
+      const n = ins.findIndex((into, i) => free(`in ${i} ${own}`, [...into, ...body], 0, TRUST.follow));
+      if (n < 0) break;
+      const keys = [...ins[n], ...body, tail];
+      if (free(`near ${own} ${turn}`, keys, TRUST.follow, TRUST.stay) && free(`back ${turn} ${out}`, keys, TRUST.stay, TRUST.settle) && free(`all ${own} ${turn} ${out}`, keys, 0, TRUST.settle)) return { keys, tidy };
+    }
+  }
+  return null;
+}
+// For the treehouse: behind the founder, who looks up at it; nearer to the windows as they fill; a cut to the
+// house alone; a little up for whoever comes out on top; and out to the last picture, as for the rocket. All of
+// it from the corner that shows two sides of the house, more of one than of the other.
+// at: the tree's middle, and yaw how the house stands; the rest and the answer as for rocketShot, but for
+// tidy: 1 where nothing tall stands in the side of a picture of the windows, 2 where the founder isn't in
+// front of them either.
+const HOUSE = { near: 1.62, cut: 1.86, up: 2.05, last: 1.81 };    // metres up: what each picture has in its middle; in the last one the game's bar is over the top, and the ending over the bottom
+const ASIDE = 0.4;
+// The two sides of a house turned by `house` that a camera at `yaw` sees best, and where from. a, b: which way
+// they face; view: the camera's own angle, more to the front of a; right: 1 when b is on the right of it, or -1.
+export function sidesOf(yaw, house, flip = 1) {
+  const a = house + Math.round((yaw - house) / (PI / 2)) * (PI / 2), off = Math.atan2(sin(yaw - a), cos(yaw - a)), right = Math.abs(off) > 0.02 ? Math.sign(off) : flip;
+  return { a, b: a + (right * PI) / 2, view: a + (right * 34 * PI) / 180, right };
+}
+export function treeShot({ at: c, yaw, flip = 1, layout: { star } = {}, ok = () => true, fly = () => true }) {
+  const { view } = sidesOf(yaw, c.yaw ?? 0, flip), at = (side, deep, y) => [c.x + sin(view) * deep + cos(view) * side, y, c.z + cos(view) * deep - sin(view) * side];
+  const windows = at(0, 0, HOUSE.near), top = at(0, 0, 2.7), foot = [at(-1.2, 0.4, 0.7), at(1.2, 0.4, 0.7)];
+  const known = new Map(), free = (id, keys, from, to) => { if (!known.has(id)) known.set(id, fly(keys, from, to)); return known.get(id); };
+  // How far the founder's head is from the middle of a picture of the windows, 1 at its side.
+  const head = star && [c.x + sin(yaw) * star.deep + cos(yaw) * star.side * flip, c.z + cos(yaw) * star.deep - sin(yaw) * star.side * flip];
+  const beside = (p, fov) => {
+    if (!head) return 1;
+    const x = c.x - p[0], z = c.z - p[2], hx = head[0] - p[0], hz = head[1] - p[2];
+    return Math.abs(Math.atan2(x * hz - z * hx, x * hx + z * hz)) / Math.atan((half(fov) * 16) / 9);
+  };
+  // Whether nothing stands beside the lens, where it would fill a side of the picture.
+  const sidesClear = (p, q, fov) => [-1, -0.6, 0.6, 1].every((s) => {
+    const x = q[0] - p[0], z = q[2] - p[2], k = s * 1.5 * half(fov);
+    return ok(p, [q[0] + z * k, p[1], q[2] - x * k]);
+  });
+  for (const tidy of [2, 1, 0]) for (const [far, fov] of [[6, 42], [5.3, 47], [4.7, 52], [4.1, 58], [3.6, 65]]) for (const over of [0, 0.6, -0.6]) {
+    const wide = at(over, far, 1.75), end = at(over + (over < 0 ? -0.7 : 0.7), far * 0.98, 1.85), all = at(over * 0.4, 0, HOUSE.last);
+    if (![wide, end].every((p) => ok(p, windows) && ok(p, top) && foot.filter((q) => ok(p, q)).length > Math.min(1, tidy))) continue;
+    const tail = { t: TREE.seconds, pos: end, look: all, fov };
+    if (!free(`drift ${far} ${over}`, [{ ...tail, t: 0, pos: wide }, { ...tail, t: 1 }], 0, 1)) continue;
+    for (const side of [0, 0.4, -0.4, 0.8, -0.8]) for (const deep of [3.95, 3.6, 3.3]) {
+      const first = at(side, deep, 0.95), near = at(side, deep - 0.5, 1.2), cut = at(side + 0.1, deep - 0.25, 1.35), up = at(side + 0.1, deep - 0.2, 1.5);
+      if (![first, near, cut, up].every((p) => ok(p, windows) && ok(p, top)) || (tidy > 1 && beside(first, 42) < ASIDE)
+        || (tidy && ![first, near, cut, up].every((p) => sidesClear(p, windows, 42)))) continue;
+      const lead = { t: TREE.in, pos: first, look: at(0, 0, 1.4), fov: 42 };
+      const body = [lead, { t: TREE.near, pos: near, look: windows, fov: 41 }];
+      const after = [
+        { t: TREE.cut, pos: cut, look: at(0, 0, HOUSE.cut), fov: 41, cut: true },
+        { t: TREE.up, pos: up, look: at(0, 0, HOUSE.up), fov: 41 },
+        { t: TREE.wide, pos: wide, look: all, fov },
+        { t: TREE.settle, pos: at(over + 0.05, far, 1.76), look: all, fov },
+        tail,
+      ];
+      const ins = [[OVERHEAD], [OVERHEAD, above(lead, TREE.in - TREE.over)]];
+      const n = ins.findIndex((into, i) => free(`in ${i} ${side} ${deep}`, [...into, ...body], 0, TREE.near));
+      if (n < 0) continue;
+      if (free(`out ${side} ${deep} ${far} ${over}`, after, TREE.cut, TREE.settle)) return { keys: [...ins[n], ...body, ...after], tidy };
     }
   }
   return null;

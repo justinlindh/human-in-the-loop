@@ -30,6 +30,7 @@ import { createYakPacer, importantChat } from '../src/yak-pacing.js';
 import { PIP_SYSTEMS } from '../src/ui/unlockPips.js';
 import { quietNewLaunch } from '../src/ui/launchCard.js';
 import { productCauses } from '../src/sim/causes.js';
+import { guardCrash } from './studio/crash-retry.mjs';
 
 // Modelled human time, in real seconds. Each range is [min, max], drawn uniformly.
 const HUMAN = {
@@ -208,6 +209,17 @@ function updateStats({ started, offeredAfterWeeks, anyAfterWeeks, cardsOffered, 
   };
 }
 
+// Threads of two lines or more by kind: how many the sim sent, how many had a line shown and how many
+// were shown whole, and the lengths of those sent.
+function threadStats(threads) {
+  return Object.fromEntries(['ordinary', 'priority', 'motto'].map((kind) => {
+    const list = threads.filter((x) => x.kind === kind && x.lines > 1);
+    const byLines = {};
+    for (const x of list) byLines[x.lines] = (byLines[x.lines] ?? 0) + 1;
+    return [kind, { sent: list.length, opened: list.filter((x) => x.shown > 0).length, whole: list.filter((x) => x.shown >= x.lines).length, byLines }];
+  }));
+}
+
 // Questions per hour by era against what the office settled, and the longest stretches with none.
 function choiceStats(choices, asked, settled, eraSeconds, total) {
   const byEra = Object.fromEntries(Object.entries(eraSeconds).map(([era, s]) => [era, {
@@ -219,13 +231,13 @@ function choiceStats(choices, asked, settled, eraSeconds, total) {
   return { byEra, longestGaps: gaps.sort((a, b) => b.seconds - a.seconds).slice(0, 3) };
 }
 
-export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player = 'batch', minutes = null, weeks = null, frame = 1 / 30, weekSeconds = WEEK_SECONDS, spotlights = true, startEra, updates = false } = {}) {
+export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player = 'batch', minutes = null, weeks = null, frame = 1 / 30, weekSeconds = WEEK_SECONDS, spotlights = true, startEra, updates = false, releaseStats = false, tagline = '' } = {}) {
   if (!['batch', 'eager'].includes(player)) throw new Error(`Unknown player "${player}". Players: batch, eager`);
   if (!bots.BOTS[bot]) throw new Error(`Unknown bot "${bot}". Bots: ${Object.keys(bots.BOTS).join(', ')}`);
   if (![false, 'hints', 'all'].includes(updates)) throw new Error(`Unknown --updates "${updates}". Values: hints, all`);
   const limitSeconds = minutes !== null ? minutes * 60 : weeks === null ? 30 * 60 : Infinity;
   const limitWeeks = weeks ?? Infinity;
-  const state = createGame({ seed, companyName: `Pace ${bot}`, startEra });
+  const state = createGame({ seed, companyName: `Pace ${bot}`, startEra, tagline });
   const chooser = bots.CHOOSERS[bot];
   // With the sim's event sink (botTurn, botDecide) the player's own events are presented too.
   const sinkApi = typeof bots.botTurn === 'function' && typeof bots.botDecide === 'function';
@@ -234,12 +246,14 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
   const pacer = createPacer({ weekSeconds });
   const yakPacer = createYakPacer();
   // With the ask queue on, decisions open only when the attention clock presents them, as in the page.
-  const clock = createAttention({ ...B.attention, needsAnswer, opensEarly, isDated: simApi.isDated });
+  const clock = createAttention({ ...(simApi.attentionSizes?.() ?? B.attention), needsAnswer,opensEarly, isDated: simApi.isDated });
   const urgentChats = new WeakSet();
   // When each queued important Yak post entered the queue, and the longest wait before one showed, in
   // seconds the Yak pacer was running (menus and spotlights freeze it).
   const importantAt = new Map();
   let importantWait = 0, yakT = 0, importantIn = 0, importantShown = 0;
+  // Each Yak thread the sim sent, by its first line's id, and the thread every line belongs to.
+  const threads = new Map(), threadOf = new Map();
 
   let t = 0; // real seconds
   const timeline = [];
@@ -395,9 +409,13 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
     return { presses, people };
   }
   // The product page offers "Update it" under a cause an update answers, such as "It feels old".
+  // Reading a product's causes is costly, so it happens only for --updates or for a release still waiting on an offer.
   function followStale() {
+    if (!updates && !releaseStats) return;
     for (const p of state.products) {
       if (p.killed) continue;
+      const seen = released.get(p.id);
+      if (!updates && (!seen || (seen.seenAny && seen.seenOld))) continue;
       const causes = productCauses(state, p.id).filter((c) => c.fix === 'update');
       if (!causes.length) continue;
       const old = causes.some((c) => c.key === 'age');
@@ -413,6 +431,15 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
       menu = { until: t + seconds, kind: 'menu' };
       log('menu', `update ${p.name}, ${r1(seconds)}s, update`);
     }
+  }
+
+  function trackThread(e, urgent) {
+    const root = e.replyTo ? threadOf.get(e.replyTo) : e.id;
+    if (root === undefined) return;
+    threadOf.set(e.id, root);
+    // Ordinary: nothing in it jumps the queue. Motto jokes are counted apart.
+    if (!e.replyTo) threads.set(root, { kind: String(e.id).startsWith('motto-') ? 'motto' : urgent || importantChat(e) ? 'priority' : 'ordinary', lines: 1, shown: 0 });
+    else threads.get(root).lines++;
   }
 
   // As in main.js: Yak chats wait in the Yak pacer unless they carry an open prompt or come from the player's own action.
@@ -437,6 +464,7 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
     for (const e of events) if (e.type === 'chat') { counts.chatIn++; if (direct) urgentIds.add(e.id); }
     const urgent = yakPacer.enqueue(events, { urgentIds, state, gameTime: pacer.gameT });
     for (const e of urgent) urgentChats.add(e);
+    for (const e of events) if (e.type === 'chat') trackThread(e, urgentChats.has(e));
     for (const e of events) if (e.type === 'chat' && importantChat(e) && !urgentChats.has(e)) { importantAt.set(e, yakT); importantIn++; }
     show(urgent);
     show(events.filter((e) => e.type !== 'chat'));
@@ -500,6 +528,7 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
         case 'goal': firsts.goal[e.goalId] ??= t; log('goal', e.goalId); break;
         case 'chat': {
           counts.chat++;
+          if (threadOf.has(e.id)) threads.get(threadOf.get(e.id)).shown++;
           if (!e.fromId) counts.chatBot++;
           log('chat', `#${e.channel} ${e.from}: ${e.text}`, { reply: !!e.replyTo, urgent: urgentChats.has(e) });
           if (importantAt.has(e)) { importantWait = Math.max(importantWait, yakT - importantAt.get(e)); importantAt.delete(e); importantShown++; }
@@ -732,7 +761,8 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
     },
     toasts: { shownPerMinute: perMin(toastStats.shown), heldPerMinute: perMin(toastStats.held), ...toastStats },
     chat: { linesPerMinute: perMin(counts.chat), lines: counts.chat, botLines: counts.chatBot, omitted: counts.chatIn - counts.chat - yakPacer.queued, queued: yakPacer.queued,
-      important: { longestWaitSeconds: r1(Math.max(importantWait, ...importantQueued.map((e) => yakT - importantAt.get(e)))), queuedAtEnd: importantQueued.length, queued: importantIn, shown: importantShown } },
+      important: { longestWaitSeconds: r1(Math.max(importantWait, ...importantQueued.map((e) => yakT - importantAt.get(e)))), queuedAtEnd: importantQueued.length, queued: importantIn, shown: importantShown },
+      conversations: threadStats([...threads.values()]) },
     say: { linesPerMinute: perMin(counts.says), lines: counts.says, droppedStale: counts.sayDropped },
     standups: { count: counts.standups, staged: counts.standupsStaged, stagedShare: r2(stagedSeconds / Math.max(1e-9, t)), minutesBetweenStaged: counts.standupsStaged ? r1(minutesPlayed / counts.standupsStaged) : null },
     bubbles: {
@@ -805,6 +835,7 @@ function printSummary(m, overlaps) {
 
 const isMain = import.meta.url === `file://${process.argv[1]}`;
 if (isMain) {
+  await guardCrash('pace');
   const a = parseArgs(process.argv.slice(2));
   if (a.browser) {
     const { runBrowserPacing } = await import('./pace-browser.js');
@@ -815,7 +846,7 @@ if (isMain) {
   const runs = players.map((player) => simulatePacing({
     spotlights: !a['no-spotlights'], seed: num('seed') ?? 1, speed: num('speed') ?? 1, bot: typeof a.bot === 'string' ? a.bot : 'sensible', player,
     minutes: num('minutes'), weeks: num('weeks'), frame: num('frame') ?? 1 / 30, weekSeconds: num('week-seconds') ?? WEEK_SECONDS,
-    updates: a.updates ?? false,
+    updates: a.updates ?? false, releaseStats: true,
   }));
   if (a.check) {
     let failed = false;

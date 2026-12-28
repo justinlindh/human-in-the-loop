@@ -1,0 +1,72 @@
+/* Who a product is for: the three asks and their marks, on the form, the project card, the launch card and
+   the product's page. */
+.hitl .asks { display: flex; flex-direction: column; gap: 0.2em; align-items: flex-start; text-align: left; font-size: 0.85em; }
+.hitl .ask { display: inline-flex; align-items: center; gap: 0.3em; line-height: 1.2; }
+.hitl .askmark { display: inline-grid; place-items: center; flex: none; width: 1.3em; height: 1.3em; border-radius: 50%; font-weight: 800; color: #fff; background: var(--ink-soft); }
+.hitl .ask[data-met='yes'] .askmark { background: var(--good); }
+.hitl .ask[data-met='no'] .askmark { background: var(--danger-ink); }
+.hitl .ask .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.hitl .hud-tiles.whotiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.hitl .hud-tiles.whotiles .hud-tile { min-width: 0; height: auto; padding: 0.5em 0.3em; gap: 0.3em; }
+.hitl .whosays { font-size: 0.85em; color: var(--ink-soft); }
+/* With a product's banner over the form too, an upright phone folds the foot's warnings to the one line a short
+   screen uses, which opens them. */
+@media (max-width: 480px) and (min-height: 601px) {
+  .hitl.has-hud > .panel-wrap > .panel:has(> .hud-inmenu):has(.whotiles) .hud-risks:not(.open) { display: none; }
+  .hitl.has-hud > .panel-wrap > .panel:has(> .hud-inmenu):has(.whotiles) .hud-risks { max-height: 18vh; overflow-y: auto; font-size: 0.85em; }
+  .hitl.has-hud > .panel-wrap > .panel:has(> .hud-inmenu):has(.whotiles) .hud-risks > [style*='hidden'] { display: none; }
+  .hitl.has-hud > .panel-wrap > .panel:has(> .hud-inmenu):has(.whotiles) .hud-riskkey:not([hidden]) { display: flex; align-items: center; gap: 0.3em; min-height: 36px; width: 100%; padding: 0 0.4em; font: inherit; font-size: 0.85em; font-weight: 700; color: var(--debt-ink); background: var(--row); border: 0.13em solid var(--warn); border-radius: 0.6em; cursor: pointer; }
+  .hitl.has-hud > .panel-wrap > .panel:has(> .hud-inmenu):has(.whotiles) .hud-riskline { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
+  /* The banner takes the room of the note on what is new, and the way back is one step lower. */
+  .hitl.has-hud > .panel-wrap > .panel:has(> .hud-inmenu):has(.whotiles) button.hud-newnote.fold { display: none; }
+  .hitl.has-hud > .panel-wrap > .panel:has(> .hud-inmenu):has(.whotiles) .yp-back { min-height: 36px; padding-block: 0.1em; }
+}
+/* An upright phone shrinks the art so all three asks stay above the form's foot, warning and all. The shortest
+   ones already draw it smaller. */
+@media (max-width: 480px) and (min-height: 601px) {
+  .hitl .hud-pictures .whotiles .hud-tileart .ic { --is: 2.75 !important; }
+  .hitl .hud-tiles.whotiles .hud-tile { padding-block: 0.2em; gap: 0.15em; }
+}
+/* The smallest sideways phones are too narrow for three abreast without breaking the names, so the three stand
+   one over another, art beside words. */
+@media (max-height: 360px) {
+  .hitl .hud-tiles.whotiles { grid-template-columns: minmax(0, 1fr); }
+  .hitl .hud-tiles.whotiles .hud-tile { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-items: start; column-gap: 0.5em; row-gap: 0.15em; padding: 0.3em 0.4em; }
+  .hitl .hud-tiles.whotiles .hud-tileart { grid-row: span 2; }
+}
+.hitl .hud-adunder { display: none; font-style: normal; font-weight: 700; white-space: nowrap; color: var(--ink); }
+/* A figure that is a warning keeps the warning's colour. */
+.hitl .hud-figures b.bad-t, .hitl .hud-figures .hud-adunder.bad-t, .hitl .hud-warning.bad-t, .hitl .hud-riskline.bad-t { color: var(--bad); }
+@media (max-height: 500px), (max-width: 500px) and (max-height: 700px) {
+  .hitl .hud-figures > .hud-adfig { display: none; }
+  .hitl .hud-adunder { display: block; }
+}
+/* The price under Costs widens that figure, so the narrowest phone gives Start two lines to stay on the row. */
+@media (max-width: 360px) and (max-height: 700px) {
+  .hitl .hud-figures:has(.hud-adunder) .btn.big { flex: 0 0 5.6em; padding: 0.1em; font-size: 0.8em; white-space: normal; }
+  .hitl .hud-figures:has(.hud-adunder) .btn.big > .ic { display: none; }
+  .hitl .hud-adunder { font-size: 0.9em; }
+}
+
+.hitl .fitcard { display: flex; flex-direction: column; gap: 0.35em; min-width: 0; padding: 0.5em 0.7em; background: var(--row); border: 0.13em solid var(--line); border-radius: 0.8em; }
+.hitl .fitline { display: flex; align-items: center; gap: 0.6em; flex-wrap: wrap; }
+.hitl .fitwords { display: flex; flex-direction: column; gap: 0.25em; min-width: 0; flex: 1; }
+.hitl .fitverdict { font-size: 1.3em; }
+.hitl .fitnext { color: var(--ink-soft); }
+.hitl .ask[data-met='part'] .askmark { display: none; }
+.hitl .fitbuild .asks { flex-direction: row; flex-wrap: wrap; gap: 0.3em 0.9em; }
+.hitl .fitthird { display: grid; grid-template-columns: auto minmax(3em, 1fr) auto; gap: 0.6em; align-items: center; font-size: 0.85em; font-weight: 700; }
+.hitl .fitthird .ask { font-size: 1em; }
+.hitl .fittrack { position: relative; height: 0.8em; border-radius: 0.5em; background: var(--line); }
+.hitl .fittrack i { position: absolute; inset: 0 auto 0 0; border-radius: 0.5em; background: #4f8cff; }
+.hitl .fittrack b { position: absolute; top: -0.25em; bottom: -0.25em; width: 0.2em; background: var(--ink); }
+.hitl .fitcard.met .fittrack i { background: var(--good); }
+
+.hitl .fitrunning { gap: 0.25em; padding: 0.3em 0.6em; }
+.hitl .fitrunning .fitline { flex-wrap: nowrap; gap: 0.5em; }
+.hitl .fitwhat { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hitl .fitleft { flex: none; font-size: 0.85em; color: var(--ink-soft); white-space: nowrap; }
+.hitl .fitrunning .bar { height: 0.4em; }
+/* The launch card says a missed campaign at its head, once. */
+.hitl .fitmissed { font-weight: 700; text-align: center; }
+.hitl .modal.launch:not(.batch) .fitcampaign.bad-t { display: none; }

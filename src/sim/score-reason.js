@@ -46,7 +46,7 @@ function heldBack(parts, update = false) {
   if (worst === 'low') return reason(parts.low[0], 'hurt', `Not enough ${parts.low[0]}${update ? ' this time' : ''}`);
   if (worst === 'fit') {
     return parts.trend < 1 && parts.trend <= parts.combo ? reason('trend', 'hurt', 'The trend is against it')
-      : reason('category', 'hurt', 'Poor fit for its category');
+      : reason('category', 'hurt', 'Category and approach clash');
   }
   return parts.quality >= 1 ? reason('bar', 'hurt', 'Reviewers expect more by now')
     : reason('work', 'hurt', BUILT_BY[parts.by] ?? 'The team needs more skill');
@@ -58,7 +58,7 @@ function helped(parts) {
   if (gain <= B.scoreReason.noticed) return null;
   if (best === 'work') return { ...SKILLED };
   return parts.trend > 1 && parts.trend >= parts.combo ? reason('trend', 'helped', 'Right on trend')
-    : reason('category', 'helped', 'Great fit for its category');
+    : reason('category', 'helped', 'Category and approach click');
 }
 
 export const newReason = (score, parts) => (score < B.scoreReason.good && heldBack(parts))

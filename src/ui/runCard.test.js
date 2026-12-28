@@ -14,6 +14,12 @@ describe('runCardData', () => {
     expect(d.stats).toEqual([['Best monthly income', '$52K'], ['Launches', '4'], ['People hired', '9']]);
   });
 
+  it('carries the motto, trimmed, and none when it is left empty', () => {
+    const with_ = finish(createGame({ seed: 3, tagline: '  Made by people, mostly.  ' }));
+    expect(runCardData(with_, { title: 'x', score: 1 }).motto).toBe('Made by people, mostly.');
+    expect(runCardData(finish(createGame({ seed: 3 })), { title: 'x', score: 1 }).motto).toBe('');
+  });
+
   it('names the route and the start\'s share of Classic for an era start', () => {
     const s = finish(createGame({ seed: 3, companyName: 'Boxco', startEra: 'agents' }));
     const d = runCardData(s, { title: 'Acquired!', score: 10 });

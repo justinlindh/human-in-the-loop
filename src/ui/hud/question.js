@@ -5,7 +5,6 @@ import { h, setText, fmtMoney } from '../dom.js';
 import { portrait, roleChip } from '../widgets.js';
 import { choiceView, totals, shortAmount, hintBeyond } from './model.js';
 import { meaningShown } from '../v2content.js';
-import { isRenewalQuestion, renewalCard } from './renewal.js';
 import { isMoonshot, moonshotCard } from '../moonshot.js';
 import { backUpTitle, recoveryText, tookText } from '../incident.js';
 
@@ -94,17 +93,7 @@ export function createQuestion({ root, choose, onPreview, resolutionFor = () => 
     requestAnimationFrame(more);
   }
 
-  let at = 0; // which of a renewal's products the card shows
-  function renewal(s, d) {
-    own(renewalCard(s, d, {
-      choose, at,
-      redraw: (next) => { at = next; renewal(latest, d); },
-    }));
-  }
-
   function build(s, d) {
-    at = 0;
-    if (isRenewalQuestion(d)) { renewal(s, d); return; }
     if (isMoonshot(d)) { own(moonshotCard(s, d, { choose })); return; }
     const parts = sim.choiceEffects?.(s, d) ?? [];
     const here = new Set(s.staff.map((p) => p.id));
@@ -233,8 +222,8 @@ export function createQuestion({ root, choose, onPreview, resolutionFor = () => 
     onKey(e) {
       if (!shown) return false;
       const n = Number(e.key);
-      // A renewal card's numbers press its own buttons, so "Another one" turns the card instead of answering.
-      if (isRenewalQuestion(shown) || isMoonshot(shown)) {
+      // The check-in draws its own answers, so the numbers press its buttons.
+      if (isMoonshot(shown)) {
         const b = el.querySelectorAll('.hud-choice')[n - 1];
         if (b) b.click();
         return !!b;

@@ -3,6 +3,7 @@ import { spotDebug } from './spots.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { createSceneGraph } from './scene.js';
 import { createCameraRig } from './camera.js';
+import { createGoTo } from './go-to.js';
 import { createLighting, createBackdrop } from './lighting.js';
 import { createReflections } from './reflections.js';
 import { loadSurfaces } from './surfaces.js';
@@ -46,6 +47,7 @@ import { createAgents } from './agents.js';
 import { nocLook, paintNoc } from './noc.js';
 
 const STAGE_ZOOM = [1, 1.05, 1.25];
+const PIECE_METRE_PX = 52;    // "Show me": how big a metre is at least, in CSS px, so a phone shows the piece big enough to read
 
 const WILT_WEEKS = 16;
 const RECOVER_WEEKS = 6;
@@ -120,6 +122,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
 
   const { scene, office: debugRoot } = createSceneGraph();
   const rig = createCameraRig(canvas);
+  const goTo = createGoTo(rig, (id) => staff?.positionOf(id));
   const lighting = createLighting(scene, { shadowSize: q === 'low' ? 1024 : 2048 });
   const reflections = createReflections(renderer, scene, lighting.env);
   reflections.setQuality(q);
@@ -185,7 +188,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       office, parent: scene, screens, low: () => q === 'low', view: () => rig.yawStep, people: () => [...(staff?.walkers() ?? []), ...(fp.walkingAt ? [fp.walkingAt] : [])],
       puff: (x, z) => fx.puff(x, z, 0.45), glance: (x, z) => staff?.glanceAt(x, z),
     });
-    staff = createStaffSync({ office, parent: scene, labels: floating, fx, loose, rig, agentScreen: (id) => agents.deskScreen(id), caricature: (p) => portraits.caricature(p), setDim: (k) => { partyDim = k; }, setAccent: (...a) => lighting.setAccent(...a), setPictureLight: (a, b, i) => lighting.setPictureLight(a, b, i), getProps: () => props, low: () => q === 'low' });
+    staff = createStaffSync({ office, parent: scene, labels: floating, fx, loose, rig, agentScreen: (id) => agents.deskScreen(id), caricature: (p) => portraits.caricature(p), setDim: (k) => { partyDim = k; }, setAccent: (...a) => lighting.setAccent(...a), setPictureLight: (a, b, i) => lighting.setPictureLight(a, b, i), setBeam: (...a) => lighting.setBeam(...a), compile: (mesh) => post.compile?.(mesh), getProps: () => props, low: () => q === 'low' });
     build = createBuild({ office, getCamera: () => rig.camera, canvas, hint: (q) => staff?.perks.playHint(q) ?? null, markers: () => staff?.perks.markers ?? [] });
     rival = createRival({ office, wallProps: () => office.hungSpans() });
     Promise.all([loadModels(), loadSurfaces(), loadEmotes(), rigLoaded]).then(() => { ready = true; });
@@ -305,6 +308,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
   let washT = 0;   // seconds the red takeover has been up
   let speedZero = false;
   let menuPaused = false;
+  let playing = true;
   let menuOpen = false;
   let firstSync = true;
 
@@ -483,11 +487,16 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     get growthScenes() { return staff?.growthScenes ?? null; },
     // Checks: the giant check for the first $1M month (million.js), its debug.
     get million() { return staff?.million ?? null; },
+    // Checks: the closing scene of what the company is for (ambition-scene.js), its debug.
+    get ambition() { return staff?.ambition ?? null; },
     get flying() { return fly.active ? { t: +fly.t.toFixed(2), warnings: fly.warnings.slice() } : null; },
     setRig(on) { setRigEnabled(on); },
     // Speed 0 or a menu pause freezes the diorama (camera and build mode keep working).
     setSpeed(k) { speedZero = k === 0; if (k > 0) staff?.setSpeed(k); },
     setPaused(on) { menuPaused = !!on; },
+    // Whether a game is being played. Behind the title and while founding a company the office holds still, as when
+    // paused, but the world outside goes on.
+    setPlaying(on) { playing = !!on; },
     // The player has a panel or dialog open, whether or not it stops the clock.
     setMenuOpen(on) { menuOpen = !!on; },
     get paused() { return speedZero || menuPaused; },
@@ -610,15 +619,21 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     get goodbyes() { return staff?.goodbyes ?? null; },
     // Checks: the first worst incident being filmed (first-alarm.js), and why the last one was not.
     get firstAlarm() { return staff?.firstAlarm ?? null; },
-    endSpotlight() { const cut = staff?.endSpotlight() ?? false; if (cut && swoops.kind !== 'ending') swoops.cancel(); return cut; },
+    endSpotlight() { const cut = staff?.endSpotlight() ?? false; if (cut && swoops.kind !== 'ending' && swoops.kind !== 'ambition') swoops.cancel(); return cut; },
     // Where the camera looks now, and its zoom.
     // officeScale: how much wider a zoom-1 view is than the Office Floor's, so a close shot asks for
     // zoom * officeScale (capped at zoomMax), as the moment camera does.
     // frame: what else moves the picture (see the rig's `drawn`).
     view() { const t = rig.target; return { x: t.x, y: t.y, z: t.z, zoom: rig.zoom, officeScale: rig.officeScale, zoomMax: rig.zoomMax, frame: rig.drawn }; },
     focusStaff(id) {
-      const p = staff?.positionOf(id);
-      if (p) rig.focus({ x: p.x, y: 0.6, z: p.z }, 1.9);
+      goTo.go(id);
+    },
+    // "Show me" for a step of what the company is for: over to its piece, which grows again as people cheer
+    // (ambition-step.js). false when there is none in the office.
+    showAmbitionPiece() {
+      const p = staff?.ambitionSteps.again();
+      if (p) { goTo.stop(); rig.closeUp({ x: p.x, y: 0.6, z: p.z }, 1.9 * rig.officeScale, PIECE_METRE_PX); }
+      return !!p;
     },
     resize,
     // draw: false runs every update of a frame without drawing it (stepping a check to a pose).
@@ -626,6 +641,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       const t0 = performance.now();
       renderer.info.reset();
       rig.update(dt);
+      goTo.step(dt);
       const inside = fp.step(dt);
       const flying = !inside && fly.step(dt);
       const swooping = swoops.step(dt, speedZero || menuPaused ? 0 : dt);
@@ -654,15 +670,18 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       debugRoot.userData.update?.(dt);
       // A run can end with the game paused: whoever the camera goes to still turns to it.
       // And a question that waits for a close-up doesn't hold the office still yet.
-      const paused = (speedZero || (menuPaused && !alarmHold())) && swoops.kind !== 'ending';
-      const simDt = paused ? 0 : dt;
+      // An ambition's ending opens over its closing scene, which goes on behind it.
+      const paused = (speedZero || (menuPaused && !alarmHold())) && swoops.kind !== 'ending' && !staff?.ambition.showing;
+      // simDt: for whatever lives, inside and outside, which all stops when the office does. stagedDt: for what a
+      // question stages, which plays on behind its card. dt itself is for the camera and for things being placed.
+      const simDt = paused ? 0 : dt, stagedDt = decisionOpen && !speedZero ? dt : simDt;
       held.tick(dt, paused);
       moveWave.update(dt);
-      office?.update(dt, { yaw: rig.yaw, env: lighting.env, inside, facing: swoops.facing, building: !!build?.mode });
-      nocT += dt;
+      office?.update(dt, { yaw: rig.yaw, env: lighting.env, inside, facing: swoops.facing, building: !!build?.mode, playDt: simDt });
+      nocT += simDt;
       paintNoc(office?.current?.dyn.noc?.look, !!noc?.alert && !screens.nocAllClear, nocT, q === 'low');
       surroundings?.setViewYaw(rig.yaw, inside);
-      surroundings?.update(dt, lighting.env);
+      surroundings?.update(playing ? simDt : dt, lighting.env);
       screens.setWindowView(surroundings?.windowView ?? null);
       // In first person and in a swoop nobody is hidden behind a column the way the overhead view hides
       // them (a swoop stops clear of columns), and a faded one reads as a ghost: all solid, but for any
@@ -673,8 +692,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
         office.fadeColumns(cam, whole ? [] : staff.positions(), dt, swooping ? swoops.passing : null);
         office.fadeBoards(cam, whole ? { standing: [], still: [] } : { standing: staff.standing(), still: staff.still() }, dt);
       }
-      // A screen takeover is a staged moment: it plays on behind a decision card.
-      screens.update(screens.overlay && !speedZero ? dt : simDt, lighting.env);
+      // A screen takeover is a staged moment.
+      screens.update(screens.overlay ? stagedDt : simDt, lighting.env);
       agents?.update(dt, simDt);
       // Before the lights on the racks, which are drawn where the finished piece stands in this frame.
       assembly.update(dt);
@@ -683,14 +702,14 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
       lightHour();
       // After people's step: a launch is filmed only at someone already sat down.
       held.release(company, { decisionOpen, menuOpen, frozen: menuPaused, speedZero });
-      floating.update(simDt, decisionOpen && !speedZero ? dt : simDt);
+      floating.update(simDt, stagedDt);
       fx.update(simDt, dt);
-      loose.update(speedZero ? 0 : dt);   // what a staged moment throws lands behind a decision card too
-      props?.update(dt, simDt);
+      loose.update(stagedDt);   // what a staged moment throws lands behind its card too
+      props?.update(dt, simDt, stagedDt);
       build?.update(dt, scene);
       portraits.update(dt);
       feeds.update(dt);
-      washT = screens.overlay === 'red' ? washT + dt : 0;
+      washT = screens.overlay === 'red' ? washT + stagedDt : 0;
       const wash = washT ? RED_WASH.k * Math.min(1, washT * 2) * (1 - RED_WASH.pulse * (0.5 + 0.5 * Math.cos(washT * RED_WASH.hz * Math.PI * 2))) : 0;
       lighting.setAlarm(Math.max(fx.alarmLevel * (1 - NIGHT_CALM * lighting.env.night), wash));
       fx.setWash(wash * RED_WASH.edge);

@@ -7,18 +7,20 @@ import { CHANNELS } from '../../src/data/channels.js';
 import { game, classicGame, addStaff, addProduct, expectFail } from './helpers.js';
 
 const runMarketing = (s, n = 1) => { const ev = []; for (let i = 0; i < n; i++) { const c = makeCtx(s); marketingSystem(c); ev.push(...c.events); s.week++; } return ev; };
+// A company that can buy the big campaigns, the only ones on sale: an HQ in the Consolidation era, with cash.
+const big = () => Object.assign(game(), { officeStage: 2, era: { id: 'consolidation', since: 0 }, cash: 1e9 });
 const newProject = (s) => { dispatch(s, { type: 'startProject', kind: 'new', name: 'Jotly', category: 'notes', angle: 'copilot', model: 'chatgbt', size: 'small' }); return s.projects.at(-1); };
 
 describe('runCampaign', () => {
   it('deducts cash and the campaign expires after its weeks', () => {
-    const s = game();
+    const s = big();
     const p = addProduct(s);
-    const res = dispatch(s, { type: 'runCampaign', channel: 'content', productId: p.id });
+    const res = dispatch(s, { type: 'runCampaign', channel: 'documentary', productId: p.id });
     expect(res.ok).toBe(true);
-    expect(s.cash).toBe(B.funding.bootstrapped.cash - CHANNELS.content.cost);
+    expect(s.cash).toBe(1e9 - CHANNELS.documentary.cost);
     expect(s.campaigns).toHaveLength(1);
-    expect(s.campaigns[0]).toMatchObject({ channel: 'content', productId: p.id, projectId: null, weeksLeft: CHANNELS.content.weeks });
-    runMarketing(s, CHANNELS.content.weeks - 1);
+    expect(s.campaigns[0]).toMatchObject({ channel: 'documentary', productId: p.id, projectId: null, weeksLeft: CHANNELS.documentary.weeks });
+    runMarketing(s, CHANNELS.documentary.weeks - 1);
     expect(s.campaigns).toHaveLength(1);
     runMarketing(s, 1);
     expect(s.campaigns).toHaveLength(0);
@@ -26,49 +28,46 @@ describe('runCampaign', () => {
   });
 
   it('each validation failure leaves state unchanged', () => {
-    const s = game();
+    const s = big();
     const p = addProduct(s);
     const j = newProject(s);
-    const run = (over) => ({ type: 'runCampaign', channel: 'content', ...over });
+    const run = (over) => ({ type: 'runCampaign', channel: 'documentary', ...over });
     expectFail(expect, dispatch, s, run({ channel: 'skywriting', productId: p.id }), 'Unknown channel');
-    expectFail(expect, dispatch, s, run({ channel: 'conference', productId: p.id }), 'Needs a bigger office');
-    expectFail(expect, dispatch, s, run({}), 'Pick a product or a project');
-    expectFail(expect, dispatch, s, run({ productId: p.id, projectId: j.id }), 'Pick a product or a project');
+    for (const { id, fame } of Object.values(CHANNELS)) {
+      if (!fame) expectFail(expect, dispatch, s, run({ channel: id, productId: p.id }), 'That runs by itself at launch now');
+    }
+    expectFail(expect, dispatch, s, run({}), 'Pick a product');
+    expectFail(expect, dispatch, s, run({ projectId: j.id }), 'Pick a product');
+    expectFail(expect, dispatch, s, run({ productId: p.id, projectId: j.id }), 'Pick a product');
     expectFail(expect, dispatch, s, run({ productId: 'nope' }), 'No such product');
-    expectFail(expect, dispatch, s, run({ projectId: 'nope' }), 'No such project');
+    s.cash = 10;
+    expectFail(expect, dispatch, s, run({ productId: p.id }), 'Not enough cash');
+    s.officeStage = 1;
+    expectFail(expect, dispatch, s, run({ productId: p.id }), 'Needs a bigger office');
+    s.officeStage = 2;
     p.killed = true;
     expectFail(expect, dispatch, s, run({ productId: p.id }), 'No such product');
-    s.cash = 10;
-    expectFail(expect, dispatch, s, run({ projectId: j.id }), 'Not enough cash');
   });
 });
 
 describe('hype and brand', () => {
-  it('a campaign on a killed product stops with a toast', () => {
-    const s = game();
+  it('a big campaign on a killed product stops with a toast', () => {
+    const s = big();
     const p = addProduct(s);
-    dispatch(s, { type: 'runCampaign', channel: 'content', productId: p.id });
+    dispatch(s, { type: 'runCampaign', channel: 'documentary', productId: p.id });
+    expect(s.campaigns).toHaveLength(1);
     dispatch(s, { type: 'killProduct', productId: p.id });
     const ev = runMarketing(s, 1);
     expect(s.campaigns).toHaveLength(0);
     expect(ev.some((e) => e.type === 'toast' && e.text.includes('stopped'))).toBe(true);
   });
 
-  it('pre-launch project hype is banked on the project', () => {
-    const s = game();
-    const j = newProject(s);
-    dispatch(s, { type: 'runCampaign', channel: 'launch', projectId: j.id });
-    runMarketing(s, 2);
-    expect(j.bankedHype).toBeGreaterThan(0);
-  });
-
   it('automated marketing adds hype but lowers brand gain', () => {
     const setup = (level) => {
-      const s = game();
+      const s = big();
       const p = addProduct(s);
       s.automation.marketing.level = level;
-      s.cash = 1e6;
-      dispatch(s, { type: 'runCampaign', channel: 'community', productId: p.id });
+      dispatch(s, { type: 'runCampaign', channel: 'documentary', productId: p.id });
       const brand = s.brand;
       runMarketing(s, 1);
       return { hype: p.hype, brandGain: s.brand - brand };
@@ -107,11 +106,10 @@ describe('hype and brand', () => {
   });
 
   it('brand settles instead of pinning at 100 under steady marketing', () => {
-    const s = game();
+    const s = big();
     const p = addProduct(s);
-    s.cash = 1e7;
     for (let w = 0; w < 520; w++) {
-      if (!s.campaigns.length) dispatch(s, { type: 'runCampaign', channel: 'community', productId: p.id });
+      if (!s.campaigns.length) dispatch(s, { type: 'runCampaign', channel: 'stadium', productId: p.id });
       runMarketing(s, 1);
     }
     expect(s.brand).toBeGreaterThan(30);

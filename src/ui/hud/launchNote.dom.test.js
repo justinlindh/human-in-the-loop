@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { createLaunchNote, notedLaunches } from './launchNote.js';
+import { B } from '../content.js';
 
 vi.hoisted(() => vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({}) }))));
 afterAll(() => vi.unstubAllGlobals());
@@ -61,6 +62,20 @@ describe('the note a launch leaves', () => {
     note.el.querySelector('.hud-lnclose').click();
     note.update(s);
     expect(note.el.hidden).toBe(true);
+  });
+
+  it('says how its audience took it, or in red that the campaign never ran', () => {
+    const was = B.audience.enabled;
+    B.audience.enabled = true;
+    const took = (campaign) => product('A', { audience: 'companies', audienceFit: { met: 2, asks: [], campaign, name: 'Trade Show', cost: 5000 } });
+    const m = mount();
+    const line = () => m.note.el.querySelector('.hud-lnfit');
+    m.note.update({ products: [took('ran')] });
+    expect([line().textContent, line().classList.contains('hud-low')]).toEqual(['Companies like it: 2 of 3', false]);
+    m.note.update({ products: [took('noCash')] });
+    expect(line().textContent).toContain('didn\u2019t run: no cash. Nothing charged.');
+    expect(line().classList.contains('hud-low')).toBe(true);
+    B.audience.enabled = was;
   });
 
   it('says what an update changed, and one press puts every note away', () => {

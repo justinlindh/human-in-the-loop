@@ -204,8 +204,9 @@ export function createProps(office, screens = null, { upAndGone = () => true } =
   function pin(obj) { pinned.set(obj, floorRect(obj)); pushObstacles(); }
   function unpin(obj) { if (pinned.delete(obj)) pushObstacles(); }
 
-  // playDt: running play only (0 while paused or in a menu), which a quiet event's hold counts.
-  function update(dt, playDt = dt) {
+  // playDt: running play only (0 while paused or in a menu), which a quiet event's hold counts. liveDt: for what a
+  // prop does by itself (its smoke, a lamp), which plays on behind the card of the question that staged it.
+  function update(dt, playDt = dt, liveDt = playDt) {
     clock += dt;
     while (gone.length && clock - gone[0].at > 8) gone.shift();
     let ended = false;
@@ -214,7 +215,7 @@ export function createProps(office, screens = null, { upAndGone = () => true } =
     let moved = false, replace = false, bared = false;
     for (const [k, e] of live) {
       e.t += dt;
-      e.obj.userData.tick?.(dt);
+      e.obj.userData.tick?.(liveDt);
       const f = e.obj.userData.follow;
       if (f && !e.gone) {
         const desk = office.placed?.get(f.deskId);

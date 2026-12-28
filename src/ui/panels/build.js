@@ -5,6 +5,7 @@ import { faceOf } from './peopleList.js';
 import { icon } from '../icons.js';
 import { researchView } from './research.js';
 import { agentsHere } from '../v2content.js';
+import { looked, unlooked } from '../hud/unlockNote.js';
 import { STATS } from '../stats.js';
 import { picker, personOption } from '../picker.js';
 import { openStaffUp, staffUpPool, leavesNoMaintenance, NO_MAINTENANCE_NOTE } from './bulkAssign.js';
@@ -12,6 +13,8 @@ import { createSquadStrip, commitPlan } from '../squadPick.js';
 import { openAddPeople } from './addPeople.js';
 import { pictureView } from './newPictures.js';
 import { fillInProduct } from '../../sim/fill-in.js';
+import { audienceFit, audienceCampaign } from '../../sim/audience.js';
+import { audienceOn, fitProgress, canPromote } from '../audience.js';
 import { priceOf } from '../price.js';
 import { brokenTime } from '../../sim/products.js';
 import { WEB2_COPY } from '../../data/early-eras.js';
@@ -19,15 +22,15 @@ import { y2kProjectOpen, y2kSeason } from '../../sim/y2k.js';
 import { Y2K_PROJECT } from '../../data/y2k.js';
 import { hasInventory } from './inventory.js';
 import { liveOnes, productList } from './yourProducts.js';
-import { projectLabel, KIND_LABEL, isAvailable, assignmentText, doingText, suggestName, automatedProject, officeStaffs, NAME_MAX } from './common.js';
+import { projectLabel, KIND_LABEL, isAvailable, assignmentText, doingText, suggestName, automatedProject, NAME_MAX } from './common.js';
 import { testWork, testWait } from '../firstTest.js';
 
 // Product stats as the player sees them (New ideas are stored as novelty).
 export const STAT_INFO = STATS.map((s) => ({ id: s.id, name: s.product, color: s.color, icon: s.icon }));
 
 export function buildPanel(ctx, arg) {
-  let tab = arg?.projectId || arg?.productId ? 'projects' : 'new';
-  const form = { name: suggestName(null, ctx.getState().era.id, ctx.getState().seed), category: null, angle: null, model: 'chatgbt', size: 'small', team: null };
+  let tab = arg?.tab ?? (arg?.projectId || arg?.productId ? 'projects' : 'new');
+  const form = { name: suggestName(null, ctx.getState().era.id, ctx.getState().seed), category: null, angle: null, model: 'chatgbt', size: 'small', team: null, audience: null };
   let getPlan = null; // the team picker's plan for confirming: squads to post and people to assign
   // A starter preset: fields plus the founders as the team.
   const preset = arg?.preset ?? null;
@@ -39,6 +42,9 @@ export function buildPanel(ctx, arg) {
     form.size = preset.size ?? form.size;
     form.name = suggestName(form.category, ctx.getState().era.id, ctx.getState().seed);
     form.team = new Set(s0.staff.filter((p) => p.founder && isAvailable(p)).map((p) => p.id));
+    // The starter product comes with its audience picked, as when the form fills itself in.
+    const fill = fillInProduct(s0);
+    if (fill.category === form.category && fill.angle === form.angle) form.audience = fill.audience ?? null;
   }
 
   // The first tab lists the products once there is one; the form is a press from there.
@@ -46,6 +52,17 @@ export function buildPanel(ctx, arg) {
   let asked = !!preset || arg?.view === 'new' || !hasProducts();
   const listing = () => !asked && hasProducts();
   const t = tabs([{ id: 'new', icon: 'new', label: 'New Product' }, { id: 'projects', icon: 'project', label: 'Projects' }, { id: 'research', icon: 'research', label: 'Internal tools' }], tab, (id) => { tab = id; asked = !hasProducts(); t.set(id); render(); });
+  // Internal tools is marked on its tab until it has been looked at.
+  const toolsMark = unlooked(ctx.getState(), 'research') ? h('span.section-new', { title: 'New' }) : null;
+  if (toolsMark) {
+    t.el.lastElementChild.style.position = 'relative';
+    t.el.lastElementChild.append(toolsMark);
+  }
+  const lookAtTools = () => {
+    if (tab !== 'research' || !unlooked(ctx.getState(), 'research')) return;
+    ctx.act(looked('research'));
+    toolsMark?.remove();
+  };
   const u0 = ctx.getState().unlocks;
   if (u0 && !u0.research) { t.setHidden('research', true); if (tab === 'research') { tab = 'new'; t.set(tab); } }
   let focusProject = arg?.projectId ?? null;
@@ -53,7 +70,7 @@ export function buildPanel(ctx, arg) {
   const inventoryLink = h('button.btn.inventory-link', { onclick: () => ctx.open('reports', { tab: 'inventory' }) }, 'Inventory and box sales: open Reports');
 
   const newView = liveView(
-    (s) => [form.category, form.angle, form.model, form.size, s.market.unlockedCategories.join(), s.market.unlockedAngles.join(),
+    (s) => [form.category, form.angle, form.model, form.size, form.audience, s.products.map((p) => `${p.id}${p.killed}`).join(), s.market.unlockedCategories.join(), s.market.unlockedAngles.join(),
       Object.values(s.models).map((m) => `${m.available}${m.deprecated}${m.capability}`).join(), s.officeStage, s.era?.id,
       priceOf(s, CATEGORIES[0].id).text,
       s.staff.map((p) => `${p.id}${faceOf(p)}${p.assignment.type}${p.assignment.targetId}`).join(), s.outage?.responderIds?.join()].join('|'),
@@ -77,14 +94,20 @@ export function buildPanel(ctx, arg) {
   // The form keeps its room for the pictures, so the inventory key waits on the Projects tab.
   function inventoryHidden(s) { return !hasInventory(s) || (tab === 'new' && !listing()); }
 
+  let shownView = null;
   function render() {
     firstTab();
+    lookAtTools();
     const view = viewFor();
     inventoryLink.hidden = inventoryHidden(ctx.getState());
     back.hidden = !(tab === 'new' && view === newView && hasProducts());
     // The list leads with the money; the way to the inventory follows it.
     host.replaceChildren(...(view === listView ? [view.el, inventoryLink] : [back, inventoryLink, view.el]));
     viewFor().update(ctx.getState(), true);
+    // The form opens at its first choice, however far down the list its button was.
+    const body = view === newView && view !== shownView ? host.closest('.panel-body') : null;
+    if (body) body.scrollTop = 0;
+    shownView = view;
     if (tab === 'projects' && focusProject) {
       const card = host.querySelector(`[data-project="${focusProject}"]`);
       if (card) { card.classList.add('focus'); card.scrollIntoView({ block: 'nearest' }); card.querySelector('.addsel')?.focus(); }
@@ -105,7 +128,7 @@ export function buildPanel(ctx, arg) {
     // The form arrives filled in; what the player or a preset chose stands.
     if (!form.category && !form.angle) {
       const fill = fillInProduct(s);
-      Object.assign(form, { category: fill.category, angle: fill.angle, size: fill.size, model: fill.model ?? form.model });
+      Object.assign(form, { category: fill.category, angle: fill.angle, size: fill.size, model: fill.model ?? form.model, audience: form.audience ?? fill.audience ?? null });
       form.name = suggestName(form.category, s.era?.id, s.seed);
       form.namedFor = form.category;
     }
@@ -201,9 +224,10 @@ export function buildPanel(ctx, arg) {
   // With engineering automation on, a new product builds with nobody picked.
   const autoBuilds = (s) => automatedProject(s, { kind: 'new' });
 
-  function blocker(s) {
+  function blocker(s, { anyone = false } = {}) {
     if (!form.category) return 'Pick a category';
     if (!form.angle) return s.era ? 'Pick an approach' : 'Pick an AI angle';
+    if (!anyone && audienceOn() && !form.audience) return 'Say who it\u2019s for';
     if (modelNeeded() && !(s.models[form.model]?.available && !s.models[form.model]?.deprecated)) return 'Pick a model vendor';
     if (!form.name.trim()) return 'Name it';
     if (form.name.trim().length > NAME_MAX) return `Names are up to ${NAME_MAX} characters`;
@@ -217,7 +241,7 @@ export function buildPanel(ctx, arg) {
     if (why) { ctx.toast(why, 'warn'); return; }
     // Taken before the project exists: which squads post as squads and who is assigned by hand.
     const plan = getPlan?.() ?? { squads: [], people: [...form.team] };
-    const res = ctx.act({ type: 'startProject', kind: 'new', name: form.name.trim(), category: form.category, angle: form.angle, model: modelNeeded() ? form.model : null, size: form.size });
+    const res = ctx.act({ type: 'startProject', kind: 'new', name: form.name.trim(), category: form.category, angle: form.angle, model: modelNeeded() ? form.model : null, size: form.size, ...(audienceOn() ? { audience: form.audience } : {}) });
     if (!res.ok) return;
     const s = ctx.getState();
     const proj = s.projects.find((j) => j.id === res.projectId);
@@ -228,7 +252,7 @@ export function buildPanel(ctx, arg) {
     form.team = null;
     form.angle = null;
     // The next form is filled in again from nothing.
-    Object.assign(form, { category: null, typed: false, namedFor: null });
+    Object.assign(form, { category: null, typed: false, namedFor: null, audience: null });
     tab = 'projects';
     t.set(tab);
     render();
@@ -262,7 +286,7 @@ export function buildPanel(ctx, arg) {
       const crew = h('div.crew', null, ...people.map((p) => h('span.crewmate', { title: `${p.name}: click to take off this project` },
         portrait(p, 26), h('span', { text: p.name.split(' ')[0] }),
         h('button.x', { onclick: () => ctx.act({ type: 'assign', staffId: p.id, assignment: { type: ROLES[p.role]?.defaultAssignment ?? 'idle', targetId: null } }) }, icon('close', { size: 12 })))),
-      people.length ? null : automatedProject(s, j) ? h('span.small.muted', { text: agentsHere(s) ? 'Agents are building this.' : 'Automation is building this.' }) : officeStaffs(j) ? h('span.small.muted', { text: 'Somebody starts on it as soon as they are free.' }) : h('span.bad-t.small', { text: 'Nobody is working on this!' }), addSel,
+      people.length ? null : automatedProject(s, j) ? h('span.small.muted', { text: agentsHere(s) ? 'Agents are building this.' : 'Automation is building this.' }) : h('span.bad-t.small', { text: 'Nobody is working on this!' }), addSel,
       (s.squads ?? []).length ? h('button.btn.small.blue.addpeople-btn', { title: 'Pick people, or a whole squad', onclick: () => { ctx.sfx('click'); openAddPeople(ctx, j.id); } }, icon('team', { size: 14 }), ' Add people') : null,
       staffUpPool(s).length > 1 ? h('button.btn.small.blue.staffup-btn', { title: 'Move several people from maintenance or idle', onclick: () => { ctx.sfx('click'); openStaffUp(ctx, j.id); } }, icon('menu.staff', { size: 14 }), ' Staff up') : null);
       // A squad posted here gets a chip: its name and how many of it are on the project. Tap opens it.
@@ -272,6 +296,10 @@ export function buildPanel(ctx, arg) {
           icon('team', { size: 12 }), ` ${q.name} · ${on} of ${q.memberIds.length}`);
       });
       const meta = j.kind === 'research' ? 'Internal tool' : j.kind === 'new' ? `${CATEGORY[j.category]?.name ?? j.category} × ${ANGLES.find((a) => a.id === j.angle)?.name ?? j.angle}${j.model ? ` · ${MODEL[j.model]?.name ?? j.model}` : ''}` : KIND_LABEL[j.kind];
+      // Who it is for, and how the work so far fits them. An update goes by the product's audience.
+      const updated = j.kind === 'update' ? s.products.find((p) => p.id === j.productId) : null;
+      const forWhom = audienceOn() ? (j.kind === 'new' ? j.audience : updated?.audience) : null;
+      const who = forWhom ? fitProgress(forWhom, audienceFit(s, j, forWhom), j.angle ?? updated?.angle) : null;
       out.push(h('div.card.proj', { dataset: { project: j.id } },
         h('div.row', null, h('span.pill.ink', { text: KIND_LABEL[j.kind] ?? j.kind }), h('b.ptitle', { text: projectLabel(s, j) }), ...squadChips, h('span.faint.small', { text: meta }), h('span.spacer'), pct,
           // Cancelling loses the progress, so it takes a second tap to confirm.
@@ -279,6 +307,7 @@ export function buildPanel(ctx, arg) {
         testWork(j) ? h('div.small.testwork', { text: testWork(j) }) : null,
         h('div.bar.thick', null, fill),
         j.kind === 'new' || j.kind === 'update' ? h('div.pstats', null, ...statEls.map((x) => x.el)) : null,
+        who?.el ?? null,
         j.compatibility ? h('div.small.legacy-compat', { text: `${WEB2_COPY.legacy_compat.name}: +${Math.round((j.compatibility.factor - 1) * 100)}% work, included in the total. ${WEB2_COPY.web2_best_viewed.text}` }) : null,
         crew));
       bind((st) => {
@@ -289,6 +318,9 @@ export function buildPanel(ctx, arg) {
         setText(pct, testWait(st, cur) ?? `${Math.floor(Math.min(1, f) * 100)}%  ${fmtNum(cur.progress)}/${fmtNum(cur.pointsNeeded)}`);
         const mx = Math.max(1, ...STAT_INFO.map((x) => cur.stats?.[x.id] ?? 0));
         for (const x of statEls) { const v = cur.stats?.[x.st.id] ?? 0; setWidth(x.f, v / mx); setText(x.v, Math.round(v)); }
+        // Only a first launch is paid for, at the price agreed when it started; an update's campaign is free.
+        who?.set(audienceFit(st, cur, forWhom), cur.kind === 'update'
+          ? { free: audienceCampaign(st, forWhom).name } : { name: audienceCampaign(st, forWhom).name, price: cur.audienceCost ?? null, cash: st.cash });
       });
     }
 
@@ -332,7 +364,7 @@ export function buildPanel(ctx, arg) {
     // A failing product the player left is off "things need you", so it keeps a mark here.
     const isLeft = ctx.leftNeeds?.for(s);
     const failing = (p) => p.health < B.needsYou.health && !!isLeft?.(`weak:${p.id}`);
-    const promote = !s.unlocks || s.unlocks.marketing != null;
+    const promote = (!s.unlocks || s.unlocks.marketing != null) && canPromote(s);
     if (live.length && (promote || live.some(failing))) out.push(h('div.section.newonly', { style: { marginTop: '1em' } }, h('h3', null, 'Live products'),
       ...live.map((p) => h('div.row.liverow', { dataset: { live: p.id } }, h('b', { text: `${p.name} v${p.version}` }), h('span.small.muted', { text: `score ${p.score.toFixed(1)}` }),
         failing(p) ? h('span.small.bad-t.leftmark', { text: brokenTime(s, p).words }) : null, h('span.spacer'),

@@ -139,7 +139,7 @@ export function createGoodbyes({ office, recs, spotlights, walkTo, stepWalker, s
     // The camera ends on what they leave on their desk.
     const left = leftOn(d.id, go.state), thing = left && [left.position.x, left.position.y + left.userData.mid, left.position.z];
     const shot = askSwoop('goodbye', { seat, screen, marks, thing, head: EYES, heads });
-    if (!shot) return no('no shot');
+    if (!shot) return no(askSwoop('why', { of: 'goodbye' }) ?? 'no shot');
     const seconds = T.seconds + shot.rests;
     const mark = marks[shot.mark];
     r.temp = null;

@@ -47,6 +47,19 @@ describe('the marks over heads', () => {
     const { emoteTexture } = await setup();
     expect(emoteTexture('shrug')).toBe(emoteTexture('exclamation'));
   });
+  it('keeps every mark away while it is quiet, whatever the camera asks, and brings them back', async () => {
+    const { emoteMaterial, showMarks, quietMarks } = await setup();
+    const early = emoteMaterial('heart');
+    quietMarks(true);
+    showMarks(0.5);
+    showMarks(1);
+    expect([early.visible, emoteMaterial('storm').visible]).toEqual([false, false]);   // one made meanwhile too
+    showMarks(0.5);
+    quietMarks(false);
+    expect([early.visible, early.opacity, emoteMaterial('storm').opacity]).toEqual([true, 0.5, 0.5]);
+    showMarks(1);
+    expect(early.opacity).toBe(1);
+  });
   it('pops a little past full size, then settles and floats', async () => {
     const { emotePop, emoteBob } = await setup();
     const ages = Array.from({ length: 40 }, (_, i) => emotePop(i / 100));
