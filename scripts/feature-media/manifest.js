@@ -182,8 +182,10 @@ const PACK_SHOWS = {
 // A question already open in a snapshot holds the clock, so the week that brings the shot never ticks.
 const ANSWER_FIRST = { at: 0.2, js: "(() => { const H = window.__HITL; if (H.state.pendingDecision) H.dispatch({ type: 'resolveDecision', choice: 0 }); })()" };
 // Yak prompts the index reaches too rarely: a real game played into the situation that raises them (the weeks of
-// low cash are held up each week while the look-ahead runs), stopping the week before the prompt opens.
+// low cash are held up, or somebody's meaning held down, each week while the look-ahead runs), stopping the
+// week before the prompt opens.
 const PINNED_PROMPTS = {
+  coasting_check: `${PLAY({ weeks: 100, after: `${IN_OFFICE}${DROP_UNSTAFFED}${STAFF_IDLE}` })}; await ${PRE_UNTIL({ weeks: 40, prep: "const q = s.staff.find((x) => !x.founder && !x.remote && x.mood !== 'away'); if (q) q.meaning = 25;", hit: `(c) => (c.chatPrompts ?? []).some((p) => p.kind === 'coasting_check' && !p.resolved)` })}`,
   lowcash_lunch: `${PLAY({ weeks: 100, after: `${IN_OFFICE}${DROP_UNSTAFFED}${STAFF_IDLE}` })}; await ${PRE_UNTIL({ weeks: 16, prep: 's.cash = Math.min(s.cash, -1e6); s.lowCashWeeks = Math.max(s.lowCashWeeks, 1);', hit: `(c) => (c.chatPrompts ?? []).some((p) => p.kind === 'lowcash_lunch' && !p.resolved)` })}`,
 };
 const PINNED_EVENT = { 'bridge-loan': 'bridge_loan', fumes: 'coffee_machine_broke', consultants: 'efficiency_consultants', letter: 'hearing_summons', hammer: 'open_plan_office', ransomware: 'ransomware' };
