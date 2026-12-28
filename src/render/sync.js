@@ -182,7 +182,7 @@ function angleLerp(a, b, k) {
   return a + d * k;
 }
 
-export function createStaffSync({ office, parent, labels, fx, loose = null, rig, caricature = () => null, setDim = () => {}, setAccent = () => {}, setPictureLight = () => {}, setBeam = () => {}, getProps = () => null, agentScreen = () => null, low = () => false }) {
+export function createStaffSync({ office, parent, labels, fx, loose = null, rig, caricature = () => null, setDim = () => {}, setAccent = () => {}, setPictureLight = () => {}, setBeam = () => {}, compile = () => null, getProps = () => null, agentScreen = () => null, low = () => false }) {
   const speech = createSpeechBudget();
   const momentSpeech = createMomentSpeech();
   function speak(text, r, e = {}, checked = false) {
@@ -2336,7 +2336,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
     scenes: {
       craft: createHeartScene({ parent: group }),
       growth: createRocketScene({ parent: group, low, agent: () => ({ body: bodyGeometry(low()), trim: trimGeometry(low()) }) }),
-      trust: createLightScene({ parent: group, setDim, setBeam }),
+      trust: createLightScene({ parent: group, setDim, setBeam, compile }),
       people: createTreeScene({ parent: group, copy: ({ staff: s }) => characterOf(s) }),
     },
     getYaw: () => rig?.yaw ?? Math.PI / 4,
