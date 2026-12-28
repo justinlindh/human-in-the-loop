@@ -4,6 +4,14 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 fails=0; fail() { echo "FAIL $*"; fails=$((fails + 1)); }
+# The work clock reads a seeded record, never the real history: hours worked up to <hours ago>.
+export HITL_WORK_TRANSCRIPTS="$tmp/sessions" HITL_WORK_HOURS="$tmp/work-hours"
+mkdir -p "$HITL_WORK_TRANSCRIPTS"
+worked() { # <hours ago the work ended>
+  local end=$(( $(date +%s) / 3600 - $1 ))
+  printf '{"scanned":%s000,"hours":[%s]}' "$(date +%s)" "$(seq -s, $((end - 100)) "$end")" >"$HITL_WORK_HOURS"
+}
+worked 0
 t="$tmp/t"; mkdir -p "$t/claude-1000/-proj/old/sub" "$t/claude-1000/-proj/new" "$t/claude-1000/-proj/touched/x" "$t/tmp.AAA" "$t/tmp.BBB" "$t/other"
 touch "$t/claude-1000/-proj/old/sub/f" "$t/claude-1000/-proj/new/f" "$t/claude-1000/-proj/touched/x/f" "$t/tmp.AAA/f" "$t/tmp.BBB/f" "$t/other/f"
 old='3 days ago'
@@ -52,5 +60,16 @@ mkdir -p "$t/tmp.CCC/locked"; echo x >"$t/tmp.CCC/locked/f"; find "$t/tmp.CCC" -
 out="$(run)"
 grep -q "could not remove $t/tmp.CCC" <<<"$out" && ! grep -q "removed $t/tmp.CCC" <<<"$out" || fail "a failed rm is not reported as removed: $out"
 chmod 700 "$t/tmp.CCC/locked"
+# A team stopped for three days loses nothing, and neither does one whose history cannot be read.
+pause="$t/claude-1000/-proj/paused"
+mkdir -p "$pause"; echo x >"$pause/f"; find "$pause" -exec touch -d "$old" {} +
+worked 72; out="$(run)"
+[ -e "$pause/f" ] && grep -q 'nothing is old enough' <<<"$out" || fail "a scratch directory survives a three-day pause: $out"
+worked 0; out="$(HITL_WORK_TRANSCRIPTS="$tmp/none" run)"
+[ -e "$pause/f" ] || fail "nothing goes when the sessions cannot be read: $out"
+out="$(TMP_CLEAN_HOURS=x run)"
+[ -e "$pause/f" ] || fail "nothing goes when the age is not a number: $out"
+out="$(run)"
+[ ! -e "$pause" ] || fail "it goes once the team has been back a day: $out"
 [ $fails -eq 0 ] && echo "tmp-clean: all cases pass" || echo "tmp-clean: $fails failing"
 [ $fails -eq 0 ]
