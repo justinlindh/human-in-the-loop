@@ -29,7 +29,7 @@ import { retryCrash } from '../../scripts/studio/crash-retry.mjs';
 
 const args = process.argv.slice(2);
 const BROWSER = args.includes('--browser');
-const known = ['--browser', '--rows', '--touched', '--out'];
+const known = ['--browser', '--rows', '--touched', '--out', '--scenarios'];
 const unknown = args.filter((a, i) => a.startsWith('--') && !known.includes(a) && !/^--(only|touched|jobs)=/.test(a) && args[i - 1] !== '--out');
 if (unknown.length) { console.error(`stage: unknown option ${unknown.join(' ')} (want --only=a,b --touched[=base] --jobs=N --out <file> --browser --rows)`); process.exit(2); }
 let ONLY = args.find((a) => a.startsWith('--only='))?.slice(7).split(',');
@@ -977,6 +977,13 @@ for (const era of ['preinternet', 'dotcom', 'web2', 'agents']) {
   }
 }
 
+// --scenarios prints every scenario with the decision event and prop it stages, as JSON (gates.sh).
+if (args.includes('--scenarios')) {
+  const staged = (s, key) => new RegExp(`${key}(?:":"|: ?')([a-z_0-9]+)`).exec(JSON.stringify(s))?.[1];
+  console.log(JSON.stringify(Object.entries(SCENARIOS).map(([name, s]) => ({ name, event: staged(s, 'eventId') ?? null, prop: staged(s, 'prop') ?? null }))));
+  process.exit(0);
+}
+
 const views = [{ name: 'default', turns: 0 }, { name: 'turned', turns: 1 }];
 // The issues known rules point at, and which of them are fixed: closed by a merged PR (or a commit)
 // that changed game code (src/ or public/: a staging fix may be in render, sim or data). A fixed issue
@@ -1007,9 +1014,11 @@ for (const n of new Set(Object.values(SPECS).flatMap((sp) => sp.rules.map((r) =>
     console.log(`stage: could not read issue #${n} (gh unavailable?); its known rules count as open`);
   }
 }
+// An --only name picks a spec, the specs under it, or the specs of the scenario of that name.
+const picks = (o, k, s) => k === o || k.startsWith(`${o}.`) || (s.scenario ?? s.moment) === o;
 // A name that matches no spec would run nothing and read as a pass.
 for (const o of ONLY ?? []) {
-  if (!Object.keys(SPECS).some((k) => k === o || k.startsWith(`${o}.`))) { console.error(`stage: --only "${o}" matches no spec (specs: ${Object.keys(SPECS).join(', ')})`); process.exit(2); }
+  if (!Object.entries(SPECS).some(([k, s]) => picks(o, k, s))) { console.error(`stage: --only "${o}" matches no spec (specs: ${Object.keys(SPECS).join(', ')})`); process.exit(2); }
 }
 const rep = createReport('stage');
 // A full pass is recorded with the files it loaded (cache.mjs); the run is skipped while none changed.
@@ -1024,7 +1033,7 @@ const LOAD_LOG_HOOK = new URL('../../scripts/studio/load-log.mjs', import.meta.u
 // Browsers default to 6; engine processes to a quarter of the cores.
 const JOBS = Math.max(1, Number(args.find((a) => a.startsWith('--jobs='))?.slice(7)) || (BROWSER ? 6 : cpus().length >> 2));
 const H = BROWSER ? await startHarness({ browsers: JOBS }) : null;
-const wanted = Object.entries(SPECS).filter(([k]) => !ONLY || ONLY.some((o) => k === o || k.startsWith(`${o}.`)));
+const wanted = Object.entries(SPECS).filter(([k]) => !ONLY || ONLY.some((o) => picks(o, k, SPECS[k])));
 const byMoment = new Map();
 // Grouped by scenario: a spec runs in its moment's scenario unless it names its own.
 for (const [k, s] of wanted) { const key = s.scenario ?? s.moment; byMoment.set(key, [...(byMoment.get(key) ?? []), [k, s]]); }
