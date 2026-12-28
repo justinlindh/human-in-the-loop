@@ -6,6 +6,7 @@ import { STAT } from './stats.js';
 import { eraAtLeast } from '../sim/eras.js';
 import { liveProducts } from '../sim/projects.js';
 import { campaignBrandShare } from '../sim/index.js';
+import { campaignWeek } from '../sim/audience.js';
 import { productCauses } from '../sim/causes.js';
 import { icon } from './icons.js';
 
@@ -146,6 +147,15 @@ function soFarWords(brought) {
 // Whether the campaign this product's last release started is still running.
 export const campaignOn = (s, product) => !!s?.campaigns?.some((c) => c.audience && c.productId === product.id);
 
+// What that campaign is bringing this week, or false once it is over. Its hype stops long before it does, and a
+// product in poor health gets no brand from it.
+export function campaignNow(s, product) {
+  const c = s?.campaigns?.find((x) => x.audience && x.productId === product.id);
+  if (!c) return false;
+  const week = campaignWeek(c, product);
+  return { hype: week.hype > 0, brand: week.brand > 0 };
+}
+
 // A name this high has so little room left that a campaign's brand rounds to nothing.
 const BRAND_FULL = 90;
 
@@ -153,10 +163,10 @@ const BRAND_FULL = 90;
 function broughtWords(brought, brandNow) {
   if (brought?.brand === undefined) return '';
   const brand = Math.round(brought.brand);
-  if (brand > 0) return ` It brought +${brand} brand.`;
-  if (!(brandNow >= BRAND_FULL)) return ' It brought no brand.';
   const hype = Math.round(brought.hype ?? 0);
-  return hype > 0 ? ` It brought +${hype} hype. Your brand was already full.` : ' Your brand was already full.';
+  if (brand > 0) return ` It brought ${hype > 0 ? `+${hype} hype, ` : ''}+${brand} brand.`;
+  if (brandNow >= BRAND_FULL) return hype > 0 ? ` It brought +${hype} hype. Your brand was already full.` : ' Your brand was already full.';
+  return hype > 0 ? ` It brought +${hype} hype and no brand.` : ' It brought no brand.';
 }
 
 // What became of the campaign at the last release, from the product's saved fit and whether it still runs.
@@ -164,7 +174,9 @@ export function campaignLine(fit, running = true, brandNow = 0) {
   if (!fit?.name) return '';
   if (fit.campaign === 'noCash') return adsMissedLine(fit.name, fit.cost);
   if (fit.campaign === 'update') return running ? `${fit.name} runs again, smaller and free.` : `${fit.name} ran again after the update, smaller and free.`;
-  const did = running ? 'is bringing hype (sign-ups) and brand (your name)' : 'ran at launch';
+  const now = running === true ? { hype: true, brand: true } : running;
+  const bringing = [now && now.hype && 'hype (sign-ups)', now && now.brand && 'brand (your name)'].filter(Boolean);
+  const did = !running ? 'ran at launch' : bringing.length ? `is bringing ${bringing.join(' and ')}` : 'is still running';
   const figures = running ? soFarWords(fit.brought) : broughtWords(fit.brought, brandNow);
   return `${fit.name} ${did}${fit.cost > 0 ? `. Paid ${fmtMoney(fit.cost)}` : ', free'}.${shareWords(fit.met, running)}${figures}`;
 }
@@ -181,7 +193,7 @@ export function fitCard(product, s) {
       h('b.fitverdict', { text: verdictLine(product.audience, fit.met) }),
       askList(fit.asks, product.angle))),
     next ? h('div.small.fitnext', { text: next }) : null,
-    fit.name ? h(`div.small.fitcampaign${fit.campaign === 'noCash' ? '.bad-t' : ''}`, { text: campaignLine(fit, campaignOn(s, product), s?.brand) }) : null,
+    fit.name ? h(`div.small.fitcampaign${fit.campaign === 'noCash' ? '.bad-t' : ''}`, { text: campaignLine(fit, campaignNow(s, product), s?.brand) }) : null,
     held ? h('div.small.bad-t.fitheld', { text: held }) : null);
 }
 

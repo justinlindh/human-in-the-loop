@@ -39,12 +39,15 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
   const open = (id) => {
     show(id);
     // Pictures that open under the foot, or below the screen, are brought up: a press has to show something.
-    const first = groups.get(id)?.querySelector('.hud-tile')?.getBoundingClientRect();
+    const tiles = [...(groups.get(id)?.querySelectorAll('.hud-tile') ?? [])];
+    const first = tiles[0]?.getBoundingClientRect();
     const under = bar.getBoundingClientRect().top;
-    if (box && first && first.top + 24 > under) {
-      // Only as far as brings the first one clear, so the slots stay near, and never its top under the line that needs the player.
+    // Who it is for is chosen by reading all three, so all of them come clear; of the others, the first is enough.
+    const clear = id === 'who' ? tiles.at(-1)?.getBoundingClientRect() : first;
+    if (box && first && (id === 'who' ? clear.bottom > under : first.top + 24 > under)) {
+      // Only as far as that, so the slots stay near, and never the first one's top under the line that needs the player.
       const over = Math.max(box.getBoundingClientRect().top, box.closest('.panel-wrap')?.querySelector('.hud-inmenu')?.getBoundingClientRect().bottom ?? 0);
-      box.scrollTop += Math.max(0, Math.min(first.bottom - under, first.top - over));
+      box.scrollTop += Math.max(0, Math.min(clear.bottom - under, first.top - over));
     }
     box?.dispatchEvent(new Event('scroll'));
   };
