@@ -1076,6 +1076,20 @@ policies: 'verify_masters'                           // "Verify every gold maste
 - Bots order through `orderBatch` and set `verify_masters` through `setPolicy`.
 - Saves without the policy load with it off; a saved first-order or sold-out card is dropped on load, and the rules above take over.
 
+## Who shipped a release (#3400)
+
+After a launch the player can start the next product with the same people, and nobody from that crew counts as having nothing to do right away.
+
+```js
+state.flags.releaseCrew   // { [productId]: [staffId] }, saved: who shipped each product's latest release and has had no other work since; absent until the first release
+B.needsYou.crewBreatherWeeks   // how many weeks after a release UI waits before it says that the crew has nothing to do
+```
+
+- Set when a new product launches or an update ships. Migrations and internal projects leave it alone. A person is only on the list of the last thing they shipped.
+- Somebody stays on it while they are idle, away, on their role's usual job, or on a job the office's chores gave them (`B.pace.chores`). They drop out when they get any other job or a new project, or leave the company. A product with nobody left has no entry.
+- It has no end date: `state.flags.releasedWeek[productId]` is the week of the release. The breather counts from there, and only for those on the list who are idle.
+- Saves without the field load without one.
+
 ## Committed cash (#2154)
 
 Cash a decision has already committed for a later week (a bridge loan's repayment, savings that arrive later) is visible before it lands, counts in the runway, and is announced when it lands.
@@ -1749,14 +1763,14 @@ It never takes anyone off a job, and it never touches people who are fixing an o
 **Four questions come a little earlier with the switch on**, or the office would send the person home before they could happen (`B.pace.chores.speaksUpBelow`, 48 Meaning, just above the 45 where it does):
 - `founder_burnout` comes up for a founder under 48 Meaning, instead of 40.
 - `coasting_check` in Yak can also come from somebody whose mood is still `ok` but who is under 48 Meaning.
-- `resignation_letter` can also come from somebody under 48 Meaning who isn't burnt out, until the player has been shown it once (`state.asksSeen`). After that it needs somebody burnt out, as with the switch off. `burnout_warning` keeps needing somebody burnt out.
+- `resignation_letter` can also come from anybody but a founder under 48 Meaning who isn't burnt out, until the player has been shown it once (`state.asksSeen`). After that it needs somebody burnt out, as with the switch off. `burnout_warning` keeps needing somebody burnt out.
 - `quiet_quitter` can also be about somebody who sounds checked out (below), until the player has been shown it once. After that it needs somebody coasting, as with the switch off.
 
 **People sound worn out a little earlier too**, in Yak chatter, office talk and the standup. Only the lines change: `mood` keeps its limits, and so do the looks that go with it.
 - Checked-out lines: mood `coasting`, or mood `ok` and under 46 Meaning.
 - Tired lines, in office talk only: under 45 Energy (strain over 55), instead of 40.
 
-Every limit in this section, those for sending somebody home included, is a number in `B.pace.chores`.
+Every limit in this section is a number in `B.pace.chores`: `tiredFrom` (60 strain, what "worn out" means in the first chore), `lowMeaning` (45), `soundsTiredOver` (55), `soundsCoastingBelow` (46) and `speaksUpBelow` (48).
 
 **During Crunch Mode** the office sends a tired person home only once they are burnt out. Whoever is under 45 Meaning still goes home as usual. `@officebot` says so in #general when the player switches the policy on or off, at most once in 13 weeks.
 
