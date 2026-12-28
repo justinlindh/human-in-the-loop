@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
 import { TRUST_BEATS as B, TRUST_SHOT as SHOT } from './ambition-beats.js';
 import { TRUST_PLACES, beamAt, createLightScene, darkAt, sweepOf } from './ambition-light.js';
@@ -46,6 +46,46 @@ describe("the lighthouse's scene", () => {
     createLightScene({ parent: new THREE.Group(), setDim, setBeam }).end();
     expect(setDim).toHaveBeenLastCalledWith(0);
     expect(setBeam).toHaveBeenLastCalledWith(null);
+  });
+});
+
+describe("the lighthouse's beam and note, as they walk over", () => {
+  const ctx = new Proxy({}, { get: () => () => {}, set: () => true });
+  const run = { at: AT, parts: {} };
+  let was;
+  beforeEach(() => { was = globalThis.document; globalThis.document = { createElement: () => ({ getContext: () => ctx }) }; });
+  afterEach(() => { globalThis.document = was; });
+  const made = () => {
+    const parent = new THREE.Group(), done = [], compile = vi.fn(() => new Promise((ok) => done.push(ok)));
+    return { parent, compile, compiled: async () => { done.forEach((ok) => ok()); await new Promise((ok) => setTimeout(ok)); }, scene: createLightScene({ parent, compile }) };
+  };
+  const wait = (scene, s) => { for (let t = 0; t < s; t += 1 / 60) scene.waiting(run, 1 / 60); };
+
+  it('are compiled first, and then drawn one after the other, too small to see', async () => {
+    const { parent, compile, compiled, scene } = made();
+    scene.prepare(run);
+    expect(compile).toHaveBeenCalledTimes(2);
+    const drawn = () => parent.children.filter((o) => o.visible).map((o) => o.name);
+    wait(scene, 3);
+    expect(drawn()).toEqual([]);
+    await compiled();
+    scene.waiting(run, 1 / 60);
+    expect(drawn()).toEqual([]);
+    wait(scene, 0.8);
+    expect(drawn()).toEqual(['ambition_note']);
+    wait(scene, 0.8);
+    expect(drawn().sort()).toEqual(['ambition_beam', 'ambition_note']);
+    for (const o of parent.children) { expect(o.scale.x).toBeLessThan(0.01); expect(o.frustumCulled).toBe(false); }
+    expect(scene.note).toBe(null);
+  });
+
+  it('are gone when nobody gets there, also when the shaders are ready only then', async () => {
+    const { parent, compiled, scene } = made();
+    scene.prepare(run);
+    scene.end();
+    await compiled();
+    wait(scene, 3);
+    expect(parent.children).toEqual([]);
   });
 });
 

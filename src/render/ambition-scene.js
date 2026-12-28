@@ -20,7 +20,8 @@
 //                         each other (APART): two who turn round that near brush each other's hair. wide: how far to either side of its middle the piece hides somebody
 //                         behind it, where that is more than WIDE.piece. high: metres from the floor to the top
 //                         of whatever the overhead picture has to show, where that is more than it shows anyway
-//                Its prepare(run), if it has one, builds what takes a while, unseen, as they walk over.
+//                Its prepare(run), if it has one, builds what takes a while, unseen, as they walk over;
+//                its waiting(run, dt), if it has one, comes every frame from then until it starts.
 //                Its close camera is in swoops.js (CLOSING); without one it is seen from overhead.
 //   clear, makeWay, busy, sinceStaged: as in million.js
 //   burst(p)     confetti at a place
@@ -392,6 +393,7 @@ export function createAmbitionScenes({ office, recs, walkTo, parent, spotlights,
     const over = () => { due = null; tell('settled', state.ambition.id); };
     if (run) {
       run.t += dt;
+      if (run.phase === 'meet' && run.prepared) run.scene.waiting?.(run, dt);
       if (!still() || shifted() || !state?.ambition?.closing) leave(run.phase === 'meet');
       else if (run.phase === 'meet' && !manage()) { leave(); return over(); }
       else if (run.phase !== 'meet') {

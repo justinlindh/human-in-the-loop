@@ -184,7 +184,8 @@ export function createBeam() {
   const z = g.attributes.position, colors = new Float32Array(z.count * 3), warm = new THREE.Color(P.lamp_warm);
   for (let i = 0; i < z.count; i++) { const k = max(0, 1 - z.getZ(i) / BEAM.long) ** 1.4; colors.set([warm.r * k, warm.g * k, warm.b * k], i * 3); }
   g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  // Its light only adds up, so both sides can be drawn at once, with one shader.
+  const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false });
   const root = new THREE.Mesh(g, m);
   root.renderOrder = 5;
   return {
