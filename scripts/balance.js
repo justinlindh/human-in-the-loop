@@ -86,7 +86,7 @@ async function mainBaseline({ seeds, bots, startEra, startMode, jobs }) {
     const { done } = wt.spawn(process.execPath, ['scripts/balance.js', '--seeds', String(seeds), '--bots', bots.join(','),
       '--start-era', startEra, '--start-mode', startMode, '--jobs', String(jobs), '--json', out], { stdio: ['ignore', 'ignore', 'inherit'] });
     const code = await done;
-    if (code !== 0) throw new Error(`origin/main's balance.js exited ${code}`);
+    if (code !== 0) throw Object.assign(new Error(`origin/main's balance.js exited ${code}`), { code: code === 75 ? 'GAME_WAIT' : undefined });
     const result = JSON.parse(readFileSync(out, 'utf8'));
     if (useCache) {
       mkdirSync(dir, { recursive: true });
@@ -144,7 +144,11 @@ async function main() {
   try { applySets(sets); } catch (e) { fail(e.message); }
   let base;
   if (baseline === 'main') {
-    try { base = await mainBaseline({ seeds, bots, startEra, startMode, jobs }); } catch (e) { fail(`baseline main: ${e.message}`); }
+    try { base = await mainBaseline({ seeds, bots, startEra, startMode, jobs }); } catch (e) {
+      // Main's own run has already said that it got no place in the game pool.
+      if (e.code === 'GAME_WAIT') process.exit(75);
+      fail(`baseline main: ${e.message}`);
+    }
   } else if (baseline) {
     try { base = JSON.parse(readFileSync(baseline, 'utf8')); } catch { fail('cannot read baseline JSON'); }
     if (!base?.runs || typeof base.runs !== 'object') fail('baseline must contain runs');
