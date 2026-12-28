@@ -28,9 +28,10 @@
   .hitl .hud[data-size="phone"] .hud-launchnote:not([hidden]) ~ .hud-unlocknote,
   .hitl .hud[data-size="phone"] .hud-unlocknote .hud-unwhat,
   .hitl .hud[data-size="phone"] .hud-unlocknote .hud-unrow > .ic { display: none; }
-  .hitl .hud[data-size="phone"] .hud-unmany .hud-unrows { flex-direction: row; flex-wrap: wrap; }
-  .hitl .hud[data-size="phone"] .hud-unmany .hud-unrow { flex: 1 0 30%; flex-direction: column; justify-content: space-between; gap: 0; border: 0; text-align: center; }
-  .hitl .hud[data-size="phone"] .hud-unmany .hud-untext { flex: none; }
+  .hitl .hud[data-size="phone"]:has(.hud-yak.hud-small-open) .hud-unlocknote { display: none; }
+  .hitl .hud[data-size="phone"] .hud-unmany .hud-unrows { flex-direction: row; overflow-x: auto; }
+  .hitl .hud[data-size="phone"] .hud-unmany .hud-unrow { flex: 1 0 30%;flex-direction: column; justify-content: space-between; gap: 0; border: 0; text-align: center; }
+  .hitl .hud[data-size="phone"] .hud-unmany .hud-untext { flex: none; white-space: nowrap; }
   /* One unlock sits on a single line. */
   .hitl .hud[data-size="phone"] .hud-unlocknote:not(.hud-unmany) { flex-direction: row; align-items: center; gap: var(--space-2); padding: var(--space-1) 0 var(--space-1) var(--space-2); }
   .hitl .hud[data-size="phone"] .hud-unlocknote:not(.hud-unmany) .hud-unhead { display: contents; }
