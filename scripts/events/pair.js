@@ -221,9 +221,8 @@ if (!isMainThread) {
     const t0 = Date.now();
     const side = (root, name) => new Promise((res) => {
       const out = join(tmp, `${name}.json`);
-      const child = spawn(process.execPath, [SELF, '--side', root, '--out', out], { env: { ...process.env, PAIR_SPEC: JSON.stringify({ ...JSON.parse(spec), jobs: perSide }), PAIR_SIDE_NAME: name }, stdio: ['ignore', 'inherit', 'inherit'] });
+      const child = lease.spawn(process.execPath, [SELF, '--side', root, '--out', out], { env: { ...process.env, PAIR_SPEC: JSON.stringify({ ...JSON.parse(spec), jobs: perSide }), PAIR_SIDE_NAME: name }, stdio: ['ignore', 'inherit', 'inherit'] });
       sides.add(child);
-      lease.adopt(child.pid);
       const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
       child.on('exit', (c) => { clearTimeout(timer); sides.delete(child); res({ name, code: c, out }); });
     });

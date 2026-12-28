@@ -64,11 +64,16 @@ function tickets(dir = poolDir()) {
   });
 }
 
-// Holds up to `want` places, waiting in line for them. Resolves to { games, adopt(pid), release() }.
+// The command's process until its pid is in the ticket: it becomes the command (same pid) on a line from
+// fd 3, and ends without running it when this process dies first.
+const GATE = 'read -r go <&3 || exit 75; exec 3<&-; exec "$@"';
+
+// Holds up to `want` places, waiting in line for them. Resolves to { games, spawn(cmd, args, options),
+// release() }; a command started with spawn() keeps the places if it outlives this process.
 // Under a place already held (HITL_GAME_HELD), or with the pool off, it waits for nothing.
 export async function takeGames(want, { label, log = (m) => console.error(m) } = {}) {
   if (!Number.isSafeInteger(want) || want < 1) throw new Error('games must be a positive whole number');
-  const none = (games) => ({ games, adopt() {}, release() {} });
+  const none = (games) => ({ games, spawn, release() {} });
   const held = Number(process.env.HITL_GAME_HELD);
   if (held >= 1) return none(Math.min(want, held));
   if (unpooled()) return none(want);
@@ -102,8 +107,15 @@ export async function takeGames(want, { label, log = (m) => console.error(m) } =
       const children = [], since = Date.now();
       return {
         games,
-        // A child that outlives this process keeps the places, as long as any of them lives.
-        adopt: (pid) => { children.push([pid, started(pid)]); writeTicket(file, { ...ticket, games, since, children }); },
+        // A child that outlives this process keeps the places, as long as any of them lives. It is in the
+        // ticket before the command runs, so no kill of this process leaves it playing without them.
+        spawn: (cmd, args, { stdio = 'pipe', ...options } = {}) => {
+          const three = Array.isArray(stdio) ? stdio : [stdio, stdio, stdio];
+          const child = spawn('/bin/sh', ['-c', GATE, 'sh', cmd, ...args], { ...options, stdio: [...three, 'pipe'] });
+          if (child.pid) { children.push([child.pid, started(child.pid)]); writeTicket(file, { ...ticket, games, since, children }); }
+          child.stdio[3]?.on('error', () => {}).end('go\n');
+          return child;
+        },
         release,
       };
     }
@@ -166,8 +178,7 @@ async function main(argv) {
   // Listening starts before the command does, so none lands in between.
   let child;
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => child?.kill(sig));
-  child = spawn(cmd, args, { stdio: 'inherit', env: { ...process.env, HITL_GAME_HELD: String(lease.games) } });
-  if (child.pid) lease.adopt(child.pid);
+  child = lease.spawn(cmd, args, { stdio: 'inherit', env: { ...process.env, HITL_GAME_HELD: String(lease.games) } });
   child.on('error', (e) => { console.error(`game-pool: ${e.message}`); lease.release(); process.exit(127); });
   child.on('exit', (code, signal) => { lease.release(); process.exit(code ?? 128 + constants.signals[signal]); });
 }
