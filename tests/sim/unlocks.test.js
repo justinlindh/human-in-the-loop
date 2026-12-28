@@ -31,7 +31,7 @@ describe('a fresh company starts with the basics only', () => {
     expectFail(expect, dispatch, s, { type: 'runCampaign', channel: 'documentary', productId: s.products[0].id }, 'Unlocks with your first launch');
     expectFail(expect, dispatch, s, { type: 'buyAudit' }, 'Unlocks after your first incident');
     expectFail(expect, dispatch, s, { type: 'setTooling', on: true }, 'Unlocks after your first incident');
-    expectFail(expect, dispatch, s, { type: 'startProject', kind: 'research', researchId: 'ci_cd' }, 'Unlocks with your third launch');
+    expectFail(expect, dispatch, s, { type: 'startProject', kind: 'research', researchId: 'ci_cd' }, 'Unlocks with your third new product');
     expectFail(expect, dispatch, s, { type: 'setAutomation', fn: 'support', level: 0.5 }, 'Arrives with the ChatGBT moment');
     expectFail(expect, dispatch, s, { type: 'setPolicy', id: 'daily_standups', on: true }, 'Unlocks at 5 people');
     expectFail(expect, dispatch, s, { type: 'setPolicy', id: 'pair', on: true }, 'Arrives with the ChatGBT moment');

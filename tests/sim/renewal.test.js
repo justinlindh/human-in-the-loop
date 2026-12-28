@@ -52,6 +52,9 @@ describe('issue #3192: the office suggests products to renew', () => {
     expect(d.text).toMatch(/^Pigeon Post .* about \$[\d.]+[KM]? more a month/);
     expect(d.text).not.toMatch(/[{}]/);
     expect(d.choices[SOME]).toMatchObject({ available: false, reason: 'Nothing else needs it yet' });
+    const before = JSON.stringify(s);
+    expect(dispatch(s, { type: 'resolveDecision', choice: SOME, productIds: [pr.id] })).toMatchObject({ ok: false, reason: 'Nothing else needs it yet' });
+    expect(JSON.stringify(s)).toBe(before);
   });
 
   it('names the best three at most, the one that brings the most first', () => {
@@ -442,6 +445,9 @@ describe('issue #3192: a renewal is a second launch', () => {
     const { s, j } = ship(0.5, { crew: false });
     expect(j.renewal?.extra).toBeUndefined();
     expect(s.pendingDecision.choices[EXTEND]).toMatchObject({ available: false, reason: 'Nobody works on it' });
+    const before = JSON.stringify(s);
+    expect(dispatch(s, { type: 'resolveDecision', choice: EXTEND })).toMatchObject({ ok: false, reason: 'Nobody works on it' });
+    expect(JSON.stringify(s)).toBe(before);
   });
 
   it('from halfway a renewal heading for a lower score says so', () => {
