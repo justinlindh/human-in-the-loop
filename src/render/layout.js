@@ -313,12 +313,16 @@ export function createNav(L, obstacles, cell = 0.35, { shun = [] } = {}) {
     const open = [start];
     const inOpen = new Uint8Array(N);
     const closed = new Uint8Array(N);
-    const h = (n) => Math.hypot((n % nx) - gi, Math.floor(n / nx) - gk);
+    // Each open cell's straight distance to the goal, and its cost so far plus that distance.
+    const h = new Float64Array(N), f = new Float64Array(N);
+    const reach = (n) => { h[n] = Math.hypot((n % nx) - gi, Math.floor(n / nx) - gk); };
     g[start] = 0;
+    reach(start);
+    f[start] = h[start];
     inOpen[start] = 1;
     while (open.length) {
-      let bi = 0;
-      for (let j = 1; j < open.length; j++) if (g[open[j]] + h(open[j]) < g[open[bi]] + h(open[bi])) bi = j;
+      let bi = 0, least = f[open[0]];
+      for (let j = 1; j < open.length; j++) { const fj = f[open[j]]; if (fj < least) { least = fj; bi = j; } }
       const cur = open[bi];
       open[bi] = open[open.length - 1];
       open.pop();
@@ -338,7 +342,8 @@ export function createNav(L, obstacles, cell = 0.35, { shun = [] } = {}) {
           if (cost < g[n]) {
             g[n] = cost;
             came[n] = cur;
-            if (!inOpen[n]) { open.push(n); inOpen[n] = 1; }
+            if (!inOpen[n]) { open.push(n); inOpen[n] = 1; reach(n); }
+            f[n] = g[n] + h[n];
           }
         }
       }
@@ -464,24 +469,34 @@ export function createNav(L, obstacles, cell = 0.35, { shun = [] } = {}) {
 
   // Distance from a point to the nearest furniture rect, wall or window sill at head height (office.js
   // builds the sill out into the room; it doesn't block the grid, but a head passing it needs room).
-  // Only room up to ROOMY matters, so each cell keeps the obstacles that come within ROOMY of it.
+  // Only room up to ROOMY matters, so each cell keeps the obstacles that come within ROOMY of it, as
+  // x0, x1, z0, z1 in one flat array.
   let nearby = null;
-  function room(x, z) {
-    if (!nearby) {
-      nearby = Array.from({ length: nx * nz }, () => []);
-      const m = ROOMY + cell;
-      for (const r of [...obstacles, ...sillRects(L)]) {
-        for (let i = Math.max(0, ix(r.x0 - m)); i <= Math.min(nx - 1, ix(r.x1 + m)); i++) for (let k = Math.max(0, iz(r.z0 - m)); k <= Math.min(nz - 1, iz(r.z1 + m)); k++) nearby[i + k * nx].push(r);
-      }
+  function nearbyRects() {
+    const lists = Array.from({ length: nx * nz }, () => []);
+    for (const r of [...obstacles, ...sillRects(L)]) {
+      for (let i = Math.max(0, ix(r.x0 - ROOMY)); i <= Math.min(nx - 1, ix(r.x1 + ROOMY)); i++) for (let k = Math.max(0, iz(r.z0 - ROOMY)); k <= Math.min(nz - 1, iz(r.z1 + ROOMY)); k++) lists[i + k * nx].push(r.x0, r.x1, r.z0, r.z1);
     }
-    let d = Math.min(ROOMY, x + L.W / 2, L.W / 2 - x, z + L.D / 2, L.D / 2 - z);
-    const i = Math.max(0, Math.min(nx - 1, ix(x))), k = Math.max(0, Math.min(nz - 1, iz(z)));
-    for (const r of nearby[i + k * nx]) d = Math.min(d, Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1)));
-    return d;
+    return lists.map((l) => Float64Array.from(l));
+  }
+  function room(x, z) {
+    nearby ??= nearbyRects();
+    const wall = Math.min(ROOMY, x + L.W / 2, L.W / 2 - x, z + L.D / 2, L.D / 2 - z);
+    if (wall <= 0) return wall;
+    const rects = nearby[Math.max(0, Math.min(nx - 1, ix(x))) + Math.max(0, Math.min(nz - 1, iz(z))) * nx];
+    let least = wall * wall, mx = wall, mz = 0;
+    for (let j = 0; j < rects.length; j += 4) {
+      const dx = x < rects[j] ? rects[j] - x : x > rects[j + 1] ? x - rects[j + 1] : 0;
+      const dz = z < rects[j + 2] ? rects[j + 2] - z : z > rects[j + 3] ? z - rects[j + 3] : 0;
+      const sq = dx * dx + dz * dz;
+      if (sq < least) { least = sq; mx = dx; mz = dz; }
+    }
+    return Math.min(wall, Math.hypot(mx, mz));
   }
   // The least room along a straight walk from a to b, leaving out the first `skipA` and last
-  // `skipB` metres.
-  function roomAlong(a, b, skipA = 0, skipB = 0) {
+  // `skipB` metres. Room below `enough` ends the measuring there: the answer is then only known to be
+  // less than that.
+  function roomAlong(a, b, skipA = 0, skipB = 0, enough = -Infinity) {
     const len = Math.hypot(b.x - a.x, b.z - a.z);
     const n = Math.max(1, Math.ceil(len / 0.1));
     let d = Infinity;
@@ -489,6 +504,7 @@ export function createNav(L, obstacles, cell = 0.35, { shun = [] } = {}) {
       const t = s / n;
       if (t * len < skipA || (1 - t) * len < skipB) continue;
       d = Math.min(d, room(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t));
+      if (d < enough) return d;
     }
     return d;
   }
@@ -499,12 +515,9 @@ export function createNav(L, obstacles, cell = 0.35, { shun = [] } = {}) {
   // The stretch next to the walk's own start and end (a chair being left, a seat's approach)
   // doesn't count toward the gain, but no point along it may lose room either.
   const ROOMY = 0.45, NUDGE = [0, 0.06, -0.06, 0.12, -0.12], STEP_OFF = 0.35;
-  // Room at fixed distances from `a` toward `b`, over the first STEP_OFF metres.
-  const roomNear = (a, b) => {
-    const len = Math.hypot(b.x - a.x, b.z - a.z) || 1, out = [];
-    for (let s = 0.05; s <= STEP_OFF + 1e-9; s += 0.05) { const t = Math.min(1, s / len); out.push(Math.min(ROOMY, room(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t))); }
-    return out;
-  };
+  // How far from a walk's own start or end the room beside it is measured, over the first STEP_OFF metres.
+  const NEAR_AT = [];
+  for (let s = 0.05; s <= STEP_OFF + 1e-9; s += 0.05) NEAR_AT.push(s);
   // A walk that starts off its first cell's centre (a repath mid-walk) and whose straight first leg
   // squeezes past furniture goes by that centre first, so roomier can move the leg after it to the
   // middle of the gap; the first point is where they stand and never moves.
@@ -517,18 +530,34 @@ export function createNav(L, obstacles, cell = 0.35, { shun = [] } = {}) {
   }
   function roomier(pts) {
     const base = pts.slice(), last = pts.length - 1;
-    const leg = (j) => [Math.min(ROOMY, roomAlong(pts[j], pts[j + 1], j === 0 ? STEP_OFF : 0, j === last - 1 ? STEP_OFF : 0)),
-      ...(j === 0 ? roomNear(pts[0], pts[1]) : []), ...(j === last - 1 ? roomNear(pts[last], pts[last - 1]) : [])];
+    // The room of every leg the turns a to b touch, added up: one measure for each leg, and one at each of
+    // NEAR_AT from the walk's own start and end. The i-th must reach least(i, the sum before it), or the
+    // measuring ends there with null. `out` collects them.
+    const measure = (a, b, least, out = null) => {
+      let i = 0, sum = 0;
+      const add = (d) => { if (d < least(i, sum)) return false; out?.push(d); i++; sum += d; return true; };
+      const beside = (p, q) => {
+        const len = Math.hypot(q.x - p.x, q.z - p.z) || 1;
+        return NEAR_AT.every((s) => { const t = Math.min(1, s / len); return add(room(p.x + (q.x - p.x) * t, p.z + (q.z - p.z) * t)); });
+      };
+      for (let j = a - 1; j <= b; j++) {
+        const starts = j === 0, ends = j === last - 1;
+        if (!add(Math.min(ROOMY, roomAlong(pts[j], pts[j + 1], starts ? STEP_OFF : 0, ends ? STEP_OFF : 0, least(i, sum))))) return null;
+        if (starts && !beside(pts[0], pts[1])) return null;
+        if (ends && !beside(pts[last], pts[last - 1])) return null;
+      }
+      return sum;
+    };
     const shift = (a, b) => {
-      const legs = () => { const out = []; for (let j = a - 1; j <= b; j++) out.push(...leg(j)); return out; };
-      const keep = pts.slice(a, b + 1), was = legs();
-      const sum = (v) => v.reduce((s, x) => s + x, 0);
-      let bd = sum(was), best = null;
+      const keep = pts.slice(a, b + 1), was = [];
+      let bd = measure(a, b, () => -Infinity, was), best = null;
       if (was.every((d) => d >= ROOMY)) return;
+      // A measure fails when it loses room, or when the ones after it can't make up the gain with ROOMY each.
+      const least = (i, sum) => Math.max(was[i] - 0.001, bd + 0.01 - sum - (was.length - 1 - i) * ROOMY - 1e-9);
       for (const dx of NUDGE) for (const dz of NUDGE) {
         for (let j = a; j <= b; j++) pts[j] = { x: base[j].x + dx, z: base[j].z + dz };
-        const now = legs();
-        if (now.every((d, i) => d >= was[i] - 0.001) && sum(now) > bd + 0.01) { bd = sum(now); best = pts.slice(a, b + 1); }
+        const sum = measure(a, b, least);
+        if (sum !== null && sum > bd + 0.01) { bd = sum; best = pts.slice(a, b + 1); }
       }
       const out = best ?? keep;
       for (let j = a; j <= b; j++) pts[j] = out[j - a];

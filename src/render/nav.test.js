@@ -105,3 +105,21 @@ describe('nav.path', () => {
     for (let i = 1; i < pts.length; i++) expect(nav.roomAlong(pts[i - 1], pts[i], i === 1 ? 0.35 : 0, i === pts.length - 1 ? 0.35 : 0)).toBeGreaterThan(0.24);
   });
 });
+
+describe('room', () => {
+  const nav = createNav(L, ring);
+  const straight = (x, z) => Math.min(0.45, x + 5, 5 - x, z + 5, 5 - z, ...ring.map((r) => Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1))));
+
+  it('is the distance to the nearest furniture or wall anywhere on the floor', () => {
+    for (let x = -4.99; x < 5; x += 0.07) for (let z = -4.99; z < 5; z += 0.07) expect(nav.room(x, z)).toBeCloseTo(straight(x, z), 9);
+  });
+
+  it('stops measuring a leg only once it has less room than enough', () => {
+    const a = { x: -4, z: -1.8 }, legs = [{ x: 4, z: -1.8 }, { x: 4, z: 1 }, { x: 0, z: 4 }, { x: -4, z: 3 }];
+    for (const b of legs) for (const enough of [0.1, 0.3, 0.45]) {
+      const all = nav.roomAlong(a, b), cut = nav.roomAlong(a, b, 0, 0, enough);
+      if (all < enough) expect(cut).toBeLessThan(enough);
+      else expect(cut).toBe(all);
+    }
+  });
+});
