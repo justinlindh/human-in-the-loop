@@ -1546,10 +1546,11 @@ export const ITEMS = [
     actions: [...CLEAR_EARLY, { at: 0.6, js: KEY('b', 'KeyB') }, { at: 1.4, js: CLICK('New product') },
       { at: 2.2, js: CLICK_SEL('button.hud-tile[aria-label^="Notes"]') },
       { at: 3.0, js: CLICK_SEL('button[aria-label^="Who is it for"]') },
-      { at: 5.0, js: CLICK_SEL('button.hud-tile[aria-label^="Everybody"]') },
-      { at: 7.5, js: CLICK_SEL('button.hud-tile[aria-label^="Fans"]') },
-      { at: 10.0, js: CLICK_SEL('button.hud-tile[aria-label^="Companies"]') },
-      { at: 12.5, js: `if (!/starts by itself at launch/.test(document.body.textContent)) console.error('capture: no campaign line under the pictures')` },
+      // A click on a tile that is not there does nothing, so each pick is checked against the tile being on.
+      ...['Everybody', 'Fans', 'Companies'].flatMap((who, i) => [
+        { at: 5 + i * 2.5, js: CLICK_SEL(`button.hud-tile[aria-label^="${who}"]`) },
+        { at: 5.5 + i * 2.5, js: `if (!document.querySelector('button.hud-tile[aria-label^="${who}"][aria-pressed="true"]')) console.error('capture: ${who} was not picked')` },
+      ]),
     ],
     screenshots: [4, 8, 13],
     out: [{ path: 'iface/who-for.mp4', size: '566x910', from: 2.2, seconds: 12, loop: 'none', crop: { x: 1340 / 1920, y: 118 / 1080, w: 566 / 1920, h: 910 / 1080 } }],
