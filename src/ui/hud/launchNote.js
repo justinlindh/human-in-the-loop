@@ -36,7 +36,8 @@ export function createLaunchNote({ open, dismiss, missed }) {
     const update = p.release?.before ? p.release : null;
     setText(word, update ? ` v${update.version}` : ' launched');
     setText(score, update ? releaseScore(update) : p.score.toFixed(1));
-    toggleClass(score, 'hud-low', p.score < 6.5 || Boolean(update && scoreFell(update)));
+    // An update is red only for coming out lower; a first launch has nothing to compare with.
+    toggleClass(score, 'hud-low', update ? scoreFell(update) : p.score < 6.5);
     setText(why, p.scoreReason?.text ?? '');
     // Who it is for takes one line: how they took it, or that its agreed campaign never ran.
     const took = audienceOn() ? p.audienceFit : null;

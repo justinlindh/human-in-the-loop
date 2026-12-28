@@ -78,6 +78,13 @@ describe('the note a launch leaves', () => {
     B.audience.enabled = was;
   });
 
+  it('is red for an update only when the score fell, and for a first launch that scored low', () => {
+    const update = (before, score) => product('Up', { score, release: { week: 30, version: 2, score, stats: {}, before: { score: before, stats: {} } } });
+    const red = (p) => { const m = mount(); m.note.update({ products: [p] }); return m.note.el.querySelector('.hud-low:not([hidden])') !== null; };
+    expect([update(4.8, 6.1), update(6, 6), update(9.2, 8)].map(red)).toEqual([false, false, true]);
+    expect([product('New', { score: 6.1 }), product('Fine', { score: 7 })].map(red)).toEqual([true, false]);
+  });
+
   it('says what an update changed, and one press puts every note away', () => {
     const stats = (polish, reliability) => ({ features: 100, polish, reliability, novelty: 40 });
     const update = { week: 30, version: 3, score: 7.4, stats: stats(176, 89), before: { score: 6.9, stats: stats(136, 140) } };
