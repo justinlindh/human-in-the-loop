@@ -34,7 +34,8 @@ function rest(state) {
       room--;
     }
   };
-  sendHome((p) => (p.strain ?? 0) >= B.strainWarn, (a, b) => b.strain - a.strain);
+  // Crunch Mode keeps tired people at work until they are burnt out.
+  sendHome((p) => (state.policies.crunch ? p.mood === 'burnout' : (p.strain ?? 0) >= B.strainWarn), (a, b) => b.strain - a.strain);
   sendHome((p) => p.meaning < lowMeaning, (a, b) => a.meaning - b.meaning);
   return gone;
 }
