@@ -13,7 +13,8 @@
 //                         one of the others, who has the part in run.partner. least, most: how many others
 //                         stand round it. extras: up to so many more people, in run.extras, whom the closing
 //                         is about first (closing.staffIds): out of sight from the first picture to the end
-//                         of the scene, for a scene that shows them somewhere else. run.hide(r) and
+//                         of the scene, for a scene that shows them somewhere else. stay: they are in sight
+//                         until the scene hides them. run.hide(r) and
 //                         run.show(r) do the same for anybody on the way. trod: where else the star or the
 //                         prop will be, from the piece's middle, so the others keep off it and out from
 //                         behind it. air: metres the others keep from the star, where that is more than from
@@ -31,8 +32,8 @@
 // first picture until state.ambition.closing is null again. UI hears window event hitl:ambitionScene
 // { phase, id }: 'start', then 'settled' when the last picture stands and its ending may open over the bottom
 // of it, then 'end'. 'settled' comes at once, without a scene, when the office has no piece or no room round
-// it, when the company has too few people for the scene or too few have a way to their places, and after
-// LAST_CALL_S when something else has the floor all that time.
+// it, when the company has too few people for the scene or too few have a way to their places, when nobody is
+// left for its extras, and after LAST_CALL_S when something else has the floor all that time.
 // A press on the way goes to the last picture (settle).
 
 import { Vector3 } from 'three';
@@ -288,18 +289,24 @@ export function createAmbitionScenes({ office, recs, walkTo, parent, spotlights,
   // How many people the scene cannot do without.
   const needs = ({ partner, least = LEAST }) => 1 + least + (partner ? 1 : 0);
 
+  // Who there is for the scene's extras now.
+  function spare() {
+    const about = state.ambition.closing.staffIds, first = (r) => (about.includes(r.id) ? about.indexOf(r.id) : about.length);
+    return [...recs.values()].filter((r) => here(r) && !cast().includes(r)).sort((a, b) => first(a) - first(b)).slice(0, run.scene.places.extras ?? 0);
+  }
   function begin() {
     const s = run, { x, z } = s.at;
     s.phase = 'play'; s.t = 0;
     s.leaving = new Set([...recs.values()].filter((r) => passing(r) && inShot(r.pos)));
     s.parts = office.stagePiece(true).parts;
-    const { extras = 0 } = s.scene.places, about = state.ambition.closing.staffIds, first = (r) => (about.includes(r.id) ? about.indexOf(r.id) : about.length);
-    s.extras = [...recs.values()].filter((r) => here(r) && !cast().includes(r)).sort((a, b) => first(a) - first(b)).slice(0, extras);
-    for (const r of s.extras) s.hide(r);
+    s.extras = spare();
+    if (!s.scene.places.stay) for (const r of s.extras) s.hide(r);
     s.scene.start(s);
     // Pressed away on the way, the last picture has the clock and the camera in its turn. Pressed away once
-    // more, or let go by the game loop, it stands there without them.
-    const prop = s.point(s.layout.back ?? s.layout.star), right = (prop.x - x) * cos(getYaw()) - (prop.z - z) * sin(getYaw()), above = overhead(right, s.scene.places.high);
+    // more, or let go by the game loop, it stands there without them. With no prop, an upright one has the
+    // piece in its middle.
+    const prop = s.point(s.layout.back ?? { side: 0, deep: 0 }), right = (prop.x - x) * cos(getYaw()) - (prop.z - z) * sin(getYaw()), above = overhead(right, s.scene.places.high);
+    s.right = right;
     const hold = (cut) => { s.key = spotlights.begin(KIND, cut, () => s.scene.beats.settled - min(s.t, s.scene.beats.settled), () => ({ x, z, wide: { x, z, ...above.wide }, upright: { x, z, ...above.upright } }), () => run === s); };
     hold(() => { if (s.phase === 'play') { settle(); hold(null); } });
     for (const r of cast()) { r.temp.keepPos = true; r.temp.tick = (o, dt) => { o.yaw += wrap(o.temp.faces - o.yaw) * (1 - exp(-dt * 9)); return false; }; }
@@ -404,13 +411,16 @@ export function createAmbitionScenes({ office, recs, walkTo, parent, spotlights,
       else if (!run.prepared) { run.prepared = true; run.scene.prepare?.(run); }
       else if (cast().every((r) => !r.path.length) && clear()) {
         run.ready += dt;
-        if (run.ready > WAY_S || ![...recs.values()].some((r) => passing(r) && inShot(r.pos))) begin();
+        if (run.ready <= WAY_S && [...recs.values()].some((r) => passing(r) && inShot(r.pos))) return;
+        // A scene about people who show up in it, with nobody left who could.
+        if (run.scene.places.extras && !spare().length) { leave(); return over(); }
+        begin();
       } else if (run.t > MEET_S || (run.t > 0.5 && !clear())) leave(true);
     }
     if (!due || run) { search = null; return; }
     if (!state?.ambition?.closing) { due = null; return; }
     due.t += dt; due.wait -= dt;
-    const at = home(), scene = sceneOf(), need = scene && needs(scene.places);
+    const at = home(), scene = sceneOf(), need = scene && needs(scene.places) + (scene.places.extras ? 1 : 0);
     if (!scene || (office.current && !at) || due.t >= LAST_CALL_S || state.staff.filter((p) => !p.remote).length < need) return over();
     // Nobody is called to where the piece no longer stands, or while something else has the floor.
     if (search && (!clear() || at?.group !== search.at.group || hypot(at.x - search.at.x, at.z - search.at.z) > 0.05 || getYaw() !== search.view)) { search = null; due.wait = 0; }
@@ -457,6 +467,6 @@ export function createAmbitionScenes({ office, recs, walkTo, parent, spotlights,
     get cast() { return cast().map((r) => ({ id: r.id, role: r.temp?.stage?.role, x: r.pos.x, z: r.pos.z, hands: r.char.probe().hands })); },
     get scene() { return run?.scene ?? null; },
     get extras() { return run?.extras ?? []; },
-    get debug() { const at = home(); return { phase: run?.phase ?? null, t: +(run?.t ?? 0).toFixed(2), waiting: due ? +due.t.toFixed(1) : null, searching: !!search, home: at && { x: at.x, z: at.z }, turn: run ? +wrap(run.yaw - getYaw()).toFixed(2) : null, flip: run?.flip ?? null, filmed: !!run?.filmed, lens: run?.keys?.at(-1).pos ?? null, who: cast().map((r) => r.id) }; },
+    get debug() { const at = home(); return { phase: run?.phase ?? null, t: +(run?.t ?? 0).toFixed(2), waiting: due ? +due.t.toFixed(1) : null, searching: !!search, home: at && { x: at.x, z: at.z }, turn: run ? +wrap(run.yaw - getYaw()).toFixed(2) : null, flip: run?.flip ?? null, filmed: !!run?.filmed, right: run?.right ?? null, lens: run?.keys?.at(-1).pos ?? null, who: cast().map((r) => r.id) }; },
   };
 }

@@ -3228,7 +3228,7 @@ export async function runAmbitionChecks(R, S, { id = 'growth', dt = 1 / 30 } = {
 
 // The treehouse in each of the four views, with the close camera and without, and then in a company of five. At
 // the end as many heads look out as there are people for, and the founder's on top; none of them is to be seen
-// anywhere else in the office meanwhile, nor the founder once the house creaks; whoever watches stands in no
+// anywhere else in the office once their head is out, nor the founder once the house creaks; whoever watches stands in no
 // furniture, nor in the tree; the close camera goes through nothing; and once the ending is answered everybody
 // is back and nothing of it is left.
 export async function runTreeChecks(R, S, { dt = 1 / 30, few = 5 } = {}) {
@@ -3243,6 +3243,7 @@ export async function runTreeChecks(R, S, { dt = 1 / 30, few = 5 } = {}) {
     await setupAmbition(R, S, { id: 'people', close });
     const out = { frames: 0, inside: 0, piece: 0, through: null, twice: null, by: null }, { targets, drawn } = inTheWay(R), box = new THREE.Box3();
     const worst = (key, value, who) => { if (value > out[key]) { out[key] = value; if (value >= 0.01) out.by = who; } };
+    const inside = new Set();   // the extras who have looked out of the house
     let watchers = [], star = null, extras = 0, jumped = false;
     for (let i = 0; i < 30 * 110 && R.ambition.debug.phase !== 'settled' && R.ambition.wanted; i++) {
       frame();
@@ -3250,7 +3251,8 @@ export async function runTreeChecks(R, S, { dt = 1 / 30, few = 5 } = {}) {
       if (d.phase !== 'play' && d.phase !== 'settled') continue;
       out.frames++;
       watchers = R.ambition.cast.filter((c) => c.role === 'watcher'); star = R.ambition.cast.find((c) => c.role === 'star').id; extras = R.ambition.extras.length;
-      for (const r of R.ambition.extras) if (seen(r.id)) out.twice ??= `${r.id} at ${d.t.toFixed(2)} s`;
+      for (const { who } of R.ambition.scene.heads) if (who !== 'top') inside.add(who);
+      R.ambition.extras.forEach((r, i) => { if (inside.has(i) && seen(r.id)) out.twice ??= `${r.id} at ${d.t.toFixed(2)} s`; });
       if (d.t > TREE_BEATS.creak + dt && seen(star)) out.twice ??= `the founder at ${d.t.toFixed(2)} s`;
       if (R.swoop.active) {
         R.swoop.camera.getWorldPosition(pos);
@@ -4259,6 +4261,32 @@ export async function runPetChecks(R, S, { part = 0, parts = 1 } = {}) {
     }
     results.push({ name: `moment:pet:${species}:${name}`, pass: samples >= 80 && stroke >= 80 && resumed && resumedDistance > 0.3 && worst < 0.01 && petInside < 0.01,
       yaw, samples, stroke, resumed, resumedDistance: +resumedDistance.toFixed(2), firstInsidePct: firstInside === null ? null : +(firstInside * 100).toFixed(2), petInsidePct: +(petInside * 100).toFixed(2), insidePct: +(worst * 100).toFixed(2), worstFrame, worstActor });
+  });
+  // A visit: the pet comes up to somebody and sits looking at them, clear of their body all the way.
+  for (const species of ['dog', 'cat']) for (const how of ['seated', 'standing']) todo.push(() => {
+    R.pets.reset(); R.setQuality('medium');
+    const { id, at } = setupPetPasser(R, S, species);
+    if (how === 'standing') { R.standAt(id, at.x, at.z); R.catchFor(id, { anim: 'idle', t: 60, moment: 'other' }); }
+    else for (let f = 0; f < 900 && !(charOf(R.scene, id) && R.walkOf(id)?.goal?.seated && !R.walkOf(id).path.length && !R.walkOf(id).temp); f++) window.__advance(1);
+    // The cat only goes to its owner; the dog picks somebody, so it is asked until it picks them.
+    if (species === 'cat') S.pets = [{ ...S.pets[0], ownerId: id }];
+    window.__advance(1);
+    let sent = false;
+    for (let i = 0; i < 300 && !sent; i++) sent = R.pets.force('check_pet', 'visit') && R.pets.peek('check_pet').target?.staffId === id;
+    const root = charOf(R.scene, id);
+    let petRoot = null; R.scene.traverse(o => { if (o.name === 'pet') petRoot = o; });
+    let sat = 0, heart = 0, inside = 0, worstFrame = null, gap = null;
+    for (let f = 0; f < 1200 && sent; f++) {
+      window.__advance(1);
+      const p = R.pets.peek('check_pet');
+      if (p.plan !== 'visit') break;
+      const far = Math.hypot(petRoot.position.x - root.position.x, petRoot.position.z - root.position.z);
+      if (far > 1.6) continue;
+      if (!p.path) { sat++; gap = far; if (petRoot.children.some((o) => o.isSprite && o.visible)) heart++; }
+      const k = Math.max(bodyInside(petRoot, meshes(root)), bodyInside(root, meshes(petRoot)));
+      if (k > inside) { inside = k; worstFrame = f; }
+    }
+    results.push({ name: `moment:pet:visit-${species}-${how}`, pass: sent && sat >= 60 && heart >= 20 && inside < 0.005, sent, sat, heart, gap: gap && +gap.toFixed(2), insidePct: +(inside * 100).toFixed(2), worstFrame });
   });
   for (const phase of ['turn', 'approach', 'stroke']) for (const interrupt of ['remove', 'staff-remove', 'away', 'priority', 'decision', 'low']) todo.push(() => {
     R.pets.reset(); R.setQuality('medium');

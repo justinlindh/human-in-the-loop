@@ -87,8 +87,9 @@ run "main-guard: another guard is running" 0
 rc=$?
 [ $rc -eq 2 ] && ! calls | grep -q 'workflow run' || fail "a busy guard is not a pass: $rc $(calls)"
 
-run "main-guard: abc1234 PASS in 90s" 0 --dry-run
+MAIN_GUARD_PREWARM="echo prewarm >>'$tmp/calls'" run "main-guard: abc1234 PASS in 90s" 0 --dry-run
 rc=$?
+calls | grep -q '^prewarm' && fail "a dry run warms nothing, so the publish after it does not wait: $(calls)"
 [ $rc -eq 0 ] && ! calls | grep -q 'release-gate' && calls | grep -q 'workflow run release.yml .*dry_run=true' || fail "a dry run sets no status and asks for the workflow's dry run: $rc $(calls)"
 run "main-guard: abc1234 FAIL (golden) in 5s" 1 --dry-run
 rc=$?
@@ -246,6 +247,14 @@ guarded 1; rc=$?
 guarded 0 --resume --sha "$(sha)"; rc=$?
 [ $rc -eq 0 ] && published && [ "$(ran)" = golden ] && told 'reused from run .*strict-sweep' && told 'second try: golden-uncached' \
   || fail "a resumed guard runs golden again and not the sweep: $rc $(ran) $(cat "$tmp/out")"
+
+# A green dry run makes its commit last-green; the publish after it still finds the base its steps ran against.
+commit dry-then-publish
+git -C "$HERE/.." rev-parse HEAD^ >"$tmp/guard/main-guard/last-green"
+guarded 0 --dry-run; rc=$?
+[ $rc -eq 0 ] && [ "$(ran)" = "golden sweep" ] || fail "the dry run plays the guard's steps: $rc $(ran) $(cat "$tmp/out")"
+guarded 0 --resume --sha "$(sha)"; rc=$?
+[ $rc -eq 0 ] && published && [ -z "$(ran)" ] || fail "after a green dry run, --resume publishes without starting a step: $rc $(ran) $(cat "$tmp/out")"
 
 commit guard-prewarm
 PREWARM="echo prewarm >>'$tmp/calls'" guarded 0; rc=$?

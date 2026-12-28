@@ -152,6 +152,58 @@ it('takes a flavour parent along at reading speed when a priority reply pulls it
   expect(shownAt(p)).toEqual({ root: readingGap, reply: 2 * readingGap, after: readingGap + B.attention.yakGap });
 });
 
+const thread = (root, n, extra = {}) => [msg(root, extra), ...Array.from({ length: n }, (_, i) => msg(`${root}.${i + 1}`, { replyTo: root }))];
+
+it('follows a shown line with its replies at reading speed, and makes the next conversation wait for each', () => {
+  B.attention.yakGap = yakGap;
+  const p = createYakPacer(); p.enqueue([...thread('a', 2), msg('b')]);
+  expect(p.step(0, true).map(e => e.id)).toEqual(['a']);
+  // Each reply owes the gap and its own reading time on top of what the lines before it owe.
+  const next = 3 * B.attention.yakGap + 2 * readingGap;
+  p.enqueue([]);
+  const at = {};
+  for (let t = 1; t <= next; t++) {
+    if (t === next - 5) p.enqueue([msg('c')], { gameTime: t });
+    for (const e of p.step(1, true, { gameTime: t })) at[e.id] = t;
+  }
+  expect(at).toEqual({ 'a.1': readingGap, 'a.2': 2 * readingGap, c: next });
+});
+
+it('finishes a begun conversation after the lines that go first, and never halfway drops it for age', () => {
+  const p = createYakPacer(); p.enqueue(thread('a', 2)); p.step(0, true);
+  const win = (id) => msg(id, { channel: 'wins', text: 'word '.repeat(80) });
+  p.enqueue([win('w1'), win('w2')]);
+  const at = [];
+  for (let t = 1; t <= 70; t++) for (const e of p.step(1, true)) at.push([e.id, t]);
+  expect(at.map(([id]) => id)).toEqual(['w1', 'w2', 'a.1', 'a.2']);
+  // Past both limits on a queued line's age.
+  expect(at[2][1]).toBeGreaterThan(Math.max(B.yakMaxWaitSeconds, B.yakMaxWaitGameSeconds));
+});
+
+it('drops the rest of a conversation that has gone cold', () => {
+  const p = createYakPacer(); p.enqueue(thread('a', 1)); p.step(0, true);
+  expect(p.step(B.yakMemorySeconds + 1, true)).toEqual([]);
+  expect(p.queued).toBe(0);
+});
+
+it('keeps the replies of a waiting line as long as the line, and drops them with it', () => {
+  B.attention.yakGap = yakGap;
+  const p = createYakPacer(); p.enqueue([msg('first')]); p.step(0, true);
+  p.enqueue(thread('a', 2), { gameTime: 0 });
+  p.step(1, true);
+  expect(p.queued).toBe(3);
+  p.step(B.yakMaxWaitSeconds, true);
+  expect(p.queued).toBe(0);
+});
+
+it('limits the conversations waiting to start, not the replies of those it admits', () => {
+  const p = createYakPacer();
+  for (let i = 0; i <= B.yakPendingLimit; i++) p.enqueue(thread(`t${i}`, 2));
+  expect(p.queued).toBe(3 * B.yakPendingLimit + 2);
+  p.step(0, true);
+  expect(p.pending.filter(e => !e.replyTo)).toHaveLength(B.yakPendingLimit - 1);
+});
+
 it('paces Yak chats through the Yak pacer, as the game does', () => {
   const frame = 0.1;
   const { metrics, timeline } = simulatePacing({ seed: 3, minutes: 12, frame });

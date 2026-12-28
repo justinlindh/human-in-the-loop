@@ -12,6 +12,10 @@ worked() { # <hours ago the work ended>
   printf '{"scanned":%s000,"hours":[%s]}' "$(date +%s)" "$(seq -s, $((end - 100)) "$end")" >"$HITL_WORK_HOURS"
 }
 worked 0
+# A stand-in df, so how full this machine is changes no case.
+mkdir -p "$tmp/bin"
+printf '#!/bin/sh\necho "Use%% IUse%%"\necho "${DF_OUT:- 10%%    5%%}"\n' >"$tmp/bin/df"
+chmod +x "$tmp/bin/df"; export PATH="$tmp/bin:$PATH"
 t="$tmp/t"; mkdir -p "$t/claude-1000/-proj/old/sub" "$t/claude-1000/-proj/new" "$t/claude-1000/-proj/touched/x" "$t/tmp.AAA" "$t/tmp.BBB" "$t/other"
 touch "$t/claude-1000/-proj/old/sub/f" "$t/claude-1000/-proj/new/f" "$t/claude-1000/-proj/touched/x/f" "$t/tmp.AAA/f" "$t/tmp.BBB/f" "$t/other/f"
 old='3 days ago'
@@ -71,5 +75,24 @@ out="$(TMP_CLEAN_HOURS=x run)"
 [ -e "$pause/f" ] || fail "nothing goes when the age is not a number: $out"
 out="$(run)"
 [ ! -e "$pause" ] || fail "it goes once the team has been back a day: $out"
+# A stopped team: a nearly empty /tmp keeps everything, and one more than half full is cleared by the
+# clock. The disk folder keeps the team's hours in both.
+seed() {
+  mkdir -p "$pause" "$t/tmp.DDD" "$t/claude-1000/-proj/fresh" "$disk/paused"
+  echo x >"$pause/f"; echo x >"$t/tmp.DDD/f"; echo x >"$t/claude-1000/-proj/fresh/f"; echo x >"$disk/paused/f"
+  find "$pause" "$t/tmp.DDD" "$disk/paused" -exec touch -d "$old" {} +
+}
+worked 72
+seed; out="$(DF_OUT=' 50%   50%' run)"
+[ -e "$pause/f" ] && [ -e "$t/tmp.DDD/f" ] && [ -e "$disk/paused/f" ] || fail "a stopped team with a half-empty /tmp loses nothing: $out"
+for df in ' 51%    4%' ' 17%   51%' ' 90%     -'; do
+  seed; out="$(DF_OUT="$df" run)"
+  [ ! -e "$pause" ] && [ ! -e "$t/tmp.DDD" ] || fail "a stopped team with a full /tmp ($df) is cleared by the clock: $out"
+  [ -e "$t/claude-1000/-proj/fresh/f" ] || fail "a fresh directory stays in a full /tmp ($df): $out"
+  [ -e "$disk/paused/f" ] || fail "a full /tmp ($df) does not touch the disk folder: $out"
+done
+seed; out="$(DF_OUT=' 90%    5%' TMP_CLEAN_HOURS=x run)"
+[ -e "$pause/f" ] || fail "nothing goes from a full /tmp when the age is not a number: $out"
+worked 0
 [ $fails -eq 0 ] && echo "tmp-clean: all cases pass" || echo "tmp-clean: $fails failing"
 [ $fails -eq 0 ]

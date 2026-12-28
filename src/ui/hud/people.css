@@ -77,7 +77,7 @@
   .hitl.has-hud .hud-p-give { display: inline-flex; }
   .hitl.has-hud .hud-p-idle:not(.hud-p-open) .hud-p-jobs { display: none; }
 }
-/* Hiring: one candidate open, the others as rows. */
+/* Hiring: everybody listed, one candidate open and the others as rows. */
 .hitl.has-hud .hud-h-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3em 0.8em; margin-bottom: 0.5em; font-size: 0.9em; }
 .hitl.has-hud .hud-h-when { margin-left: auto; }
 .hitl.has-hud .hud-h-card { display: flex; flex-direction: column; gap: 0.55em; margin-bottom: 0.4em; padding: 0.6em 0.7em; border: 2px solid var(--line); border-radius: 0.8em; background: var(--paper); }
@@ -99,7 +99,6 @@
 .hitl.has-hud .hud-h-name { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.3; }
 .hitl.has-hud .hud-h-name > span { font-size: 0.8em; }
 .hitl.has-hud .hud-h-name > .hud-h-cant { color: var(--debt-ink); font-weight: 700; }
-.hitl.has-hud .hud-h-more { width: 100%; min-height: 44px; }
 /* Compare is left off a phone. */
 @media (max-width: 480px), (max-height: 500px) and (pointer: coarse) {
   .hitl.has-hud .hud-p-compare { display: none; }

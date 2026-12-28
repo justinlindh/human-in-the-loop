@@ -32,6 +32,20 @@ describe.concurrent('stage.mjs on the studio engine', () => {
     expect(b.status).toBe(2);
   });
 
+  it('lists generated scenarios, and --only takes a scenario name its specs do not start with', async () => {
+    const list = await run('--scenarios');
+    expect(list.status, list.stderr).toBe(0);
+    const names = JSON.parse(list.stdout).map((s) => s.name);
+    for (const name of ['ambition', 'ambition_light', 'ambition_step_hq', 'training_leave']) expect(names).toContain(name);
+    expect(JSON.parse(list.stdout).find((s) => s.name === 'printer')).toMatchObject({ event: 'printer_jam' });
+    const tmp = mkdtempSync(join(toolTmp(), 'stage-engine-'));
+    try {
+      const r = await run('--only=million_hq', '--out', join(tmp, 'report.json'));
+      expect(r.stderr).not.toContain('matches no spec');
+      expect(JSON.parse(readFileSync(join(tmp, 'report.json'), 'utf8')).rows.length).toBeGreaterThan(0);
+    } finally { rmSync(tmp, { recursive: true, force: true }); }
+  }, 120000);
+
   it('stops its engine processes when interrupted', async () => {
     const tmp = mkdtempSync(join(toolTmp(), 'stage-engine-'));
     try {
