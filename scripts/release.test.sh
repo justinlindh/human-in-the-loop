@@ -103,7 +103,7 @@ run "main-guard: abc1234 PASS in 5s" 0 --bogus
 {
   echo 'source "'"$HERE"'/tools/step-ledger.sh"; ledger_init'
   grep -E '^(record|now|bal_running)\(\)' "$HERE/ci-local.sh"
-  for f in reused_step step pstep pjoin; do sed -n "/^$f() {/,/^}/p" "$HERE/ci-local.sh"; done
+  for f in reused_step only_skip step pstep pjoin; do sed -n "/^$f() {/,/^}/p" "$HERE/ci-local.sh"; done
   cat <<'SH'
 timing_log() { :; }; timing_child_cpu() { echo 0; }; note() { :; }; load1() { echo 0; }; CI_INFRA_RETRY_WAIT=0
 machine_why() { grep -q 'no space left' "$2" && echo "out of disk"; }
@@ -122,6 +122,7 @@ step alpha work alpha
 pstep gamma work gamma
 pjoin "$(now)" >/dev/null
 step beta work beta
+for i in "${!NAMES[@]}"; do echo "${NAMES[$i]}=${RESULTS[$i]}"; done >"$T/results"
 rm -rf "$LOGS"
 red=""; for i in "${!NAMES[@]}"; do [[ "${RESULTS[$i]}" != FAIL && "${RESULTS[$i]}" != error:* ]] || red+="${red:+,}${NAMES[$i]}"; done
 [ -z "$red" ] && { echo "main-guard: abc1234 PASS in 1s"; exit 0; }
@@ -177,6 +178,16 @@ commit skipped; : >"$tmp/fail-beta"; suite; rm "$tmp/fail-beta"
 : >"$tmp/skip-beta"; resume; rc=$?
 [ $rc -eq 1 ] && ! published && told 'not passed since: beta' || fail "a failed step that then only skipped itself has not passed: $rc $(cat "$tmp/out")"
 rm "$tmp/skip-beta"
+
+# A step that only printed why it skipped itself says so, never pass, and --resume runs it again.
+commit says-skipped; : >"$tmp/skip-beta"; : >"$tmp/skip-gamma"; : >"$tmp/fail-alpha"; suite
+for step in beta gamma; do
+  grep -qx "$step=skipped: nothing it reads changed" "$tmp/results" || fail "a skipped $step is not a pass: $(cat "$tmp/results")"
+done
+rm "$tmp/fail-alpha"; resume; rc=$?
+[ $rc -eq 0 ] && [ "$(ran)" = "alpha beta gamma" ] && grep -qx 'alpha=pass' "$tmp/results" \
+  || fail "--resume runs a skipped step again: $rc ran=[$(ran)] $(cat "$tmp/results")"
+rm "$tmp/skip-beta" "$tmp/skip-gamma"
 
 # A run cut off during a step voids the pass an earlier run recorded for it.
 commit cut; suite; : >"$tmp/hang-beta"

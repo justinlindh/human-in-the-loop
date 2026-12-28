@@ -26,4 +26,8 @@ The tooling self-tests run four at a time (`CI_SELFTEST_JOBS`), each in the back
 
 The tooling self-tests include `pace-browser`: browser fixtures check visible presentation records, toast queue provenance, and panel origins under the shared render lock.
 
+A check that does nothing records `skipped: <why>` in the table, never `pass`: a step that exits 0 with that one line as its whole output, and a resumed release runs it again.
+
+On a dependency update (`ci-pr.sh --allow-bot`) that reaches the game ([ci-game-deps](ci-game-deps.md)), the unit tests, the build, [built-boot](built-boot.md), `lifecycle`, `soak`, `phone-check` and `stage` run here, though no source file changed.
+
 The `beats` step replays every trailer and landing beat against the sim ([trailer-beats](trailer-beats.md)) when a change touches `src/sim/`, `src/data/`, `src/save/`, `scripts/trailer/` or the capture manifests. A beat whose setup throws (its moment no longer fires) fails the step; a beat whose moment only differs from main is a note in the summary, named so video can re-check it. It runs locally only, since GitHub has no equivalent.
