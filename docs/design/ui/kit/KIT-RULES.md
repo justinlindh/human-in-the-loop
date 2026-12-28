@@ -20,6 +20,7 @@ The look: cream, softly moulded pieces in a deep green frame, lit like the offic
 | Offer anything else | Second button | a text link |
 | Show why something is failing | Cause rows, biggest first, each fix a second button | a yellow button on every row |
 | Say a button cannot be pressed | Off, with what is missing written on it | a tip as the only reason |
+| Show a feature not opened yet | Locked: off colours, a lock, after everything usable; its one line shows in place, or under the tabs when its tab is pressed | a New dot, a count or a warning on it |
 | Tell of danger | Alert, danger: beacon, words, a fix | a red number alone |
 | Ask one person's small question | Question, small, beside them | stopping the clock |
 | Ask an everyday question | Question, everyday, right side | the middle of the screen |
