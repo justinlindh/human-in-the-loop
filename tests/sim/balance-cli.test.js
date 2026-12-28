@@ -64,6 +64,17 @@ describe('balance.js in the game pool', () => {
     } finally { rmSync(dir, { recursive: true, force: true }); }
   }, 120000);
 
+  it("exits 75 with one line of reason when it is --baseline main's own run that gets no place", () => {
+    const dir = makeTemp('balance-pool-');
+    try {
+      fill(dir);
+      const r = run(dir, { HITL_GAME_POOL: 'on', HITL_NO_CHECK_CACHE: '1' }, '--bots', 'automateAll', '--baseline', 'main');
+      expect(r.status).toBe(75);
+      expect(r.stderr.split('\n').filter((l) => l.startsWith('balance:'))).toEqual(['balance: no place in 1s']);
+      expect(r.stdout).toBe('');
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 120000);
+
   it('plays the same games on fewer places than it asked for, and gives them back', () => {
     const dir = makeTemp('balance-pool-');
     try {
