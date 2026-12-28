@@ -19,7 +19,7 @@ export const UNLOCKS = [
     when: (s) => s.stats.incidents >= 1,
   },
   {
-    key: 'research', name: 'Research', reason: 'Unlocks with your third launch',
+    key: 'research', name: 'Research', reason: 'Unlocks with your third new product',
     explainer: 'Three products in, the team keeps rebuilding the same plumbing. Internal tools make every future project a little better.',
     when: (s) => s.stats.launches >= 3,
   },
