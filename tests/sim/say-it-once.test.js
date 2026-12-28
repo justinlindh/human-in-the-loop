@@ -1,12 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { choiceEffects } from '../../src/sim/index.js';
+import { decisionSize } from '../../src/sim/sizes.js';
 import { EVENTS } from '../../src/data/events.js';
-import { PROMPTS } from '../../src/data/prompts.js';
 import { EVENT_MAIL } from '../../src/data/mail.js';
 import { game, addStaff, addDesks, addProduct } from './helpers.js';
 
-// A question shows a choice's hint and, under it, what the choice does (choiceEffects). Where that is said in words
-// and not as a figure, the hint must not say it too. A letter shows its hints alone, so letters aren't held to this.
+// A question's card shows a choice's hint and, under it, what the choice does (choiceEffects). Where that is said in
+// words and not as a figure, the hint must not say it too. A letter and a question in the chat show the hint alone, so
+// theirs has to say it all, and neither is held to this.
 const SMALL = new Set('a an and at about any are as be by for in is it its of on or so that the their then they this to up with you your'.split(' '));
 const stem = (w) => w.replace(/(ch|sh|ss|x)es$/, '$1').replace(/s$/, '');
 const words = (text) => [...new Set((text.toLowerCase().match(/[a-z]+/g) ?? []).filter((w) => !SMALL.has(w)).map(stem))];
@@ -23,7 +24,8 @@ const inWords = (parts) => parts.filter((p) => p.amount === null && !p.vague && 
 
 function company() {
   const s = game(1);
-  Object.assign(s, { week: 60, cash: 900000, brand: 50, comprehensionDebt: 30 });
+  // Rich, so a price never moves a question that can open in the chat onto a card.
+  Object.assign(s, { week: 60, cash: 5e7, brand: 50, comprehensionDebt: 30 });
   addDesks(s, 6);
   const senior = addStaff(s, 'engineer', 'senior', { remote: false, hiredWeek: 0 });
   const junior = addStaff(s, 'engineer', 'junior', { remote: false, hiredWeek: 0 });
@@ -31,18 +33,15 @@ function company() {
   return { s, senior, junior, product: addProduct(s, { name: 'Ledgerly', customers: 1000, mrr: 6000, hype: 40, health: 60 }) };
 }
 
-// Every question in the data: where it comes from, its choices, and what each one does in this company.
-function questions() {
+// Every question that always opens as a card: its choices, and what each one does in this company.
+function cards() {
   const { s, senior, junior, product } = company();
   // A question that names no subject can still be about a person: a follow-up takes its first question's.
   const about = (ev) => (/roduct/.test(ev.subject ?? '') ? product.id : /unior/.test(ev.subject ?? '') ? junior.id : senior.id);
-  s.chatPrompts = [{ id: 'chat' }];
-  s.flags.promptCtx = { chat: { posterId: senior.id, productId: product.id } };
-  return [
-    ...Object.values(EVENTS).filter((ev) => ev.choices && !EVENT_MAIL[ev.id]?.letter && !ev.id.startsWith('ai_interview'))
-      .map((ev) => ({ id: ev.id, choices: ev.choices, does: choiceEffects(s, { eventId: ev.id, subjectId: about(ev), vars: null }) })),
-    ...PROMPTS.map((t) => ({ id: `prompt ${t.id}`, choices: t.options, does: choiceEffects(s, { id: 'chat', kind: t.id, options: t.options, resolved: null }) })),
-  ];
+  return Object.values(EVENTS).filter((ev) => ev.choices && !ev.yak && !EVENT_MAIL[ev.id]?.letter && !ev.id.startsWith('ai_interview'))
+    .map((ev) => ({ ev, d: { eventId: ev.id, subjectId: about(ev), vars: null } }))
+    .filter(({ d }) => decisionSize(s, d).size !== 'small')
+    .map(({ ev, d }) => ({ id: ev.id, choices: ev.choices, does: choiceEffects(s, d) }));
 }
 
 describe('a choice says what it does once', () => {
@@ -54,11 +53,10 @@ describe('a choice says what it does once', () => {
     expect(repeated('Any problem is still there at launch', 'Launches about a week sooner')).toBeUndefined();
   });
 
-  it('holds for every question and chat reply', () => {
-    const all = questions();
+  it('holds for every question that always opens as a card', () => {
     let checked = 0;
     const twice = [];
-    for (const { id, choices, does } of all) {
+    for (const { id, choices, does } of cards()) {
       expect(does, id).toHaveLength(choices.length);
       choices.forEach((c, i) => {
         for (const label of inWords(does[i])) {
@@ -70,5 +68,11 @@ describe('a choice says what it does once', () => {
     }
     expect(checked).toBeGreaterThan(20);
     expect(twice).toEqual([]);
+  });
+
+  it('leaves out the questions the chat can ask, where only the hint says what a reply does', () => {
+    const ids = cards().map((q) => q.id);
+    for (const id of ['first_user_test', 'resignation_letter', 'poached_by_bigco', 'no_show_again', 'rival_merge']) expect(ids).toContain(id);
+    for (const id of ['pet_request', 'senior_side_project', 'tabs_or_spaces', 'cloud_bill']) expect(ids).not.toContain(id);
   });
 });
