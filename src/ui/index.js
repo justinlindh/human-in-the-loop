@@ -223,7 +223,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   // A question or letter card stays until it is answered, and the place opens after it.
   let goLater = null;
   const uncover = (go) => {
-    if (popups.asking) { goLater = go; return; }
+    if (popups.asking) { goLater = go; toasts.push('It opens once you answer this.', 'info', { player: true }); return; }
     popups.dismiss(); chat.setMax(false); ctx.modal?.close(); go();
   };
   const goTo = (panel, arg) => uncover(() => menu.open(panel, arg));
@@ -456,6 +456,16 @@ export function createUI({ root, getState, dispatch, controls }) {
 
   // Toasts paint above panels and the modal backdrop.
   layer.append(toasts.el);
+
+  // A card's backdrop covers the news lines, which stay readable through it, so a press on a line's
+  // "Show me" belongs to the button and not to the backdrop.
+  const showUnder = (e) => {
+    if (!e.target.classList?.contains('modal-back')) return null;
+    const under = document.elementsFromPoint?.(e.clientX, e.clientY).find((el) => !el.closest('.modal-back'));
+    return under?.closest('.hud-show') ?? null;
+  };
+  layer.addEventListener('pointerdown', (e) => { if (showUnder(e)) e.stopPropagation(); }, true);
+  layer.addEventListener('click', (e) => showUnder(e)?.click());
 
   function onKey(e) {
     if (e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
