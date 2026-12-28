@@ -66,7 +66,7 @@ it('keeps a letter that waits for an answer, and opens the page after it', () =>
   expect(goals()).toBe(true);
 });
 
-it('gives a press on the backdrop to the "Show me" button under it, and says the page is coming', () => {
+it('gives a press on the backdrop to the "Show me" button under it, which says the page is next', () => {
   const { s, ui, root, run, notice, goals } = start();
   s.mail = [{ id: 'L1', kind: 'investor_offer', week: s.week, from: { name: 'Priya Rao' }, category: 'investor', subject: 'A term sheet', body: 'Say the word.', read: null,
     options: [{ label: 'Take the meeting' }, { label: 'Decline' }], expiresWeek: s.week + 8, resolved: null, archived: false }];
@@ -78,8 +78,9 @@ it('gives a press on the backdrop to the "Show me" button under it, and says the
   run();
   delete document.elementsFromPoint;
   expect(root.querySelector('.letterdecision')).not.toBeNull();
-  expect(root.textContent).toContain('It opens once you answer this.');
+  expect(root.querySelector('.hud-news .hud-show').textContent).toBe('Opens next');
   [...root.querySelectorAll('.letterdecision button')].find((b) => b.textContent.includes('Take the meeting')).click();
   run();
   expect(goals()).toBe(true);
+  expect(root.querySelector('.hud-news .hud-show').textContent).toBe('Show me');
 });

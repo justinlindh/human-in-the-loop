@@ -222,8 +222,16 @@ export function createUI({ root, getState, dispatch, controls }) {
   // Going somewhere from the chat or a notice: whatever covers the screen is put away, so the place shows.
   // A question or letter card stays until it is answered, and the place opens after it.
   let goLater = null;
+  // The pressed "Show me" whose place is waiting on an answer: its label says so.
+  let waitingShow = null;
+  const markWaiting = (button) => {
+    if (waitingShow) waitingShow.textContent = 'Show me';
+    waitingShow = button;
+    if (button) button.textContent = 'Opens next';
+  };
   const uncover = (go) => {
-    if (popups.asking) { goLater = go; toasts.push('It opens once you answer this.', 'info', { player: true }); return; }
+    markWaiting(null);
+    if (popups.asking) { goLater = go; return; }
     popups.dismiss(); chat.setMax(false); ctx.modal?.close(); go();
   };
   const goTo = (panel, arg) => uncover(() => menu.open(panel, arg));
@@ -465,7 +473,12 @@ export function createUI({ root, getState, dispatch, controls }) {
     return under?.closest('.hud-show') ?? null;
   };
   layer.addEventListener('pointerdown', (e) => { if (showUnder(e)) e.stopPropagation(); }, true);
-  layer.addEventListener('click', (e) => showUnder(e)?.click());
+  layer.addEventListener('click', (e) => {
+    const button = showUnder(e);
+    if (!button) return;
+    button.click();
+    if (popups.asking) markWaiting(button);
+  });
 
   function onKey(e) {
     if (e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
