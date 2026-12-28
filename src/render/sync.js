@@ -1960,27 +1960,33 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   // The places there are round a desk's chair beside those `taken`, none when a column stands in front of it.
   const placesAt = (desk, taken = []) => (!desk || columnFront(desk.seat) ? [] : [...spotRing(desk.seat, { radii: SPOT_RADII.desk, count: 16 })].filter((q) => spotFree(q, desk.seat, taken)));
   const roomAt = (desk) => placesAt(desk).length;
-  // Whether the camera sees somebody standing there: whole, or from the waist up.
-  const seen = (q, legs = true) => moments.inView(q, { body: true, walls: true, legs });
+  // A test for one search: whether the camera sees somebody standing at a place, whole or, without `legs`,
+  // from the waist up. An office just built, as when a game is loaded, has not been drawn yet, so its
+  // matrices are brought up to date first.
+  function sight() {
+    let covered;
+    return (q, legs = true) => {
+      if (covered === undefined) { office.current?.root.updateMatrixWorld(); covered = moments.coverTest({ walls: true }); }
+      return moments.inView(q, { body: true, legs, covered });
+    };
+  }
   // The hub holds for the whole outage while it stays usable: a rack still standing, a lead still
   // named and at the same desk. A rack whose every nearby spot is out of the camera's sight (its
   // front turned away) gives way to a desk.
   function findHub(ids) {
     if (hub?.kind === 'rack' && office.current?.dyn.racks.includes(hub.target)) return hub;
     if (hub?.kind === 'desk' && ids.has(hub.lead.id) && inOffice(hub.lead) && recs.get(hub.lead.id) === hub.lead && office.deskById(hub.lead.seat) === hub.desk) return hub;
-    const rack = incidentRack();
-    if (rack && [...spotRing(rack.position, { radii: SPOT_RADII.rack, count: 16 })].some((q) => spotFree(q, null, []) && moments.inView(q, { body: true, walls: true }))) return { kind: 'rack', target: rack };
+    const rack = incidentRack(), seen = sight();
+    if (rack && [...spotRing(rack.position, { radii: SPOT_RADII.rack, count: 16 })].some((q) => spotFree(q, null, []) && seen(q))) return { kind: 'rack', target: rack };
     // The responder with the most room round their chair that the camera sees, and no column in front of
     // it, leads, among those free to come: one still away from it gives up room for each second of the
     // way. Ties go to the first named.
     let best = null, room = 0;
-    // An office just built, as when a game is loaded, has not been drawn yet.
-    office.current?.root.updateMatrixWorld();
     for (const id of ids) {
       const r = recs.get(id), desk = inOffice(r) && r.seat != null ? office.deskById(r.seat) : null;
       if (!desk || !r.goal?.seated) continue;
       const away = Math.hypot(r.pos.x - desk.seat.x, r.pos.z - desk.seat.z);
-      const n = placesAt(desk, rackPlaces(r)).reduce((sum, q) => sum + (seen(q) ? 1 : seen(q, false) ? RESPOND.legsHidden : 0), 0) - (away > 0.3 ? 2 * away / RUN : 0) - (canCome(r) ? 0 : 100);
+      const n = placesAt(desk, rackPlaces(r)).reduce((sum, q) => sum + (!seen(q, false) ? 0 : seen(q) ? 1 : RESPOND.legsHidden), 0) - (away > 0.3 ? 2 * away / RUN : 0) - (canCome(r) ? 0 : 100);
       if (!best || n > room) { best = { kind: 'desk', lead: r, desk, target: desk.screen ?? desk.obj }; room = n; }
     }
     return best;
@@ -2060,6 +2066,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   function hubSpot(r, h, places) {
     const c = h.kind === 'rack' ? h.target.position : h.desk.seat;
     const aim = h.kind === 'rack' ? rackMiddle.setFromObject(h.target).getCenter(rackAim) : { x: c.x + Math.sin(c.rotY) * 0.55, z: c.z + Math.cos(c.rotY) * 0.55 };
+    const seen = sight();
     const search = (legs) => pickSpot(c, {
       ring: { radii: SPOT_RADII[h.kind], count: 16 },
       needs: [...SPOT_NEEDS, 'inView'],
