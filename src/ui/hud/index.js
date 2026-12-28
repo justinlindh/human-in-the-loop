@@ -7,6 +7,7 @@ import './builds.css';
 import './people.css';
 import { createBuilds, crewOf } from './builds.js';
 import { createLaunchNote } from './launchNote.js';
+import { createUnlockNote } from './unlockNote.js';
 import { pickedIn } from '../panels/newPictures.js';
 import { h, setText, setHidden, fmtMoney, toggleClass } from '../dom.js';
 import { createY2kDate } from './y2kDate.js';
@@ -147,7 +148,11 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     },
     missed: () => ui.missedLaunches,
   });
-  time.append(launchNote.el);
+  const unlockNote = createUnlockNote({
+    show: (key) => ui.showUnlock(key),
+    seen: (key) => ui.act({ type: 'seeTip', key }),
+  });
+  time.append(launchNote.el, unlockNote.el);
 
   // ---- things that need you
   // What the player left, kept with the company.
@@ -377,9 +382,11 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     lastS = s;
     builds.update(s, size);
     launchNote.update(s);
-    // The note shares the builds' corner, so what steps aside for them steps aside for it.
-    toggleClass(root, 'hud-building', !builds.el.hidden || !launchNote.el.hidden);
-    toggleClass(root, 'hud-noted', !launchNote.el.hidden);
+    unlockNote.update(s);
+    // The notes share the builds' corner, so what steps aside for them steps aside for these.
+    const noted = !launchNote.el.hidden || !unlockNote.el.hidden;
+    toggleClass(root, 'hud-building', !builds.el.hidden || noted);
+    toggleClass(root, 'hud-noted', noted);
 
     chrome.update(s);
     seedChat(s);
@@ -416,7 +423,7 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
       // With a note up, an upright phone's needs list starts below the keys, the note and what is being built.
       const stands = builds.el.hidden ? time : builds.el;
       const clearOf = Math.round(stands.offsetTop + stands.offsetHeight + 6);
-      if (size === 'phone' && !launchNote.el.hidden && clearOf !== notedTop) { notedTop = clearOf; layer.style.setProperty('--hud-needs-top', `${clearOf}px`); }
+      if (size === 'phone' && (!launchNote.el.hidden || !unlockNote.el.hidden) && clearOf !== notedTop) { notedTop = clearOf; layer.style.setProperty('--hud-needs-top', `${clearOf}px`); }
       // An upright tablet's outage card hangs under the keys and what is being built.
       if (root.classList.contains('hud-narrow') && clearOf !== underKeys) { underKeys = clearOf; layer.style.setProperty('--hud-under-keys', `${clearOf}px`); }
       // A phone's sheet starts under the speed keys.

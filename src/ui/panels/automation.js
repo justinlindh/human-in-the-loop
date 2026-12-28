@@ -19,6 +19,7 @@ import { icon } from '../icons.js';
 import { switchEl } from '../switch.js';
 import { picker } from '../picker.js';
 import { agentsHere } from '../v2content.js';
+import { looked, unlooked } from '../hud/unlockNote.js';
 
 const LEVELS = [0, 0.25, 0.5, 0.75, 1];
 const before = new Map(); // staffId -> the assignment they had before Assign put them on oversight
@@ -95,10 +96,13 @@ function affected(s, fn) {
 
 // Automation and Policies are separate menus sharing this module: each shows only its own view.
 export function automationPanel(ctx) { return panelOf(ctx, 'dials'); }
-export function policiesPanel(ctx) { return panelOf(ctx, 'policies'); }
+export function policiesPanel(ctx, arg) { return panelOf(ctx, 'policies', arg); }
 
-function panelOf(ctx, tab) {
+function panelOf(ctx, tab, arg) {
   const host = h('div');
+  // The standups carry a New mark the first time the policies are looked at.
+  const newStandups = tab === 'policies' && unlooked(ctx.getState(), 'standups');
+  if (newStandups) ctx.act(looked('standups'));
 
   const dials = liveView(
     (s) => [FUNCTIONS.map((f) => `${s.automation[f]?.level}${s.automation[f]?.model}`).join(), s.policies.pair ? 1 : 0, s.era?.id,
@@ -258,7 +262,7 @@ function panelOf(ctx, tab) {
         onclick: () => { if (ctx.act({ type: 'setPolicy', id: p.id, on: !on }).ok) ctx.sfx(on ? 'close' : 'confirm'); },
       });
       const card = h('div.card.policy', { dataset: { policy: p.id } },
-        h('div.row', null, h('b.pname', { text: p.name }), h('span.spacer'), sw),
+        h('div.row', null, h('b.pname', { text: p.name }), newStandups && p.with === 'standups' ? h('span.pill.good', { text: 'New' }) : null, h('span.spacer'), sw),
         h('div.small', { text: p.desc }),
         h('div.row.wrap', null,
           (() => { const c = policyCost(s, p.id); const grows = c !== (p.weeklyCost ?? 0); const perLaunch = PER_LAUNCH_COST[p.id]?.(); if (perLaunch) return h('span.pill', { title: `${fmtMoney(perLaunch)} for each boxed launch; no weekly cost` }, icon('money'), ` ${fmtMoney(perLaunch)}/launch`); return h('span.pill', { title: !c ? 'No weekly cost' : grows ? `${fmtMoney(c)} a week now. Grows with the company.` : `${fmtMoney(c)} a week` }, icon('money'), c ? ` ${fmtMoney(c)}/wk` : ' Free'); })(),
@@ -273,6 +277,8 @@ function panelOf(ctx, tab) {
   const view = tab === 'dials' ? dials : pol;
   host.replaceChildren(view.el);
   view.update(ctx.getState(), true);
+  // A link to one policy brings it into view once the panel is up.
+  if (arg?.policy) queueMicrotask(() => host.querySelector(`[data-policy="${arg.policy}"]`)?.scrollIntoView?.({ block: 'nearest' }));
   return {
     el: host,
     update(s) { view.update(s); },
