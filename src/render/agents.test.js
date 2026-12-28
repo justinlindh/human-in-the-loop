@@ -172,7 +172,21 @@ function play() { return `
   heard.length = 0;
   S = createMockSim({ scenario: 'floor', seed: 7 }).state;
   dial(0); run(1);
-  console.log('RESULT ' + JSON.stringify({ covered, least, again, none, old, early, units: units.length, free, floor, sat: sat.length, shared, views, shown, red, up, down, left, still, near, ducked: ducked.size, moved: heard }));
+  const moved = heard.splice(0);
+  // A company moves out of the garage with the camera flying in, and without: the bots that ducked.
+  const flown = [];
+  while (R.yawStep) { R.rotateView(1); run(3); }
+  for (const swoops of [true, false]) {
+    window.dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { swoops } }));
+    S = createMockSim({ scenario: 'garage', seed: 7 }).state;
+    dial(1); run(5);
+    S.officeStage = 1; S.office = { ...S.office, stage: 1, expansion: 0, props: [] };
+    R.handleEvents([{ type: 'officeUpgrade', stage: 1 }], S);
+    const under = new Set();
+    for (let i = 0; i < 5 * 30; i++) { run(1 / 30); for (const u of R.agents.units) if (u.duck > 0.5) under.add(u.id); }
+    flown.push(under.size);
+  }
+  console.log('RESULT ' + JSON.stringify({ covered, least, again, none, old, early, units: units.length, free, floor, sat: sat.length, shared, views, shown, red, up, down, left, still, near, ducked: ducked.size, moved, flown }));
   process.exit(0);
 `; }
 
@@ -210,6 +224,10 @@ describe('in the office', () => {
   it('lets nobody walk into a bot: it ducks first', () => {
     expect(out.ducked).toBeGreaterThan(0);
     expect(out.near).toBeGreaterThan(0.33);
+  });
+  it('ducks out of the way of a camera that flies right by', () => {
+    const [filmed, plain] = out.flown;
+    expect(filmed).toBeGreaterThan(plain);
   });
   it('never shuts in a player who walks where a bot is to come up', () => {
     expect(out.least).toBeGreaterThan(0.3);

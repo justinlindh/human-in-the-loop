@@ -191,7 +191,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     surroundings = createSurroundings({ parent: scene, low: () => q === 'low', lighting });
     agents = createAgents({
       office, parent: scene, screens, low: () => q === 'low', view: () => rig.yawStep, people: () => [...(staff?.walkers() ?? []), ...(fp.walkingAt ? [fp.walkingAt] : [])],
-      puff: (x, z) => fx.puff(x, z, 0.45), glance: (x, z) => staff?.glanceAt(x, z),
+      puff: (x, z) => fx.puff(x, z, 0.45), glance: (x, z) => staff?.glanceAt(x, z), passing: (x, z, h) => swoops.passing(x, z, h),
     });
     staff = createStaffSync({ office, parent: scene, labels: floating, fx, loose, rig, agentScreen: (id) => agents.deskScreen(id), caricature: (p) => portraits.caricature(p), setDim: (k) => { partyDim = k; }, setAccent: (...a) => lighting.setAccent(...a), setPictureLight: (a, b, i) => lighting.setPictureLight(a, b, i), setBeam: (...a) => lighting.setBeam(...a), compile: (mesh) => post.compile?.(mesh), getProps: () => props, low: () => q === 'low' });
     build = createBuild({ office, getCamera: () => rig.camera, canvas, hint: (q) => staff?.perks.playHint(q) ?? null, markers: () => staff?.perks.markers ?? [] });
