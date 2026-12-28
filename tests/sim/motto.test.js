@@ -112,4 +112,20 @@ describe('motto jokes', () => {
     for (; s.week < B.motto.oldWeeks + 60; s.week++) mottoSystem(makeCtx(s));
     expect(s.flags.motto?.told ?? []).not.toContain('four_seconds');
   });
+
+  it('bring out the moving box after a move, not after an HQ extension', () => {
+    const toldAt = (expansion) => {
+      const s = openEverything(createGame({ seed: 1, tagline: 'Go!' }));
+      s.office.expansion = expansion;
+      for (s.week = B.motto.fromWeek; s.week < B.motto.fromWeek + 60; s.week++) {
+        s.flags.officeMovedWeek = s.week;
+        delete s.flags.motto;
+        mottoSystem(makeCtx(s));
+        if (s.flags.motto?.told.includes('fragile')) return true;
+      }
+      return false;
+    };
+    expect(toldAt(0)).toBe(true);
+    expect(toldAt(1)).toBe(false);
+  });
 });

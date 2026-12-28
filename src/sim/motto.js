@@ -40,7 +40,8 @@ const MOMENTS = {
     const news = ctx.events.find((e) => e.type === 'toast' && /Sounds familiar/.test(e.text));
     return news ? { rival: news.text.split(' announces ')[0] } : null;
   },
-  move: ({ state }) => (state.flags.officeMovedWeek !== undefined && state.week - state.flags.officeMovedWeek <= 1 ? {} : null),
+  // Extending the HQ sets the flag too, but nobody packs a box for it.
+  move: ({ state }) => (!state.office.expansion && state.week - state.flags.officeMovedWeek <= 1 ? {} : null),
   lowCash: ({ state }) => (state.cash < 0 || state.lowCashWeeks > 0 ? {} : null),
   model: ({ state }) => {
     const { level, model } = state.automation.engineering;
