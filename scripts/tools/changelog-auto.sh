@@ -12,15 +12,20 @@
 # changed. A day that finished, or that already has an entry on the site's main, is not drafted again by
 # the timer; --force runs it anyway but keeps the published items it did not write.
 # A failure (no usable draft, failing tests, a push that fails) opens an issue labelled changelog-red in
-# this repository, or comments on the open one, and a passing run closes it. No broken PR is opened.
+# this repository, or comments on the open one. A run closes it only once every day it names has its
+# entry or had nothing to write. No broken PR is opened.
+# Run without a day, it first retries the days that failed in the last CL_RETRY_DAYS, oldest first, then
+# does yesterday, all on one day's budget. A PR opened after another one in the same run is built on
+# that one's branch, so the two entries do not conflict.
 #
 # Usage: scripts/tools/changelog-auto.sh [<YYYY-MM-DD>] [--force] [--dry]
 #        --dry stops before the push and the PR (the entry is left in the site clone's branch)
-# Env: CL_STATE (default ~/.cache/hitl-ci/changelog-auto), CL_GAME_ORIGIN (default this checkout's origin),
+# Env: CL_RETRY_DAYS (default 5), CL_TODAY (the day taken as today; for tests), CL_STATE (default ~/.cache/hitl-ci/changelog-auto), CL_GAME_ORIGIN (default this checkout's origin),
 #      CL_SITE_ORIGIN and CL_SITE_REPO (the site repository: git url and owner/name), CL_MODEL (the
 #      drafter, default haiku), CL_CHECK_MODEL (the still check, default sonnet), CL_STILL_CHECK=0 (no
-#      still check), CL_CLAUDE (the claude command; a stand-in for tests), CL_BUDGET (dollars per day for
-#      the draft and the still check together, default 2), GH (a stand-in for tests).
+#      still check), CL_CLAUDE (the claude command; a stand-in for tests), CL_BUDGET (dollars per run for
+#      the drafts and the still checks together, default 2), GH (a stand-in for tests).
+# CL_CHILD and CL_BASE are how a run without a day calls itself for each day.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/../lib/tmpdir.sh"
@@ -40,11 +45,40 @@ for a in "$@"; do
   esac
 done
 # The site's changelog groups merges by UTC day, so the day and its merges are UTC's.
-[ -n "$day" ] || day="$(date -u -d yesterday +%F)"
+days_before() { date -u -d "@$(( $(date -u -d "$1" +%s) - $2 * 86400 ))" +%F; }
+given="$day"
+[ -n "$day" ] || day="$(days_before "${CL_TODAY:-$(date -u +%F)}" 1)"
 date -d "$day" +%F >/dev/null 2>&1 || { echo "changelog-auto: not a day: $day" >&2; exit 2; }
-mkdir -p "$STATE/done"
-exec 7>"$STATE/lock"
-flock -n 7 || { echo "changelog-auto: another run is going"; exit 0; }
+mkdir -p "$STATE/done" "$STATE/failed"
+if [ -z "${CL_CHILD:-}" ]; then
+  exec 7>"$STATE/lock"
+  flock -n 7 || { echo "changelog-auto: another run is going"; exit 0; }
+fi
+
+# Without a day: each day is a run of its own, so one that fails does not stop the next. A day's marker
+# under failed/ is there from the start of its run until it is done, so a killed run is retried too.
+if [ -z "$given" ]; then
+  keepdays="${CL_RETRY_DAYS:-5}"
+  oldest="$(days_before "$day" "$keepdays")"
+  days=()
+  for f in "$STATE"/failed/????-??-??; do
+    d="${f##*/}"
+    [ -e "$f" ] && [[ "$d" < "$day" ]] || continue
+    if [[ "$d" < "$oldest" ]]; then echo "changelog-auto: $d failed more than $keepdays days ago and is no longer retried; run: changelog-auto.sh $d"
+    else days+=("$d"); fi
+  done
+  days+=("$day")
+  budget="${CL_BUDGET:-2}"; base=""; worst=0
+  for d in "${days[@]}"; do
+    flags=(); [ "$dry" = 0 ] || flags+=(--dry)
+    [ "$d" != "$day" ] || [ "$force" = 0 ] || flags+=(--force)
+    rm -f "$STATE/$d.spent" "$STATE/$d.pushed"
+    CL_CHILD=1 CL_BASE="$base" CL_BUDGET="$budget" bash "$HERE/changelog-auto.sh" "$d" ${flags[@]+"${flags[@]}"} || worst=1
+    [ ! -e "$STATE/$d.pushed" ] || base="changelog/$d"
+    budget="$(node -e 'console.log(Math.max(0, Number(process.argv[1]) - Number(process.argv[2] || 0)).toFixed(2))' "$budget" "$(cat "$STATE/$d.spent" 2>/dev/null)")"
+  done
+  exit $worst
+fi
 
 game_origin="${CL_GAME_ORIGIN:-$(git -C "$HERE/../.." remote get-url origin)}"
 game="$STATE/game"; site="$STATE/site"
@@ -62,11 +96,31 @@ report_red() { # <what>
     if [ -n "$issue" ]; then "$GH" issue comment "$issue" --body-file "$body" >/dev/null && say "commented on #$issue"
     else "$GH" issue create --title "changelog for $day failed" --label changelog-red --body-file "$body" >/dev/null && say "opened a changelog-red issue"; fi )
 }
-report_green() {
-  local n
-  ( cd "$game" 2>/dev/null || cd "$STATE"
-    for n in $(own_issues); do "$GH" issue close "$n" --comment "Green again for $day: the changelog entry was made." >/dev/null && say "closed #$n"; done )
+# The days an issue says failed, from its title, body and comments.
+issue_days() {
+  "$GH" issue view "$1" --json title,body,comments --jq '.title, .body, .comments[].body' 2>/dev/null \
+    | grep -oE '(entry for [0-9]{4}-[0-9]{2}-[0-9]{2} was not made|changelog for [0-9]{4}-[0-9]{2}-[0-9]{2} failed)' \
+    | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' | sort -u
 }
+# Whether a day is settled: this tool finished it, or the site's main has its entry, whoever wrote it.
+settled() {
+  [ -e "$STATE/done/$1" ] || git -C "$site" show origin/main:changelog/entries.json 2>/dev/null | jq -e --arg d "$1" 'any(.[]; .date == $d)' >/dev/null 2>&1
+}
+report_green() {
+  local n d days open
+  ( cd "$game" 2>/dev/null || cd "$STATE"
+    for n in $(own_issues); do
+      days="$(issue_days "$n")"; open=""
+      for d in $days; do settled "$d" || open="$open $d"; done
+      if [ -z "$days" ]; then say "#$n stays open: the days it names cannot be read"
+      elif [ -n "$open" ]; then say "#$n stays open: no entry yet for$open"
+      else "$GH" issue close "$n" --comment "Green again: every day named here has its entry or had nothing to write ($(echo $days))." >/dev/null && say "closed #$n"; fi
+    done )
+}
+finish() { touch "$STATE/done/$day"; rm -f "$STATE/failed/$day"; }
+# Whether the drafting run that just failed was refused for the account's usage limit.
+limited() { grep -qiE 'usage_limit_reached|usage limit reached|hit your [a-z -]*limit' "$STATE/$day.draft.raw" "$STATE/$day.draft.err" 2>/dev/null; }
+add() { node -e 'console.log(Number(process.argv[1]) + Number(process.argv[2] || 0))' "$1" "$2"; }
 fail() { say "FAILED: $1"; report_red "$1"; exit 1; }
 
 clone() { # <origin> <dir> [clone options]
@@ -74,7 +128,8 @@ clone() { # <origin> <dir> [clone options]
   git -C "$2" fetch -q origin main >>"$log" 2>&1
 }
 
-if [ "$force" = 0 ] && [ -e "$STATE/done/$day" ]; then say "$day already done"; exit 0; fi
+if [ "$force" = 0 ] && [ -e "$STATE/done/$day" ]; then say "$day already done"; rm -f "$STATE/failed/$day"; exit 0; fi
+[ "$dry" = 1 ] || : >"$STATE/failed/$day"
 # Only the merge history and the docs/features diffs are read, so the game clone has no working files
 # and fetches file contents as they are needed.
 clone "$game_origin" "$game" --no-checkout --filter=blob:none || fail "cloning the game repository failed"
@@ -88,7 +143,7 @@ clone "$SITE_ORIGIN" "$site" || fail "cloning the site repository failed"
 ours="$STATE/$day.ours.json"; keep="$STATE/$day.keep.json"; rm -f "$keep"
 published="$(git -C "$site" show origin/main:changelog/entries.json 2>>"$log" | jq -c --arg d "$day" 'first(.[] | select(.date == $d)) // empty' 2>>"$log")"
 if [ -n "$published" ]; then
-  if [ "$force" = 0 ]; then say "$day already has an entry on the site's main; not drafting it again (--force redrafts it and keeps what this tool did not write)"; touch "$STATE/done/$day"; exit 0; fi
+  if [ "$force" = 0 ]; then say "$day already has an entry on the site's main; not drafting it again (--force redrafts it and keeps what this tool did not write)"; finish; report_green; exit 0; fi
   echo "$published" >"$STATE/$day.published.json"
   node "$HERE/changelog-apply.mjs" keep "$STATE/$day.published.json" "$ours" >"$keep" 2>>"$log" || fail "reading the published entry for $day failed"
   if jq -e '.headline == null and (.items | length) == 0' "$keep" >/dev/null; then rm -f "$keep"
@@ -100,7 +155,7 @@ kargs=(); [ -f "$keep" ] && kargs=(--keep "$keep")
 data="$STATE/$day.json"
 ( cd "$game" && node "$HERE/day-changes.mjs" "$day" --tz UTC --no-fetch ) >"$data" 2>>"$log" || fail "day-changes.mjs failed for $day"
 n="$(jq '[.days[0].prs[], .days[0].direct[]] | length' "$data" 2>/dev/null)" || fail "day-changes.mjs gave no JSON for $day"
-if [ "${n:-0}" -eq 0 ]; then say "no player-visible change on $day; nothing to write"; touch "$STATE/done/$day"; report_green; exit 0; fi
+if [ "${n:-0}" -eq 0 ]; then say "no player-visible change on $day; nothing to write"; finish; report_green; exit 0; fi
 say "$day: $n player-visible change(s)"
 # Art's object stills live on the feature-media branch (<kind>-<id>.webp or .png); the digest
 # links each feature to the one with its id.
@@ -117,7 +172,9 @@ if [ -n "$pr" ] && git -C "$site" fetch -q origin "$branch" >>"$log" 2>&1; then
   say "updating PR #$pr"
 else
   pr=""
-  git -C "$site" checkout -q -B "$branch" origin/main >>"$log" 2>&1 || fail "branching from the site's main failed"
+  start=origin/main
+  if [ -n "${CL_BASE:-}" ] && git -C "$site" fetch -q origin "$CL_BASE" >>"$log" 2>&1; then start="origin/$CL_BASE"; else CL_BASE=""; fi
+  git -C "$site" checkout -q -B "$branch" "$start" >>"$log" 2>&1 || fail "branching from the site's main failed"
 fi
 ( cd "$site" && { npm ls --depth=0 >/dev/null 2>&1 || npm ci --no-audit --no-fund; } ) >>"$log" 2>&1 </dev/null || fail "npm ci in the site failed"
 
@@ -158,8 +215,13 @@ for attempt in 1 2; do
   write_prompt "$feedback"
   say "drafting (attempt $attempt, model $MODEL)"
   left="$(node -e 'console.log(Math.max(0, Number(process.argv[1]) - Number(process.argv[2])).toFixed(2))' "$budget" "$spent")"
-  if ! timeout 900 $CLAUDE -p "$(cat "$prompt")" --model "$MODEL" --tools Read --permission-mode dontAsk --strict-mcp-config --add-dir "$STATE" --add-dir "$site" \
-      --no-session-persistence --max-budget-usd "$left" --output-format json >"$STATE/$day.draft.raw" 2>>"$log" </dev/null; then
+  [ "$left" != 0.00 ] || fail "this run's budget is used up; the timer retries this day by itself"
+  timeout 900 $CLAUDE -p "$(cat "$prompt")" --model "$MODEL" --tools Read --permission-mode dontAsk --strict-mcp-config --add-dir "$STATE" --add-dir "$site" \
+      --no-session-persistence --max-budget-usd "$left" --output-format json >"$STATE/$day.draft.raw" 2>"$STATE/$day.draft.err" </dev/null; ran=$?
+  cat "$STATE/$day.draft.err" >>"$log"
+  if [ $ran -ne 0 ] || jq -e '.is_error == true' "$STATE/$day.draft.raw" >/dev/null 2>&1; then
+    spent="$(add "$spent" "$(jq -r '.total_cost_usd // 0' "$STATE/$day.draft.raw" 2>/dev/null)")"; echo "$spent" >"$STATE/$day.spent"
+    ! limited || fail "the drafting model's usage limit was reached; the timer retries this day by itself"
     feedback="The drafting run itself failed."; continue
   fi
   # The reply's text (claude's JSON output wraps it with what the run cost), then the JSON object in it:
@@ -186,15 +248,17 @@ cargs=(--budget "$left" --model "${CL_CHECK_MODEL:-sonnet}" --raw "$STATE/$day.c
 CL_CLAUDE="$CLAUDE" node "$HERE/changelog-still-check.mjs" "$site" "$day" ${kargs[@]+"${kargs[@]}"} "${cargs[@]}" >"$STATE/$day.check.txt" 2>>"$log" || fail "the still check failed"
 cat "$STATE/$day.check.txt" >>"$log"
 grep -E '^(check|kept|turned down):' "$STATE/$day.check.txt" | while IFS= read -r l; do say "still check: $l"; done
+checked="$(grep -E '^check: (looked at|the reply was not)' "$STATE/$day.check.txt" | grep -oE '\$[0-9]+\.[0-9]+' | tr -d '$' | head -n 1)"
+add "$spent" "$checked" >"$STATE/$day.spent"
 
 # 4. The site's own tests.
 ( cd "$site" && npm test ) >"$STATE/$day.test.log" 2>&1 </dev/null; rc=$?
 tail -n 12 "$STATE/$day.test.log" >>"$log"
 [ $rc -eq 0 ] || fail "the site's tests fail on the new entry (exit $rc)"
 if git -C "$site" diff --quiet HEAD -- changelog && [ -z "$(git -C "$site" status --porcelain -- changelog)" ]; then
-  say "the entry for $day is unchanged"; touch "$STATE/done/$day"; report_green; exit 0
+  say "the entry for $day is unchanged"; finish; report_green; exit 0
 fi
-[ "$dry" = 0 ] || { say "dry run: stopping before the push (entry written in $site on $branch)"; exit 0; }
+[ "$dry" = 0 ] ||{ say "dry run: stopping before the push (entry written in $site on $branch)"; exit 0; }
 
 # 5. The commit, the push and the PR.
 git -C "$site" add changelog >>"$log" 2>&1
@@ -211,6 +275,7 @@ body="$STATE/$day.pr.md"
   echo "## What"; echo
   echo "The changelog entry for $day, drafted from that day's merged player-visible PRs and their feature entries by the daily changelog run, then checked by the site's tests."; echo
   echo "## Changes"; echo; echo "$titles"; echo
+  [ -z "$pr" ] && [ -n "${CL_BASE:-}" ] && { echo "Built on \`$CL_BASE\`, drafted in the same run: its PR shows in this diff until it merges, so merge it first."; echo; }
   wanted="$( { sed -n 's/^changelog-apply: wanted: /- /p' "$STATE/$day.apply.txt"; sed -n 's/^wanted: /- /p' "$STATE/$day.check.txt"; } 2>/dev/null)"
   if [ -n "$wanted" ]; then
     echo "## Stills wanted"; echo
@@ -244,6 +309,7 @@ fi
 # What this tool wrote for the day, as published: the headline unless a kept one won, and each of its
 # items' title and fingerprint.
 node "$HERE/changelog-apply.mjs" record "$site" "$day" ${kargs[@]+"${kargs[@]}"} >"$ours.tmp" 2>>"$log" && mv "$ours.tmp" "$ours" || say "could not record what was written for $day"
-touch "$STATE/done/$day"
+: >"$STATE/$day.pushed"
+finish
 report_green
 exit 0
