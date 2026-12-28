@@ -1746,9 +1746,17 @@ Every week, after the week's work, the office:
 
 It never takes anyone off a job, and it never touches people who are fixing an outage.
 
-**Two moments come a little earlier with the switch on**, or the office would send the person home before they could happen (`B.pace.chores.speaksUpBelow`, 48 Meaning, just above the 45 where it does):
+**Four questions come a little earlier with the switch on**, or the office would send the person home before they could happen (`B.pace.chores.speaksUpBelow`, 48 Meaning, just above the 45 where it does):
 - `founder_burnout` comes up for a founder under 48 Meaning, instead of 40.
 - `coasting_check` in Yak can also come from somebody whose mood is still `ok` but who is under 48 Meaning.
+- `resignation_letter` can also come from somebody under 48 Meaning who isn't burnt out, until the player has been shown it once (`state.asksSeen`). After that it needs somebody burnt out, as with the switch off. `burnout_warning` keeps needing somebody burnt out.
+- `quiet_quitter` can also be about somebody who sounds checked out (below), until the player has been shown it once. After that it needs somebody coasting, as with the switch off.
+
+**People sound worn out a little earlier too**, in Yak chatter, office talk and the standup. Only the lines change: `mood` keeps its limits, and so do the looks that go with it.
+- Checked-out lines: mood `coasting`, or mood `ok` and under 46 Meaning.
+- Tired lines, in office talk only: under 45 Energy (strain over 55), instead of 40.
+
+Every limit in this section, those for sending somebody home included, is a number in `B.pace.chores`.
 
 **During Crunch Mode** the office sends a tired person home only once they are burnt out. Whoever is under 45 Meaning still goes home as usual. `@officebot` says so in #general when the player switches the policy on or off, at most once in 13 weeks.
 
