@@ -437,7 +437,7 @@ export function simulatePacing({ seed = 1, speed = 1, bot = 'sensible', player =
     const root = e.replyTo ? threadOf.get(e.replyTo) : e.id;
     if (root === undefined) return;
     threadOf.set(e.id, root);
-    // Ordinary: nothing in it jumps the queue. A motto joke opens with a flagged line and is counted apart.
+    // Ordinary: nothing in it jumps the queue. Motto jokes are counted apart.
     if (!e.replyTo) threads.set(root, { kind: String(e.id).startsWith('motto-') ? 'motto' : urgent || importantChat(e) ? 'priority' : 'ordinary', lines: 1, shown: 0 });
     else threads.get(root).lines++;
   }
