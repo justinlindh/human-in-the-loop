@@ -552,6 +552,7 @@ async function boot() {
       let still = false;
       guard.run('scene', () => {
         renderer.setPaused?.(frozen);
+        renderer.setPlaying?.(playing);
         still = capped && frozen && !sceneMoving(held) && now - inputAt > INPUT_GRACE * 1000;
       });
       stillPicture = still;

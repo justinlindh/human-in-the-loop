@@ -1801,8 +1801,9 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
 
   const camDir = new THREE.Vector2();
   // inside: a first-person view, which sees every wall (no cutaway). facing: a wall the close camera
-  // looks at, which shows as well. building: build mode is on.
-  function update(dt, { yaw = Math.PI / 4, env, inside = false, facing = null, building = false } = {}) {
+  // looks at, which shows as well. building: build mode is on. playDt: seconds the office lives through, 0 while
+  // it is paused, for what turns by itself.
+  function update(dt, { yaw = Math.PI / 4, env, inside = false, facing = null, building = false, playDt = dt } = {}) {
     if (!cur) return;
     buildMode = building;
     if (eraQueue.length) rebuildForEra();
@@ -1834,7 +1835,7 @@ export function createOffice({ parent, screens, lighting, low = () => false, onL
     }
     const k = 1 - Math.exp(-dt * 10);
     for (const e of placed.values()) {
-      if (e.itemId === PIECE && !e.open) movePiece(e.obj, dt, inside ? null : yaw);
+      if (e.itemId === PIECE && !e.open) movePiece(e.obj, playDt, inside ? null : yaw);
       if (!e.sliding) continue;
       const o = e.obj;
       o.position.x += (e.target.x - o.position.x) * k;

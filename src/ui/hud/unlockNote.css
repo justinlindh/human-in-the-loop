@@ -1,0 +1,52 @@
+/* A newly opened system's note: the launch note's card, in the same column. */
+.hitl .hud .hud-unlocknote { pointer-events: auto; display: flex; flex-direction: column; width: 360px; padding: 0; background: var(--paper); border: 4px solid var(--frame); border-radius: var(--radius-chip); text-align: left; }
+.hitl .hud .hud-unlocknote[hidden] { display: none; }
+.hitl .hud .hud-unhead { display: flex; align-items: center; gap: var(--space-2); padding-left: var(--space-2); }
+.hitl .hud .hud-untag { flex: none; padding: 0 0.45em; border: 0.13em solid var(--ink); border-radius: var(--radius-chip); background: var(--frame-soft);font-size: var(--text-note); }
+.hitl .hud .hud-untitle { flex: 1; min-width: 0; font-size: var(--text-label); line-height: 1.3; }
+.hitl .hud .hud-unlocknote .hud-unclose { flex: none; width: 44px; min-height: 36px; background: none; border: 0; box-shadow: none; }
+.hitl .hud .hud-unrows { display: flex; flex-direction: column; }
+.hitl .hud .hud-unrow { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2) var(--space-2); }
+.hitl .hud .hud-unmany .hud-unrow { border-top: 0.13em solid var(--line); padding-top: var(--space-2); }
+.hitl .hud .hud-unrow > .ic { flex: none; }
+.hitl .hud .hud-untext { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: var(--text-note); line-height: 1.3; }
+.hitl .hud .hud-unwhat { color: var(--ink-soft); font-weight: 400; }
+.hitl .hud .hud-unrow .hud-unshow { flex: none; min-height: 40px; margin: 0; padding: 0 var(--space-2); font-size: var(--text-note); font-weight: 700; }
+.hitl .hud[data-size="small"] .hud-unlocknote { width: 290px; }
+.hitl .hud[data-size="phone"] .hud-unlocknote { flex-basis: 100%; width: auto; }
+/* Several on a small screen keep to their names and scroll, so what stands below still fits. */
+.hitl .hud:not([data-size="desktop"]) .hud-unmany .hud-unwhat { display: none; }
+.hitl .hud:not([data-size="desktop"]) .hud-unmany .hud-unrow { padding-block: var(--space-1); }
+.hitl .hud:not([data-size="desktop"]) .hud-unmany .hud-unrows { max-height: 9.5em; overflow-y: auto; overscroll-behavior: contain; }
+/* Under a launch's note there is room for one row and the top of the next. */
+.hitl .hud:not([data-size="desktop"]) .hud-launchnote:not([hidden]) ~ .hud-unlocknote.hud-unmany .hud-unrows { max-height: 4.2em; }
+/* A short screen has no room for both: the launch's note goes first. */
+@media (max-height: 600px), (max-width: 480px) and (max-height: 700px) {
+  .hitl .hud:not([data-size="desktop"]) .hud-launchnote:not([hidden]) ~ .hud-unlocknote.hud-unmany { display: none; }
+}
+@media (max-width: 480px) {
+  .hitl.incident-open .hud[data-size="phone"] .hud-unlocknote,
+  .hitl.s-needsopen .hud[data-size="phone"] .hud-unlocknote { display: none; }
+}
+/* Sideways there is one place, between the keys and the top bar: a launch's note has it first. */
+@media (min-width: 481px) and (max-height: 500px) and (pointer: coarse) {
+  .hitl .hud[data-size="phone"] .hud-unlocknote { position: absolute; left: 108px; bottom: calc(100% + 6px); width: min(470px, calc(100vw - 346px)); }
+  .hitl .hud[data-size="phone"] .hud-launchnote:not([hidden]) ~ .hud-unlocknote,
+  .hitl .hud[data-size="phone"] .hud-unlocknote .hud-unwhat,
+  .hitl .hud[data-size="phone"] .hud-unlocknote .hud-unrow > .ic { display: none; }
+  .hitl .hud[data-size="phone"]:has(.hud-yak.hud-small-open) .hud-unlocknote { display: none; }
+  .hitl .hud[data-size="phone"] .hud-unmany .hud-unrows { flex-direction: row; overflow-x: auto; }
+  .hitl .hud[data-size="phone"] .hud-unmany .hud-unrow { flex: 1 0 30%;flex-direction: column; justify-content: space-between; gap: 0; padding-block: 0 2px; border: 0; text-align: center; }
+  .hitl .hud[data-size="phone"] .hud-unmany .hud-untext { flex: none; white-space: nowrap; }
+  .hitl .hud[data-size="phone"] .hud-unmany .hud-unclose { min-height: 32px; }
+  .hitl .hud[data-size="phone"] .hud-unmany .hud-unshow { white-space: nowrap; }
+  /* One unlock sits on a single line. */
+  .hitl .hud[data-size="phone"] .hud-unlocknote:not(.hud-unmany) { flex-direction: row; align-items: center; gap: var(--space-2); padding: var(--space-1) 0 var(--space-1) var(--space-2); }
+  .hitl .hud[data-size="phone"] .hud-unlocknote:not(.hud-unmany) .hud-unhead { display: contents; }
+  .hitl .hud[data-size="phone"] .hud-unlocknote:not(.hud-unmany) .hud-unrow { padding: 0; }
+  .hitl .hud[data-size="phone"] .hud-unlocknote:not(.hud-unmany) .hud-untext { display: none; }
+  .hitl .hud[data-size="phone"] .hud-unlocknote:not(.hud-unmany) .hud-unclose { order: 1; }
+}
+.hitl.incident-open .hud[data-size="small"] .hud-unlocknote,
+.hitl.hud-asking .hud .hud-unlocknote,
+.hitl.s-drawer .hud .hud-unlocknote { display: none; }

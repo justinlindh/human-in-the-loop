@@ -433,7 +433,7 @@
 .hitl .hud[data-size="small"] .hud-time { right: 8px; top: 6px; }
 .hitl .hud[data-size="small"] .hud-needs, .hitl .hud[data-size="phone"] .hud-needs { left: 8px; top: 96px; width: 360px; max-height: calc(100% - 220px); }
 /* The bar grows when its figures wrap, and the list starts under it, so a loan payment stays in view. */
-.hitl .hud[data-size="small"] .hud-needs { top: calc(var(--topbar-h, 7em) + 6px); max-height: calc(100% - var(--topbar-h, 7em) - 130px); }
+.hitl .hud[data-size="small"] .hud-needs { top: var(--hud-bar-foot, calc(var(--topbar-h, 7em) + 6px)); max-height: calc(100% - var(--hud-bar-foot, var(--topbar-h, 7em)) - 136px); }
 .hitl .hud[data-size="small"] .hud-menu { bottom: 8px; left: 8px; transform: none; }
 .hitl .hud[data-size="small"] .hud-yak { left: 8px; bottom: 100px; width: auto; }
 .hitl .hud[data-size="small"] .hud-lines, .hitl .hud[data-size="small"] .hud-mascot { display: none; }
