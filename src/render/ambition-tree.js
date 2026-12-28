@@ -194,6 +194,8 @@ export function createTreeScene({ parent, copy }) {
     star.temp.lift = y;
     star.char.root.position.set(star.pos.x, y, star.pos.z);
     star.char.root.scale.setScalar(from.scale * size);
+    // The ring round their feet stays on no floor.
+    star.char.setRingScale(0.0001);
   }
   // On the floor again, where they can walk from.
   function land() {
