@@ -44,7 +44,8 @@
 // GL comes from scripts/lib/gl.js: the GPU unless --software or HITL_GL=software. SwiftShader pinned
 // with --cores 2 stands in for a weak device. Without --refs it measures the working tree. With --refs it builds each
 // ref in a temporary worktree and alternates between them run by run, so machine load hits every
-// build alike; compare builds from the same invocation, not across invocations.
+// build alike; compare builds from the same invocation, not across invocations. A ref whose lockfile
+// asks for other packages than the installed ones gets its own install.
 // Each frame ends with a one-pixel readback that waits for the GPU, so render is the whole frame's
 // cost. Per scene and quality, the median across runs:
 //   p50/p95  interval between frames (ms)            cpu     main-thread rAF work per frame (ms)
@@ -455,7 +456,17 @@ function bundleSizes(dir) {
   return { js: sum(/\.js$/), css: sum(/\.css$/) };
 }
 
-// A checkout per ref under .vite (sharing this node_modules), or the working tree itself.
+// Whether the installed packages are the ones this checkout's lockfile asks for. An optional package
+// that is not installed (another platform's binary) does not count.
+function installedFor(dir) {
+  const packages = (file) => JSON.parse(readFileSync(file, 'utf8')).packages;
+  const want = packages(join(dir, 'package-lock.json'));
+  const have = packages(join(ROOT, 'node_modules/.package-lock.json'));
+  return Object.entries(want).every(([name, p]) => !name || (have[name] ? have[name].version === p.version : p.optional));
+}
+
+// A checkout per ref under .vite, or the working tree itself. A ref shares this node_modules unless
+// its lockfile asks for other packages; then it gets its own, installed without running their scripts.
 function checkout(ref) {
   const sha = execFileSync('git', ['-C', ROOT, 'rev-parse', '--short', `${ref}^{commit}`]).toString().trim();
   const dir = join(REF_DIR, sha);
@@ -463,14 +474,24 @@ function checkout(ref) {
     mkdirSync(REF_DIR, { recursive: true });
     execFileSync('git', ['-C', ROOT, 'worktree', 'add', '--detach', '--quiet', dir, sha]);
     rmSync(join(dir, 'node_modules'), { force: true, recursive: true }); // the post-checkout hook may have linked one already
-    symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'));
+    if (installedFor(dir)) symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'));
+    else {
+      console.error(`perf: ${ref} wants other packages than the ones installed here; installing its own`);
+      try {
+        execFileSync('nice', ['-n', '10', 'npm', 'ci', '--ignore-scripts', '--prefer-offline', '--no-audit', '--no-fund', '--loglevel', 'error'], { cwd: dir, stdio: ['ignore', 'ignore', 'inherit'] });
+      } catch {
+        console.error(`perf: could not install the packages of ${ref}`);
+        removeRefWorktrees();
+        process.exit(1);
+      }
+    }
   }
   return { label: ref === sha ? sha : `${ref}(${sha})`, root: dir };
 }
 
 async function prepare({ label, root }) {
   const outDir = join(root, '.vite/perf-dist');
-  execFileSync('nice', ['-n', '10', 'node', join(ROOT, 'node_modules/vite/bin/vite.js'), 'build', '--logLevel', 'error', '--outDir', outDir, '--emptyOutDir', ...(PROFILE ? ['--minify', 'false'] : [])], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
+  execFileSync('nice', ['-n', '10', 'node', join(root, 'node_modules/vite/bin/vite.js'), 'build', '--logLevel', 'error', '--outDir', outDir, '--emptyOutDir', ...(PROFILE ? ['--minify', 'false'] : [])], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
   const server = await preview({ root, configFile: join(root, 'vite.config.js'), logLevel: 'error', build: { outDir }, preview: { port: 0, strictPort: false } });
   const late = SCENES.includes('late') ? await lateSave(root) : null;
   return { label, root, server, base: server.resolvedUrls.local[0], bundle: bundleSizes(outDir), late, scenes: {} };
