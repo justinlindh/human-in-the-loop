@@ -72,10 +72,11 @@ describe('natural attrition', () => {
 
 describe('Crunch Mode', () => {
   it('a crunch-built company burns people out; careful players do not', () => {
-    const count = (bot, seed) => fullRun(bot, seed).at[780].resignations;
-    const reckless = [1, 3, 4, 7].map((seed) => count('recklessHumans', seed));
-    const careful = [1, 3].map((seed) => count('sensible', seed));
-    expect(Math.max(...reckless)).toBeGreaterThanOrEqual(10);
-    expect(Math.max(...careful)).toBeLessThan(Math.max(...reckless));
+    const weeks = (bot, seed) => fullRun(bot, seed).burnoutWeeks;
+    // Seeds whose reckless company lasts at either pace: one that is broke within a year has no time to burn out.
+    const reckless = [1, 2, 3, 5].map((seed) => weeks('recklessHumans', seed));
+    const careful = [1, 3].map((seed) => weeks('sensible', seed));
+    expect(Math.min(...reckless)).toBeGreaterThanOrEqual(1);
+    expect(Math.max(...careful)).toBeLessThan(Math.min(...reckless));
   }, 180000);
 });

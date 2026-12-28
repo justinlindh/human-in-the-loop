@@ -61,6 +61,20 @@ describe('issue #3192: the office sends worn out people home', () => {
     chores(s);
     expect(away(s)).toEqual([]);
   });
+
+  it('only once they are burnt out while Crunch Mode is on, and people low on Meaning as ever', () => {
+    const s = company({ people: 12 });
+    const [, tired, burnt, low] = s.staff;
+    tired.strain = B.strainBurnout + 10;
+    Object.assign(burnt, { strain: B.strainBurnout, mood: 'burnout' });
+    low.meaning = B.pace.chores.lowMeaning - 1;
+    s.policies.crunch = true;
+    chores(s);
+    expect(away(s).map((p) => p.id).sort()).toEqual([burnt.id, low.id].sort());
+    delete s.policies.crunch;
+    chores(s);
+    expect(away(s).map((p) => p.id)).toContain(tired.id);
+  });
 });
 
 describe('issue #3192: the office sends people home who are low on Meaning', () => {
