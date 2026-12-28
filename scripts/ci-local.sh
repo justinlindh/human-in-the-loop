@@ -265,6 +265,26 @@ gh_step() { # <name> <github job> <command...>
   if [ "${CI_FULL:-}" = 1 ]; then step "$name" "$@"
   else record "$name" "skipped: GitHub's $job check runs it" 0; timing_log kind=step tool=ci-local step="$name" skipped=1 github=1 wall_s=0 exit=0; fi
 }
+# A dependency update (CI_BOT=1, ci-pr.sh --allow-bot) is nobody's branch: no author ran anything on it.
+# One that reaches what the game is built with or runs on (scripts/ci-game-deps.mjs) runs the unit tests,
+# the build, a start of the built game, lifecycle and soak here. Any doubt counts as reaching it.
+bot=""
+if [ "${CI_BOT:-}" = 1 ] && [ "${CI_FULL:-}" != 1 ]; then
+  bot_rc=0; bot_deps="$(node "$SELF/ci-game-deps.mjs" --root "$PWD" --base "$BASE" 2>"$LOGS/game-deps.log")" || bot_rc=$?
+  case $bot_rc in
+    1) bot=tools; note "Dependency update: no package the game is built with or runs on changes (release tools or Actions only), so test:fast, build, built-boot, lifecycle and soak were skipped." ;;
+    0) bot=game; note "Dependency update: ${bot_deps} reach the game, so test:fast, build, built-boot, lifecycle and soak ran here." ;;
+    *) bot=game; note "Dependency update: could not tell what it reaches ($(head -c 200 "$LOGS/game-deps.log")), so test:fast, build, built-boot, lifecycle and soak ran here." ;;
+  esac
+fi
+# game_step <name> <github job> <command...>: gh_step, except on a dependency update.
+game_step() {
+  case "$bot" in
+    game) local name="$1"; shift 2; step "$name" "$@" ;;
+    tools) record "$1" "skipped: no game dependency changed" 0; timing_log kind=step tool=ci-local step="$1" skipped=1 wall_s=0 exit=0 ;;
+    *) gh_step "$@" ;;
+  esac
+}
 # A parse check of every script, so a syntax error fails in seconds with its file and line.
 syntax() {
   local failed=0
@@ -331,6 +351,7 @@ tool_step pre-push bash "$SELF/hooks/pre-push.test.sh"
 tool_step render-lock bash "$SELF/render-lock-held.test.sh"
 tool_step with-render-lock bash "$SELF/with-render-lock.test.sh"
 tool_step ci-bot-check bash "$SELF/ci-bot-check.test.sh"
+tool_step ci-game-deps bash "$SELF/ci-game-deps.test.sh"
 tool_step review-carry bash "$SELF/review-carry.test.sh"
 tool_step auto-ci bash "$SELF/auto-ci.test.sh"
 tool_step watched-media bash "$SELF/watched-media.test.sh"
@@ -449,7 +470,7 @@ github_test_passed() {
 }
 if [ "${CI_FULL:-}" = 1 ] && github_test_passed; then
   record test:fast "skipped: GitHub's test check passed on this commit" 0; timing_log kind=step tool=ci-local step=test:fast skipped=1 github=1 wall_s=0 exit=0
-else gh_step test:fast test npm run test:fast -- --maxWorkers="$FAST_WORKERS"; fi
+else game_step test:fast test npm run test:fast -- --maxWorkers="$FAST_WORKERS"; fi
 # The whole-game cases test:fast leaves out (tests/**/*.full.test.js) play many games, which takes minutes.
 # A PR run does not play them: the main guard (CI_FULL=1) plays all of them when a release is cut.
 # One part of test:full run here. A part that failed on the machine runs once more by itself, so a tools
@@ -497,7 +518,8 @@ if [ "${CI_FULL:-}" = 1 ] && [ "$full_delta" = 1 ] && [ -z "$full_reads" ]; then
   record test:full "skipped: nothing it reads differs from the last green full run" 0; timing_log kind=step tool=ci-local step=test:full skipped=1 wall_s=0 exit=0
 elif [ "${CI_FULL:-}" = 1 ]; then pstep test:full full_check
 else record test:full "skipped: the whole-game cases run on main (the main guard)" 0; timing_log kind=step tool=ci-local step=test:full skipped=1 wall_s=0 exit=0; fi
-gh_step build test npm run build
+game_step build test npm run build
+[ -z "$bot" ] || game_step built-boot browser bash "$SELF/nice10.sh" node "$SELF/built-boot.mjs"
 # Trailer and landing beats (tests/sim/trailer-beats/replay.mjs, sim only, about 20 s), for changes to
 # what a beat's capture setup runs against or the setups themselves. A beat whose setup throws (its
 # moment no longer fires) fails the PR. A beat whose moment only moves against main is a note.
@@ -644,8 +666,8 @@ render_gate() { # <command...>
   "$@"
 }
 pstep golden render_gate render_step golden gpu "node blender/checks/golden.mjs"
-gh_step lifecycle browser bash "$SELF/with-render-lock.sh" --gpu npm run lifecycle -- --quality low --no-shots
-gh_step soak browser bash "$SELF/with-render-lock.sh" --gpu npm run soak
+game_step lifecycle browser bash "$SELF/with-render-lock.sh" --gpu bash "$SELF/nice10.sh" npm run lifecycle -- --quality low --no-shots
+game_step soak browser bash "$SELF/with-render-lock.sh" --gpu bash "$SELF/nice10.sh" npm run soak
 step render-checks render_gate render_step render-checks gpu "bash '$SELF/lib/run-parallel.sh' $render_parts"
 gh_step perf-budget tools perf_budget
 step phone-check phone_check
