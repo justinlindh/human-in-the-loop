@@ -25,6 +25,7 @@ import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatC
 import { createTips } from './tips.js';
 import { createFigureTips } from './figureTips.js';
 import { goNeed } from '../needs.js';
+import { breathing } from '../releaseCrew.js';
 import { wornOut } from '../panels/peopleList.js';
 import { createNumbers } from './numbers.js';
 import { createQuestion } from './question.js';
@@ -330,7 +331,8 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     }
     // One person speaks for all who are idle (the list counts the rest), and not over a party.
     const isLeft = left.for(s);
-    const idle = performance.now() < partyUntil ? [] : idlePeople(s).filter((p) => !p.remote && !isLeft(`idle:${p.id}`)).slice(0, 1);
+    const held = breathing(s);
+    const idle = performance.now() < partyUntil ? [] : idlePeople(s).filter((p) => !p.remote && !held.has(p.id) && !isLeft(`idle:${p.id}`)).slice(0, 1);
     const marks = idle.map((p) => ({ id: p.id, ring: true, text: `Give ${firstName(p)} work`, onClick: () => open('staff', { tab: 'team' }) }));
     const desk = deskOffer(s);
     if (desk) marks.push({ seat: desk, plus: !peopleOpen(), text: 'Hire for this desk', onClick: () => open('staff', { tab: 'hire', desk: true }) });

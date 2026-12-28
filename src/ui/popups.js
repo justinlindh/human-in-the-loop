@@ -16,6 +16,7 @@ import { interviewBlock } from './interviewCard.js';
 import { orderRow, masterLine } from './panels/boxedOrder.js';
 import { pressesControl, tabWithin } from './switch.js';
 import { awaitingFirstOrder } from '../sim/boxed.js';
+import { freeOf } from './releaseCrew.js';
 import { fitCard, audienceOn, verdictLine, campaignLine, campaignNow, BIG_CAMPAIGNS } from './audience.js';
 
 const LEADERSHIP_IDS = new Set(['ceo_replace_support', 'four_day_week', 'ai_first_mandate', 'rebrand', 'pivot_pitch', 'open_plan_office',
@@ -97,16 +98,37 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     return hit;
   }
 
-  // "Start v{n+1} with the same team" and "Run {channel} again": the usual next moves after a launch.
-  function nextSteps(s, p) {
+  // Who of a release's crew a new product could have now.
+  function crewNow(p) {
+    const s = ctx.getState();
+    return freeOf(s, s.flags?.releaseCrew?.[p.id] ?? crewFor(s, p)?.[1].team).map((x) => x.id);
+  }
+
+  // The usual next move: another product, by the people who just shipped this one. The team is read on each
+  // use, since the card outlives its own buttons. `named` says whose team, on a card with several launches.
+  function newProduct(p, { named = false } = {}) {
+    const team = () => crewNow(p);
+    const label = h('span');
+    const btn = h(`button.btn.lnew${named ? '' : '.go'}`, { onclick: () => { const ids = team(); closeLaunch(); ctx.open('build', { view: 'new', team: ids }); } },
+      icon('new', { size: 14 }), ' ', label);
+    const relabel = () => { label.textContent = !team().length ? 'New product' : named ? `New product with the ${p.name} team` : 'New product with the same team'; };
+    relabel();
+    return { btn, relabel };
+  }
+
+  // "Start v{n+1} with the same team" and "Run {channel} again", after the new product where the card offers it.
+  function nextSteps(s, p, { offerNew = false, onStarted = null } = {}) {
     const row = h('div.lnext');
     const done = (btn, text) => btn.replaceWith(h('span.pill.good', null, icon('check', { size: 12 }), ` ${text}`));
     const crew = crewFor(s, p);
     const updating = (s.projects ?? []).some((j) => j.productId === p.id && ['update', 'migration'].includes(j.kind));
-    if (!p.killed && !updating) {
+    const another = offerNew && !p.killed ? newProduct(p) : null;
+    if (another) row.append(another.btn);
+    // At the calmer pace the office offers new versions itself, so the card doesn't.
+    if (!p.killed && !updating && !B.pace?.enabled) {
       const free = (st) => (crew?.[1].team ?? []).map((id) => st.staff.find((x) => x.id === id)).filter((x) => x && x.assignment?.type !== 'project');
       const n = free(s).length;
-      const btn = h('button.btn.blue', { onclick: () => {
+      const btn = h('button.btn', { onclick: () => {
         const res = ctx.act({ type: 'startProject', kind: 'update', productId: p.id });
         if (!res.ok) return;
         const st = ctx.getState();
@@ -115,6 +137,8 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
         if (projectId) for (const x of free(st)) if (ctx.act({ type: 'assign', staffId: x.id, assignment: { type: 'project', targetId: projectId } }).ok) moved++;
         ctx.sfx('confirm');
         done(btn, moved ? `v${p.version + 1} underway with ${moved} ${moved === 1 ? 'person' : 'people'}` : `v${p.version + 1} underway`);
+        another?.relabel();
+        onStarted?.();
       } }, icon('update', { size: 14 }), n ? ` Start v${p.version + 1} with the same team` : ` Start v${p.version + 1}`);
       row.append(btn);
     }
@@ -253,10 +277,18 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
       p.scoreReason ? h('span.scorereason', { text: p.scoreReason.text }) : null);
     // A boxed product with nothing ordered asks for its first batch here; the team orders the smallest one
     // after a couple of weeks if the player leaves it.
-    const orders = awaitingFirstOrder(p) ? orderRow(ctx, p, { onOrdered: () => closeLaunch() }) : null;
+    // While it is open the order is the card's one question, so another product is offered once it is in.
+    let ordercard = null;
+    const nice = () => h(`button.btn.big.lok${p.killed ? '.go' : ''}`, { onclick: () => closeLaunch() }, 'Nice!');
+    const orders = awaitingFirstOrder(p) ? orderRow(ctx, p, { onOrdered: () => {
+      ordercard.replaceChildren(h('span.pill.good', null, icon('check', { size: 12 }), ' First batch ordered'));
+      next.prepend(newProduct(p).btn);
+      ok.replaceWith(ok = nice());
+    } }) : null;
     orders?.update(s);
-    const ok = orders ? h('button.btn', { onclick: () => closeLaunch() }, 'Let the team order')
-      : h('button.btn.go.big', { onclick: () => closeLaunch() }, 'Nice!');
+    let ok = orders ? h('button.btn', { onclick: () => closeLaunch() }, 'Let the team order') : nice();
+    const next = nextSteps(s, p, { offerNew: !orders }) ?? h('div.lnext');
+    if (orders) ordercard = h('div.ordercard', null, h('b', { text: 'Order your first batch' }), h('span.small.muted', { text: 'Boxes only sell once copies are in stock.' }), orders.el);
     const master = masterLine(p);
     const dock = h('div.modal-dock');
     backdrop.classList.remove('docked');
@@ -266,14 +298,14 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     const body = h('div.mbody', null, missedAds, h('div.revs', null, ...cards), final, fitCard(p, s),
       releaseBlock(p, s),
       master ? h('div.small.masterline', { text: master }) : null,
-      orders ? h('div.ordercard', null, h('b', { text: 'Order your first batch' }), h('span.small.muted', { text: 'Boxes only sell once copies are in stock.' }), orders.el) : null);
+      ordercard);
     body.append(moreBelow(body));
     backdrop.replaceChildren(h('div.modal.launch', null,
       companyHead(s, h('h2', { text: p.version > 1 ? `${p.name} v${p.version} is out!` : `${p.name} launched!` }), h('span.spacer'),
         h('span.mtag', { text: 'Launch day' })),
       body,
       // Pinned under what scrolls, so the buttons are never half off the card.
-      h('div.row.lfoot', null, nextSteps(s, p), h('span.spacer'), ok),
+      h('div.row.lfoot', null, next, h('span.spacer'), ok),
       dock));
     backdrop.style.display = '';
     toasts.setDock(dock);
@@ -312,6 +344,7 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     const prevSpeed = resumeSpeed ?? ctx.controls.getSpeed?.() ?? 1;
     resumeSpeed = null;
     ctx.controls.setSpeed?.(0);
+    const ordering = new Set();
     const rows = items.map((p) => {
       const best = [...(p.reviews ?? [])].sort((a, b) => b.score - a.score)[0];
       const verdict = VERDICT.find(([min]) => p.score >= min)?.[1] ?? '';
@@ -326,13 +359,28 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
         (() => {
           if (!awaitingFirstOrder(p)) return null;
           const card = h('div.ordercard');
-          const orders = orderRow(ctx, p, { compact: true, onOrdered: () => card.replaceChildren(h('span.pill.good', null, icon('check', { size: 12 }), ' First batch ordered')) });
+          ordering.add(p.id);
+          const orders = orderRow(ctx, p, { compact: true, onOrdered: () => {
+            card.replaceChildren(h('span.pill.good', null, icon('check', { size: 12 }), ' First batch ordered'));
+            ordering.delete(p.id);
+            offer();
+          } });
           orders.update(s);
           card.append(h('b', { text: `Order ${p.name}'s first batch` }), orders.el);
           return card;
         })(),
-        nextSteps(s, p));
+        nextSteps(s, p, { onStarted: () => offer() }));
     });
+    // One button for the card, by the footer's Nice!: a button in a row would take the other rows' results and
+    // orders off the screen. It waits while any first batch is still to order, and names the newest team free.
+    const another = h('div.lnext');
+    const offer = () => {
+      if (ordering.size) return;
+      const live = [...items].reverse().filter((p) => !p.killed);
+      const pick = live.find((p) => crewNow(p).length) ?? live[0];
+      another.replaceChildren(...(pick ? [newProduct(pick, { named: true }).btn] : []));
+    };
+    offer();
     const ok = h('button.btn.go.big', { onclick: () => closeLaunch() }, 'Nice!');
     const dock = h('div.modal-dock');
     backdrop.classList.remove('docked');
@@ -341,7 +389,7 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     backdrop.replaceChildren(h('div.modal.launch.batch', null,
       companyHead(s, h('h2', { text: `${items.length} launches` }), h('span.spacer'), h('span.mtag', { text: 'Launch day' })),
       body,
-      h('div.row.lfoot', null, h('span.spacer'), ok),
+      h('div.row.lfoot', null, another, h('span.spacer'), ok),
       dock));
     backdrop.style.display = '';
     toasts.setDock(dock);
