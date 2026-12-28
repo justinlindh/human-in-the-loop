@@ -371,7 +371,7 @@ export function moveShot({ hw, hd, gy, street, focus, yaw = PI / 4, ok = () => t
 export const SMASH = { over: 0.35, in: 0.78, hold: 3.72, seconds: 5.4 };
 const SIDE_ON = 1.7;   // radians: the furthest round from facing them the camera stands
 const SMASH_FOV = 54, NEAR = 1.5, FURTHEST = 3;   // degrees; metres from the printer: where it stands with room at the sides, and the furthest back
-const PRINTER_R = 0.6, SWING_R = 0.5, WATCHER_R = 0.55;   // metres: how far the printer and whoever swings reach from their middles; the room those who watch leave the view of them
+const PRINTER_R = 0.6, SWING_R = 0.5, WATCHER_R = 0.35;   // metres: how far the printer and whoever swings reach from their middles; the room those who watch leave the view of them
 // c is the printer, bat where the one with the bat stands, watchers where the others will stand, yaw the
 // overhead view's, aspect the window's shape; ok(pos) says whether the camera fits there and sees them.
 export function smashShot({ c, bat, yaw, watchers = [], aspect = 16 / 9, ok = () => true, fly = () => true }) {
