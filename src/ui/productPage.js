@@ -14,7 +14,7 @@ import { customerChange, productCauses, CAUSE_JOBS } from '../sim/causes.js';
 import { brokenTime } from '../sim/products.js';
 import { runwayAfterHire } from '../sim/hire-runway.js';
 import { runwayLine } from './hireRunway.js';
-import { renewalSection } from './hud/renewal.js';
+import { renewalPreview, renewalSection } from './hud/renewal.js';
 import { averageNet, losingLine, monthLoss, repairLine, shownLosing, supportAdvice } from './losing.js';
 
 const lowerFirst = (t) => t[0].toLowerCase() + t.slice(1);
@@ -123,9 +123,12 @@ function week(s, p) {
 
 function actions(ctx, s, p, leave) {
   const updating = s.projects.some((j) => j.kind === 'update' && j.productId === p.id);
+  // With the paced weeks on, an update is called by the version it makes, as the renewal card and section do.
+  const paced = !!B.pace?.enabled;
+  const next = `v${p.version + 1}`;
   return h('div.yp-acts', null,
-    updating ? h('span.pill.good', { text: 'Updating...' })
-      : h('button.btn.blue', { type: 'button', onclick: () => { if (ctx.act({ type: 'startProject', kind: 'update', productId: p.id }).ok) ctx.sfx?.('confirm'); } }, 'Update'),
+    updating ? h('span.pill.good', { text: paced ? `Making ${next}...` : 'Updating...' })
+      : h('button.btn.blue', { type: 'button', onclick: () => { if (ctx.act({ type: 'startProject', kind: 'update', productId: p.id }).ok) ctx.sfx?.('confirm'); } }, paced ? `Start ${next}` : 'Update'),
     (!s.unlocks || s.unlocks.marketing != null) && canPromote(s) ? h('button.btn', { type: 'button', text: 'Promote', onclick: () => leave('marketing', { productId: p.id }) }) : null,
     h('span.spacer'),
     confirmButton('Kill', 'Really kill?', 'danger', () => ctx.act({ type: 'killProduct', productId: p.id })));
@@ -202,21 +205,30 @@ export function createProductPage(ctx) {
     // During an outage the helpers for another cause stay shut until asked for, so the outage is what reads.
     const choose = (c) => h('button.btn', { type: 'button', text: 'Choose who', 'aria-expanded': String(chosen.has(c.key)),
       onclick: () => { if (!chosen.delete(c.key)) chosen.add(c.key); redraw(); } });
+    // With the paced weeks on, an aged product's row gives what a new version would bring, the one figure the
+    // page shows for it, in place of what its age costs.
+    const gain = paced && rest.some((c) => c.key === 'age') ? renewalPreview(s, p.id)?.gain : 0;
+    const newer = (c) => c.key === 'age' && gain > 0;
+    const money = (c) => {
+      if (newer(c)) return h('span.hud-above', { text: `a new version brings about ${fmtMoney(gain)} a month` });
+      const cost = causeCost(p, c);
+      return cost ? h('span.hud-cost', { text: cost }) : null;
+    };
     const list = !o || rest.length ? h('section.hud-causes', null,
       h('div.hud-sechead', null, h('b', { text: o ? 'What else is costing it' : 'What is costing it' }), rest.length ? h('span', { text: 'biggest first' }) : null),
       ...(rest.length ? rest.flatMap((c) => {
         const answer = remedy(c);
         return [h(`div.hud-cause${c.urgent ? '.hud-urgent' : ''}${answer.length ? '.hud-answered' : ''}`, { dataset: { cause: c.key } },
-          h('div.hud-who', null, h('b', { text: c.label }), h('span', { text: c.detail }),
-            causeCost(p, c) ? h('span.hud-cost', { text: causeCost(p, c) }) : null,
-            paced && c.fix === 'update' && c.key !== 'age' ? h('span.hud-above', { text: 'An update helps' }) : null,
+          h('div.hud-who', null, h('b', { text: c.label }), h('span', { text: paced && c.key === 'age' ? 'A new version makes it feel newer' : c.detail }),
+            money(c),
+            paced && c.fix === 'update' && c.key !== 'age' ? h('span.hud-above', { text: 'A new version helps' }) : null,
             !paced && !o && c.fix === 'staff' && c.helpers.length ? h('span.hud-above', { text: 'The people above can help' }) : null),
           o && staffed.includes(c) ? choose(c) : fixButton({ act: ctx.act, open: leave }, p, c),
           ...answer),
         o && staffed.includes(c) && chosen.has(c.key) ? helpers(s, c, redraw) : null];
       })
         : [h('p', { text: 'Nothing is costing it customers right now.' })]),
-      rest.filter((c) => c.cost).length > 1 ? h('p.hud-overlap', { text: 'These overlap, so don\'t add them up.' }) : null) : null;
+      rest.filter((c) => c.cost && !newer(c)).length > 1 ?h('p.hud-overlap', { text: 'These overlap, so don\'t add them up.' }) : null) : null;
     return [
       ...(o ? [...outage(ctx, s, p, o), week(s, p), list] : [
         h('div.hud-pstate', null,

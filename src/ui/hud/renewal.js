@@ -53,8 +53,6 @@ function choiceButton(n, c, { label = c.label, sub, extra = null, cost = null, r
 
 const fig = (text, bad) => h(`b.hud-fig${bad ? '.hud-bad' : ''}`, { text });
 
-const later = 'Products keep aging. You\'re asked again later.';
-
 // One product due: it is agreed to as it stands.
 function offerOne(s, d, { choose }) {
   const r = d.renewal;
@@ -71,7 +69,7 @@ function offerOne(s, d, { choose }) {
           : `${crew.length === 1 ? first(crew[0]) : 'They'} start${crew.length === 1 ? 's' : ''} on ${name}.`,
         run: () => choose(0),
       }),
-      choiceButton(2, no, { sub: later, run: () => choose(2) })),
+      choiceButton(2, no, { sub: no.hint, run: () => choose(2) })),
   ];
 }
 
@@ -121,7 +119,7 @@ function offerMany(s, d, { choose, redraw, off }) {
     h('p', { text: 'A second launch for each. No money, only the team\'s time.' }),
     h('div.hud-choices', null, ...all.map((r, i) => productRow(s, i + 1, r, !off.has(r.productId), () => toggle(r.productId)))),
     ...together(s, ticked),
-    h('div.hud-choices', null, agree, choiceButton(all.length + 2, no, { sub: later, run: () => choose(2) })),
+    h('div.hud-choices', null, agree, choiceButton(all.length + 2, no, { sub: no.hint, run: () => choose(2) })),
   ];
 }
 
@@ -164,7 +162,7 @@ export function renewalSection(s, p) {
   }
   const offered = !running && renewalPreview(s, p.id);
   if (offered) {
-    out.push(h('div.hud-sechead', null, h('b', { text: 'Renewing it would bring' })), ...figures(s, offered));
+    out.push(h('div.hud-sechead', null, h('b', { text: 'A new version would bring' })), ...figures(s, offered));
   }
   return out.length ? h('section.hud-causes.hud-renew', null, ...out) : null;
 }
