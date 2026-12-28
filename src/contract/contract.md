@@ -445,6 +445,19 @@ postOptions(state)   // pure export from src/sim/index.js
 - Copy follows the voice guide and the era gates.
 - Old saves have no `flags.posts` and load with every post available.
 
+## The company's color and motto (#3331)
+
+```js
+state.founding.logoColor   // a CSS hex color picked at founding, fixed for the run
+state.founding.tagline     // the motto: the player's own text, '' when they left it empty, fixed for the run
+state.flags.motto          // { told: [jokeId], next: week }, saved: the Yak jokes about the motto already told, and the first week the next may come; absent until the first
+```
+
+- Both are looks only. No rule, number or draw of the main random stream depends on them, so a company with a motto plays exactly like one without.
+- Render and ui read both from `state.founding`, and only there. The motto is shown as text, never as markup, and leaves no gap when it is empty.
+- The jokes are ordinary chat events, never important, so they raise no unread count. Each comes at most once per company, spaced by `B.motto`, and none when the motto is empty.
+- Old saves have no `flags.motto` and can get every joke.
+
 ## Growth events (#549)
 
 People's growth is announced as events, so render, ui and audio can make it visible. Speech bubbles and the #wins lines stay. The sim emits no toast for a promotion or an earned trait: ui shows those from `promoted` and `traitEarned`.
