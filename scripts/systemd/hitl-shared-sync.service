@@ -5,6 +5,7 @@ Description=Human in the Loop: keep the shared checkout level with origin/main
 [Service]
 Type=oneshot
 Nice=10
+CPUWeight=20
 TimeoutStartSec=20min
 Environment=HITL_REPO=%h/.cache/hitl-ci/auto/worktree
 ExecStart=/bin/bash -c 'exec bash "$HITL_REPO/scripts/shared-sync.sh"'

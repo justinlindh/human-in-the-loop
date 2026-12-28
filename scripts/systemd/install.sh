@@ -2,6 +2,7 @@
 # Installs the machine's systemd user units and starts their timers: auto CI (scripts/auto-ci.sh, with
 # its own worktree of this repo), the other upkeep timers, the owner dashboard and the PR watcher.
 # Run it from the shared checkout: the shared-sync timer keeps that checkout fast-forwarded when it's idle.
+# The services take a low CPUWeight so their jobs give way to the desktop when cores are short.
 # Usage: scripts/systemd/install.sh            install (or update) and start
 #        scripts/systemd/install.sh --remove   stop, disable and remove the units (the worktree stays)
 set -euo pipefail
