@@ -7,7 +7,7 @@ import { icon } from './icons.js';
 import { moreBelow } from './moreBelow.js';
 import { pressOutlet } from './press.js';
 import { releaseBlock } from './releaseStats.js';
-import { portrait, portraitLive, roleChip } from './widgets.js';
+import { portrait, portraitLive, roleChip, companyMark } from './widgets.js';
 import { resolutionBlock, backUpTitle, recoveryText } from './incident.js';
 import { B } from '../sim/balance.js';
 import { letterView } from './letterView.js';
@@ -270,7 +270,7 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
       h('div.row.lfoot', null, nextSteps(s, p), h('span.spacer'), ok));
     body.append(moreBelow(body));
     backdrop.replaceChildren(h('div.modal.launch', null,
-      h('div.mhead', null, icon('launch', { size: 24 }), h('h2', { text: p.version > 1 ? `${p.name} v${p.version} is out!` : `${p.name} launched!` }), h('span.spacer'),
+      h('div.mhead', null, companyMark(s), h('h2', { text: p.version > 1 ? `${p.name} v${p.version} is out!` : `${p.name} launched!` }), h('span.spacer'),
         h('span.mtag', { text: 'Launch day' })),
       body,
       dock));
@@ -338,7 +338,7 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     const body = h('div.mbody', null, h('div.lbrows', null, ...rows), h('div.row.lfoot', null, h('span.spacer'), ok));
     body.append(moreBelow(body));
     backdrop.replaceChildren(h('div.modal.launch.batch', null,
-      h('div.mhead', null, icon('launch', { size: 24 }), h('h2', { text: `${items.length} launches` }), h('span.spacer'), h('span.mtag', { text: 'Launch day' })),
+      h('div.mhead', null, companyMark(s), h('h2', { text: `${items.length} launches` }), h('span.spacer'), h('span.mtag', { text: 'Launch day' })),
       body,
       dock));
     backdrop.style.display = '';

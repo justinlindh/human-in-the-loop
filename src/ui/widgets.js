@@ -91,6 +91,12 @@ function upgradePending() {
 
 // The small face for how someone is, named for a screen reader and a long press.
 // `worn` is someone low on energy whose mood has not turned yet: the flat face, never the smile.
+// The company's mark: its initial on the color picked at founding.
+export function companyMark(state) {
+  const name = String(state?.companyName ?? '').trim();
+  return h('span.comark', { style: { background: state?.founding?.logoColor ?? state?.logoColor ?? '' }, text: ([...name][0] ?? '?').toUpperCase(), 'aria-label': name || 'Your company', role: 'img' });
+}
+
 export function moodFace(mood, size = 22, says = null) {
   const id = mood === 'worn' ? 'coasting' : MOOD_INFO[mood] ? mood : 'ok';
   const name = says ?? (mood === 'worn' ? 'Worn out' : MOOD_INFO[id].name);
