@@ -105,6 +105,17 @@ async function mainBaseline({ seeds, bots, startEra, startMode, jobs }) {
   }
 }
 
+// Places in the machine's game pool for up to `want` games at once, waiting in line for them. Loaded here and
+// not on GitHub, whose shards run this file in older trees that lack the pool.
+async function takePlaces(want) {
+  if (process.env.GITHUB_ACTIONS) return { games: want, release() {} };
+  const { takeGames } = await import('./tools/game-pool.mjs');
+  try { return await takeGames(want); } catch (e) {
+    console.error(`balance: ${e.message}`);
+    process.exit(e.code === 'GAME_WAIT' ? 75 : 1);
+  }
+}
+
 async function main() {
   const { trackRun } = await import('./lib/timing.js');
   const { compare, markdown } = await import('./events/pair-report.js');
@@ -157,22 +168,27 @@ async function main() {
       const got = Object.assign({}, ...parts.map((p) => p[name]));
       all[name] = seedsOf(name).map((seed) => got[seed] ?? fail(`--parts has no run for ${name} seed ${seed}`));
     }
-  } else if (jobs === 1) {
-    for (const name of bots) all[name] = runSeeds(name, seedsOf(name), startEra, startMode);
   } else {
-    const queue = [...bots];
-    const worker = async () => {
-      while (queue.length) {
-        const name = queue.shift();
-        all[name] = await new Promise((resolve, reject) => {
-          const w = new Worker(new URL(import.meta.url), { workerData: { name, seeds: seedsOf(name), startEra, startMode, sets } });
-          w.once('message', resolve);
-          w.once('error', reject);
-          w.once('exit', (code) => { if (code) reject(new Error(`worker ${name} exited with ${code}`)); });
-        });
-      }
-    };
-    await Promise.all(Array.from({ length: Math.min(jobs, bots.length) }, worker));
+    // After mainBaseline(), whose own run takes its places while this one holds none.
+    const places = await takePlaces(Math.min(jobs, bots.length));
+    if (jobs === 1) {
+      for (const name of bots) all[name] = runSeeds(name, seedsOf(name), startEra, startMode);
+    } else {
+      const queue = [...bots];
+      const worker = async () => {
+        while (queue.length) {
+          const name = queue.shift();
+          all[name] = await new Promise((resolve, reject) => {
+            const w = new Worker(new URL(import.meta.url), { workerData: { name, seeds: seedsOf(name), startEra, startMode, sets } });
+            w.once('message', resolve);
+            w.once('error', reject);
+            w.once('exit', (code) => { if (code) reject(new Error(`worker ${name} exited with ${code}`)); });
+          });
+        }
+      };
+      await Promise.all(Array.from({ length: places.games }, worker));
+    }
+    places.release();
   }
   if (shardArg) {
     writeFileSync(arg('part-out', null), JSON.stringify(Object.fromEntries(bots.map((name) => [name, Object.fromEntries(seedsOf(name).map((seed, i) => [seed, all[name][i]]))]))));
