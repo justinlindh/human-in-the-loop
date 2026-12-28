@@ -1961,6 +1961,8 @@ export function createMoments({ office, recs, walkTo, emote, getProps, note = ()
     if (pm.phase === 'gather') {
       if (pm.people.every((r) => !r.path.length) || pm.t > 12) {
         pm.phase = 'lift'; pm.t = 0;
+        // Whoever is still on the way walks the rest as part of the lift, not along their old path.
+        for (const r of pm.people) r.path = [];
         pm.liftFrom = pm.people.map((r) => ({ x: r.pos.x, z: r.pos.z }));
         // Each steps onto their grip over at least LIFT_STEP_S, and slowly enough that the step's top
         // speed (1.5 times its average, since it eases in and out) is their walking speed.
