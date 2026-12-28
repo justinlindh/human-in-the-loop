@@ -204,6 +204,30 @@ it('limits the conversations waiting to start, not the replies of those it admit
   expect(p.pending.filter(e => !e.replyTo)).toHaveLength(B.yakPendingLimit - 1);
 });
 
+it('starts a waiting rare conversation before the others, in the same turn an ordinary one would take', () => {
+  B.attention.yakGap = yakGap;
+  const p = createYakPacer(); p.enqueue([msg('a')]); p.step(0, true);
+  p.enqueue([msg('b'), ...thread('r', 1, { rare: true }), msg('win', { channel: 'wins' })]);
+  expect(shownAt(p)).toEqual({ win: readingGap, r: B.attention.yakGap, 'r.1': B.attention.yakGap + readingGap });
+});
+
+it('keeps a rare line waiting longer than an ordinary one, whatever the game speed', () => {
+  const p = createYakPacer(); p.enqueue([msg('reading')]); p.step(0, true);
+  p.enqueue([msg('b'), msg('r', { rare: true })], { gameTime: 0 });
+  // Past both limits on an ordinary line, held by menus or a long conversation.
+  const wait = Math.max(B.yakMaxWaitSeconds, B.yakMaxWaitGameSeconds) + 1;
+  expect(p.step(wait, true, { gameTime: 4 * wait }).map(e => e.id)).toEqual(['r']);
+  p.enqueue([msg('late', { rare: true })], { gameTime: 4 * wait });
+  p.step(B.yakMemorySeconds + 1, true);
+  expect(p.queued).toBe(0);
+});
+
+it('admits a rare conversation when the waiting limit is reached', () => {
+  const p = createYakPacer();
+  p.enqueue([...Array.from({ length: B.yakPendingLimit }, (_, i) => msg(`t${i}`)), msg('r', { rare: true })]);
+  expect(p.step(0, true).map(e => e.id)).toEqual(['r']);
+});
+
 it('paces Yak chats through the Yak pacer, as the game does', () => {
   const frame = 0.1;
   const { metrics, timeline } = simulatePacing({ seed: 3, minutes: 12, frame });
