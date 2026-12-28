@@ -43,7 +43,7 @@ export function weeksLeft(j, pace) {
 export function soonest(projects, paces) {
   let best = null;
   for (const j of projects) {
-    const left = KINDS.has(j.kind) ? weeksLeft(j, paces.get(j.id)?.pace) : null;
+    const left = SOLD.has(j.kind) ? weeksLeft(j, paces.get(j.id)?.pace) : null;
     if (left != null && (!best || left < best.weeks)) best = { project: j, weeks: left };
   }
   return best;
