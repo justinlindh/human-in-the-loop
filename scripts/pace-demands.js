@@ -37,7 +37,10 @@ export function template(text, names) {
 }
 
 export function readLog(file) {
-  return readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const rows = readFileSync(file, 'utf8').split('\n');
+  // A run that was stopped can leave its last line half written; a bad line anywhere else is an error.
+  if (!rows.at(-1).endsWith('}')) rows.pop();
+  return rows.filter(Boolean).map((l) => JSON.parse(l));
 }
 
 // One run's occurrences: what showed, when, for how long, what it was about and the company around it.
