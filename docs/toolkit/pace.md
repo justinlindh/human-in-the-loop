@@ -2,7 +2,7 @@
 tool: `node scripts/pace.js ...`
 section: sim
 who: sim, integrator, reviewer, ui
-covers: scripts/pace.js scripts/pace-browser.js scripts/pace-browser.test.mjs scripts/pace-demands.js
+covers: scripts/pace.js scripts/pace-browser.js scripts/pace-browser.test.mjs scripts/pace-demands.js scripts/pace-demands.test.mjs
 ---
 The default mode plays the real sim through a presentation model with a simulated player. Its elapsed time and presentation counts are estimates. `--browser` instead observes the real browser UI on an unaccelerated wall clock, through the shared Chromium launcher and render lock used by `drive.mjs`.
 
@@ -51,7 +51,10 @@ The decision policy uses the existing bot's `botDecide`: after reading a visible
 ```bash
 node scripts/pace-demands.js <log.jsonl>... [--top 40]   # tables: by kind, what asks, what passes, by employees and products, afterwards
 node scripts/pace-demands.js --timeline <log.jsonl>      # everything that asked, minute by minute
+node scripts/pace-demands.test.mjs                       # the counting, on hand-written logs
 ```
+
+`--demands` and `--sessions` need `--browser`. The per-player tables read the player and start from each log's folder name, `<player>-<era>-s<seed>`.
 
 A surface gone under 20 s and back counts once; a person's mark under one mood counts once a minute; a shared needs row counts as one row growing. The player's own panels are left out, and notices answering its own presses are `confirmation`. A simulated player never presses "Leave it", never looks away, and answers from its bot's rules.
 

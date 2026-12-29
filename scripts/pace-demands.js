@@ -40,8 +40,9 @@ export function template(text, names) {
 export function readLog(file) {
   const rows = readFileSync(file, 'utf8').split('\n');
   // A run that was stopped can leave its last line half written; a bad line anywhere else is an error.
-  if (!rows.at(-1).endsWith('}')) rows.pop();
-  return rows.filter(Boolean).map((l) => JSON.parse(l));
+  const last = rows.pop(), out = rows.filter(Boolean).map((l) => JSON.parse(l));
+  if (last) try { out.push(JSON.parse(last)); } catch { /* cut off */ }
+  return out;
 }
 
 // One run's occurrences: what showed, when, for how long, what it was about and the company around it.

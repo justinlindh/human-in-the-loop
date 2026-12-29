@@ -842,6 +842,7 @@ if (isMain) {
     const { runBrowserPacing } = await import('./pace-browser.js');
     await runBrowserPacing(a);
   } else {
+  if (a.demands || a.sessions) throw new Error('pace: --demands and --sessions need --browser');
   const num = (k) => (a[k] === undefined || a[k] === true ? null : Number(a[k]));
   const players = a.player === 'both' ? ['batch', 'eager'] : [typeof a.player === 'string' ? a.player : 'batch'];
   const runs = players.map((player) => simulatePacing({
