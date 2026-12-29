@@ -85,6 +85,26 @@ describe('launch cards', () => {
     expect(heading(layer)).toBe(`${p1.name} launched!`);
   });
 
+  it('asks too when the only people left of the team are on leave', () => {
+    const { s, products: [p1] } = boxedShelf(1);
+    Object.assign(p1, { boxed: undefined, angle: null });
+    const team = s.staff.slice(0, 2);
+    for (const x of team) x.assignment = { type: 'project', targetId: 'j0' };
+    const openModal = vi.fn(() => vi.fn());
+    const { layer, p, ctx } = setup({ getState: () => s, openModal });
+    // The card's team is whoever was seen building it.
+    p.update({ ...s, projects: [{ id: 'j0', productId: p1.id, kind: 'new' }] });
+    for (const x of team) x.assignment = { type: 'sabbatical', targetId: null };
+    s.week++;
+    p.queueLaunch(p1.id);
+    p.update(s);
+    const start = [...layer.querySelectorAll('.lnext .btn')].find((b) => b.textContent.includes('Start v2'));
+    expect(start.textContent).not.toContain('same team');
+    start.click();
+    expect(ctx.act).not.toHaveBeenCalled();
+    expect(openModal).toHaveBeenCalled();
+  });
+
   it('offers another product on a boxed card only once the first batch is ordered', () => {
     const { s, products: [box] } = boxedShelf(1);
     const { layer, p } = setup({ getState: () => s });
