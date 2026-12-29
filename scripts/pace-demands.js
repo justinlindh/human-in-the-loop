@@ -46,7 +46,10 @@ export function occurrences(lines) {
   const names = [...new Set(weeks.flatMap((w) => Object.values(w.names ?? {})))]
     .flatMap((n) => [n, String(n).split(' ')[0]]).filter((n) => n && n.length > 2).sort((a, b) => b.length - a.length);
   const out = [], last = new Map(), lineOf = new Map();
+  // A line written from a game event carries no company figures: the latest week's stand for it.
+  let company;
   for (const l of lines) {
+    if (l.type === 'week') company = l.company;
     if (l.type !== 'seen') continue;
     // A chat or news line is redrawn as a new element, so its words are its identity.
     const key = l.kind === 'yak' || l.kind === 'toast' ? `${l.kind}:${l.text}`
@@ -65,7 +68,7 @@ export function occurrences(lines) {
     // The incident card's words name the product and the cause, and it is one thing however it reads.
     const group = l.kind === 'panel' && /is down/i.test(words) ? 'incident card' : words;
     const o = { kind, group, line: group ? `${kind}: ${group}` : kind, how: HOW[kind] ?? 'passes', who: l.who ?? null,
-      t: l.at, week: l.week, goneAt: null, pops: 0, company: l.company, text: l.text };
+      t: l.at, week: l.week, goneAt: null, pops: 0, company: l.company ?? company, text: l.text };
     out.push(o);
     last.set(key, o);
     lineOf.set(l.sequence, o.line);
