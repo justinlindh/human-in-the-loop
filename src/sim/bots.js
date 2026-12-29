@@ -40,6 +40,7 @@ import { companyChoices, costlyChoices } from './sizes.js';
 import { careerPaths } from './progression.js';
 import { AUDIENCES, bestAudience } from './audience.js';
 import { paceOn, attentionSizes, categoryPrice } from './pace.js';
+import { trainPeople } from './bots-training.js';
 
 // Where the events of the bots' own dispatches go while botTurn or botDecide runs (null: dropped).
 let sink = null;
@@ -721,7 +722,8 @@ function answerMail(name, s) {
   }
 }
 
-export function botTurn(name, s, { onEvents = null, ...options } = {}) {
+// options.training: how much it trains its people, 'none' | 'little' | 'lot' (bots-training.js).
+export function botTurn(name, s, { onEvents = null, training = 'none', ...options } = {}) {
   const prev = sink;
   sink = onEvents;
   try {
@@ -738,6 +740,7 @@ export function botTurn(name, s, { onEvents = null, ...options } = {}) {
     answerPrompts(name, s);
     answerMail(name, s);
     for (const a of BOTS[name](s, options)) dispatch(s, a);
+    trainPeople(s, training, dispatch);
     // Every bot but the reckless one verifies its gold masters once the policy opens.
     if (name !== 'recklessHumans' && !s.policies.verify_masters && isUnlocked(s, 'policy.verify_masters')) dispatch(s, { type: 'setPolicy', id: 'verify_masters', on: true });
     for (const p of liveProducts(s).filter((p) => p.boxed)) {
@@ -757,7 +760,7 @@ export function botTurn(name, s, { onEvents = null, ...options } = {}) {
 // stage was reached; exited is true for a retirement (IPO or acquisition).
 // onWeek(state, tickEvents) after each tick; onEvents(events, action) for every dispatch; setup(state) once at the start;
 // stopWhen(state) after each week ends the run early once it returns true;
-// founding: { founders, funding } passed to createGame; options: passed to the bot, such as follower's heedHireWarning.
+// founding: { founders, funding } passed to createGame; options: passed to the bot, such as follower's heedHireWarning, or training.
 export function runBot(name, seed, maxWeeks = null, { onWeek, onEvents = null, setup, founding = {}, stopWhen = null, options = {} } = {}) {
   const s = createGame({ seed, companyName: `Bot ${name}`, ...founding });
   maxWeeks ??= B.runWeeks + earlyWeeks(s);

@@ -50,5 +50,15 @@ export const UNLOCKS = [
   },
 ];
 
+// These open at once, outside the spacing, and never as a card, so nothing else in the game waits for them. They are
+// apart from UNLOCKS because everything there has its own note on the screen, and these don't.
+export const ASIDE_UNLOCKS = [
+  {
+    key: 'learning', name: 'Learning at work', get reason() { return `Opens at ${B.bigTraining.opensAt} people`; },
+    explainer: 'The company can set time aside for everybody to get better at what they do all day. It costs work every week, and nothing says you have to.',
+    when: (s) => B.bigTraining.enabled && s.staff.length >= B.bigTraining.opensAt,
+  },
+];
+
 export const UNLOCK_KEYS = UNLOCKS.map((u) => u.key);
-export const UNLOCKS_BY_KEY = Object.fromEntries(UNLOCKS.map((u) => [u.key, u]));
+export const UNLOCKS_BY_KEY = Object.fromEntries([...UNLOCKS, ...ASIDE_UNLOCKS].map((u) => [u.key, u]));

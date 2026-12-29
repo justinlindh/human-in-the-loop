@@ -8,6 +8,8 @@ import { trainReason, workshopDue } from './training.js';
 import { compare, meters, openJobs } from './jobs.js';
 import { today } from './causes.js';
 import { projectRates, weeksToShip } from './work.js';
+import { bigTrainingOn } from './learning.js';
+import { conferenceReason } from './conference.js';
 import { TRAINING } from '../data/training.js';
 
 // A copy of the company to play one person's coming weeks in, and that person in it.
@@ -78,20 +80,23 @@ const about = (j, stops) => ({ id: j.id, name: j.name, stops });
 
 // What suffers between two readings of the meters, each line with the project it is about, or null. A project's crew
 // is only listed when the project would stop.
-const suffers = (state, before, after) => Object.entries(compare(before, after).worse).map(([key, line]) => {
+export const suffers = (state, before, after) => Object.entries(compare(before, after).worse).map(([key, line]) => {
   const [kind, id] = key.split(':');
   const j = (kind === 'crew' || kind === 'project') && state.projects.find((x) => x.id === id);
   return { ...line, project: j ? about(j, kind === 'crew') : null };
 });
 
-// What suffers while someone is away: the cover that drops, and each project's weeks with them gone and then back at
-// `job`. A project that nobody finishes shows its crew instead.
-function waits(state, staffId, { startsIn, weeksAway }, job) {
-  const { s: gone, p } = rehearsal(state, staffId);
-  p.training = null;
-  goAway(gone, p, { weeks: weeksAway });
-  const { s: back, p: returned } = rehearsal(state, staffId);
-  returned.assignment = job;
+// What suffers while these people are away: the cover that drops, and each project's weeks with them gone and then back
+// at `job`, or at the jobs they have. A project that nobody finishes shows its crew instead.
+export function waits(state, staffIds, { startsIn, weeksAway }, job = null) {
+  if (!staffIds.length) return [];
+  const { s: gone } = rehearsal(state, null);
+  const { s: back } = rehearsal(state, null);
+  for (const p of gone.staff.filter((x) => staffIds.includes(x.id))) {
+    p.training = null;
+    goAway(gone, p, { weeks: weeksAway });
+  }
+  if (job) for (const p of back.staff.filter((x) => staffIds.includes(x.id))) p.assignment = job;
   const before = meters(state), after = meters(gone);
   const worse = suffers(state, before, after).filter((c) => !c.project);
   const [now, without, later] = [state, gone, back].map(projectRates);
@@ -107,14 +112,14 @@ function waits(state, staffId, { startsIn, weeksAway }, job) {
 }
 
 // Time away of any kind, played until they are back. leave: as goAway takes it. Behind a workshop it starts after the
-// week that follows the landing.
-function timeAway(state, now, kind, label, action, leave, cash = 0) {
+// week that follows the landing. lift: the Meaning it gives on top of the time away.
+function timeAway(state, now, kind, label, action, leave, cash = 0, lift = 0) {
   const { s, p } = rehearsal(state, now.id);
   goAway(s, p, leave);
   const cost = { cash, weeksAway: leave.weeks, startsIn: p.training ? Math.max(1, p.training.landsWeek - state.week) + 1 : 0 };
   for (let n = 0; n < cost.startsIn + cost.weeksAway; n++) playWeek(s, p);
-  const change = [points('Energy', 100 - (now.strain ?? 0), 100 - p.strain), points('Meaning', now.meaning, p.meaning)];
-  return { kind, action, label, change: change.filter((c, i) => i === 0 || moved(c)), worse: waits(state, now.id, cost, p.assignment), cost };
+  const change = [points('Energy', 100 - (now.strain ?? 0), 100 - p.strain), points('Meaning', now.meaning, Math.min(100, p.meaning + lift))];
+  return { kind, action, label, change: change.filter((c, i) => i === 0 || moved(c)), worse: waits(state, [now.id], cost, p.assignment), cost };
 }
 
 // The open job that leaves them the most energy each week, when it saves enough to be worth a move.
@@ -145,12 +150,15 @@ export function restOptions(state, staffId) {
   if (!p || p.mood === 'away' || state.gameOver) return [];
   const booked = !!state.flags.leaveBooked?.[p.id];
   const sabbatical = { type: 'sabbatical', targetId: null };
-  const { course } = TRAINING;
+  const { course, conference } = TRAINING;
   const out = [];
   if (!booked) out.push(timeAway(state, p, 'off', 'Time off', { type: 'timeOff', staffId }, { weeks: B.timeOffWeeks }));
   const job = lighterJob(state, p);
   if (job) out.push(job);
-  if (!trainReason(state, staffId, 'course')) {
+  if (bigTrainingOn()) {
+    const { weeks, cost, meaning: [least, most] } = B.bigTraining.conference;
+    if (!conferenceReason(state, staffId)) out.push(timeAway(state, p, 'conference', conference.name, { type: 'conference', staffId }, { weeks }, cost, (least + most) / 2));
+  } else if (!trainReason(state, staffId, 'course')) {
     out.push(timeAway(state, p, 'course', course.name, { type: 'train', staffId, program: 'course' }, { weeks: course.awayWeeks }, course.cost));
   }
   if (!booked && out.length < B.rest.shown && !validateAssignment(state, p, sabbatical)) {

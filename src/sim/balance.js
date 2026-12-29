@@ -67,6 +67,29 @@ export const B = {
     breakthrough: 0.08, breakthroughGapWeeks: 52, breakthroughSure: 15, breakthroughTrait: 0.5, breakthroughSkill: 8,
     idea: { conference: 0.15, course: 0.1 }, ideaGapWeeks: 26, ideaFit: 1.2,
   },
+  // Big trainings, learning at work and the conference that gives only Meaning. Off, the three programs above apply.
+  bigTraining: {
+    enabled: false,
+    // From how many people it opens. A new set of `offers` trainings every offerWeeks. One in `oneIn` people can go,
+    // and the same person again after againWeeks at home.
+    opensAt: 5, offers: 3, offerWeeks: 26, oneIn: 3, againWeeks: 52,
+    // people: the most who can go. cost: for each. skill, meaning: the least and most each gains. worthFrom: offered
+    // when somebody could gain this many points. idea: how likely each brings a product idea; groupIdea: once for all of
+    // them, as is brand. breakthrough: one for sure. fromStaff: offered from this many people, one such training at a time.
+    trainings: {
+      shipping_school: { people: 4, weeks: 6, cost: 10000, skill: [8, 12], worthFrom: 5, idea: 0.1 },
+      design_school: { people: 4, weeks: 6, cost: 10000, skill: [8, 12], worthFrom: 5, idea: 0.1 },
+      reliability_camp: { people: 4, weeks: 6, cost: 10000, skill: [8, 12], worthFrom: 5, idea: 0.1 },
+      idea_lab: { people: 4, weeks: 6, cost: 10000, skill: [8, 12], worthFrom: 5, idea: 0.1 },
+      masterclass: { fromStaff: 10, people: 1, weeks: 10, cost: 30000, skill: [8, 12], worthFrom: 5, idea: 0.1, breakthrough: true },
+      grand_tour: { fromStaff: 10, people: 4, weeks: 4, cost: 12000, skill: [3, 5], worthFrom: 3, meaning: [10, 16], brand: 2, groupIdea: 0.5 },
+    },
+    // time: the share of everybody's work that a level takes. The level can change every learningGapWeeks.
+    learning: { none: { time: 0, skillAYear: 0 }, little: { time: 0.02, skillAYear: 1 }, regular: { time: 0.05, skillAYear: 2 }, lot: { time: 0.1, skillAYear: 3 } },
+    learningGapWeeks: 13,
+    // For somebody under `below` Meaning, once in gapWeeks.
+    conference: { cost: 8000, weeks: 1, meaning: [7, 13], below: 50, gapWeeks: 26 },
+  },
   xpPerLevel: 60, xpPerWeekWorking: 8, promoteMidLevel: 5, promoteSeniorLevel: 10, maxLevel: 20,
   juniorXpAutomationPenalty: 0.7, mentorXpMult: 2.2,
   // A person's level: the work they get done is 1 at level `par`, and `perLevel` more for each level above it.
