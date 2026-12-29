@@ -2,6 +2,7 @@
 // crises = unrecoverable outages plus bridge loans taken. Prints an era-by-era table after the main one.
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { runBot, BOTS } from '../src/sim/bots.js';
+import { TRAINING_STYLES } from '../src/sim/bots-training.js';
 import { B } from '../src/sim/balance.js';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -32,10 +33,10 @@ function applySets(sets) {
 }
 
 // One bot over the seeds; only what the tables and the JSON need, so it can cross a thread.
-function runSeeds(name, seeds, startEra, startMode) {
+function runSeeds(name, seeds, startEra, startMode, training) {
   const out = [];
   for (const seed of seeds) {
-    const r = runBot(name, seed, undefined, { founding: { startEra, startMode } });
+    const r = runBot(name, seed, undefined, { founding: { startEra, startMode }, options: { training } });
     const mult = r.state.founding?.eraScoreMult ?? 1;
     out.push({
       exited: r.exited, won: r.won, reason: r.reason, weeks: r.weeks, score: r.score, raw: r.score / (mult || 1),
@@ -52,7 +53,7 @@ function runSeeds(name, seeds, startEra, startMode) {
 
 if (!isMainThread) {
   applySets(workerData.sets);
-  parentPort.postMessage(runSeeds(workerData.name, workerData.seeds, workerData.startEra, workerData.startMode));
+  parentPort.postMessage(runSeeds(workerData.name, workerData.seeds, workerData.startEra, workerData.startMode, workerData.training));
 } else {
   await guardCrash('balance');
   await main();
@@ -86,7 +87,7 @@ async function mainBaseline({ seeds, bots, startEra, startMode, jobs }) {
     const { done } = wt.spawn(process.execPath, ['scripts/balance.js', '--seeds', String(seeds), '--bots', bots.join(','),
       '--start-era', startEra, '--start-mode', startMode, '--jobs', String(jobs), '--json', out], { stdio: ['ignore', 'ignore', 'inherit'] });
     const code = await done;
-    if (code !== 0) throw new Error(`origin/main's balance.js exited ${code}`);
+    if (code !== 0) throw Object.assign(new Error(`origin/main's balance.js exited ${code}`), { code: code === 75 ? 'GAME_WAIT' : undefined });
     const result = JSON.parse(readFileSync(out, 'utf8'));
     if (useCache) {
       mkdirSync(dir, { recursive: true });
@@ -105,6 +106,17 @@ async function mainBaseline({ seeds, bots, startEra, startMode, jobs }) {
   }
 }
 
+// Places in the machine's game pool for up to `want` games at once, waiting in line for them. Not loaded on
+// GitHub (unless HITL_GAME_POOL=on), whose shards run this file in older trees that lack the pool.
+async function takePlaces(want) {
+  if (process.env.GITHUB_ACTIONS && process.env.HITL_GAME_POOL !== 'on') return { games: want, release() {} };
+  const { takeGames } = await import('./tools/game-pool.mjs');
+  try { return await takeGames(want); } catch (e) {
+    console.error(`balance: ${e.message}`);
+    process.exit(e.code === 'GAME_WAIT' ? 75 : 1);
+  }
+}
+
 async function main() {
   const { trackRun } = await import('./lib/timing.js');
   const { compare, markdown } = await import('./events/pair-report.js');
@@ -115,6 +127,8 @@ async function main() {
   const bots = arg('bots', Object.keys(BOTS).join(',')).split(',');
   const startEra = arg('start-era', 'classic');
   const startMode = arg('start-mode', 'garage');
+  // How much every bot trains its people.
+  const training = arg('training', 'none');
   const json = arg('json', null);
   const baseline = arg('baseline', null);
   const jobs = Number(arg('jobs', DEFAULT_JOBS));
@@ -130,10 +144,15 @@ async function main() {
   if (!['garage', 'takeover'].includes(startMode)) fail('unknown starting mode');
   if (startMode === 'takeover' && !Object.hasOwn(B.takeover.scoreMult, startEra)) fail('takeover requires ChatGBT or Agents');
   if (bots.some((bot) => !Object.hasOwn(BOTS, bot))) fail('unknown bot');
+  if (!Object.hasOwn(TRAINING_STYLES, training)) fail(`--training wants ${Object.keys(TRAINING_STYLES).join(', ')}`);
   try { applySets(sets); } catch (e) { fail(e.message); }
   let base;
   if (baseline === 'main') {
-    try { base = await mainBaseline({ seeds, bots, startEra, startMode, jobs }); } catch (e) { fail(`baseline main: ${e.message}`); }
+    try { base = await mainBaseline({ seeds, bots, startEra, startMode, jobs }); } catch (e) {
+      // Main's own run has already said that it got no place in the game pool.
+      if (e.code === 'GAME_WAIT') process.exit(75);
+      fail(`baseline main: ${e.message}`);
+    }
   } else if (baseline) {
     try { base = JSON.parse(readFileSync(baseline, 'utf8')); } catch { fail('cannot read baseline JSON'); }
     if (!base?.runs || typeof base.runs !== 'object') fail('baseline must contain runs');
@@ -157,22 +176,27 @@ async function main() {
       const got = Object.assign({}, ...parts.map((p) => p[name]));
       all[name] = seedsOf(name).map((seed) => got[seed] ?? fail(`--parts has no run for ${name} seed ${seed}`));
     }
-  } else if (jobs === 1) {
-    for (const name of bots) all[name] = runSeeds(name, seedsOf(name), startEra, startMode);
   } else {
-    const queue = [...bots];
-    const worker = async () => {
-      while (queue.length) {
-        const name = queue.shift();
-        all[name] = await new Promise((resolve, reject) => {
-          const w = new Worker(new URL(import.meta.url), { workerData: { name, seeds: seedsOf(name), startEra, startMode, sets } });
-          w.once('message', resolve);
-          w.once('error', reject);
-          w.once('exit', (code) => { if (code) reject(new Error(`worker ${name} exited with ${code}`)); });
-        });
-      }
-    };
-    await Promise.all(Array.from({ length: Math.min(jobs, bots.length) }, worker));
+    // After mainBaseline(), whose own run takes its places while this one holds none.
+    const places = await takePlaces(Math.min(jobs, bots.length));
+    if (jobs === 1) {
+      for (const name of bots) all[name] = runSeeds(name, seedsOf(name), startEra, startMode, training);
+    } else {
+      const queue = [...bots];
+      const worker = async () => {
+        while (queue.length) {
+          const name = queue.shift();
+          all[name] = await new Promise((resolve, reject) => {
+            const w = new Worker(new URL(import.meta.url), { workerData: { name, seeds: seedsOf(name), startEra, startMode, training, sets } });
+            w.once('message', resolve);
+            w.once('error', reject);
+            w.once('exit', (code) => { if (code) reject(new Error(`worker ${name} exited with ${code}`)); });
+          });
+        }
+      };
+      await Promise.all(Array.from({ length: places.games }, worker));
+    }
+    places.release();
   }
   if (shardArg) {
     writeFileSync(arg('part-out', null), JSON.stringify(Object.fromEntries(bots.map((name) => [name, Object.fromEntries(seedsOf(name).map((seed, i) => [seed, all[name][i]]))]))));
@@ -209,7 +233,7 @@ async function main() {
       crises: median(results.map((r) => r.crises)),
     });
   }
-  console.log(`seeds per bot: ${seeds}, start: ${startEra}/${startMode}, through the career checkpoint${sets.length ? `, set ${sets.map(([p, v]) => `${p}=${v}`).join(' ')}` : ''}`);
+  console.log(`seeds per bot: ${seeds}, start: ${startEra}/${startMode}, through the career checkpoint${training === 'none' ? '' : `, training ${training}`}${sets.length ? `, set ${sets.map(([p, v]) => `${p}=${v}`).join(' ')}` : ''}`);
   console.table(rows);
   const pooled = bots.flatMap((name) => all[name]);
   const mean = (xs) => xs.reduce((a, x) => a + x, 0) / xs.length;
@@ -229,7 +253,7 @@ async function main() {
     }
   }
   console.table(eraRows);
-  if (json) writeFileSync(json, JSON.stringify({ startEra, startMode, seeds, bots, runs }, null, 2));
+  if (json) writeFileSync(json, JSON.stringify({ startEra, startMode, training, seeds, bots, runs }, null, 2));
   if (base) {
     const paired = compare(base.runs, runs);
     if (paired.onlyA.length || paired.onlyB.length) fail('baseline and run seed sets differ');

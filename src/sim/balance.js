@@ -38,6 +38,8 @@ export const B = {
     bannerCosts: [3000, 6000, 12000], bannerAcquisition: [0.05, 0.1, 0.15],
     launchReward: { cash: 5000, brand: 1 }, survivorReward: { cash: 10000, brand: 2 },
     sockCost: 3000, sockHype: 5, sockWeight: 2, sockCooldown: 52, chatterEvery: 13,
+    // What a 1990 company pays into its pension fund each week of the bust, in weekly payrolls at the warning (B.pace).
+    pensionPayrolls: 2.5,
   },
   momentTalkRadius: 4,
   momentTalkLines: 2,
@@ -64,6 +66,35 @@ export const B = {
     rolls: [1, 2, 4, 2, 1], meaning: { conference: [7, 13] },
     breakthrough: 0.08, breakthroughGapWeeks: 52, breakthroughSure: 15, breakthroughTrait: 0.5, breakthroughSkill: 8,
     idea: { conference: 0.15, course: 0.1 }, ideaGapWeeks: 26, ideaFit: 1.2,
+  },
+  // Big trainings, learning at work and the conference that gives only Meaning. Off, the three programs above apply.
+  bigTraining: {
+    enabled: false,
+    // From how many people it opens. A new set of `offers` trainings every offerWeeks. One in `oneIn` people can go,
+    // and the same person again after againWeeks at home.
+    opensAt: 5, offers: 3, offerWeeks: 26, oneIn: 3, againWeeks: 52,
+    // people: the most who can go. cost: for each. skill, meaning: the least and most each gains. worthFrom: offered
+    // when somebody could gain this many points. idea: how likely each brings a product idea; groupIdea: once for all of
+    // them, as is brand. breakthrough: one for sure. fromStaff: offered from this many people, one such training at a time.
+    trainings: {
+      shipping_school: { people: 4, weeks: 6, cost: 10000, skill: [10, 14], worthFrom: 5, idea: 0.1 },
+      design_school: { people: 4, weeks: 6, cost: 10000, skill: [10, 14], worthFrom: 5, idea: 0.1 },
+      reliability_camp: { people: 4, weeks: 6, cost: 10000, skill: [10, 14], worthFrom: 5, idea: 0.1 },
+      idea_lab: { people: 4, weeks: 6, cost: 10000, skill: [10, 14], worthFrom: 5, idea: 0.1 },
+      masterclass: { fromStaff: 10, people: 1, weeks: 10, cost: 30000, skill: [10, 14], worthFrom: 5, idea: 0.1, breakthrough: true },
+      grand_tour: { fromStaff: 10, people: 4, weeks: 4, cost: 12000, skill: [3, 5], worthFrom: 3, meaning: [10, 16], brand: 2, groupIdea: 0.5 },
+    },
+    // time: the share of everybody's work that a level takes. xpAYear: XP on top of what work gives. The level can
+    // change every learningGapWeeks.
+    learning: {
+      none: { time: 0, skillAYear: 0, xpAYear: 0 },
+      little: { time: 0.0125, skillAYear: 1, xpAYear: 60 },
+      regular: { time: 0.025, skillAYear: 2, xpAYear: 90 },
+      lot: { time: 0.0375, skillAYear: 3, xpAYear: 120 },
+    },
+    learningGapWeeks: 13,
+    // For somebody under `below` Meaning, once in gapWeeks.
+    conference: { cost: 8000, weeks: 1, meaning: [7, 13], below: 50, gapWeeks: 26 },
   },
   xpPerLevel: 60, xpPerWeekWorking: 8, promoteMidLevel: 5, promoteSeniorLevel: 10, maxLevel: 20,
   juniorXpAutomationPenalty: 0.7, mentorXpMult: 2.2,
@@ -195,8 +226,9 @@ export const B = {
   // before an unused policy is worth a word (and for how long), how long a new era is, and how rarely an urgent line is pushed unprompted.
   // NEEDS YOU warnings: runway at runwayWeeks or fewer, a live product under `health` health that holds at
   // least `revenueShare` of the company's revenue, and agents nobody checks whose chance of going wrong
-  // (rogueRisk over every function) is oversightRisk a week or more.
-  needsYou: { runwayWeeks: 8, health: 40, revenueShare: 0.1, oversightRisk: 0.002 },
+  // (rogueRisk over every function) is oversightRisk a week or more. The crew of a release (flags.releaseCrew) has
+  // crewBreatherWeeks before the tray says that they have nothing to do.
+  needsYou: { runwayWeeks: 8, health: 40, revenueShare: 0.1, oversightRisk: 0.002, crewBreatherWeeks: 3 },
   // Why a product is failing (#2248): a cause is named when it costs minShare or more of the product's steady
   // revenue, `shown` at most, and moves up only when moveUp times the one above it; `helpers` people at most. A
   // product feels old once it has lost staleLoss freshness since its last release. Thin upkeep on a boxed product
@@ -357,6 +389,48 @@ export const B = {
   leftBehind: { enabled: true, weeks: 26, shortWeeks: 12, several: 3, lineMemory: 8 },
   // The office fridge: its price, and its change to the extra strain of Crunch Mode (crunchStrain), as a fraction.
   fridge: { price: 1200, crunchStrain: -1 / 3 },
+  // The calmer pace of the whole game: the office does the chores and the player gets the choices that matter.
+  pace: {
+    enabled: false,
+    // Which rolled questions reach the player: those whose best and worst answer are `stakes` or more apart by
+    // sensibleValue, and those with a founder's call. `attention` replaces those values of B.attention
+    // and adds smallTurn: the seconds of play after the last small question until the next one goes ahead of the
+    // others. Bots stand in botSmallTurnWeeks for it.
+    stakes: 3,
+    attention: { gap: 105, botGapWeeks: 13, smallTurn: 900, botSmallTurnWeeks: 112 },
+    // The weeks that move a waiting question up the line (askRank). draw and dated: since the last new everyday question
+    // opened, for new ones and new dated ones. must and long: how long a new one that needs an answer has waited, in two
+    // steps, known: the same for a known one. renewal: for the suggestion to renew. A question that lapses goes after
+    // `lapse` weeks. spread: how far apart a draw per question puts the new everyday ones.
+    turns: { draw: 52, dated: 26, must: 26, long: 52, known: [52, 78], renewal: 13, lapse: 26, spread: 0.02 },
+    // What customers pay, as a share of the category's price, and what replaces a start's exitMrrMult, healthRecovery
+    // and B.y2k.onCallQuarter.
+    prices: 0.82, exitMrrMult: { classic: 0.98, chatgbt: 0.81, agents: 0.78, consolidation: 0.72 }, healthRecovery: 3, onCallQuarter: 3,
+    // The office's chores: at most awayShare of the company is away at once when it sends home the tired and then
+    // those under lowMeaning Meaning. The warning about short maintenance stays until it has been solved for
+    // solvedWeeks. Weak products too small for a row of their own set it off once there are weakCount of them and
+    // they are weakShare of all products. Under speaksUpBelow Meaning a founder can run out (founder_burnout) and
+    // somebody asks in Yak what the work is for (coasting_check): above lowMeaning, or they'd be home before they could.
+    // Switching Crunch Mode gets at most one line in Yak in crunchNoteWeeks.
+    chores: { awayShare: 0.25, lowMeaning: 45, speaksUpBelow: 48, solvedWeeks: 8, weakCount: 3, weakShare: 0.2, crunchNoteWeeks: 13 },
+    // What a product and each customer need in maintenance is multiplied by these. Covered maintenance takes
+    // `keepsFresh` off how fast products age.
+    upkeep: { product: 1, customer: 1, keepsFresh: 0.5 },
+    // Renewals. The office suggests one once a product has lost offerLost freshness since its last release, among those
+    // that lost listLost, at the earliest gapWeeks after the last one came out or was turned down. One suggestion names
+    // `round` products at most. gainWeeks: how far ahead the figure on the card looks.
+    // The second launch: for launchWeeks, fading, it multiplies the product's appeal by up to 1 + launchPull and the
+    // rate people join by up to 1 + launchJoin. It is full from a score of launchScore[1] and gone at launchScore[0],
+    // and gone for a product that holds launchShare of its market.
+    // The score: work at `sound` of the standard keeps it, and every renewal adds `fresh`. One that would lose askDrop
+    // or more gets extraWeeks more work, until each quality has `enough` of the work, and asks if that didn't help.
+    // warnFrom: the share of the work done from which a lower score shows.
+    renewal: {
+      offerLost: 4, listLost: 2, gapWeeks: 78, round: 3, gainWeeks: 104,
+      launchWeeks: 52, launchPull: 1, launchJoin: 2, launchScore: [4, 8], launchShare: 1 / 3,
+      sound: 0.9, fresh: 0.3, askDrop: 0.3, extraWeeks: 8, enough: 0.085, warnFrom: 0.5,
+    },
+  },
   // Pacing on the wall clock (#1639): one switch per part. false plays the game without that part.
   pacing: {
     askQueue: true, askExpiry: true, askRates: true, letterMail: true, quietEvents: true,

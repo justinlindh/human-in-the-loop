@@ -319,12 +319,15 @@ const TUCK_S = 0.16;
 // after the new office lands. fall: when it starts to come down; land: when it hits.
 export const MOVE = { fall: 1.98, land: 2.7, seconds: 5 };
 const LOW = 1.35;   // metres: the camera's height among the desks
+// How far from the desks' middle it may stop, nearest first, and how far that has to be from the nearest
+// head, best first: nearer, somebody's back fills the picture. Metres.
+const STOPS = [3.2, 3.5, 3.8, 4.1, 4.4, 4.7, 5], CLEAR_OF = [2.1, 1.7, 0];
 // focus is the busiest desks' middle, where it ends up; ok(pos) says whether the camera fits there,
-// and sees(pos) whether it can see past what stands there.
+// sees(pos) whether it can see past what stands there, and nearest(pos) how far the nearest head is.
 // The walls and the scenery toward the overhead view are down, so the camera comes in from that
 // side: worked out for the starting view, and mirrored for the other three. Only the front has a
 // street to fly along; from behind it comes in over the trees. Null when no way in is clear.
-export function moveShot({ hw, hd, gy, street, focus, yaw = PI / 4, ok = () => true, sees = ok, fly = () => true }) {
+export function moveShot({ hw, hd, gy, street, focus, yaw = PI / 4, ok = () => true, sees = ok, nearest = () => Infinity, fly = () => true }) {
   const mx = sin(yaw) < 0 ? -1 : 1, mz = cos(yaw) < 0 ? -1 : 1;
   const flip = (p) => [mx * p[0], p[1], mz * p[2]];
   const f = { x: mx * focus.x, z: mz * focus.z };
@@ -335,14 +338,14 @@ export function moveShot({ hw, hd, gy, street, focus, yaw = PI / 4, ok = () => t
   // on. It ends low, with nothing tall between it and the desks, or else high enough to look over.
   const line = (a) => (d, y) => [f.x + sin(a) * d, y, f.z + cos(a) * d];
   const outside = (a) => (hd + (plaza ? 4 : 2.4) - f.z) / cos(a);
-  const open = (a, y) => {
+  const open = (a, y, stop) => {
     const p = line(a), far = (hd - f.z) / cos(a);
     // Through the front, not round the side, where there may be a neighbour's roof.
     if (p(outside(a), y)[0] > hw + 0.5) return false;
-    return [3.2, (3.2 + far) / 2, far].every((d) => ok(flip(p(d, y)))) && (y > LOW || [2.7, 2.1, 1.5].every((d) => sees(flip(p(d, y)))));
+    return [stop, (stop + far) / 2, far].every((d) => ok(flip(p(d, y)))) && (y > LOW || [stop - 0.5, stop - 1.1, stop - 1.7].every((d) => sees(flip(p(d, y)))));
   };
   const look = [f.x, 0.75, f.z];
-  const way = (a, end) => { const at = line(a), out = outside(a); return [
+  const way = (a, end, d) => { const at = line(a), out = outside(a); return [
     OVERHEAD,
     ...(back ? [
       { t: 0.8, pos: [hw + 10, 9, hd + 12], look: [hw - 4, 1.5, hd], fov: 44 },
@@ -351,15 +354,18 @@ export function moveShot({ hw, hd, gy, street, focus, yaw = PI / 4, ok = () => t
     ] : [
       { t: 0.75, pos: [hw + 11, gy + (up ? 12 : 8), zs + 0.5], look: [hw - 4, gy + (up ? 4 : 1.5), zs - 3], fov: 42 },
       { t: 1.35, pos: [hw + 7, gy + 1.35, zs], look: [hw - 5, gy + (up ? 3.6 : 1.9), zs - 3.5], fov: 58 },
-      { t: 2.05, pos: [hw + 0.8, gy + 2, zs - 0.2], look: [hw - 6, up ? -1 : 1.4, hd - 1.5], fov: 58 },
+      { t: 2.05, pos: [hw + 0.8, gy + 2, zs - 0.2], look: [hw - 6, up ? -1.5 : 1.4, hd - 1.5], fov: 58 },
+      // Up at the office as it falls into the picture from above, and down with it to the desks.
+      { t: 2.32, pos: [hw + 0.8 + (at(out)[0] - hw - 0.8) * 0.34, up ? -3.1 : 1.7, zs - 0.2 + (at(out)[2] - zs + 0.2) * (plaza ? 0.52 : 0.34)], look: [f.x * 0.3, up ? 5 : 5.5, 1], fov: 62 },
     ]),
     { t: 2.85, pos: at(out + (back ? 1.5 : 0), back ? 3.3 : up ? 2.1 : 1.8), look, fov: 56 },
-    { t: 4.05, pos: at(3.2, end), look, fov: 50 },
+    { t: 4.05, pos: at(d, end), look, fov: 50 },
     { t: MOVE.seconds, overhead: true },
   ].map((k) => (k.overhead ? k : { ...k, pos: flip(k.pos), look: flip(k.look) })); };
-  for (const end of [LOW, 2.3]) for (const a of [0.5, 0.35, 0.65, 0.2, 0.8, 0.05, -0.15, -0.35, -0.5, 0.95]) {
-    if (!open(a, end)) continue;
-    const keys = way(a, end);
+  for (const room of CLEAR_OF) for (const end of [LOW, 2.3]) for (const a of [0.5, 0.35, 0.65, 0.2, 0.8, 0.05, -0.15, -0.35, -0.5, 0.95]) {
+    const d = STOPS.find((m) => nearest(flip(line(a)(m, end))) >= room);
+    if (!d || !open(a, end, d)) continue;
+    const keys = way(a, end, d);
     if (fly(keys, MOVE.land, MOVE.seconds)) return keys;
   }
   return null;

@@ -1,51 +1,78 @@
 import { describe, it, expect } from 'vitest';
-import { dealBeats } from './deals.js';
+import { createSalesBeats } from './deals.js';
 
-const state = { staff: [{ id: 's1', name: 'Dana Kim' }], products: [{ id: 'p1', name: 'Notes' }, { id: 'p2', name: 'Mail' }] };
-const deal = (o) => ({ type: 'deal', productId: 'p1', customer: 'Initech', customers: 4, mrr: 400, week: 9, sellerId: 's1', first: false, notable: false, ...o });
-const box = (o) => ({ type: 'deal', productId: 'p1', units: 100, revenue: 1000, week: 9, boxed: true, first: false, notable: false, ...o });
+// A company with $52K a month in revenue, so a deal matters from about $1,040 a month.
+const company = (over = {}) => ({
+  seed: 1, week: 9, founding: {},
+  staff: [{ id: 's1', name: 'Dana Kim' }, { id: 's2', name: 'Lee Park' }],
+  products: [{ id: 'p1', name: 'Notes', mrr: 52000 }, { id: 'p2', name: 'Mail', mrr: 0 }],
+  ...over,
+});
+const deal = (o) => ({ type: 'deal', productId: 'p1', customer: 'Initech', customers: 4, mrr: 400, week: 9, sellerId: 's1', first: false, ...o });
+const box = (o) => ({ type: 'deal', productId: 'p1', units: 100, revenue: 800, week: 9, boxed: true, first: false, ...o });
 
-describe('dealBeats', () => {
+describe('sales beats', () => {
   it('says nothing without deals', () => {
-    expect(dealBeats([{ type: 'launch' }], state)).toEqual({ toasts: [], quiet: [] });
+    expect(createSalesBeats()([{ type: 'launch' }], company())).toEqual({ line: null, wins: [] });
   });
 
-  it('writes one quiet line for a small week', () => {
-    const r = dealBeats([deal({ mrr: 200, customers: 2 })], state);
-    expect(r.toasts).toEqual([]);
-    expect(r.quiet).toEqual(['Sales: 2 new customers this week, +$200/mo.']);
+  it('keeps a small deal in #wins, a first sale included', () => {
+    const r = createSalesBeats()([deal({ mrr: 42, customers: 1, first: true })], company());
+    expect(r.line).toBe(null);
+    expect(r.wins).toEqual(['Sales: 1 new customer this week, +$42/mo.']);
   });
 
-  it('toasts a week the sim marks notable and folds the rest, using the week total when given', () => {
-    const r = dealBeats([deal({ mrr: 600, weekMrr: 1300 }), deal({ productId: 'p2', customer: 'Acme', mrr: 700, weekMrr: 1300, notable: true })], state);
-    expect(r.quiet).toEqual([]);
-    expect(r.toasts).toHaveLength(1);
-    expect(r.toasts[0].text).toMatch(/^Dana closed Acme on Mail: \+\$700\/mo, \+1 more \(\$1,300\/mo in all\)/);
-    expect(r.toasts[0].person.id).toBe('s1');
-    expect(r.toasts[0].productId).toBe('p2');
+  it('lets the seller say a deal that matters, and records it in #wins', () => {
+    const r = createSalesBeats()([deal({ mrr: 1500, customer: 'Acme', productId: 'p2', sellerId: 's2' })], company());
+    expect(r.line).toMatchObject({ name: 'Lee', text: 'Closed Acme on Mail: +$1,500/mo.', productId: 'p2' });
+    expect(r.line.person.id).toBe('s2');
+    expect(r.wins).toEqual(['Lee closed Acme on Mail: +$1,500/mo']);
   });
 
-  it('always toasts a product\'s first deal, however small, and leads with it', () => {
-    const r = dealBeats([deal({ mrr: 300, notable: true }), deal({ productId: 'p2', mrr: 50, first: true, notable: true, customer: 'Globex' })], state);
-    expect(r.toasts[0].text).toContain('Dana closed Globex on Mail');
+  it('adds up the quarter in one line, led by its biggest deal and that seller', () => {
+    const beat = createSalesBeats();
+    beat([deal({ mrr: 1200 })], company());
+    beat([deal({ mrr: 100 })], company({ week: 10 }));
+    const r = beat([deal({ mrr: 1700, customer: 'Globex', sellerId: 's2' })], company({ week: 11 }));
+    expect(r.line.text).toBe('Closed 3 deals this quarter, +$3,000/mo. The biggest: Globex.');
+    expect(r.line.name).toBe('Lee');
+    expect(beat([deal({ mrr: 1100 })], company({ week: 14 })).line.text).toBe('Closed Initech on Notes: +$1,100/mo.');
+  });
+
+  it('counts the biggest deal so far whatever its share, from the quarter after the first it heard', () => {
+    const beat = createSalesBeats();
+    const big = (week) => company({ week, products: [{ id: 'p1', name: 'Notes', mrr: 5e6 }] });
+    expect(beat([deal({ mrr: 500 })], big(9)).line).toBe(null);
+    expect(beat([deal({ mrr: 900 })], big(10)).line).toBe(null);
+    expect(beat([deal({ mrr: 300 })], big(14)).line).toBe(null);
+    expect(beat([deal({ mrr: 1000 })], big(15)).line).not.toBe(null);
+  });
+
+  it('ends on one full stop after a name that has its own', () => {
+    const beat = createSalesBeats();
+    beat([deal({ mrr: 1200 })], company());
+    expect(beat([deal({ mrr: 1700, customer: 'Whisperers Inc.' })], company({ week: 10 })).line.text).toMatch(/The biggest: Whisperers Inc\.$/);
+  });
+
+  it('starts over with another game', () => {
+    const beat = createSalesBeats();
+    beat([deal({ mrr: 1500 })], company());
+    expect(beat([deal({ mrr: 1500 })], company({ seed: 2 })).line.text).toBe('Closed Initech on Notes: +$1,500/mo.');
   });
 
   it('names the sales team when the seller left', () => {
-    const r = dealBeats([deal({ sellerId: 'gone', first: true, notable: true })], state);
-    expect(r.toasts[0].text.startsWith('The sales team closed Initech')).toBe(true);
-    expect(r.toasts[0].person).toBe(null);
+    const r = createSalesBeats()([deal({ mrr: 1500, sellerId: 'gone' })], company());
+    expect(r.line).toMatchObject({ name: 'Sales', person: null });
   });
 
-  it('treats boxed sales on their own bar', () => {
-    expect(dealBeats([box()], state).quiet[0]).toBe('Retail: 100 copies sold this week, $1,000 net.');
-    const big = dealBeats([box({ revenue: 6000, units: 1, notable: true })], state);
-    expect(big.toasts[0].text).toMatch(/^Retail moved 1 copy of Notes: /);
-    expect(dealBeats([box({ first: true, notable: true })], state).toasts).toHaveLength(1);
-  });
-
-  it('keeps sales and boxed beats separate', () => {
-    const r = dealBeats([deal({ first: true, notable: true }), box()], state);
-    expect(r.toasts).toHaveLength(1);
-    expect(r.quiet).toHaveLength(1);
+  it('holds boxed sales to the same rule, in the same line', () => {
+    const beat = createSalesBeats();
+    const small = beat([box({ revenue: 500 })], company());
+    expect(small.line).toBe(null);
+    expect(small.wins).toEqual(['Retail: 100 copies sold this week, $500 net.']);
+    const r = beat([box({ revenue: 9000, units: 300 })], company({ week: 10 }));
+    expect(r.line).toMatchObject({ name: 'Retail', person: null, text: 'Sold 400 copies this quarter, $9,500 net. The best seller: Notes.' });
+    const both = beat([deal({ mrr: 1500 })], company({ week: 11 }));
+    expect(both.line.text).toBe('Closed Initech on Notes: +$1,500/mo. Retail: 400 copies, $9,500 net.');
   });
 });

@@ -570,6 +570,50 @@ state.comboIdeas = { ['cat:angle']: { staffId, name, week } }   // ideas brought
 - **Old saves:** a missing `training` loads as null on a person and with zero counts and null weeks on the state, and a missing `comboIdeas` as `{}`. Someone already away on a course in such a save has had its gains, so nothing lands when they return.
 - Several people can land in one tick. Each gets an event, and how they share a scene is up to render and ui.
 
+### Big trainings and learning at work (#3423)
+
+A few big trainings are a choice about time, and small training is one setting for the company. The rules, tables and refusal wording are the designer's, on #3423, and every number is in `B.bigTraining`. The whole feature sits behind `B.bigTraining.enabled`. While that is false, none of the fields below are set, the actions below are refused, the two training sections above apply as written, and a seeded game matches one without the feature.
+
+```js
+state.bigTraining = { offers: [trainingId], until /*week the offers change; null until the first ones are drawn*/, used /*bool: one was started from these offers*/,
+  current: null | { trainingId, staffIds, startWeek, landsWeek } }
+// trainingId: 'shipping_school' | 'design_school' | 'reliability_camp' | 'idea_lab' | 'masterclass' | 'grand_tour'
+state.learning = { level /*'none' | 'little' | 'regular' | 'lot'*/, changedWeek /*or null*/ }
+p.learned = { toward /*0 to 1, to the next point*/, year: { [skill]: n } /*points this game year*/ }
+p.bigTrainedWeek, p.conferenceWeek   // the week they last came back from one, or null
+p.training = { program /*workshop|conference|course, or a trainingId*/, focus, startWeek, landsWeek }   // focus: null, except in a workshop from an older save
+
+{ type: 'startBigTraining', trainingId, staffIds }
+{ type: 'setLearning', level }
+{ type: 'conference', staffId }
+
+{ type: 'bigTrainingStarted', trainingId, staffIds, landsWeek }
+{ type: 'trainingLanded', ..., group /*trainingId, or null*/ }   // as above; `program` is the trainingId too, and `first` counts per trainingId
+{ type: 'conferenceBack', staffId, meaning: { from, to } }
+
+// pure exports from src/sim/index.js; they work while paused and draw no game randomness
+bigTrainingReason(state, trainingId, staffId?) -> string | null   // why it can't start, or why this person can't go; without staffId, about the training itself
+bigTrainingPreview(state, trainingId, staffIds) -> { ok, reason, cost, weeks, backWeek,
+  gains: [{ staffId, skills: [{ skill, min, max }], meaning: { min, max } | null }],   // capped at 100
+  brand, ideaChance, worse }
+learningPreview(state, level) -> { workTime /*share, 0 to 1*/, skillAYear, xpAYear, learns /*number of people*/, full /*number of people with nothing left to learn*/, worse, reason }
+conferenceReason(state, staffId) -> string | null
+// worse: [{ label, from, to, unit, project }], as in restOptions, for all the people together
+```
+
+- **`train` is refused** while the feature is on. Workshop and course are gone, and `conference` is the only program for one person. `trainReason` and `trainOffer` stay for the feature switched off.
+- **One big training at a time,** and one from each set of offers. The offers are drawn from a random stream of their own. There can be fewer than three, when too few trainings would help anybody.
+- **Away together, back together.** Everybody who went lands in the tick of `landsWeek`, one `trainingLanded` each with the same `group`, so render, ui and audio stage one scene for all of them. Afterwards `jobAfterLeave` says what they return to.
+- **Somebody who leaves the company** while away drops out of `current.staffIds`, and the others finish. When nobody is left, `current` goes back to null.
+- **Learning at work has no event.** `skillTrained` is not sent for it. The person's page reads `p.learned.year`: "Better at Polish this year: +2". Setting the level the company already has changes nothing and doesn't start the wait.
+- **Learning at work also gives XP,** `xpAYear` over a year of work at that level. A level-up it leads to happens as usual, with its own `levelUp` event.
+- **What learning costs is in every estimate.** Work done, project weeks and staffing needs all count it, so no screen shows a date that leaves it out.
+- **UI never hides a cost.** The price, the weeks away and every line of `worse` stand above the button and change as people are picked. A person who can't go is shown with the reason, not left out.
+- **Nothing asks or reminds.** No ask, mission, advisor or Yak prompt tells the player to start a big training. When learning opens, the usual "New" note says so once.
+- **The conference** gives Meaning only: no skill, XP or brand. Whoever is at one has `p.training` set with the program 'conference', and comes back with `conferenceBack`, not `trainingLanded`. `restOptions` offers it as kind 'conference' in the place of 'course', to somebody `conferenceReason` allows.
+- `growth` records a big training as a 'trained' entry with the trainingId as `program`.
+- **Older saves:** the new fields load as no offers, learning 'none' and null weeks, and the first offers are drawn in the first week. Somebody already in a workshop, course or conference finishes it under the rules above, with a `trainingLanded` whose `group` is null. While `conferenceWeek` is null, `trainedWeek` counts for the conference's wait. It never blocks a big training.
+
 ## Advisors (#808)
 
 Three advisors (a CFO, a people lead and a tech lead) comment on what the player can already see. They offer a trade-off, never an order, and never reveal a hidden number, odds, threshold or future event. The player mostly asks for them; the sim pushes one line on its own only rarely.
@@ -1075,6 +1119,20 @@ policies: 'verify_masters'                           // "Verify every gold maste
 - The customers goal counts installed boxed copies plus subscribers in every era; its text reads "copies in use" while the company is in the pre-internet era.
 - Bots order through `orderBatch` and set `verify_masters` through `setPolicy`.
 - Saves without the policy load with it off; a saved first-order or sold-out card is dropped on load, and the rules above take over.
+
+## Who shipped a release (#3400)
+
+After a launch the player can start the next product with the same people, and nobody from that crew counts as having nothing to do right away.
+
+```js
+state.flags.releaseCrew   // { [productId]: [staffId] }, saved: who shipped each product's latest release and has had no other work since; absent until the first release
+B.needsYou.crewBreatherWeeks   // how many weeks after a release UI waits before it says that the crew has nothing to do
+```
+
+- Set when a new product launches or an update ships. Migrations and internal projects leave it alone. A person is only on the list of the last thing they shipped.
+- Somebody stays on it while they are idle, away, on their role's usual job, or on a job the office's chores gave them (`B.pace.chores`). They drop out when they get any other job or a new project, or leave the company. A product with nobody left has no entry.
+- It has no end date: `state.flags.releasedWeek[productId]` is the week of the release. The breather counts from there, and only for those on the list who are idle.
+- Saves without the field load without one.
 
 ## Committed cash (#2154)
 
@@ -1645,6 +1703,176 @@ clockHeld(state) -> boolean                  // pure export from src/sim/index.j
 - The day doesn't turn either, but the office keeps moving. UI says "Time starts with your first product" and shows no speed buttons.
 - A takeover is never held. Saves from before it are never held.
 - Off until its balance check has passed; UI switches it on by founding with it.
+
+## The calmer pace (#3192)
+
+Everything here exists only while `B.pace.enabled` is on. While it is off, nothing below is set or raised, except where it says so. While it is on, UI offers one speed and a pause.
+
+### Renewing a product
+
+**New in `state`**
+- `product.relaunch`: absent until the first renewal, then `{ until, pull }`: the second launch that is bringing new customers. `until` is the week it ends (52 weeks after release). It fades evenly to nothing until then. UI only needs `until`.
+- `project.renewal`: absent, or `{ worked, extra, extraUntil, release }`. `worked`: weeks somebody has worked on it. `extra`: it got its 8 extra weeks, by itself or because the player asked. `extraUntil`: the week they end; the project's `progress` is already full then. `release`: the player lets it out with the lower score.
+- `state.flags.lastRenewalWeek`: the last week an update was in progress, or the week of the last answer to `renewal_offer`.
+- `state.flags.renewalQueue`: `[productId]`, the products of the round that wait for their turn, in order. Absent or `[]` without one. A save goes on with it.
+
+**New events (cards), both wait for an answer and never run out**
+
+```js
+pendingDecision.eventId === 'renewal_offer'   // subjectId: the product with the best gain
+pendingDecision.renewal = { productId, gain, weeks, crewIds, borrowed, others: [{ productId, gain, weeks, crewIds, borrowed }] }
+  // the round: the best product first, then at most two more in `others`, best gain first; `others` may be empty
+  // gain: dollars a month more than leaving the product alone, on average over two years
+  // weeks: how long the work takes with the people the office would send; null when nobody would work on it
+  // borrowed: null, or { staffId, projectId } when the one person sent leaves another project for it. Say it before "Agree"
+  // crewIds: who they are; empty when nobody can be spared. The card then says "Nobody is free. It starts as soon as somebody is."
+choices: 0 'Agree' | 1 'Only some' | 2 'Not now'   // 1 is unavailable with 'Nothing else needs it yet' when others is empty
+
+pendingDecision.eventId === 'renewal_release'   // subjectId: the product; its new version is finished and waits
+pendingDecision.release = { projectId, score, was, reason, weeks }   // the score it would get, the score it has, and why it would drop
+  // weeks: how many weeks somebody has worked on this version, extra weeks included and waiting left out. "Drop it" loses them
+choices: 0 'Keep working on it' | 1 'Release it anyway' | 2 'Drop it'   // 0 is unavailable with 'Nobody works on it' when it has no crew
+```
+
+**Action**
+- `{ type: 'resolveDecision', choice, productIds? }`. "Agree" renews the whole round and needs no list. "Only some" needs `productIds`: one or more of the products the card offers, each once. The order in the list doesn't matter, they are renewed in the card's order. Any other list is refused with `'Pick a product'`, nothing changes and the card stays open. Every other question ignores `productIds`.
+- `renewal.gain` and `renewal.weeks` are the first product's, and each entry in `others` has its own. The card's own text gives the money and the weeks for the whole round together. A UI that draws the round row by row leaves that text out and adds up the weeks only, because the money never arrives at once.
+- `decisionResolved.subjectId` is the first product of the round, and `renewal.productId` for "Not now".
+
+**New functions from `src/sim/index.js`** (they change nothing)
+- `renewalPreview(state, productId) -> null | { productId, gain, weeks, crewIds, borrowed }`: the same figures for the product's own page. Null with the switch off, and while the product is gone or being worked on. The player starts it there as today, with `startProject` and `kind: 'update'`.
+- `renewalOutlook(state, projectId) -> null | { score, was, reason }`: from halfway through the work, while the new version is heading for a score at least 0.3 lower. Null otherwise.
+
+**Rules**
+- At most three products a round (`B.pace.renewal.round`), renewed one after another. The next question comes at the earliest 78 weeks after the last update came out, or after "Not now" (`B.pace.renewal.gapWeeks`), and none comes while an update is being worked on or a round isn't done.
+- A product that is retired, sold or already being worked on when its turn comes is skipped. The round waits while nobody is there to build.
+- The office sends idle engineers and designers, up to a usual crew. With none idle it sends one from maintenance if that stays covered, else one from the biggest project crew. It never takes someone who is alone on a project. A renewal without people gets someone the same way the next week, and gives no warning and no "Nobody works on it" row meanwhile.
+- A finished update that would score at least 0.3 lower (`B.pace.renewal.askDrop`) first gets 8 extra weeks by itself, once, if somebody works on it. `project.renewal.extra` is true from then on, and `@officebot` says so in an ordinary #general post. `renewal_release` comes only when that wasn't enough, or when nobody works on it.
+- An update holds its release while `renewal_release` waits or its extra weeks run. The crew stays on it. Extra weeks go into the quality that is missing first, and win back the old score at most.
+- An update makes the product as fresh as it was at its last release. Sound work keeps the score.
+
+### What the office settles by itself
+
+No new fields. When a question goes by without the player, the office only takes an answer that is open, costs no money, raises nobody's pay and lets nobody go. That includes what an answer can bring later, or by chance. It also holds for a small question the player saw and left open in Yak: `unansweredChoice(state, ev, index, subjectId)` returns that answer, so "If you don't answer: ..." stays right without a change in UI.
+
+**A question without such an answer waits for the player.** Its ask has `expiresWeek: null`, `expireAsk` refuses it with `'This one needs an answer'`, and it never opens early above 1x. A small one opens as a card then, not in Yak.
+
+**Always waiting, whatever answers are open:** `resignation_letter`, `poached_by_bigco`, `no_show_again`, `hackathon`, `hackathon_week`, `team_offsite` and `alumni_reunion`, and like an event with `noExpire`: `big_customer_threat`. All but `resignation_letter` and `no_show_again` go away in time (see "Which waiting question goes first"). The same question doesn't come up again while one waits. If the person has left by the time the card would open, `presentAsk` returns `opened: false`.
+
+**Still paid without asking:** `agent_invoice`, for work the player already agreed to.
+
+### Which questions reach the player
+
+No new fields. A question that comes up by chance is a card when its best and worst answer are clearly apart (`B.pace.stakes`), or when one of them is a founder's call. The office settles every other one. Nothing is left to luck here any more.
+
+**New function from `src/sim/index.js`** (it changes nothing)
+- `attentionSizes() -> { gap, botGapWeeks, ... }`: every value of `B.attention`, with the ones the switch replaces. `gap` is 105 instead of 90 seconds of play. With the switch off it equals `B.attention`. Whoever builds the attention clock reads this, not `B.attention`. With the switch on it also has `smallTurn` (900 seconds of play), and `botSmallTurnWeeks` (112) for the bots.
+
+### Which waiting question goes first
+
+**New in `state`**
+- `state.asksSeen: [string]`: the kinds of question that have opened for this player (`askPresented` went out), each once: the event's id, `mail:<template>` for a letter written from a template, `chat:<template>` for a staff chat. One that ran out, or that the office settled, isn't in it. It's also kept with the switch off, where nothing reads it. A save without it loads with `[]`.
+- `state.flags.lastSmallAskWeek`: the last week a `low` ask was presented. Only the bots use it.
+- `state.flags.lastDrawWeek`: the last week a new everyday question opened.
+
+**A question the player has never seen** (everything but emergencies)
+- It doesn't run out while it waits: `expireAsk` refuses it with `'Nobody has seen this one yet'`. It doesn't count toward `queueCap` and isn't dropped by it. It keeps its `expiresWeek`, so after 52 weeks it still goes.
+- A random event doesn't come up again while any question about the same event waits in `state.asks`.
+
+**The order.** Emergencies, follow-ups, pressing and rush questions go as before, and above 1x one that opens early goes next. For the rest `askRank` decides: the first rule that fits gives the place, and the oldest goes first on a tie. Only `src/sim/asks.js` knows the rules, and nobody else sorts questions. In short:
+1. one that holds up work (`holdsWork: true`: `renewal_release`, `moonshot_checkin`), then a new era, the lockdown or the question about work after it, then a first offer or a result, then the first renewal once it has waited 13 weeks
+2. a new one tied to a date or an era, then a new one that goes away by itself (`LAPSING`), then a new one a company is remembered by, or the moonshot, after 26 weeks, then any other new one that needs an answer after 52 weeks, then a later renewal after 13 weeks
+3. a new everyday question, once 52 weeks have passed since the last one (`state.flags.lastDrawWeek`)
+4. what is dangerous to leave, and a small one (`low` priority, not waiting for the player) whose turn it is. Its turn comes 15 minutes of play after the last `low` one opened, or after the clock started
+5. what has waited long
+6. what the player has seen before, and last a small one when it isn't its turn
+
+**Questions a company is remembered by** (`MEMORABLE` in `src/data/pace-asks.js`) wait until the player has seen them, one copy at a time.
+
+**Three go away by themselves** (`LAPSING`): `big_customer_threat`, `poached_by_bigco` and `acquisition_offer`, 26 weeks after they were queued (`B.pace.turns.lapse`), whether seen or not. `hackathon`, `hackathon_week`, `team_offsite` and `alumni_reunion` go after 52 weeks once seen (`B.attention.staleWeeks`). It's quiet: no `askExpired`, no answer is taken and nothing happens to the company. The event can then come up again. Their ask still has `expiresWeek: null`, and `expireAsk` still refuses it with `'This one needs an answer'`.
+
+**New functions in `src/sim/asks.js`** for whoever builds the clock (they change nothing)
+- `unseen(state, ask) -> boolean`: always false with the switch off and for an emergency.
+- `askRank(state, ask, smallDue) -> number | null`: the place in the order above, lowest first. Null for an emergency and with the switch off: the usual order holds then. It doesn't know which questions open early above 1x; the clock puts those first.
+
+### The office does the chores
+
+Every week, after the week's work, the office:
+1. sends whoever is worn out home for two weeks, the most tired first, then whoever is under 45 Meaning, the lowest first, with at most a quarter of the company away at once;
+2. sends people with nothing to do to maintenance, then support, while those are short;
+3. sends people with nothing to do to a project that has nobody on it, up to a usual crew.
+
+It never takes anyone off a job, and it never touches people who are fixing an outage.
+
+**Four questions come a little earlier with the switch on**, or the office would send the person home before they could happen (`B.pace.chores.speaksUpBelow`, 48 Meaning, just above the 45 where it does):
+- `founder_burnout` comes up for a founder under 48 Meaning, instead of 40.
+- `coasting_check` in Yak can also come from somebody whose mood is still `ok` but who is under 48 Meaning.
+- `resignation_letter` can also come from anybody but a founder under 48 Meaning who isn't burnt out, until the player has been shown it once (`state.asksSeen`). After that it needs somebody burnt out, as with the switch off. `burnout_warning` keeps needing somebody burnt out.
+- `quiet_quitter` can also be about somebody who sounds checked out (below), until the player has been shown it once. After that it needs somebody coasting, as with the switch off.
+
+**People sound worn out a little earlier too**, in Yak chatter, office talk and the standup. Only the lines change: `mood` keeps its limits, and so do the looks that go with it.
+- Checked-out lines: mood `coasting`, or mood `ok` and under 46 Meaning.
+- Tired lines, in office talk only: under 45 Energy (strain over 55), instead of 40.
+
+Every limit in this section is a number in `B.pace.chores`: `tiredFrom` (60 strain, what "worn out" means in the first chore), `lowMeaning` (45), `soundsTiredOver` (55), `soundsCoastingBelow` (46) and `speaksUpBelow` (48).
+
+**During Crunch Mode** the office sends a tired person home only once they are burnt out. Whoever is under 45 Meaning still goes home as usual. `@officebot` says so in #general when the player switches the policy on or off, at most once in 13 weeks.
+
+**What the player sees**
+- At most one Yak line a week in #general from `@officebot`: "This week's rota: Mia is off for two weeks. Tom and Ana join maintenance." No line in a week without a change.
+- No "... looks exhausted." toast while the switch is on.
+
+**Three new fields from `needsSignals(state)`**
+- `upkeepShort`: whether the maintenance warning is up. It comes when nobody is free to help, so much maintenance is missing that online products are losing health this week, and enough products are weak (under 40 health). Enough is any one of these: `weakProducts` isn't empty; the weak online products bring in at least 10% of monthly revenue together; at least 3 online products are weak and they are at least a fifth of all live products. A product in an outage doesn't count in the last two. The warning stays until this has been solved for 8 weeks. It's one warning, however many products are weak. Always false with the switch off.
+- `smallWeak`: how many online products are weak without being in `weakProducts` or in an outage, for a line like "9 small products are breaking down". It's the count right now, so it can be 0 while `upkeepShort` is still up. It's also set with the switch off.
+- `upkeepLosing`: whether online products are losing health this week because maintenance is missing. A failing online product's row names maintenance ("Customers are leaving. Maintenance needs ...") only while this is true; while it's false the product is recovering and has no row. With the switch off it's true at any shortage, as the row works today. The rows for a boxed product that needs a patch and for an overdue move to a new model don't use it.
+
+**How online products recover**
+- Each week an online product gains health by the share of maintenance that is covered and loses it by the share that is missing. With everything covered it gains `B.pace.healthRecovery` (3) a week, in place of `B.healthRecovery`. It still recovers, more slowly, while a small part is missing. With the switch off any shortage stops the recovery. Copies already sold wear as they do today.
+
+**Causes on a product's page** (`productCauses`)
+- `update` is only offered as the fix for `age`. `copies`, `rival`, `rivals` and `hype` come without a fix (`fix: null`).
+- `age` shows from 4 lost freshness, and its figure counts all the freshness an update gives back.
+
+### The moonshot
+
+**Every check-in waits for the player.** `moonshot_checkin` behaves like an event with `noExpire`: its ask has `expiresWeek: null`, `opensEarly(ask)` is true, and `expireAsk` refuses it with `'This one needs an answer'`. The lab costs nothing while the card waits, and the next 26 weeks count from the answer. The office never settles one by itself.
+
+**One new field on three cards**, `moonshot_pitch`, `moonshot_checkin` and `moonshot_result`:
+
+```js
+pendingDecision.moonshot = { name, spent, weekly, halfYear, total, weeksWith, weeksWithout, waiting, next, nextWeek }
+  // spent: dollars the lab has cost so far. 0 on the pitch
+  // weekly: dollars a week while it runs. halfYear: 26 weeks of that. total: the whole two years
+  // weeksWith, weeksWithout: how many weeks the cash lasts with the lab's weekly cost and without it.
+  //   null: it doesn't run out. 0: the cash is below zero already
+  // waiting: true when a check-in or the unveiling is due. false on the pitch and on a card opened early
+  // next: 'checkin' | 'unveiling', what comes next (or what waits). nextWeek: the week it comes; null while it waits, and on the pitch
+```
+
+**Action**
+- `{ type: 'openMoonshot' }`: what a click on the lab's curtain does. It opens the check-in or the unveiling that waits, or, between check-ins, the `moonshot_checkin` card early (`moonshot.waiting` is false). Refusals: `'No moonshot is running'` (also with the switch off), `'Finish the open decision first'`.
+
+**New function from `src/sim/index.js`** (it changes nothing)
+- `moonshotStatus(state) -> null | the same object`: for the curtain itself. Null with the switch off and without a running lab.
+
+**Rules**
+- On a card opened early, "Keep going" changes nothing, and `choiceEffects` returns `[]` for it. "Pull the plug" works as at a check-in: the spending stops, the money is gone, 3 fame, no brand lost, and there is no second moonshot.
+- The cards' `text` and `hint`s already say the figures in words, so they read right before UI draws them. A UI that draws `moonshot` itself should not repeat them.
+- Saves: `flags.moonshot.spent` is new. A lab funded before it existed counts as having run every week since it was funded.
+
+### The pension fund of a 1990 company (#3306)
+
+```js
+state.flags.dotcom.pension   // dollars a week; absent for every other start, before the market warning and with the switch off
+```
+
+- It is fixed at the market warning, a year before the bust: that week's payroll times `B.dotcom.pensionPayrolls`, rounded to $100. The market warning names it (`dotcom_warning`, a message and a #general post without answers), so UI adds nothing.
+- It is paid every week of the bust and nowhere else. The weekly costs have it as a line of their own, `pension`, 0 when nothing is due. UI calls it "Pension fund" and leaves the line out at 0.
+
+### Prices
+
+- Customers pay 18% less than the category's price. `customerPrice` already counts that, `base` included. UI reads prices there and never from the category data.
 
 ## Theme packs (#547)
 

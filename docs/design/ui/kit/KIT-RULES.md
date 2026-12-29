@@ -20,6 +20,7 @@ The look: cream, softly moulded pieces in a deep green frame, lit like the offic
 | Offer anything else | Second button | a text link |
 | Show why something is failing | Cause rows, biggest first, each fix a second button | a yellow button on every row |
 | Say a button cannot be pressed | Off, with what is missing written on it | a tip as the only reason |
+| Show a feature not opened yet | Locked: off colours, a lock, after everything usable; its one line shows in place, or under the tabs when its tab is pressed | a New dot, a count or a warning on it |
 | Tell of danger | Alert, danger: beacon, words, a fix | a red number alone |
 | Ask one person's small question | Question, small, beside them | stopping the clock |
 | Ask an everyday question | Question, everyday, right side | the middle of the screen |
@@ -33,6 +34,7 @@ The look: cream, softly moulded pieces in a deep green frame, lit like the offic
 | Show cash | The counter, in the top bar only | drums anywhere else |
 | Show a person in a list | Face, name, job, stamina | the whole figure |
 | Show who is asking | The standing figure, on questions only | a figure in a list |
+| Show what a person adds to a project | A line in their row: a part's icon and name, then three dots in ink, filled for how much; two parts at most, or "Hardly helps here" | a number, or colour alone |
 | Explain more | Tip, dark | anything the player must know |
 
 ## Moulded pictures

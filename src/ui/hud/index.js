@@ -25,6 +25,7 @@ import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatC
 import { createTips } from './tips.js';
 import { createFigureTips } from './figureTips.js';
 import { goNeed } from '../needs.js';
+import { breathing } from '../releaseCrew.js';
 import { wornOut } from '../panels/peopleList.js';
 import { createNumbers } from './numbers.js';
 import { createQuestion } from './question.js';
@@ -38,7 +39,7 @@ import { calmLayout, createCalm } from './calm.js';
 import './calm.css';
 import { nextDesk, needsDesk, hireBlocker } from '../panels/hire.js';
 import { createMeter } from './beads.js';
-import { listCap } from './listCap.js';
+import { listCap, giveWay, SHED, BARE } from './listCap.js';
 import { companySheet, fallenNumbers, SAYS } from './companySheet.js';
 import { icon } from '../icons.js';
 import { BOT_ICON } from '../chat.js';
@@ -330,7 +331,8 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     }
     // One person speaks for all who are idle (the list counts the rest), and not over a party.
     const isLeft = left.for(s);
-    const idle = performance.now() < partyUntil ? [] : idlePeople(s).filter((p) => !p.remote && !isLeft(`idle:${p.id}`)).slice(0, 1);
+    const held = breathing(s);
+    const idle = performance.now() < partyUntil ? [] : idlePeople(s).filter((p) => !p.remote && !held.has(p.id) && !isLeft(`idle:${p.id}`)).slice(0, 1);
     const marks = idle.map((p) => ({ id: p.id, ring: true, text: `Give ${firstName(p)} work`, onClick: () => open('staff', { tab: 'team' }) }));
     const desk = deskOffer(s);
     if (desk) marks.push({ seat: desk, plus: !peopleOpen(), text: 'Hire for this desk', onClick: () => open('staff', { tab: 'hire', desk: true }) });
@@ -633,6 +635,34 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     yak.classList.remove('hud-quiet');
   }
 
+  // The one line about sales: newer words are written into the line where it stands, so its button stays the one
+  // being pressed. It joins the chat once a quarter, so once other news has passed it by it stays gone until the
+  // next.
+  let salesQuarter = null;
+  let salesAction = null;
+  function sales({ text, name, person, action, quarter }, s) {
+    seedChat(s);
+    salesAction = action;
+    const face = person ? portraitImg(person, 34) : h('div.hud-face', null, icon('bot.news', { size: 24 }));
+    const held = newsLines.find('sales');
+    if (held) {
+      salesQuarter = quarter;
+      held.firstChild.replaceWith(face);
+      setText(held.querySelector('b'), name);
+      setText(held.querySelector('b + span'), text);
+      return;
+    }
+    const el = h('div.hud-line.hud-news.hud-sales', { 'data-key': 'sales' }, face,
+      h('div', null, h('b', { text: name }), h('span', { text })),
+      h('button.hud-btn.hud-show', { type: 'button', text: 'Show me', onclick: () => salesAction() }));
+    if (salesQuarter === quarter) return;
+    salesQuarter = quarter;
+    yak.classList.remove('hud-quiet');
+    newsLines.push(el, { text });
+    if (calm.on && !layer.classList.contains('hud-chat') && yakLevel() !== 'off') unread++;
+    freshen();
+  }
+
   // A small window keeps the chat folded, so fresh news unfolds its line for a while.
   const FRESH_MS = 9000;
   let freshUntil = 0;
@@ -641,8 +671,22 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     yak.classList.add('hud-fresh');
   }
 
-  // On a small window or a phone the chat and the video call rise into the needs list's room, so the list ends above them.
+  // The chat and the video call rise into the needs list's room, so the list ends above them. A desktop's chat
+  // gives up its older lines first; `waySig` is what that was last worked out from.
   let needsCap = '';
+  let waySig = '';
+  let wayCap = '';
+  function yakGivesWay(call) {
+    const others = [call].filter(underNeeds);
+    if (!underNeeds(yak) && !others.length) return '';
+    const seen = () => [needs.scrollHeight, needs.offsetTop, yak.offsetTop, yak.offsetHeight, smallAsk.el.hidden, chatList.textContent, ...others.map((el) => el.offsetTop)].join('|');
+    if (seen() !== waySig) {
+      // An open question is what the box is for then, so every line under it may go.
+      wayCap = giveWay(needs, yak, { lines: chatList, keep: smallAsk.el.hidden ? 1 : 0, others });
+      waySig = seen();
+    }
+    return wayCap;
+  }
   const underNeeds = (el) => el?.offsetHeight && el.offsetLeft < needs.offsetLeft + needs.offsetWidth && needs.offsetLeft < el.offsetLeft + el.offsetWidth;
   function clearNews() {
     const call = layer.querySelector(':scope > .callgrid');
@@ -678,8 +722,15 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     }
     toggleClass(layer, 'hud-cardfirst', crowded);
     let cap = '';
+    if (root.dataset.size === 'desktop') cap = yakGivesWay(call);
+    else {
+      waySig = '';
+      for (const el of [chatList, ...chatList.children]) el.classList.remove(SHED);
+      yak.classList.remove(BARE);
+    }
     if (root.dataset.size !== 'desktop' && !calm.on) {
-      const news = yak.classList.contains('hud-small-open') ? null : yak;
+      // A small window's list ends above an open question too; a touch screen puts one of the two away.
+      const news = yak.classList.contains('hud-small-open') && root.dataset.size !== 'small' ? null : yak;
       const tops = [news, call].filter(underNeeds).map((el) => el.offsetTop);
       if (tops.length) cap = listCap(needs, Math.min(...tops) - needs.offsetTop - 8, innerWidth <= 480);
     }
@@ -719,6 +770,7 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     chatState = s;
     unread = 0;
     newsLines.clear();
+    salesQuarter = null;
     yak.classList.add('hud-quiet');
     for (const e of (s.chatLog ?? []).slice(-3)) say(e, s);
   }
@@ -781,6 +833,7 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     // urgent (a warning) and important (news with no other home: an unlock, a company moment) wait until they
     // have been readable, under a panel or not. Routine news passes by as an ordinary line.
     news(text, s, action, { urgent = false, important = false, soon = false, stillTrue } = {}) { seedChat(s); if (calm.on && !layer.classList.contains('hud-chat') && yakLevel() !== 'off') unread++;say({ from: 'News', text, action }, s, { news: true, keep: urgent || important || soon, urgent, soon, stillTrue }); freshen(); },
+    sales,
     // Whether the player can read this award in the chat: only a full screen shows the chat's lines.
     showsAward: (e) => root.dataset.size === 'desktop' && chatCarriesAward(e),
     handles,

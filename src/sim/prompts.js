@@ -1,5 +1,6 @@
 import { emitMomentTalk } from './moment-talk.js';
 import { B } from './balance.js';
+import { paceOn } from './pace.js';
 import { createRng, chance, pick } from './rng.js';
 import { registerAction, registerSystem } from './registry.js';
 import { applyEffects, checkCondition, requireReason } from './effects.js';
@@ -76,7 +77,7 @@ const TRIGGERS = {
     return poster ? { poster } : null;
   },
   coasting: (state) => {
-    const poster = staffOnly(state).find((p) => p.mood === 'coasting');
+    const poster = staffOnly(state).find((p) => p.mood === 'coasting' || (paceOn() && p.mood === 'ok' && p.meaning < B.pace.chores.speaksUpBelow));
     return poster ? { poster } : null;
   },
   support: (state) => {

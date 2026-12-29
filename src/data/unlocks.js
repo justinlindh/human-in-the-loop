@@ -19,7 +19,7 @@ export const UNLOCKS = [
     when: (s) => s.stats.incidents >= 1,
   },
   {
-    key: 'research', name: 'Research', reason: 'Unlocks with your third launch',
+    key: 'research', name: 'Research', reason: 'Unlocks with your third new product',
     explainer: 'Three products in, the team keeps rebuilding the same plumbing. Internal tools make every future project a little better.',
     when: (s) => s.stats.launches >= 3,
   },
@@ -39,7 +39,7 @@ export const UNLOCKS = [
     when: (s, h) => h.eraIndex >= 1,
   },
   {
-    key: 'paths', name: 'Career Paths', reason: 'Unlocks when someone is promoted to senior',
+    key: 'paths', name: 'Career Paths', reason: 'Unlocks when a teammate grows into a senior',
     explainer: 'Seniors choose where to grow: deeper craft, leading people, or watching the machines. Each path changes what they are best at.',
     when: (s) => s.flags.firstSeniorWeek !== undefined,
   },
@@ -50,5 +50,15 @@ export const UNLOCKS = [
   },
 ];
 
+// These open at once, outside the spacing, and never as a card, so nothing else in the game waits for them. They are
+// apart from UNLOCKS because everything there has its own note on the screen, and these don't.
+export const ASIDE_UNLOCKS = [
+  {
+    key: 'learning', name: 'Learning at work', get reason() { return `Opens at ${B.bigTraining.opensAt} people`; },
+    explainer: 'The company can set time aside for everybody to get better at what they do all day. It costs work every week, and nothing says you have to.',
+    when: (s) => B.bigTraining.enabled && s.staff.length >= B.bigTraining.opensAt,
+  },
+];
+
 export const UNLOCK_KEYS = UNLOCKS.map((u) => u.key);
-export const UNLOCKS_BY_KEY = Object.fromEntries(UNLOCKS.map((u) => [u.key, u]));
+export const UNLOCKS_BY_KEY = Object.fromEntries([...UNLOCKS, ...ASIDE_UNLOCKS].map((u) => [u.key, u]));

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createGame, dispatch, tick } from '../../src/sim/index.js';
 import { makeCtx } from '../../src/sim/registry.js';
 import { checkUnlocks, lockedReason } from '../../src/sim/unlocks.js';
+import { levelUp } from '../../src/sim/staff.js';
 import { calendarStart } from '../../src/sim/vendors.js';
 import { rogueRisk } from '../../src/sim/incidents.js';
 import { competition } from '../../src/sim/products.js';
@@ -31,13 +32,13 @@ describe('a fresh company starts with the basics only', () => {
     expectFail(expect, dispatch, s, { type: 'runCampaign', channel: 'documentary', productId: s.products[0].id }, 'Unlocks with your first launch');
     expectFail(expect, dispatch, s, { type: 'buyAudit' }, 'Unlocks after your first incident');
     expectFail(expect, dispatch, s, { type: 'setTooling', on: true }, 'Unlocks after your first incident');
-    expectFail(expect, dispatch, s, { type: 'startProject', kind: 'research', researchId: 'ci_cd' }, 'Unlocks with your third launch');
+    expectFail(expect, dispatch, s, { type: 'startProject', kind: 'research', researchId: 'ci_cd' }, 'Unlocks with your third new product');
     expectFail(expect, dispatch, s, { type: 'setAutomation', fn: 'support', level: 0.5 }, 'Arrives with the ChatGBT moment');
     expectFail(expect, dispatch, s, { type: 'setPolicy', id: 'daily_standups', on: true }, 'Unlocks at 5 people');
     expectFail(expect, dispatch, s, { type: 'setPolicy', id: 'pair', on: true }, 'Arrives with the ChatGBT moment');
     const senior = s.staff.find((p) => p.seniority === 'senior');
     senior.pathPending = true;
-    expectFail(expect, dispatch, s, { type: 'choosePath', staffId: senior.id, pathId: 'architect' }, 'Unlocks when someone is promoted to senior');
+    expectFail(expect, dispatch, s, { type: 'choosePath', staffId: senior.id, pathId: 'architect' }, 'Unlocks when a teammate grows into a senior');
     expect(dispatch(s, { type: 'setTooling', on: false }).ok).toBe(true);
   });
 
@@ -132,9 +133,14 @@ describe('triggers', () => {
     expect(unlocksOf(check(s))).not.toContain('paths');
     addStaff(s, 'engineer', 'senior');
     expect(unlocksOf(check(s))).not.toContain('paths');
+    // Somebody already on the team, one level short of senior, learns enough for the next.
     const t = classicGame();
-    t.flags.firstSeniorWeek = 3;
-    expect(unlocksOf(check(t))).toContain('paths');
+    const mid = addStaff(t, 'engineer', 'mid', { level: B.promoteSeniorLevel - 1 });
+    expect(unlocksOf(check(t))).toEqual([]);
+    mid.xp = B.xpPerLevel * mid.level;
+    levelUp(makeCtx(t), mid);
+    expect(mid.seniority).toBe('senior');
+    expect(unlocksOf(check(t))).toEqual(['paths']);
   });
 
   it('models and automation arrive with the ChatGBT moment, during the tick', () => {
@@ -245,7 +251,7 @@ describe('founders and career paths', () => {
       const s = createGame({ seed: 2, founders });
       for (const p of s.staff) {
         expect(p.pathPending, p.name).toBe(false);
-        expectFail(expect, dispatch, s, { type: 'choosePath', staffId: p.id, pathId: 'architect' }, 'Unlocks when someone is promoted to senior');
+        expectFail(expect, dispatch, s, { type: 'choosePath', staffId: p.id, pathId: 'architect' }, 'Unlocks when a teammate grows into a senior');
       }
       s.flags.firstSeniorWeek = 0;
       check(s);

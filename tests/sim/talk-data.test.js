@@ -63,6 +63,21 @@ describe('talk data', () => {
     }
   });
 
+  it('the words for an HQ extension each stand in for a real line, and fit every era', () => {
+    const withWords = TALK.filter((t) => t.extended);
+    expect(withWords.map((t) => t.on)).toEqual(TALK.filter((t) => t.on === 'office').map(() => 'office'));
+    for (const t of withWords) {
+      const all = t.turns.flatMap(([, variants]) => variants);
+      for (const [line, instead] of Object.entries(t.extended)) {
+        expect(all, t.id).toContain(line);
+        expect(all, `${t.id}: ${instead}`).not.toContain(instead);
+        checkLine(instead, t.id, { max: t.stream === 'say' ? 80 : 120, roles: [] });
+        expect(isAiText(instead), instead).toBe(false);
+        expect(slotsIn(instead).filter((s) => s !== 'company'), instead).toEqual([]);
+      }
+    }
+  });
+
   it('solo lines and running jokes are well formed', () => {
     for (const key of ['any', 'building', 'tired', 'coasting', 'burnout', 'outage', 'engineer', 'designer', 'marketer', 'support', 'sales', 'security']) {
       expect(SAY_SOLO[key]?.length, key).toBeGreaterThanOrEqual(6);

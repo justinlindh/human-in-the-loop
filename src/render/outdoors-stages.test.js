@@ -59,6 +59,16 @@ describe('the world outside', () => {
     expect(corners(5, 0.7)).toBe(whole);
   });
 
+  it('finishes the roof under the Office Floor without reaching into the office', () => {
+    const SLAB = -0.35, [hw, hd] = SIZES[1];   // the underside of the office's floor (office.js SLAB)
+    for (const lite of [false, true]) {
+      const { ground } = lay(1, lite, {}), tops = [];
+      for (let i = 0; i < ground.n * 3; i += 3) if (Math.abs(ground.pos[i]) < hw && Math.abs(ground.pos[i + 2]) < hd) tops.push(ground.pos[i + 1]);
+      expect(Math.max(...tops)).toBeCloseTo(SLAB, 3);
+      expect(new Set(tops.filter((y) => y > -0.65).map((y) => y.toFixed(3))).size).toBeGreaterThan(2);   // parapet, paving and lawn
+    }
+  });
+
   it('keeps everything on the board', () => {
     for (const stage of [0, 1, 2]) {
       const { ext, groups } = lay(stage, false, {});

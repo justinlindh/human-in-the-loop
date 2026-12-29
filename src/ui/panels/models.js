@@ -3,6 +3,7 @@ import { MODELS, FUNCTIONS, FUNCTION_INFO, CATEGORY } from '../content.js';
 import { liveView } from '../widgets.js';
 import { modelCostPerCustomer, automationWeeklyCost } from '../../sim/economy.js';
 import { icon } from '../icons.js';
+import { openStartWork } from './startWork.js';
 
 function statRow(label, frac, color, text) {
   return h('div.mstat.big', null, h('span', { text: label }),
@@ -36,7 +37,7 @@ export function modelsPanel(ctx) {
             h('span', { class: late ? 'bad-t small' : 'warn-t small', text: late ? `overdue by ${s.week - p.migrationDueWeek}w` : `due in ${p.migrationDueWeek - s.week}w` }),
             h('span.spacer'),
             migrating.has(p.id) ? h('span.pill.good', { text: 'Migrating...' })
-              : h('button.btn.small.blue', { onclick: () => { if (ctx.act({ type: 'startProject', kind: 'migration', productId: p.id }).ok) ctx.sfx('confirm'); } }, 'Migrate'));
+              : h('button.btn.small.blue', { onclick: () => openStartWork(ctx, { kind: 'migration', productId: p.id }) }, 'Migrate'));
         })) : null;
 
       const grid = h('div.vendors');

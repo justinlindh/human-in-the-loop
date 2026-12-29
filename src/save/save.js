@@ -20,6 +20,7 @@ import { tick } from '../sim/tick.js';
 import { MENUS } from '../sim/menus.js';
 import { addMillionGoal } from '../sim/goals.js';
 import { testTitle } from '../sim/purpose.js';
+import { addTrainingFields, bigTrainingOn } from '../sim/learning.js';
 
 export const SAVE_KEY = 'hitl.save.v1';
 
@@ -30,7 +31,7 @@ const REQUIRED_KEYS = [
   'flags', 'stats', 'history', 'gameOver', 'era', 'eraSchedule', 'unlocks', 'goals', 'office', 'founding',
 ];
 
-const STATE_DEFAULTS = () => ({ training: noTraining(), comboIdeas: {}, droughtPending: false, research: { done: [] }, modifiers: [], scheduled: [], chatLog: [], chatPrompts: [], mail: [], asks: [], firstAsksSeen: [], officeLog: [], leftBehind: [], needsLeft: {}, radio: { on: false, station: null }, advisors: { dismissed: {}, pushed: {}, lastPushWeek: null, noticed: {} }, lockdown: null, workPolicy: null, squads: [], pets: [], rival: null, purpose: null,
+const STATE_DEFAULTS = () => ({ training: noTraining(), comboIdeas: {}, droughtPending: false, research: { done: [] }, modifiers: [], scheduled: [], chatLog: [], chatPrompts: [], mail: [], asks: [], firstAsksSeen: [], asksSeen: [], officeLog: [], leftBehind: [], needsLeft: {}, radio: { on: false, station: null }, advisors: { dismissed: {}, pushed: {}, lastPushWeek: null, noticed: {} }, lockdown: null, workPolicy: null, squads: [], pets: [], rival: null, purpose: null,
   debtFlow: { work: 0, automation: 0, products: 0, lowKnowledge: 0, seniors: 0, maintenance: 0, reviews: 0, oneOff: 0, net: 0 } });
 const STAFF_DEFAULTS = () => ({ path: null, pathPending: false, legend: false, record: { mentorWeeks: 0, catches: 0, hardProblemWeeks: 0 }, remote: false, call: null, strain: 0, growth: [], trainedWeek: null, training: null, menteeId: null });
 
@@ -158,6 +159,7 @@ function normalize(state) {
     else delete state.flags[`returnTo_${p.id}`];
   }
   if (B.boombox.enabled) for (const p of state.staff) p.taste ??= tasteFor(state, p.id);
+  if (bigTrainingOn()) addTrainingFields(state);
   // Launch credit used to live in flags.shippedBy; it now lives on each person's record.
   if (state.flags.shippedBy) {
     for (const p of state.staff) p.record.launches = Math.max(p.record.launches, state.flags.shippedBy[p.id] ?? 0);

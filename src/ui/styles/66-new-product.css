@@ -7,7 +7,11 @@
 .hitl .hud-options[hidden] { display: none; }
 .hitl .hud-later { font-size: 0.85em; color: var(--ink-soft); }
 .hitl .hud-startfoot { position: sticky; bottom: -1em; z-index: 1; display: flex; flex-direction: column; gap: 0.3em; margin-bottom: -1em; padding: 0.4em 0.2em 1em; background: var(--paper); border-top: 0.13em solid var(--line); }
-.hitl .hud-startfoot .blockwhy:empty { display: none; }
+.hitl .hud-startfoot .blockwhy[hidden] { display: none; }
+.hitl .blockwhy .toautomation { margin-left: 0.2em; vertical-align: middle; }
+@media (pointer: fine) {
+  .hitl .blockwhy .toautomation { min-height: 32px; }
+}
 /* The foot gives the mark a strip of its own, so it never lies over a choice, a price or the name. */
 .hitl .hud-figures > .more-below { position: static; order: -1; flex: 1 0 100%; width: auto; height: 1.1em; display: flex; justify-content: center; }
 .hitl .hud-figures > .more-below span { position: static; transform: none; font-size: 0.72em; line-height: 1.5; }
@@ -35,6 +39,10 @@
   .hitl .hud-figures > span { font-size: 0.72em; }
   .hitl .hud-figures b { font-size: 1.2em; }
   .hitl .hud-figures .btn.big { padding: 0.2em 0.6em; font-size: 0.9em; }
+}
+/* Too short for a heading and a key on two rows: the slot above already names the group. */
+@media (max-height: 500px) {
+  .hitl .hud-options > .hud-sechead:has(.hud-likedkey) > h3 { display: none; }
 }
 /* A phone on its side, or a narrow short one, has no height for a second row: the figures and Start share one. */
 @media (max-height: 500px), (max-width: 360px) and (max-height: 700px) {
@@ -84,7 +92,7 @@
   .hitl .hud-figures > span { font-size: 0.65em; white-space: nowrap; }
   .hitl .hud-figures .btn.big { flex: 0 0 5.6em; padding: 0.1em; font-size: 0.8em; white-space: normal; }
   .hitl .hud-figures .btn.big > .ic { display: none; }
-  .hitl .hud-options > .hud-sechead { display: none; }
+  .hitl .hud-options > .hud-sechead > :not(.hud-likedkey) { display: none; }
 }
 /* On the shortest sideways phones a bar held at the foot would fill the whole panel and hide every choice, so it
    scrolls with them instead: the price still stands beside Start. */

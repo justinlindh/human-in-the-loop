@@ -191,6 +191,24 @@ describe('the office move', () => {
     }
   });
 
+  it('stops further back, or comes in on another line, rather than behind somebody\'s head', () => {
+    const plain = moveShot(FLOOR).at(-2).pos, away = (heads) => (p) => Math.min(...heads.map((q) => Math.hypot(q[0] - p[0], 1 - p[1], q[2] - p[2])));
+    // Somebody in the way of where it would stop, a metre before the lens.
+    const [x, , z] = plain, k = 1 / Math.hypot(FLOOR.focus.x - x, FLOOR.focus.z - z), sitter = [x + (FLOOR.focus.x - x) * k, 1, z + (FLOOR.focus.z - z) * k];
+    const nearest = away([sitter]), end = moveShot({ ...FLOOR, nearest }).at(-2).pos;
+    expect(nearest(plain)).toBeLessThan(1.2);
+    expect(nearest(end)).toBeGreaterThanOrEqual(2.1);
+    // With people on every side it still comes, as near as it has to be.
+    expect(moveShot({ ...FLOOR, nearest: () => 0.5 }).at(-2).pos).toEqual(plain);
+  });
+
+  it('looks up at the office on its way down, from the street', () => {
+    for (const at of [FLOOR, HQ]) {
+      const key = moveShot(at).find((k) => k.t > MOVE.fall + 0.2 && k.t < MOVE.land);
+      expect(key.look[1]).toBeGreaterThan(key.pos[1] + 3);
+    }
+  });
+
   it('gives up when nothing leads in', () => {
     expect(moveShot({ ...FLOOR, ok: () => false })).toBe(null);
   });

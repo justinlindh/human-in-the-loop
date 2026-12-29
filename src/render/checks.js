@@ -1114,10 +1114,11 @@ export async function runPartyCheck(R, S, { dt = 1 / 30 } = {}) {
 // first ends, while everyone is on their way back. pops: the scenes ('party', 'music') whose cart has no way
 // into this office, so that it has to pop up in its place; any other has to roll. Finding its place and its way takes CART_STEPS steps in
 // one frame at most, so that no frame waits for them, and the scene begins within CART_START_S.
+// brushes: a limit of its own for one case, by its name without 'moment:cart:'.
 const CART_STEPS = 3300, CART_START_S = 1.6;
 const CART_BODY_M = 0.17, CART_BRUSH_M = 0.1, CART_GRAZE_M = 0.01;     // half a body's width, how much of it a sleeve may take, and how deep a corner may be in furniture
 const CART_LATE_S = 9, CART_WATCH_S = 12, CART_PARKED_S = 4.2, CART_AGAIN_S = 1;
-export async function runCartChecks(R, S, { dt = 1 / 30, brush = CART_BRUSH_M, pops = [] } = {}) {
+export async function runCartChecks(R, S, { dt = 1 / 30, brush = CART_BRUSH_M, brushes = {}, pops = [] } = {}) {
   const { MODEL } = await import('./mascots.js'), { loadModels } = await import('./models.js'), { offCart, cartGap, searched } = await import('./cart-way.js');
   await loadModels([MODEL]);
   const step = (n) => { for (let i = 0; i < n; i++) { window.__tick?.(dt * 1000); R.sync(S); R.render(dt, { draw: false }); } };
@@ -1153,7 +1154,7 @@ export async function runCartChecks(R, S, { dt = 1 / 30, brush = CART_BRUSH_M, p
         for (const g of s.goals) if (g.goal && there[g.id] === undefined && Math.hypot(roots.get(g.id).position.x - g.goal.x, roots.get(g.id).position.z - g.goal.z) < 0.3) there[g.id] = s.t;
       }
       out.last = +Math.max(...calls.map((id) => there[id] ?? Infinity)).toFixed(1);
-      results.push({ name: `moment:cart:${name}-${view}-${k}`, pass: out.rolls === !pops.includes(name) && out.steps <= CART_STEPS && startS <= CART_START_S && out.inCart <= brush && !out.desks && out.parkedS !== null && out.parkedS <= CART_PARKED_S && out.last <= CART_LATE_S, ...out, inCart: +out.inCart.toFixed(3) });
+      results.push({ name: `moment:cart:${name}-${view}-${k}`, pass: out.rolls === !pops.includes(name) && out.steps <= CART_STEPS && startS <= CART_START_S && out.inCart <= (brushes[`${name}-${view}-${k}`] ?? brush) && !out.desks && out.parkedS !== null && out.parkedS <= CART_PARKED_S && out.last <= CART_LATE_S, ...out, inCart: +out.inCart.toFixed(3) });
       if (k) { R.incentives.reset(); step(16 / dt); } else { for (let i = 0; i < 30 / dt && scene(); i++) step(1); step(CART_AGAIN_S / dt); }
     }
     R.rotateView(1);
@@ -4322,6 +4323,42 @@ export async function runPetChecks(R, S, { part = 0, parts = 1 } = {}) {
       if (Math.hypot(w.x - end.x, w.z - end.z) < 0.3) arrived = f;
     }
     results.push({ name: `moment:pet:round-${species}-${how}`, pass: arrived !== null && inside < 0.005 && (how === 'ends-there' ? moved > 0.3 : moved < 0.3), arrived, moved: +moved.toFixed(2), insidePct: +(inside * 100).toFixed(2), worstFrame });
+  });
+  // A dog lies on a straight walk with a cat beside it, so the way round either leads over the other: one
+  // short way round both, without turning back on it.
+  todo.push(() => {
+    const name = 'moment:pet:round-two';
+    R.pets.reset(); R.setQuality('medium');
+    const { id } = setupPetPasser(R, S, 'dog');
+    S.pets = [...S.pets, { id: 'check_pet2', species: 'cat', name: 'Tab', ownerId: null }];
+    R.sync(S);
+    const nav = R.office.nav(), L = R.office.current.L, spots = [];
+    for (let z = 1.5 - L.D / 2; z < L.D / 2 - 1.5; z += 0.5) for (let x = 2.2 - L.W / 2; x < L.W / 2 - 2.2; x += 0.5) {
+      if ([-1.8, -1.2, -0.6, 0, 0.6, 1.2, 1.8].every((dx) => [-1, -0.5, 0, 0.5, 1].every((dz) => !nav.isBlocked(x + dx, z + dz)))) spots.push({ x, z });
+    }
+    const near = (p) => Math.min(9, ...S.staff.filter((s) => s.id !== id).map((s) => R.walkOf(s.id)).filter((w) => w && !w.hidden).map((w) => Math.hypot(w.at.x - p.x, w.at.z - p.z)));
+    const at = spots.sort((p, q) => near(q) - near(p))[0];
+    if (!at) { results.push({ name, pass: false, why: 'no open floor' }); return; }
+    R.pets.standAt('check_pet', at.x, at.z + 0.35, { petYaw: 0, pose: 'lie' });
+    R.pets.standAt('check_pet2', at.x + 0.1, at.z - 0.65, { petYaw: 0, pose: 'lie' });
+    R.standAt(id, at.x - 1.7, at.z + 0.1);
+    window.__advance(1);
+    R.walkTo(id, at.x + 1.7, at.z + 0.1);
+    const end = nav.freePoint(at.x + 1.7, at.z + 0.1), root = charOf(R.scene, id), roots = [];
+    R.scene.traverse((o) => { if (o.name === 'pet') roots.push(o); });
+    let last = R.walkOf(id).at, inside = 0, arrived = null, walked = 0, turns = 0;
+    const straight = Math.hypot(end.x - last.x, end.z - last.z);
+    last = { x: last.x, z: last.z };
+    for (let f = 0; f < 150 && arrived === null; f++) {
+      window.__advance(1);
+      for (const pet of roots) inside = Math.max(inside, bodyInside(pet, meshes(root)), bodyInside(root, meshes(pet)));
+      const w = R.walkOf(id);
+      walked += Math.hypot(w.at.x - last.x, w.at.z - last.z);
+      last = { x: w.at.x, z: w.at.z };
+      turns = Math.max(turns, w.path.length);
+      if (Math.hypot(w.at.x - end.x, w.at.z - end.z) < 0.3) arrived = f;
+    }
+    results.push({ name, pass: arrived !== null && inside < 0.005 && turns <= 12 && walked < 1.6 * straight, arrived, turns, walked: +walked.toFixed(2), straight: +straight.toFixed(2), insidePct: +(inside * 100).toFixed(2) });
   });
   for (const phase of ['turn', 'approach', 'stroke']) for (const interrupt of ['remove', 'staff-remove', 'away', 'priority', 'decision', 'low']) todo.push(() => {
     R.pets.reset(); R.setQuality('medium');

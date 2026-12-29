@@ -4,6 +4,9 @@ import { createPopups, launchToastCarded, LAUNCH_GAP_MS, LAUNCH_GAP_FAST_MS, PRE
 import { shippedDetail } from './ambient.js';
 import { pReset, pTick } from './pclock.js';
 import { B } from '../sim/balance.js';
+import { createGame } from '../sim/index.js';
+import { newInventory } from '../sim/boxed.js';
+import { addProduct } from '../../tests/sim/helpers.js';
 
 vi.hoisted(() => vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({}) }))));
 afterAll(() => vi.unstubAllGlobals());
@@ -12,13 +15,25 @@ const product = (id, name) => ({ id, name, version: 1, score: 7, reviews: [{ out
 const state = () => ({ week: 3, gameOver: false, pendingDecision: null, products: [product(1, 'Alpha'), product(2, 'Beta')], projects: [], campaigns: [], staff: [] });
 
 let speed;
-const setup = () => {
+const setup = (over = {}) => {
   const layer = document.createElement('div');
   document.body.append(layer);
-  const ctx = { controls: { getSpeed: () => speed, setSpeed: (n) => { speed = n; } }, sfx: vi.fn(), act: vi.fn(() => ({ ok: true })), getState: state };
+  const ctx = { controls: { getSpeed: () => speed, setSpeed: (n) => { speed = n; } }, sfx: vi.fn(), act: vi.fn(() => ({ ok: true })), getState: state, open: vi.fn(), ...over };
   const toasts = { setDock: vi.fn() };
   const p = createPopups({ layer, ctx, toasts, restoreDock: vi.fn() });
-  return { layer, p };
+  return { layer, p, ctx };
+};
+
+// A pre-internet game with boxed products that wait on their first order.
+const boxedShelf = (count) => {
+  const s = createGame({ seed: 17, startEra: 'preinternet' });
+  const products = Array.from({ length: count }, () => {
+    const b = addProduct(s);
+    Object.assign(b, { angle: 'boxed', customers: 0, mrr: 0, boxed: newInventory(), score: 7, reviews: [] });
+    return b;
+  });
+  s.cash = 1e6;
+  return { s, products };
 };
 const heading = (layer) => layer.querySelector('.modal h2')?.textContent;
 
@@ -31,6 +46,107 @@ describe('launch cards', () => {
     expect(launchToastCarded(['Alpha'], text)).toBe(true);
     expect(launchToastCarded(['Beta'], text)).toBe(false);
     expect(launchToastCarded([], text)).toBe(false);
+  });
+
+  it('does not give the new product the people the next version just took', () => {
+    const s = state();
+    s.staff = ['a', 'b'].map((id) => ({ id, name: id, role: 'engineer', mood: 'ok', assignment: { type: 'idle' } }));
+    s.flags = { releaseCrew: { 1: ['a', 'b'] } };
+    const act = vi.fn((a) => {
+      if (a.type === 'startProject') s.projects.push({ id: 'j1', productId: 1, kind: 'update' });
+      if (a.type === 'assign') s.staff.find((x) => x.id === a.staffId).assignment = a.assignment;
+      return { ok: true };
+    });
+    // The card's crew for the next version is the one seen on the project that shipped.
+    const { layer, p, ctx } = setup({ getState: () => s, act });
+    p.update({ ...s, projects: [{ id: 'j0', productId: 1, kind: 'new' }], staff: s.staff.map((x) => ({ ...x, assignment: { type: 'project', targetId: 'j0' } })) });
+    p.queueLaunch(1);
+    p.update(s);
+    expect(layer.querySelector('.lnew').textContent).toContain('with the same team');
+    [...layer.querySelectorAll('.lnext .btn')].find((b) => b.textContent.includes('Start v2')).click();
+    expect(layer.querySelector('.lnew').textContent).toMatch(/New product$/);
+    layer.querySelector('.lnew').click();
+    expect(ctx.open).toHaveBeenCalledWith('build', { view: 'new', team: [] });
+  });
+
+  it('asks who works on the next version when nobody from the team is free, and starts nothing itself', () => {
+    const { s, products: [p1] } = boxedShelf(1);
+    p1.boxed = undefined;
+    p1.angle = null;
+    const openModal = vi.fn(() => vi.fn());
+    const { layer, p, ctx } = setup({ getState: () => s, openModal });
+    p.queueLaunch(p1.id);
+    p.update(s);
+    [...layer.querySelectorAll('.lnext .btn')].find((b) => b.textContent.includes('Start v2')).click();
+    expect(ctx.act).not.toHaveBeenCalled();
+    expect(openModal).toHaveBeenCalledWith(expect.objectContaining({ title: `Start ${p1.name} v2` }));
+    expect(heading(layer)).toBeUndefined();
+    openModal.mock.calls[0][0].back();
+    expect(heading(layer)).toBe(`${p1.name} launched!`);
+  });
+
+  it('asks too when the only people left of the team are on leave', () => {
+    const { s, products: [p1] } = boxedShelf(1);
+    Object.assign(p1, { boxed: undefined, angle: null });
+    const team = s.staff.slice(0, 2);
+    for (const x of team) x.assignment = { type: 'project', targetId: 'j0' };
+    const openModal = vi.fn(() => vi.fn());
+    const { layer, p, ctx } = setup({ getState: () => s, openModal });
+    // The card's team is whoever was seen building it.
+    p.update({ ...s, projects: [{ id: 'j0', productId: p1.id, kind: 'new' }] });
+    for (const x of team) x.assignment = { type: 'sabbatical', targetId: null };
+    s.week++;
+    p.queueLaunch(p1.id);
+    p.update(s);
+    const start = [...layer.querySelectorAll('.lnext .btn')].find((b) => b.textContent.includes('Start v2'));
+    expect(start.textContent).not.toContain('same team');
+    start.click();
+    expect(ctx.act).not.toHaveBeenCalled();
+    expect(openModal).toHaveBeenCalled();
+  });
+
+  it('offers another product on a boxed card only once the first batch is ordered', () => {
+    const { s, products: [box] } = boxedShelf(1);
+    const { layer, p } = setup({ getState: () => s });
+    p.queueLaunch(box.id);
+    p.update(s);
+    expect(layer.querySelector('.lnew')).toBeNull();
+    layer.querySelector('.ordercard button.order').click();
+    expect(layer.querySelector('.lnew')).not.toBeNull();
+    expect(layer.querySelector('.ordercard').textContent).toContain('First batch ordered');
+    expect(layer.querySelector('.lok').textContent).toBe('Nice!');
+  });
+
+  it('keeps one main button on a card with several launches, and no way past an open order', () => {
+    const { s, products } = boxedShelf(2);
+    const { layer, p } = setup({ getState: () => s });
+    for (const x of products) p.queueLaunch(x.id);
+    p.update(s);
+    expect(layer.querySelectorAll('.lnew')).toHaveLength(0);
+    const [first, second] = layer.querySelectorAll('.ordercard');
+    first.querySelector('button.order').click();
+    expect(layer.querySelectorAll('.lnew')).toHaveLength(0);
+    second.querySelector('button.order').click();
+    expect(layer.querySelectorAll('.lbrow .lnew')).toHaveLength(0);
+    const another = layer.querySelectorAll('.lfoot .lnew');
+    expect(another).toHaveLength(1);
+    expect(another[0].classList.contains('go')).toBe(false);
+    expect(another[0].textContent).toMatch(/New product$/);
+    expect(layer.querySelectorAll('.lfoot .btn.go')).toHaveLength(1);
+  });
+
+  it('offers the next version on the card only when the office does not offer it itself', () => {
+    const was = B.pace.enabled;
+    onTestFinished(() => { B.pace.enabled = was; });
+    for (const enabled of [false, true]) {
+      B.pace.enabled = enabled;
+      document.body.replaceChildren();
+      const { layer, p } = setup();
+      p.queueLaunch(1);
+      p.update(state());
+      expect(layer.querySelector('.lnew').textContent).toContain('New product');
+      expect(layer.querySelector('.lnext').textContent.includes('Start v2')).toBe(!enabled);
+    }
   });
 
   it('leaves Enter and Space to a focused button on the card, and closes on them otherwise', () => {
@@ -56,7 +172,7 @@ describe('launch cards', () => {
     p.update(s);
     expect(heading(layer)).toBe('2 launches');
     expect(layer.querySelectorAll('.lbrow')).toHaveLength(2);
-    layer.querySelector('.btn.go').click();
+    layer.querySelector('.lfoot > .btn:last-child').click();
     expect(speed).toBe(2);
   });
 
@@ -65,7 +181,7 @@ describe('launch cards', () => {
     const s = state();
     p.queueLaunch(1);
     p.update(s);
-    layer.querySelector('.btn.go').click();
+    layer.querySelector('.lfoot > .btn:last-child').click();
     p.queueLaunch(2);
     speed = 0;
     pTick(200000);
@@ -85,7 +201,7 @@ describe('launch cards', () => {
     const s = state();
     p.queueLaunch(1);
     p.update(s);
-    layer.querySelector('.btn.go').click();
+    layer.querySelector('.lfoot > .btn:last-child').click();
     p.queueLaunch(2);
     speed = 1;
     pTick(LAUNCH_GAP_MS - 1000);
@@ -104,7 +220,7 @@ describe('launch cards', () => {
     s.products.push(product(3, 'Gamma'));
     p.queueLaunch(1);
     p.update(s);
-    layer.querySelector('.btn.go').click();
+    layer.querySelector('.lfoot > .btn:last-child').click();
     p.queueLaunch(2);
     p.queueLaunch(3);
     p.update(s);
@@ -112,7 +228,7 @@ describe('launch cards', () => {
     sceneEnded(3);
     p.update(s);
     expect(heading(layer)).toBe('2 launches');
-    layer.querySelector('.btn.go').click();
+    layer.querySelector('.lfoot > .btn:last-child').click();
     p.queueLaunch(1);
     p.update(s);
     expect(heading(layer)).toBeUndefined();
@@ -123,7 +239,7 @@ describe('launch cards', () => {
     const s = state();
     p.queueLaunch(1);
     p.update(s);
-    layer.querySelector('.btn.go').click();
+    layer.querySelector('.lfoot > .btn:last-child').click();
     p.queueLaunch(2);
     s.pendingDecision = { id: 'd1', kind: 'event', title: 'A question', text: 'Now?', choices: [{ label: 'Yes' }] };
     sceneEnded(2);
@@ -143,7 +259,7 @@ describe('launch cards', () => {
     const s = state();
     p.queueLaunch(1);
     p.update(s);
-    layer.querySelector('.btn.go').click();
+    layer.querySelector('.lfoot > .btn:last-child').click();
     p.queueLaunch(2);
     speed = 2;
     pTick(LAUNCH_GAP_MS + 5000);
@@ -163,7 +279,7 @@ describe('launch cards', () => {
     const s = state();
     p.queueLaunch(1);
     p.update(s);
-    layer.querySelector('.btn.go').click();
+    layer.querySelector('.lfoot > .btn:last-child').click();
     p.queueLaunch(2);
     // Plenty of UI-clock time passes, but the attention clock has only run 89 s.
     speed = 1;
@@ -182,7 +298,7 @@ describe('launch cards', () => {
     s.products[1].launchedWeek = 3;
     p.queueLaunch(1);
     p.update(s);
-    layer.querySelector('.btn.go').click();
+    layer.querySelector('.lfoot > .btn:last-child').click();
     p.queueLaunch(2);
     p.update(s);
     s.week = 5;
@@ -209,7 +325,7 @@ describe('launch cards', () => {
     }
     pTick(PRESS_GUARD_MS + 10);
     expect(card().classList.contains('fresh')).toBe(false);
-    layer.querySelector('.btn.go').click();
+    layer.querySelector('.lfoot > .btn:last-child').click();
     p.openLaunch(2);
     expect(card().classList.contains('fresh')).toBe(false);
   });
@@ -223,7 +339,7 @@ describe('launch cards', () => {
     const s = state();
     p.queueLaunch(1);
     p.update(s);
-    layer.querySelector('.btn.go').click();
+    layer.querySelector('.lfoot > .btn:last-child').click();
     clock.playSeconds = 5;
     p.queueLaunch(2);
     p.update(s);
@@ -290,15 +406,15 @@ describe('launch cards', () => {
     p.update(s);
     expect(heading(layer)).toBe('Delta launched!');
     expect(layer.querySelector('.final .scorereason').textContent).toBe('Great fit for its category');
-    layer.querySelector('.btn.go').click();
+    layer.querySelector('.lfoot > .btn:last-child').click();
     expect(speed).toBe(2);
     pTick(LAUNCH_GAP_MS * 2);
     p.update(s);
     expect(heading(layer)).toBe('Foxtrot launched!');
-    layer.querySelector('.btn.go').click();
+    layer.querySelector('.lfoot > .btn:last-child').click();
     press(9);
     expect(heading(layer)).toBe('Delta launched!');
-    layer.querySelector('.btn.go').click();
+    layer.querySelector('.lfoot > .btn:last-child').click();
     press(10);
     expect(heading(layer)).toBeUndefined();
     expect(open).toHaveBeenCalledWith('reports', { productId: 10 });

@@ -82,6 +82,7 @@ export const ICONS = {
   'battery.low': I('🪫', 'Tired marker (energy at 40 or less), running-on-empty warnings', 14),
   'mic.off': I('🔇', 'Muted marker in the lockdown call grid', 14),
   home: I('🏠', 'Remote staff marker, video call grid', 14),
+  'item.boombox': I('📻', 'Office build palette and the Marketing unlock note', 30),
   'item.couch': I('🛋️', 'Office build palette', 30),
   'item.foosball': I('⚽', 'Office build palette', 30),
   'item.ping_pong_table': I('🏓', 'Office build palette', 30),
@@ -221,11 +222,16 @@ for (const a of ANGLES) ICONS[`angle.${a.id}`] = I(a.name[0], 'New product: appr
 for (const m of MODELS) ICONS[`model.${m.id}`] = I(m.name[0], 'New product: model picture', 44);
 for (const [id, emo] of [['everybody', '👥'], ['fans', '💗'], ['companies', '🏢']]) ICONS[`audience.${id}`] = I(emo, 'New product: who it is for', 56);
 
+for (const [id, emo] of [['craft', '🛠️'], ['growth', '📈'], ['people', '🤝'], ['trust', '🛡️']]) {
+  for (const n of [1, 2, 3]) ICONS[`ambition.${id}.${n}`] = I(emo, 'Ambition rung picture', 100);
+}
+
 const warned = new Set();
 
 // Art from public/icons: manifest.json lists the sub-manifests to merge (glyphs, objects), each
 // mapping an icon name to { file, size }. Until they load, and for names they do not cover,
-// icon() shows the emoji stand-in; loading upgrades icons already on screen.
+// icon() shows the emoji stand-in; loading upgrades icons already on screen. Every name in the
+// lists has a stand-in in ICONS, so an icon asked for before they load is still a known one.
 const ART = new Map();
 const BASE = `${import.meta.env?.BASE_URL ?? '/'}icons/`;
 

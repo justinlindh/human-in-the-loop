@@ -2,12 +2,13 @@
 import { B } from './balance.js';
 import { next, sideRng } from './rng.js';
 import { liveProducts, trendMods } from './projects.js';
+import { categoryPrice } from './pace.js';
 import { ANGLES } from '../data/angles.js';
 import { CATEGORIES } from '../data/categories.js';
 import { TRENDS } from '../data/trends.js';
 import { comboFit } from '../data/combos.js';
 
-const worth = (c) => Math.log10(CATEGORIES[c].tam * CATEGORIES[c].price);
+const worth = (c) => Math.log10(CATEGORIES[c].tam * categoryPrice(c));
 const best = (list, score) => list.reduce((a, b) => (a === null || score(b) > score(a) ? b : a), null);
 
 // The game's picks stay clear of angles that need oversight and categories with rules to meet. A player can

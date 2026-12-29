@@ -118,12 +118,14 @@ function fill(text, values) {
   return missing ? null : out;
 }
 
-// A variant for a turn that fits the era and the office and has not been used lately, filled in.
-function chooseLine(ctx, variants, values, talk) {
+// A variant for a turn that fits the era and the office and has not been used lately, filled in. `instead` maps
+// variants to the words said in their place: the variant is still the one chosen and remembered, so the dice
+// don't depend on it.
+function chooseLine(ctx, variants, values, talk, instead = null) {
   const fits = variants.filter((v) => eraAllowsText(ctx.state, periodText(ctx.state, v)) && !talk.recent.includes(v));
   for (const v of shuffle(ctx.rng, fits)) {
     const text = fill(periodText(ctx.state, v), values);
-    if (text !== null) return { template: v, text };
+    if (text !== null) return { template: v, text: instead?.[v] ? fill(periodText(ctx.state, instead[v]), values) : text };
   }
   return null;
 }
@@ -148,7 +150,7 @@ function plan(ctx, ex, context, talk, fixedCast = null) {
   const values = slotValues(ctx, cast, context);
   const lines = [];
   for (const [role, variants] of ex.turns) {
-    const line = chooseLine(ctx, variants, values, talk);
+    const line = chooseLine(ctx, variants, values, talk, context?.extended ? ex.extended : null);
     if (!line) return null;
     lines.push({ person: cast[role], ...line });
   }
@@ -276,7 +278,7 @@ export function situations(ctx, happened) {
   if (resigned) beats.resign = { gone: resigned.name.split(' ')[0] };
   if (state.staff.some((p) => !p.founder && state.week - p.hiredWeek <= 1)) beats.hire = {};
   if (eraIndex(state) > 0 && state.week - state.era.since <= 3) beats.era = {};
-  if (recent('officeMovedWeek', 4)) beats.office = {};
+  if (recent('officeMovedWeek', 4)) beats.office = { extended: !!state.office.expansion };
   if (recent('standupChangedWeek', 3)) beats.standups = {};
   if (state.staff.some((p) => p.mood === 'burnout')) beats.burnout = {};
   if (state.cash < 0 || state.lowCashWeeks > 0) beats.lowcash = {};

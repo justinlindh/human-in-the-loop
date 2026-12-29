@@ -65,8 +65,8 @@ describe('the words', () => {
     expect(missLine([asks[0], asks[1]])).toBe('Everyday app can\u2019t change.');
     expect(missLine([asks[0], { key: 'approach', met: false }], null, 'freemium')).toBe('Everyday app and Freemium can\u2019t change.');
     const first = [{ key: 'kind', want: 'first', met: false }];
-    expect(missLine(first, 'Inboxify')).toBe('Not the first while you also sell Inboxify.');
-    expect(missLine(first)).toBe('The next update counts it as the first of its kind.');
+    expect(missLine(first, 'Inboxify')).toBe('Not the only one of its kind while you also sell Inboxify.');
+    expect(missLine(first)).toBe('The next update counts it as the only one of its kind you sell.');
     expect(missLine(asks.map((a) => ({ ...a, met: true })))).toBe('');
     const card = fitCard({ audience: 'everybody', angle: 'freemium', audienceFit: { met: 1, asks, name: 'Paid Ads', campaign: 'ran', cost: 5000 } });
     expect(card.querySelector('.asks').textContent).toContain('Polish 22%, needs 27%');
@@ -85,7 +85,7 @@ describe('the words', () => {
     expect(said(fit(2, asks(true, false, 22)), fit(2, asks(true, false, 21))))
       .toEqual({ changed: false, lines: ['Everybody likes it: 2 of 3', 'Still short: Polish 22%, needs 27%'] });
     expect(said(fit(2, asks(false, true, 28)), fit(2, asks(true, false, 22))))
-      .toEqual({ changed: true, lines: ['Everybody likes it: 2 of 3', 'Won Polish, lost first of its kind'] });
+      .toEqual({ changed: true, lines: ['Everybody likes it: 2 of 3', 'Won Polish, lost only one of its kind'] });
     expect(said(fit(3, asks(true, true, 28)), null).lines).toEqual(['Everybody loves it: 3 of 3', 'Paid Ads runs again, free']);
   });
   it('puts the third ask on one line for the build card', () => {
@@ -147,6 +147,23 @@ describe('the new product form', () => {
     const card = el.querySelector('.card.proj .fitbuild');
     expect(card.dataset.audience).toBe('fans');
     expect(text(card)).toContain(`needs ${audienceFit(s, s.projects.at(-1), 'fans').asks[2].need}%`);
+  });
+
+  it('pictures on each kind and approach tile who likes it, and says when a kind is in nobody\u2019s list', () => {
+    const s = game();
+    s.products.length = 0;
+    s.market.unlockedCategories = ['notes', 'crm', 'analytics'];
+    s.market.unlockedAngles = ['boxed', 'freemium'];
+    const el = open(buildPanel, ctxFor(s));
+    const tiles = (group) => Object.fromEntries([...el.querySelectorAll(`[data-options="${group}"] .hud-tile`)]
+      .map((b) => [b.querySelector('b').textContent, [...b.querySelectorAll('[data-liked]')].map((m) => m.dataset.liked)]));
+    // With nothing on sale, fans like every kind: it would be the only one of its kind.
+    expect(tiles('category')).toEqual({ Notes: ['everybody', 'fans'], CRM: ['fans', 'companies'], Analytics: ['fans'] });
+    expect(Object.values(tiles('angle'))).toEqual([['everybody', 'fans', 'companies'], ['everybody']]);
+    const analytics = () => [...el.querySelectorAll('[data-options="category"] .hud-tile')].find((b) => /Analytics/.test(b.textContent));
+    expect(analytics().getAttribute('aria-label')).toMatch(/, liked by Fans$/);
+    analytics().click();
+    expect(el.querySelector('.hud-nolist').textContent).toBe('Analytics is neither an everyday app nor one for work.');
   });
 
   it('takes the campaign out of the cash left, and warns before the start when it is short', () => {

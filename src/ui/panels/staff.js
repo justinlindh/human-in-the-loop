@@ -13,6 +13,8 @@ import { PATHS } from '../../data/paths.js';
 import { TRAINING } from '../../data/training.js';
 import { offerLines } from '../trainingCard.js';
 import { eraAtLeast } from '../../sim/eras.js';
+import { isUnlocked } from '../../sim/unlocks.js';
+import { POLICIES } from '../../data/policies.js';
 import { trainOffer, trainReason } from '../../sim/training.js';
 import { careerPaths } from '../../sim/index.js';
 import { picker, personOption } from '../picker.js';
@@ -20,6 +22,8 @@ import { createWire } from '../hud/beads.js';
 import { peopleList, groupsOf } from './peopleList.js';
 import { compareView } from './compare.js';
 import { personPage } from './personPage.js';
+import { lockLine } from '../hud/model.js';
+import { lockedRow } from '../locked.js';
 import { recordStats, hasRecord } from '../record.js';
 import { meaningShown, strainOf, agentsHere } from '../v2content.js';
 
@@ -129,7 +133,7 @@ export function staffPanel(ctx, arg) {
   const host = h('div');
 
   const detail = liveView(
-    (s) => { const p = s.staff.find((x) => x.id === detailId); return p ? [p.id, p.assignment.type, p.assignment.targetId, s.staff.map((x) => `${x.menteeId ?? ''}${x.mood}`).join(), p.mood, p.level, p.seniority, p.path, p.pathPending, p.legend, p.traits.join(), p.trainedWeek, landing ?`${landing.assign?.type}${landing.assign?.targetId}${landing.focus}` : '', s.projects.length, s.staff.length, s.policies?.sabbatical ? 1 : 0, s.week, Math.round(strainOf(p) / 5), more, !!s.flags?.leaveBooked?.[p.id], trainReason(s, p.id)].join('|') : 'gone'; },
+    (s) => { const p = s.staff.find((x) => x.id === detailId); return p ? [p.id, p.assignment.type, p.assignment.targetId, s.staff.map((x) => `${x.menteeId ?? ''}${x.mood}`).join(), p.mood, p.level, p.seniority, p.path, p.pathPending, p.legend, p.traits.join(), p.trainedWeek, landing ?`${landing.assign?.type}${landing.assign?.targetId}${landing.focus}` : '', s.projects.length, s.staff.length, s.policies?.sabbatical ? 1 : 0, s.week, Math.round(strainOf(p) / 5), more, !!s.flags?.leaveBooked?.[p.id], trainReason(s, p.id), lockLine(s, 'paths')].join('|') : 'gone'; },
     (s, bind) => renderDetail(s, bind));
   detail.el.classList.add('hud-pp');
   const hire = hireView(ctx);
@@ -292,8 +296,12 @@ export function staffPanel(ctx, arg) {
     acts.append(h('div.act', null, h('b', null, icon('oversight'), agentsHere(s) ? ' Checking the agents' : ' Checking the work'),
       worthLine(worthOf(s, 'oversight'), { brief: true }) ??h('span.small.muted', { text: agentsHere(s) ? 'Watches the agents. Catching incidents feels great.' : "Reviews the team's work. Catching problems early feels great." }),
       h('button.btn.small', { disabled: away || p.assignment.type === 'oversight', onclick: () => assign('oversight') }, p.assignment.type === 'oversight' ? 'On duty' : 'Assign')));
-    acts.append(h('div.act', null, h('b', null, icon('sabbatical'), ' Sabbatical'), h('span.small.muted', { text: s.policies?.sabbatical ? `${B.sabbaticalWeeks ?? 4} weeks off. Comes back refreshed.` : 'Needs the Sabbatical Program policy.' }),
-      h('button.btn.small', { disabled: away || booked, onclick: () => assign('sabbatical') }, away ? 'Away' : booked ? 'Leave booked' : 'Send')));
+    // The policy is only named once it can be turned on; before that the line says what it waits for.
+    const noLeave = !s.policies?.sabbatical && !!s.unlocks && !isUnlocked(s, 'policy.sabbatical');
+    const leaveText = s.policies?.sabbatical ? `${B.sabbaticalWeeks ?? 4} weeks off. Comes back refreshed.`
+      : !noLeave ? 'Needs the Sabbatical Program policy.' : s.officeStage < 1 ? `${POLICIES.sabbatical.lockText}.` : 'Not open yet.';
+    acts.append(h('div.act', null, h('b', null, icon('sabbatical'), ' Sabbatical'), h('span.small.muted', { text: leaveText }),
+      h('button.btn.small', { disabled: away || booked || noLeave, onclick: () => assign('sabbatical') }, away ? 'Away' : booked ? 'Leave booked' : 'Send')));
     const trainWait = away ? null : trainReason(s, p.id);
     acts.append(h('div.act', null, h('b', null, icon('training'), ' Training'), h('span.small.muted', { text: trainWait ?? 'Workshop, conference, or course. XP, skills and meaning.' }),
       h('button.btn.small.blue', { disabled: away, onclick: () => openTraining(ctx, p.id) }, 'Pick a program')));
@@ -330,6 +338,7 @@ export function staffPanel(ctx, arg) {
       h('button.btn.small.pnav', { type: 'button', title: 'Next person (right arrow)', onclick: () => step(1) }, 'Next ', icon('caret.right')));
     return personPage(ctx, s, p, bind, {
       pager, back, landing: landingCard, acts, assign: assignSelect(ctx, s, p, !!landing?.assign), leave: fire,
+      locked: !p.path && !p.pathPending && lockLine(s, 'paths') ? lockedRow(lockLine(s, 'paths'), 'Career paths') : null,
       path: p.pathPending ? h('button.btn.primary', { onclick: () => openPathPicker(ctx, p.id) }, icon('path'), ' Choose a career path') : null,
       growth: [
         h('div.row', null, h('b.num', { text: `Lv ${p.level}` }), h('div.bar', { style: { flex: 1 } }, xpFill), xpText),

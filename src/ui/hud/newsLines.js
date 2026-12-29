@@ -84,6 +84,8 @@ export function createNewsLines(list) {
       }
       draw();
     },
+    // The ordinary line held under a key, for its owner to rewrite where it stands.
+    find(key) { return plain.find((x) => x.dataset.key === key) ?? null; },
     // ms: how long the bottom line has just been readable.
     seen(ms) {
       const now = kept[0];

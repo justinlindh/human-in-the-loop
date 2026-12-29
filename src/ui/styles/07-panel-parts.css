@@ -127,4 +127,17 @@
 .hitl .staffup .suchip.on { background: var(--held); color: var(--ink); }
 .hitl .staffup .sulist { height: min(22em, 46vh); max-height: none; overflow-y: auto; }
 .hitl .staffup .sufrom { margin-left: auto; white-space: nowrap; }
+.hitl .startwork .sulist { height: auto; max-height: min(19em, 40vh); }
+.hitl .startwork .swwhy { font-weight: 600; }
+.hitl .startwork .swfoot { align-items: center; position: sticky; bottom: -0.8em; padding: 0.4em 0; background: var(--paper); }
+.hitl .startwork .swsum { display: flex; flex-direction: column; gap: 0.15em; min-width: 12em; }
+.hitl .startwork .swfoot .sumaint { flex-basis: 100%; }
+.hitl .startwork .swfoot .sumaint[hidden] { display: none; }
+/* A short screen scrolls the window as one, and keeps the pinned foot low enough to leave rows in sight. */
+@media (max-height: 500px) {
+  .hitl .startwork .sulist { max-height: none; }
+  .hitl .startwork .swfoot { gap: 0.3em; padding: 0.25em 0; }
+  .hitl .startwork .swsum { min-width: 8em; }
+  .hitl .startwork .swfoot .sumaint { padding: 0.15em 0.5em; font-size: 0.85em; }
+}
 .hitl .staffup .sumaint { background: #fff4dc; color: var(--ink); border: 0.12em solid var(--warn); border-radius: 0.6em; padding: 0.3em 0.6em; font-weight: 600; }

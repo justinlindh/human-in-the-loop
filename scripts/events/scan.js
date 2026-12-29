@@ -21,6 +21,7 @@ import { join } from 'node:path';
 import { cpus, setPriority } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ROOT, indexDir } from './lib.js';
+import { takeGames } from '../tools/game-pool.mjs';
 
 const EVENT_ID = (e) => e.eraId ?? e.eventId ?? e.kind ?? e.type;
 
@@ -168,7 +169,8 @@ export async function scan(hash, { id = null, where, then = '', within = 52, bra
     try { setPriority(10); } catch { /* keep the default */ }
     const n = Math.max(1, Math.min(jobs ?? Math.max(1, Math.floor(cpus().length / 4)), runs.length));
     let next = 0;
-    await Promise.all(Array.from({ length: n }, async () => {
+    const lease = await takeGames(n);
+    await Promise.all(Array.from({ length: lease.games }, async () => {
       while (next < runs.length && have() < limit && !error) {
         const run = runs[next++];
         const r = await new Promise((res, rej) => {
@@ -187,6 +189,7 @@ export async function scan(hash, { id = null, where, then = '', within = 52, bra
         onProgress?.(played, runs.length);
       }
     }));
+    lease.release();
     rec.rows.sort((a, b) => a.seed - b.seed || a.bot.localeCompare(b.bot) || a.week - b.week);
     // A run still going when the limit was reached finishes and is recorded, so the cache never holds
     // a half-played run.

@@ -85,7 +85,7 @@ function skill(bind, p, st, counts) {
 }
 
 // parts: what the old card already builds, so both screens act the same way. { back, landing, path, assign,
-// acts, leave, growth, open: 'growth' | 'work' | null, toggle(which), done() }.
+// acts, leave, growth, open: 'growth' | 'work' | null, toggle(which), done(), locked }.
 export function personPage(ctx, s, p, bind, parts) {
   const tube = createTube('lg');
   const energy = h('b.num.hud-pp-energy');
@@ -137,5 +137,6 @@ export function personPage(ctx, s, p, bind, parts) {
     h('div.hud-pp-foot', null, toggle('growth', 'Growth'), toggle('work', p.assignment?.type === 'idle' && p.mood !== 'away' ? 'Give work' : 'Other work'), see, parts.leave),
     parts.open === 'work' ? h('div.hud-pp-more', null, h('p', null, h('b', { text: `${jobTitle(p)}. Doing: ` }), doingText(s, p)), parts.assign, parts.acts) : null,
     parts.open === 'growth' ? h('div.hud-pp-more', null, ...parts.growth) : null,
+    parts.locked,
   ].filter(Boolean);
 }

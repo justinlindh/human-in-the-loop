@@ -4,6 +4,7 @@ import { periodCopy } from '../../data/period-content.js';
 import { liveView } from '../widgets.js';
 import { icon } from '../icons.js';
 import { beforeEra } from '../v2content.js';
+import { openStartWork } from './startWork.js';
 
 // Roots first, each followed by the tools that require it (one level of prerequisites).
 function treeOrder() {
@@ -41,10 +42,7 @@ export function researchView(ctx, { onStarted }) {
             h('button.btn.small', { onclick: () => onStarted(proj.id) }, 'Team'));
         } else {
           action = h('button.btn.small.blue', {
-            onclick: () => {
-              const res = ctx.act({ type: 'startProject', kind: 'research', researchId: r.id });
-              if (res.ok) { ctx.sfx('confirm'); onStarted(res.projectId); }
-            },
+            onclick: () => openStartWork(ctx, { kind: 'research', researchId: r.id }, { onStarted }),
           }, `Start · ${fmtNum(r.points)} pts`);
         }
         const card = h(`div.card.rcard.${state}`, { style: { marginLeft: `${depth * 2.2}em` } },
@@ -56,7 +54,7 @@ export function researchView(ctx, { onStarted }) {
         return card;
       });
       return [
-        h('div.small.muted', { style: { marginBottom: '0.7em' }, text: 'Internal tools are engineering projects with permanent effects. Put engineers on them from the Projects tab.' }),
+        h('div.small.muted', { style: { marginBottom: '0.7em' }, text: 'Internal tools are engineering projects with permanent effects. Starting one asks who builds it.' }),
         h('div.rtree', null, ...cards),
       ];
     });

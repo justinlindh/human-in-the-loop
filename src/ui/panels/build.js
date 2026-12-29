@@ -6,11 +6,15 @@ import { icon } from '../icons.js';
 import { researchView } from './research.js';
 import { agentsHere } from '../v2content.js';
 import { looked, unlooked } from '../hud/unlockNote.js';
+import { lockLine } from '../hud/model.js';
+import { lockedKey } from '../locked.js';
 import { STATS } from '../stats.js';
+import { addsLine, addsScale } from '../adds.js';
 import { picker, personOption } from '../picker.js';
 import { openStaffUp, staffUpPool, leavesNoMaintenance, NO_MAINTENANCE_NOTE } from './bulkAssign.js';
 import { createSquadStrip, commitPlan } from '../squadPick.js';
 import { openAddPeople } from './addPeople.js';
+import { openStartWork } from './startWork.js';
 import { pictureView } from './newPictures.js';
 import { fillInProduct } from '../../sim/fill-in.js';
 import { audienceFit, audienceCampaign } from '../../sim/audience.js';
@@ -24,9 +28,17 @@ import { hasInventory } from './inventory.js';
 import { liveOnes, productList } from './yourProducts.js';
 import { projectLabel, KIND_LABEL, isAvailable, assignmentText, doingText, suggestName, automatedProject, NAME_MAX } from './common.js';
 import { testWork, testWait } from '../firstTest.js';
+import { releaseCrews } from '../releaseCrew.js';
+import { automationCap } from '../../sim/automation.js';
+import { isUnlocked } from '../../sim/unlocks.js';
+
+const NOBODY = 'Pick at least one person';
 
 // Product stats as the player sees them (New ideas are stored as novelty).
 export const STAT_INFO = STATS.map((s) => ({ id: s.id, name: s.product, color: s.color, icon: s.icon }));
+
+// A company's half-made product, kept while the player is away turning on what would build it.
+const drafts = new WeakMap();
 
 export function buildPanel(ctx, arg) {
   let tab = arg?.tab ?? (arg?.projectId || arg?.productId ? 'projects' : 'new');
@@ -50,6 +62,8 @@ export function buildPanel(ctx, arg) {
   // The first tab lists the products once there is one; the form is a press from there.
   const hasProducts = () => liveOnes(ctx.getState()).length > 0;
   let asked = !!preset || arg?.view === 'new' || !hasProducts();
+  // Opened for a crew (the launch card, the needs list), the form has them picked.
+  if (arg?.team?.length) form.team = new Set(arg.team);
   const listing = () => !asked && hasProducts();
   const t = tabs([{ id: 'new', icon: 'new', label: 'New Product' }, { id: 'projects', icon: 'project', label: 'Projects' }, { id: 'research', icon: 'research', label: 'Internal tools' }], tab, (id) => { tab = id; asked = !hasProducts(); t.set(id); render(); });
   // Internal tools is marked on its tab until it has been looked at.
@@ -63,8 +77,14 @@ export function buildPanel(ctx, arg) {
     ctx.act(looked('research'));
     toolsMark?.remove();
   };
-  const u0 = ctx.getState().unlocks;
-  if (u0 && !u0.research) { t.setHidden('research', true); if (tab === 'research') { tab = 'new'; t.set(tab); } }
+  // Until Internal tools opens, its tab is a locked one.
+  const toolsLine = lockLine(ctx.getState(), 'research');
+  const toolsKey = toolsLine ? lockedKey('tab', 'Internal tools', toolsLine) : null;
+  if (toolsKey) {
+    t.setHidden('research', true);
+    t.el.append(toolsKey.btn);
+    if (tab === 'research') { tab = 'new'; t.set(tab); }
+  }
   let focusProject = arg?.projectId ?? null;
   const host = h('div');
   const inventoryLink = h('button.btn.inventory-link', { onclick: () => ctx.open('reports', { tab: 'inventory' }) }, 'Inventory and box sales: open Reports');
@@ -102,7 +122,7 @@ export function buildPanel(ctx, arg) {
     inventoryLink.hidden = inventoryHidden(ctx.getState());
     back.hidden = !(tab === 'new' && view === newView && hasProducts());
     // The list leads with the money; the way to the inventory follows it.
-    host.replaceChildren(...(view === listView ? [view.el, inventoryLink] : [back, inventoryLink, view.el]));
+    host.replaceChildren(...(toolsKey ? [toolsKey.note] : []), ...(view === listView ? [view.el, inventoryLink] : [back, inventoryLink, view.el]));
     viewFor().update(ctx.getState(), true);
     // The form opens at its first choice, however far down the list its button was.
     const body = view === newView && view !== shownView ? host.closest('.panel-body') : null;
@@ -118,6 +138,16 @@ export function buildPanel(ctx, arg) {
   function refreshNew() { newView.update(ctx.getState(), true); }
 
   function renderNew(s, bind) {
+    const draft = preset ? null : drafts.get(s);
+    if (draft) {
+      drafts.delete(s);
+      Object.assign(form, draft, { team: new Set(arg?.team ?? []) });
+    }
+    // Within its few weeks, the crew of the newest release is who the form starts with.
+    if (!form.team) {
+      const crew = releaseCrews(s).find((c) => c.fresh);
+      if (crew) form.team = new Set(crew.free.map((p) => p.id));
+    }
     if (!form.team) {
       // Builders who are free, plus the founders; with nobody like that, whoever is idle.
       const free = (p) => isAvailable(p) && (p.assignment.type === 'idle' || (p.founder && p.assignment.type !== 'project'));
@@ -160,6 +190,9 @@ export function buildPanel(ctx, arg) {
   function startParts(bind) {
     const startBtn = h('button.btn.go.big', { onclick: () => start() }, icon('launch'), ' Start building');
     const note = h('div.faint.small');
+    const words = h('span');
+    const toSwitch = h('button.btn.small.blue.toautomation', { type: 'button', text: 'engineering automation', onclick: () => { ctx.sfx('click'); drafts.set(ctx.getState(), { ...form, team: null }); ctx.open('automation'); } });
+    note.append(words);
     // Always laid out, so Start building stays put when the warning comes and goes.
     const maintNote = h('div.small.sumaint', { text: NO_MAINTENANCE_NOTE });
     bind((st) => {
@@ -168,8 +201,14 @@ export function buildPanel(ctx, arg) {
       startBtn.disabled = !!reason;
       const solo = !reason && form.team.size === 0;
       setClass(note, reason ? 'small bad-t blockwhy' : solo ? 'small good-t blockwhy' : 'faint small');
+      // With nobody picked, the switch that would do instead is offered once it can be turned on.
+      const offer = reason === NOBODY && canAutomate(st);
       // The slots already say what is being started.
-      setText(note, reason ?? (solo ? `${agentsHere(st) ? 'Agents' : 'Automation'} will build this` : ''));
+      setText(words, offer ? `${NOBODY}, or turn on ` : reason ?? (solo ? `${agentsHere(st) ? 'Agents' : 'Automation'} will build this` : ''));
+      if (offer !== toSwitch.isConnected && offer) note.append(toSwitch);
+      else if (!offer) toSwitch.remove();
+      // An empty line takes no room.
+      note.hidden = !words.textContent;
     });
     return { startBtn, note, maintNote };
   }
@@ -178,6 +217,7 @@ export function buildPanel(ctx, arg) {
     const team = h('div.picker');
     const avail = s.staff.filter(isAvailable);
     const rows = new Map(); // staff id -> { row, tag }
+    const scale = addsScale(s);
     // A squad chip and a row tap share form.team; this redraws the rows, the count and the chips from it.
     function refreshTeam() {
       for (const [id, r] of rows) {
@@ -198,12 +238,9 @@ export function buildPanel(ctx, arg) {
       },
       h('span.check', null, icon('check')),
       portrait(p, 30),
-      (() => {
-        const b = STATS.reduce((m, y) => ((p.skills?.[y.id] ?? 0) > (p.skills?.[m.id] ?? 0) ? y : m), STATS[0]);
-        return h('span.pn', null, h('span.pnl', null, h('b', { text: p.name }), h('span.faint', { text: ` Lv${p.level}` })),
-          h(`span.pjob${onProj ? '.onproj' : ''}`, { text: doingText(s, p) }),
-          h('span.bestskill.pb', { title: `Best skill: ${b.skill} (drives ${b.product})` }, icon(b.icon, { size: 12 }), ` ${b.skill}`));
-      })(),
+      h('span.pn', null, h('span.pnl', null, h('b', { text: p.name }), h('span.faint', { text: ` Lv${p.level}` })),
+        h(`span.pjob${onProj ? '.onproj' : ''}`, { text: doingText(s, p) }),
+        addsLine(s, p, { scale })),
       h('span.pr', { style: { background: ROLES[p.role]?.color } }),
       h('span.pm', null, moodFace(faceOf(p), 16)),
       tag);
@@ -223,6 +260,7 @@ export function buildPanel(ctx, arg) {
   // Checked live, so clearing the name or losing cash disables Start right away.
   // With engineering automation on, a new product builds with nobody picked.
   const autoBuilds = (s) => automatedProject(s, { kind: 'new' });
+  const canAutomate = (s) => isUnlocked(s, 'automation') && automationCap(s, 'engineering') > 0;
 
   function blocker(s, { anyone = false } = {}) {
     if (!form.category) return 'Pick a category';
@@ -232,7 +270,7 @@ export function buildPanel(ctx, arg) {
     if (!form.name.trim()) return 'Name it';
     if (form.name.trim().length > NAME_MAX) return `Names are up to ${NAME_MAX} characters`;
     if (s.cash < (B.sizes[form.size]?.cost ?? 0)) return 'Not enough cash';
-    if ((!form.team || form.team.size === 0) && !autoBuilds(s)) return 'Pick at least one person, or turn on engineering automation';
+    if ((!form.team || form.team.size === 0) && !autoBuilds(s)) return NOBODY;
     return null;
   }
 
@@ -273,14 +311,11 @@ export function buildPanel(ctx, arg) {
         return { st, v, f, el: h('div.pstat.named', { title: st.name }, h('span.skname', null, icon(st.icon, { size: 13 }), ` ${st.name}`), h('div.bar', null, f), v) };
       });
       const people = s.staff.filter((p) => p.assignment.type === 'project' && p.assignment.targetId === j.id);
+      const scale = addsScale(s, j.id);
       const addSel = picker({
         key: `add:${j.id}`, className: 'addsel', placeholder: '+ Add person', keepValue: false, title: 'Put someone on this project',
         options: s.staff.filter((p) => isAvailable(p) && !(p.assignment.type === 'project' && p.assignment.targetId === j.id))
-          .map((p) => {
-            const best = STATS.reduce((a, x) => ((p.skills?.[x.id] ?? 0) > (p.skills?.[a.id] ?? 0) ? x : a), STATS[0]);
-            const idle = p.assignment.type === 'idle';
-            return personOption(p, { sub: idle ? `Best at ${best.skill}` : assignmentText(s, p), stat: `${best.skill.slice(0, 5)} ${Math.round(p.skills?.[best.id] ?? 0)}` });
-          }),
+          .map((p) => ({ ...personOption(p, { sub: p.assignment.type === 'idle' ? 'Nothing to do' : assignmentText(s, p) }), extra: () => addsLine(s, p, { projectId: j.id, scale }) })),
         onChange: (id) => ctx.act({ type: 'assign', staffId: id, assignment: { type: 'project', targetId: j.id } }),
       }).el;
       const crew = h('div.crew', null, ...people.map((p) => h('span.crewmate', { title: `${p.name}: click to take off this project` },
@@ -375,6 +410,8 @@ export function buildPanel(ctx, arg) {
   }
 
   function startKind(action) {
+    // Work on a product asks who does it first.
+    if (action.productId) { openStartWork(ctx, action); return; }
     const res = ctx.act({ type: 'startProject', ...action });
     if (res.ok) ctx.sfx('confirm');
   }

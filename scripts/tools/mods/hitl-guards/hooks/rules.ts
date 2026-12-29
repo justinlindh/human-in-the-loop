@@ -187,6 +187,12 @@ export function createdPr(command: string, output: string): string | undefined {
   return /https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/\d+/.exec(output)?.[0];
 }
 
+// The tmux pane scope a process is in, from its /proc/<pid>/cgroup; null anywhere else (a terminal
+// window's own scope, a service), which is left as it is.
+export function paneScope(cgroup: string): string | null {
+  return /\/(tmux-spawn-[0-9a-f-]+\.scope)(?=\/|$)/m.exec(cgroup)?.[1] ?? null;
+}
+
 // A PR held back from auto-merge: a draft, or one labelled for the owner (`awaiting-user`) or Codex.
 export function heldPr(info: { isDraft?: boolean; autoMergeRequest?: unknown; labels?: { name: string }[] }): 'draft' | 'label' | null {
   if (info.isDraft) return 'draft';

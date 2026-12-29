@@ -12,7 +12,7 @@ import { moreBelow } from '../moreBelow.js';
 import { priceOf } from '../price.js';
 import { leavesNoMaintenance, NO_MAINTENANCE_NOTE } from './bulkAssign.js';
 import { AUDIENCES, audienceFit, audienceCampaign } from '../../sim/audience.js';
-import { audienceOn, AUDIENCE_WORDS, audienceArt, askList, askSaid } from '../audience.js';
+import { audienceOn, AUDIENCE_WORDS, audienceArt, askList, askSaid, likedBy, markLiked, likedKey, noListSaid } from '../audience.js';
 
 const SIZE_NAME = { small: 'Small', medium: 'Medium', large: 'Large' };
 const FACES = 3;
@@ -59,8 +59,9 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
     return { el: c, pic, text };
   };
   const group = (id, head, aside, ...body) => {
+    const key = audienceOn() && (id === 'category' || id === 'angle') ? likedKey(id === 'category') : null;
     const g = h('section.hud-options', { dataset: { options: id } },
-      h('div.hud-sechead', null, h('h3', { text: head }), aside ? h('span', { text: aside }) : null), ...body);
+      h('div.hud-sechead', null, h('h3', { text: head }), key, aside ? h('span', { text: aside }) : null), ...body);
     groups.set(id, g);
     return g;
   };
@@ -73,6 +74,8 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
   };
   const pick = (key, value) => () => { form[key] = value; refresh(); };
   const about = {};
+  // Each kind and approach tile carries the pictures of who likes it.
+  const liked = (b, key, id) => { if (audienceOn()) markLiked(b, likedBy(s, key, id), form.audience); return b; };
 
   // What kind
   const later = [];
@@ -92,8 +95,8 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
     ].filter(Boolean).join(' · ');
     // The price alone is already on the picture, so the line shows only when there is more to say.
     if (form.category === id && said.includes('·')) about.category = said;
-    kinds.push(tile(form.category === id, false, pick('category', id), icon(`cat.${id}`, { size: 44 }), c.name, price, said,
-      fit !== undefined ? stars(fit) : null, trendMark(trendMult(s, 'category', id))));
+    kinds.push(liked(tile(form.category === id, false, pick('category', id), icon(`cat.${id}`, { size: 44 }), c.name, price, said,
+      fit !== undefined ? stars(fit) : null, trendMark(trendMult(s, 'category', id))), 'category', id));
   }
 
   // How it is made
@@ -106,8 +109,8 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
     const credit = form.category ? ideaBy(s, `${form.category}:${a.id}`) : null;
     const said = [a.blurb, a.agentic ? 'People have to check it.' : null, trendNote(trendMult(s, 'angle', a.id)), credit ? `${credit}'s idea` : null].filter(Boolean).join(' · ');
     if (form.angle === a.id) about.angle = said;
-    made.push(tile(form.angle === a.id, false, pick('angle', a.id), icon(`angle.${a.id}`, { size: 44 }), a.name, null, said,
-      fit !== undefined ? stars(fit) : null, trendMark(trendMult(s, 'angle', a.id))));
+    made.push(liked(tile(form.angle === a.id, false, pick('angle', a.id), icon(`angle.${a.id}`, { size: 44 }), a.name, null, said,
+      fit !== undefined ? stars(fit) : null, trendMark(trendMult(s, 'angle', a.id))), 'angle', a.id));
   }
 
   // Whose model
@@ -265,7 +268,8 @@ export function pictureView({ s, bind, form, refresh, modelNeeded, team, nameRow
     group('angle', 'Made how?', null, audienceOn() ? pair : null, detail('angle'), h('div.hud-tiles', null, ...made),
       madeLater.length ? h('div.hud-later', { text: `Later: ${madeLater.join(', ')}` }) : null),
     // The price sentence leads, so the foot of a short screen never covers it.
-    audienceOn() ? group('who', 'Who is it for?', null, whoSays, h('div.hud-tiles.whotiles', null, ...whoTiles)) : null,
+    audienceOn() ? group('who', 'Who is it for?', null, whoSays, h('div.hud-tiles.whotiles', null, ...whoTiles),
+      cat && noListSaid(cat.id, cat.name) ? h('div.hud-later.hud-nolist', { text: noListSaid(cat.id, cat.name) }) : null) : null,
     modelNeeded ? group('model', 'On whose model?', 'each customer, a month', detail('model'), h('div.hud-tiles', null, ...vendors)) : null,
     group('size', 'How big?', null, detail('size'), h('div.hud-tiles', null, ...sizes),
       compatibilityMult(s, form.angle) > 1 ? h('div.hud-later', { text: `Senior engineers earn Legacy Whisperer after ${B.web2.legacyLaunches} contributed compatible launches, with a free trait slot. The estimate locks when you start.` }) : null),
