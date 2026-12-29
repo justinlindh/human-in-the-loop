@@ -84,7 +84,7 @@
   .hitl .hud-figures > span { font-size: 0.65em; white-space: nowrap; }
   .hitl .hud-figures .btn.big { flex: 0 0 5.6em; padding: 0.1em; font-size: 0.8em; white-space: normal; }
   .hitl .hud-figures .btn.big > .ic { display: none; }
-  .hitl .hud-options > .hud-sechead { display: none; }
+  .hitl .hud-options > .hud-sechead > :not(.hud-likedkey) { display: none; }
 }
 /* On the shortest sideways phones a bar held at the foot would fill the whole panel and hide every choice, so it
    scrolls with them instead: the price still stands beside Start. */

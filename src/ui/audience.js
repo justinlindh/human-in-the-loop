@@ -6,7 +6,8 @@ import { STAT } from './stats.js';
 import { eraAtLeast } from '../sim/eras.js';
 import { liveProducts } from '../sim/projects.js';
 import { campaignBrandShare } from '../sim/index.js';
-import { campaignWeek } from '../sim/audience.js';
+import { AUDIENCES, audienceFit, campaignWeek } from '../sim/audience.js';
+import { AUDIENCE_DATA } from '../data/audiences.js';
 import { productCauses } from '../sim/causes.js';
 import { icon } from './icons.js';
 
@@ -18,7 +19,7 @@ export const AUDIENCE_WORDS = {
   companies: { name: 'Companies', verbs: ['don\u2019t care', 'shrug', 'like it', 'love it'], brings: 'little hype, much brand' },
 };
 
-const KIND_WORDS = { everyday: 'Everyday app', first: 'First of its kind', serious: 'Serious app' };
+const KIND_WORDS = { everyday: 'Everyday app', first: 'Only one of its kind you sell', serious: 'App for work' };
 const statName = (id) => STAT[id]?.product ?? id;
 
 export const askLabel = (ask, angle) => (ask.key === 'kind' ? KIND_WORDS[ask.want] ?? ask.want
@@ -30,6 +31,25 @@ export const verdictLine = (id, met) => {
 };
 
 export const audienceArt = (id, size) => icon(`audience.${id}`, { size });
+
+// The audiences whose ask a kind or an approach meets, by the sim's own rule.
+const LIKED_ASK = { category: 0, angle: 1 };
+export const likedBy = (s, key, value) => AUDIENCES.filter((id) => audienceFit(s, { [key]: value }, id).asks[LIKED_ASK[key]].met);
+
+// Their small pictures on a kind or approach tile, with the picked audience's ringed.
+export function markLiked(tile, ids, picked) {
+  if (!ids.length) return;
+  tile.append(h('span.hud-liked', { 'aria-hidden': 'true' }, ...ids.map((id) => h(`span${id === picked ? '.mine' : ''}`, { dataset: { liked: id } }, audienceArt(id, 22)))));
+  tile.setAttribute('aria-label', `${tile.getAttribute('aria-label')}, liked by ${ids.map((id) => AUDIENCE_WORDS[id].name).join(' and ')}`);
+}
+
+// What the pictures on the tiles stand for. Fans' rule is about the company and not the tile, so it is said here.
+export const likedKey = (kinds) => h('div.hud-likedkey', null, ...AUDIENCES.map((id) => h('span', null, audienceArt(id, 20),
+  `${AUDIENCE_WORDS[id].name}${kinds && id === 'fans' ? ': only one you sell' : ''}`)));
+
+// A kind that is in nobody's list, so a cross against it is not a riddle; empty for one that is.
+export const noListSaid = (category, name) => (Object.values(AUDIENCE_DATA).some((a) => a.categories?.includes(category))
+  ? '' : `${name} is neither an everyday app nor one for work.`);
 
 // 'part' is a share that is known and still short, so it takes no mark.
 const state = (met) => (met === 'part' ? 'part' : met === null || met === undefined ? 'open' : met ? 'yes' : 'no');
@@ -73,7 +93,7 @@ export function missLine(asks, rival = null, angle = null) {
   const missed = asks.filter((a) => a.met === false);
   const short = missed.find((a) => a.key === 'strength');
   if (short) return `More ${statName(short.stat).toLowerCase()} in the next update raises it.`;
-  if (missed.some(isFirst)) return rival ? `Not the first while you also sell ${rival}.` : 'The next update counts it as the first of its kind.';
+  if (missed.some(isFirst)) return rival ? `Not the only one of its kind while you also sell ${rival}.` : 'The next update counts it as the only one of its kind you sell.';
   // Named, since the line stands under the whole list.
   return missed.length ? `${missed.map((a) => askLabel(a, angle)).join(' and ')} can\u2019t change.` : '';
 }
@@ -91,13 +111,13 @@ export function toldLines(s, product, prev) {
   const said = verdictLine(product.audience, fit.met);
   const verdict = was === fit.met ? said : `${said.replace(':', ' now:')}, was ${was}`;
   const rival = rivalName(s, product);
-  const short = (a) => (a.key === 'strength' ? statName(a.stat) : isFirst(a) ? 'first of its kind' : askLabel(a, product.angle));
+  const short = (a) => (a.key === 'strength' ? statName(a.stat) : isFirst(a) ? 'only one of its kind' : askLabel(a, product.angle));
   let why;
   if (won && lost) why = `Won ${short(won)}, lost ${short(lost)}`;
   else if (fit.met > was) {
     const a = won;
     why = a?.key === 'strength' ? `${statName(a.stat)} made it: ${a.have}%, needs ${a.need}%`
-      : a && isFirst(a) ? 'First of its kind now' : a ? `${askLabel(a, product.angle)} now` : '';
+      : a && isFirst(a) ? 'Only one of its kind you sell now' : a ? `${askLabel(a, product.angle)} now` : '';
   } else if (fit.met < was) {
     const a = lost;
     why = a?.key === 'strength' ? `${statName(a.stat)} fell to ${a.have}%, needs ${a.need}%`

@@ -9,6 +9,14 @@
 .hitl .hud-tiles.whotiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .hitl .hud-tiles.whotiles .hud-tile { min-width: 0; height: auto; padding: 0.5em 0.3em; gap: 0.3em; }
 .hitl .whosays { font-size: 0.85em; color: var(--ink-soft); }
+/* Who likes a kind or an approach: their pictures down the tile's left edge, beside the art so no tile grows,
+   and what the pictures stand for under the heading's words. The picked audience's are ringed. */
+.hitl .hud-liked { position: absolute; top: 0.15em; left: 0.15em; display: flex; flex-direction: column; gap: 1px; pointer-events: none; }
+.hitl .hud-liked span { display: flex; border-radius: 50%; }
+.hitl .hud-liked span.mine { background: var(--held); box-shadow: 0 0 0 2px var(--good); }
+.hitl .hud-likedkey { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 0.6em; font-size: 0.8em; color: var(--ink-soft); }
+.hitl .hud-sechead .hud-likedkey span { display: inline-flex; align-items: center; gap: 0.2em; font-size: inherit; white-space: nowrap; }
+.hitl .hud-options > .hud-sechead:has(.hud-likedkey) { flex-wrap: wrap; row-gap: 0; }
 /* An upright phone folds the foot's warnings to the one line a short screen uses, which opens them: the three
    audiences and what each asks need the room. */
 @media (max-width: 480px) and (min-height: 601px) {
