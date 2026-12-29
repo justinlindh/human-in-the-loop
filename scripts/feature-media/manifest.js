@@ -429,11 +429,11 @@ const ALL_ITEMS = [
   },
   {
     // Moving out of the garage: the game's own camera films it, so there is no camera path here.
-    id: 'site-loop-move', title: 'Landing page loop: the office move', query: 'seed=1&speed=1&time=day', seconds: 14, warmup: 3, audio: true,
-    setup: `(async () => { await ${PLAY({ weeks: 400, until: "s.office.stage === 0 && s.staff.length >= 5 && ((c) => { c.cash = 1e9; return sim.dispatch(c, { type: 'upgradeOffice' }).ok; })(structuredClone(s))", after: `${IN_OFFICE}${DROP_UNSTAFFED} s.cash = Math.max(s.cash, 1e6);` })}; ${CLEAN}; ${NO_SAY}; })()`,
-    actions: [...CLEAR_EARLY, { at: 3.5, js: `(() => { const r = window.__HITL.dispatch({ type: 'upgradeOffice' }); if (r && r.ok === false) console.error('capture: move refused: ' + r.reason); })()` }, ...CAMLOG(14)],
-    screenshots: [5, 6.5, 8, 10],
-    out: [{ path: 'moments/move.mp4', size: '1280x720', from: 2.5, seconds: 8.5, loop: 'none' }],
+    id: 'site-loop-move', title: 'Landing page loop: the office move', query: 'seed=1&speed=1&time=day', seconds: 14, warmup: 5, audio: true,
+    setup: `(async () => { await ${PLAY({ weeks: 400, until: "s.office.stage === 0 && s.staff.length >= 5 && ((c) => { c.cash = 1e9; return sim.dispatch(c, { type: 'upgradeOffice' }).ok; })(structuredClone(s))", after: `${IN_OFFICE}${DROP_UNSTAFFED} s.cash = Math.max(s.cash, 1e6);` })}; ${CLEAN}; ${NO_SAY}; ${NO_CARD}; })()`,
+    actions: [...CLEAR_EARLY, { at: 1.5, js: `(() => { const r = window.__HITL.dispatch({ type: 'upgradeOffice' }); if (r && r.ok === false) console.error('capture: move refused: ' + r.reason); })()` }, ...CAMLOG(14)],
+    screenshots: [3, 4.5, 6, 8],
+    out: [{ path: 'moments/move.mp4', size: '1280x720', from: 0.5, seconds: 8.5, loop: 'none' }],
   },
   {
     // The dancers at music night face the camera, so their faces read.
