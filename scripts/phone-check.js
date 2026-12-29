@@ -48,6 +48,9 @@
 //   fit        desktop only, at 1000 to 1920 px wide: with the longest HUD (boxed era, long company name,
 //              three-digit meters, a weekly change, paused) nothing spills out of a top-bar tile, and with
 //              that company saved nothing spills out of a title button
+//   needsyak   desktop only, at 1280 to 1920 px wide: with three rows to deal with, the chat box never
+//              lies on the list and every key in a row can be pressed, with the longest sales line and
+//              with a question in the box
 // Uses CDP Input.dispatchTouchEvent for real multi-touch. GL follows scripts/lib/gl.js, and the run
 // holds the matching render lock.
 import { waitForBoot } from './lib/boot.js';
@@ -120,7 +123,7 @@ async function touchPlacement({ page, tap, touch, vp, shot, n0 }) {
   return fails;
 }
 
-const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'smallask', 'testline', 'captip', 'skip','nextskip', 'compare', 'costing', 'startbar', 'shortform', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score', 'stillcards', 'tabletbar', 'cardpress', 'notices'];
+const ALL_CHECKS = ['pinch', 'hud', 'panels', 'decision', 'toasts', 'placement', 'taps', 'audio', 'yak', 'yakdecision', 'smallask', 'testline', 'captip', 'skip','nextskip', 'compare', 'costing', 'startbar', 'shortform', 'nextmenu', 'fit', 'next', 'founding', 'saves', 'score', 'stillcards', 'tabletbar', 'cardpress', 'notices', 'needsyak'];
 const TOUCH_ONLY = new Set(['pinch', 'toasts', 'taps', 'audio', 'founding', 'cardpress']);
 // Open bugs a case runs into. A result that is exactly one of these is printed as KNOWN with its
 // issue and does not fail the run; anything else in the same case still does.
@@ -542,6 +545,80 @@ const outOfReach = (page, sel) => page.evaluate((selector) => {
 }, sel);
 
 const CHECKS = {
+  // On a desktop with three rows to deal with, the chat box gives way to the list: neither it nor its head
+  // ever lies on the list, and every key in a row can be reached and pressed, with the longest sales line
+  // and with a question asked in the box.
+  async needsyak({ page, shot }) {
+    const fails = [];
+    await page.evaluate(() => {
+      const H = window.__HITL, s = H.state;
+      // Held still, so the rows stay as set.
+      H.setSpeed(0);
+      s.cash = -5000;
+      for (const p of s.staff) p.assignment = { kind: 'idle' };
+      s.staff[0].mood = 'burnout';
+      s.staff[1].mood = 'coasting';
+      s.products.push({
+        id: 'pj_sold', name: 'The Extremely Thorough Inbox Zero Companion', category: 'email', angle: 'summarizer', model: 'chatgbt', modelVersion: 1,
+        version: 1, size: 'small', stats: { features: 150, polish: 100, reliability: 100, novelty: 50 }, score: 7, reviewBase: 7,
+        reviews: [], customers: 40, mrr: 3000, hype: 0, novelty: 5, health: 90, baseHealth: 90, uptime: 1,
+        launchedWeek: s.week, copyAtWeek: s.week + 40, copied: false, wrapperHit: false, ownerId: null,
+        migrationDueWeek: null, killed: false,
+      });
+    });
+    const feed = () => page.evaluate(() => {
+      const H = window.__HITL, s = H.state;
+      H.emit([
+        { type: 'toast', text: 'The printer has jammed again and nobody will admit to having been the last one to use it.', tone: 'warn' },
+        { type: 'toast', text: 'A customer in Ontario wrote a very long thank-you letter about the export button.', tone: 'info' },
+        { type: 'deal', productId: 'pj_sold', customer: 'The Intergalactic Bureau of Paperwork and Permits', customers: 3, mrr: 12055, week: s.week, sellerId: null, first: false },
+      ]);
+    });
+    const look = async (label) => {
+      for (const [width, height] of [[1280, 720], [1440, 900], [1920, 1080]]) {
+        await page.setViewportSize({ width, height });
+        await wait(page, 900);
+        const head = page.locator('.hud-needs.hud-folded .hud-needhead');
+        if (await head.count()) { await head.click(); await wait(page, 600); }
+        await shot(`needsyak-${label.replace(/\W+/g, '-')}-${width}`);
+        const bad = await page.evaluate(() => {
+          const out = [];
+          const needs = document.querySelector('.hud-needs');
+          const rows = [...needs.querySelectorAll('.hud-row')];
+          if (rows.length < 3) return [`only ${rows.length} rows`];
+          const a = needs.getBoundingClientRect();
+          for (const el of document.querySelectorAll('.hud-yak, .hud-yak > .hud-mascot')) {
+            const b = el.getBoundingClientRect();
+            if (b.width && b.left < a.right && a.left < b.right && b.top < a.bottom - 1 && a.top < b.bottom) out.push(`${el.classList[0]} lies on the list by ${Math.round(a.bottom - b.top)}px`);
+          }
+          for (const row of rows.slice(0, 3)) {
+            for (const key of row.querySelectorAll('.hud-btn')) {
+              key.scrollIntoView({ block: 'nearest' });
+              const r = key.getBoundingClientRect();
+              const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+              if (!hit || !key.contains(hit)) out.push(`"${key.textContent}" cannot be pressed`);
+            }
+          }
+          needs.scrollTop = 0;
+          return out;
+        });
+        fails.push(...bad.map((b) => `${label} at ${width}x${height}: ${b}`));
+      }
+    };
+    await feed();
+    await look('sales line');
+    await page.evaluate(async () => {
+      const { EVENTS } = await import('/src/data/events.js');
+      const ev = Object.values(EVENTS).filter((e) => e.choices?.length === 3).sort((a, b) => b.text.length - a.text.length)[0];
+      const s = window.__HITL.state;
+      (s.chatLog ??= []).push({ id: 'msg-needs', channel: 'general', from: '@officebot', text: `${ev.title}: ${ev.text}`, week: s.week });
+      s.chatPrompts = [{ id: 'cp-needs', chatId: 'msg-needs', kind: ev.id, size: 'small', channel: 'general', week: s.week, expiresWeek: s.week + 4, shownWeek: null, resolved: null,
+        subjectId: s.staff[0].id, options: ev.choices.map((c) => ({ label: c.label, hint: c.hint, available: true, reason: null })) }];
+    });
+    await look('a question');
+    return { fails };
+  },
+
   // On an upright tablet with its longest figures and an outage, the top bar's cells stay apart and inside
   // the bar, and the needs line lies clear of the outage card.
   async tabletbar({ page, shot }) {
@@ -2536,12 +2613,12 @@ async function runPair(browser, { d, c }, log) {
 const work = [];
 for (const d of deviceNames) for (const c of checks) {
   if (d === 'desktop' && TOUCH_ONLY.has(c)) continue;
-  if (c === 'fit' && d !== 'desktop') continue;
+  if ((c === 'fit' || c === 'needsyak') && d !== 'desktop') continue;
   if (pairs && !pairs.some((p) => p.d === d && p.c === c)) continue;
   work.push({ d, c });
 }
 // fit is a desktop check, so a run that names no devices adds the desktop one for it.
-for (const c of ['fit', 'nextskip', 'compare', 'costing', 'nextmenu', 'stillcards', 'notices']) if (checks.includes(c) && !deviceNames.includes('desktop') && !args.devices && !pairs) work.push({ d: 'desktop', c });
+for (const c of ['needsyak', 'fit', 'nextskip', 'compare', 'costing', 'nextmenu', 'stillcards', 'notices']) if (checks.includes(c) && !deviceNames.includes('desktop') && !args.devices && !pairs) work.push({ d: 'desktop', c });
 // The title's screens are tightest on the smallest sideways phone, so a default run adds it.
 for (const c of ['founding', 'saves', 'score']) if (checks.includes(c) && !deviceNames.includes('iphone-se-land') && !args.devices && !pairs) work.push({ d: 'iphone-se-land', c });
 const done = new Array(work.length), lines = work.map(() => []);
