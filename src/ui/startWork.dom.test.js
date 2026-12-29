@@ -93,19 +93,31 @@ it('takes exactly one off maintenance when nobody can be spared, and says what t
   expect(shortWithout(s, ['a'])).toBeGreaterThan(SHORT);
   const crew = suggestCrew(s, update);
   expect(crew).toHaveLength(1);
-  expect(maintenanceNote(s, new Set(crew))).toBe(`Maintenance is short until ${crew[0]} is back. Your products wear out a little meanwhile.`);
+  const covered = Math.round(100 * (1 - shortWithout(s, crew)));
+  expect(maintenanceNote(s, new Set(crew), 1)).toBe(`Maintenance is only ${covered}% covered until ${crew[0]} is back. Your products wear out a little meanwhile.`);
   expect(maintenanceNote(s, new Set(['a', 'b']))).toContain('no engineer on maintenance');
 });
 
-it('passes over somebody far too slow at the work, though they leave maintenance less short', () => {
+it('says what the shortage does to the products by the time the work ships', () => {
+  const s = upkeep(['a', 'b']);
+  s.products[0].customers = 100000;
+  const note = (weeks) => maintenanceNote(s, new Set(['a']), weeks);
+  expect(note(1)).toContain('wear out a little meanwhile.');
+  expect(note(null)).toContain('wear out fast meanwhile.');
+  expect(note(1000)).toMatch(/If nobody takes over, Inboxly will be broken .+ a week by then\.$/);
+  s.products[0].health = 30;
+  expect(note(1000)).toContain('wear out fast meanwhile.');
+});
+
+it('takes whoever costs maintenance least until the work ships, not whoever leaves it least short', () => {
   const s = upkeep(['a', 'b']);
   s.products[0] = { ...s.products[0], size: 'large', customers: 100000 };
   s.staff[0].level = 9;
   s.staff[1].level = 1;
+  const today = shortWithout(s, []);
+  const cost = (id) => (shortWithout(s, [id]) - today) * startPreview(s, update, [id]).weeks;
   expect(shortWithout(s, ['b'])).toBeLessThan(shortWithout(s, ['a']));
-  const [fast, slow] = ['a', 'b'].map((id) => startPreview(s, update, [id]).weeks);
-  expect(slow).toBeGreaterThan(Math.max(26, 2 * fast));
-  expect(suggestCrew(s, update)).toEqual(['a']);
+  expect(suggestCrew(s, update)).toEqual([cost('a') <= cost('b') ? 'a' : 'b']);
 });
 
 it('says maintenance is already short, when it was before anybody left it', () => {
@@ -113,9 +125,10 @@ it('says maintenance is already short, when it was before anybody left it', () =
   s.products[0].customers = 100000;
   for (const p of s.staff) p.level = 1;
   expect(shortWithout(s, [])).toBeGreaterThan(SHORT);
-  expect(maintenanceNote(s, new Set(['a']))).toBe('Maintenance is already short, and shorter without a. Your products wear out faster meanwhile.');
+  const covered = (ids) => Math.round(100 * (1 - shortWithout(s, ids)));
+  expect(maintenanceNote(s, new Set(['a']), 1)).toBe(`Maintenance drops from ${covered([])}% to ${covered(['a'])}% covered without a. Your products wear out a little meanwhile.`);
   s.staff.push({ ...person(s, 'c', 'engineer', 'maintenance'), level: 1 });
-  expect(maintenanceNote(s, new Set(['a', 'b']))).toBe('Maintenance is already short, and shorter without them. Your products wear out faster meanwhile.');
+  expect(maintenanceNote(s, new Set(['a', 'b']), 1)).toContain('covered without them.');
 });
 
 it('takes free builders before anybody on maintenance, for a migration or an internal tool too', () => {

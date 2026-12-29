@@ -10,6 +10,9 @@ import { createSquadStrip, commitPlan } from '../squadPick.js';
 import { suggestCrew, builds, shortWithout, SHORT } from '../crew.js';
 import { addsLine, addsScale } from '../adds.js';
 import { startPreview } from './startPreview.js';
+import { B } from '../../sim/balance.js';
+import { brokenTime, upkeepWear } from '../../sim/products.js';
+import { liveProducts } from '../../sim/projects.js';
 import { isAvailable, assignmentText, automatedProject } from './common.js';
 import { leavesNoMaintenance, NO_MAINTENANCE_NOTE } from './bulkAssign.js';
 import { agentsHere } from '../v2content.js';
@@ -25,20 +28,38 @@ export function doingNow(state, p) {
   return type === 'project' ? `on ${text}` : `on ${text[0].toLowerCase()}${text.slice(1)}`;
 }
 
-// What the window says about maintenance with these people ticked, or null.
-export function maintenanceNote(state, picked) {
-  if (leavesNoMaintenance(state, picked)) return NO_MAINTENANCE_NOTE;
+const FAST_WEAR = 10; // health lost over the work that counts as wearing out fast
+
+// What that much missing maintenance does to the products by the time the work ships.
+function wearWords(state, shortage, weeks) {
+  const lost = weeks == null ? null : upkeepWear(state, shortage) * weeks;
+  const line = B.needsYou.health;
+  const [worst] = lost === null ? [] : liveProducts(state)
+    .filter((p) => !p.boxed && p.health >= line && p.health - lost < line)
+    .sort((a, b) => b.mrr - a.mrr);
+  if (worst) return `If nobody takes over, ${worst.name} will be broken ${brokenTime(state, worst, Math.max(0, worst.health - lost)).often} by then.`;
+  return `Your products wear out ${lost === null || lost >= FAST_WEAR ? 'fast' : 'a little'} meanwhile.`;
+}
+
+// What the window says about maintenance with these people ticked, or null. `weeks` is how long the work
+// takes them, null where nothing would move it.
+export function maintenanceNote(state, picked, weeks = null) {
+  const none = leavesNoMaintenance(state, picked);
   const off = state.staff.filter((p) => picked.has(p.id) && p.assignment?.type === 'maintenance');
-  if (!off.length) return null;
+  if (!none && !off.length) return null;
   const after = shortWithout(state, [...picked]);
-  if (after <= SHORT) return null;
-  const before = shortWithout(state, []);
-  if (before > SHORT) {
-    if (after <= before) return null;
-    return `Maintenance is already short, and shorter without ${off.length === 1 ? off[0].name.split(' ')[0] : 'them'}. Your products wear out faster meanwhile.`;
+  const short = after > SHORT;
+  let first = NO_MAINTENANCE_NOTE;
+  if (!none) {
+    const before = shortWithout(state, []);
+    if (!short || after <= before) return null;
+    const one = off.length === 1 ? off[0].name.split(' ')[0] : null;
+    const covered = (s) => `${Math.round(100 * (1 - s))}%`;
+    first = before > SHORT
+      ? `Maintenance drops from ${covered(before)} to ${covered(after)} covered without ${one ?? 'them'}.`
+      : `Maintenance is only ${covered(after)} covered until ${one ? `${one} is` : "they're"} back.`;
   }
-  const until = off.length === 1 ? `${off[0].name.split(' ')[0]} is back` : "they're back";
-  return `Maintenance is short until ${until}. Your products wear out a little meanwhile.`;
+  return short ? `${first} ${wearWords(state, after, weeks)}` : first;
 }
 
 // The window's title and its one line saying why.
@@ -84,7 +105,7 @@ export function openStartWork(ctx, action, { onStarted = null, back = null } = {
       : automated ? `Agents build it: ${weeks(look.weeks)}.` : `Takes ${weeks(look.weeks)}.`;
     setText(timeEl, when);
     leaveEl.replaceChildren(...(look?.leaving ?? []).map((text) => h('div.small.warn-t', { text })));
-    const note = maintenanceNote(s, picked);
+    const note = maintenanceNote(s, picked, look?.weeks);
     maintNote.hidden = !note;
     setText(maintNote, note ?? '');
     setText(goT, n ? `Start with ${n} ${n === 1 ? 'person' : 'people'}` : automated ? 'Start, agents build it' : 'Start, and add people later');
