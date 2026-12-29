@@ -5,17 +5,22 @@ import { round, shortText } from './util.js';
 import { registerAction } from './registry.js';
 import { STATS, findStaff, goAway, levelUp, roleStats, staffMods } from './staff.js';
 import { recordGrowth } from './progression.js';
+import { bigTrainingOn } from './learning.js';
+import { landBigTraining } from './big-training.js';
+import { atConference, landConference } from './conference.js';
+import { BIG_TRAININGS } from '../data/big-trainings.js';
 import { TRAINING, TRAINING_TRAITS } from '../data/training.js';
 import { ANGLES } from '../data/angles.js';
 import { CATEGORIES } from '../data/categories.js';
 import { comboFit } from '../data/combos.js';
 
 const raise = (v, n) => Math.min(100, v + n);
-const goesAway = (program) => TRAINING[program].awayWeeks > 0;
+const goesAway = (program) => !!BIG_TRAININGS[program] || TRAINING[program].awayWeeks > 0;
 
 // Why someone can't train now, in the words `train` refuses with, or null. Without a program it checks only
 // the person: away, or still inside the B.trainingGapWeeks wait that any program starts.
 export function trainReason(state, staffId, program = null) {
+  if (bigTrainingOn()) return 'Not offered any more';
   const p = findStaff(state, staffId);
   if (!p) return 'No such staff member';
   if (program && !TRAINING[program]) return 'Unknown program';
@@ -85,15 +90,17 @@ function rollSkills(r, p, program, focus) {
 
 // A return from a conference or course can be a breakthrough: a new trait, or a much bigger rise in place of a
 // roll (written into `rises`). At most one a year in the company, and certain once enough returns went without.
-function rollBreakthrough(state, r, p, rises) {
+// sure: it comes whatever the chance and the yearly limit say. onTop: the rise is added to what the skill gets anyway.
+export function rollBreakthrough(state, r, p, rises, { sure = false, onTop = false } = {}) {
   const T = B.training;
   const record = state.training;
   record.sinceBreakthrough++;
   const hit = chance(r, T.breakthrough) || record.sinceBreakthrough >= T.breakthroughSure;
   const allowed = record.lastBreakthroughWeek === null || state.week - record.lastBreakthroughWeek >= T.breakthroughGapWeeks;
-  if (!hit || !allowed) return null;
+  if (!sure && (!hit || !allowed)) return null;
   const traits = p.traits.length < 3 ? TRAINING_TRAITS[p.role].filter((id) => !p.traits.includes(id)) : [];
-  const skill = roleStats(p.role).find((st) => p.skills[st] < 100);
+  const has = (st) => p.skills[st] + (onTop ? rises[st] ?? 0 : 0);
+  const skill = roleStats(p.role).find((st) => has(st) < 100);
   if (!traits.length && !skill) return null;
   record.sinceBreakthrough = 0;
   record.lastBreakthroughWeek = state.week;
@@ -102,20 +109,25 @@ function rollBreakthrough(state, r, p, rises) {
     p.traits.push(traitId);
     return { traitId };
   }
-  rises[skill] = T.breakthroughSkill;
-  return { skill, gain: Math.min(T.breakthroughSkill, 100 - p.skills[skill]) };
+  const gain = Math.min(T.breakthroughSkill, 100 - has(skill));
+  rises[skill] = has(skill) - p.skills[skill] + T.breakthroughSkill;
+  return { skill, gain };
 }
 
-// A conference or course can bring back a strong pair the player hasn't tried, isn't building and could build now. Agentic angles
-// and compliance-heavy categories are left out, because the filled-in product may offer the pair by itself.
-function rollIdea(state, r, p, program) {
-  const T = B.training;
-  const hit = chance(r, T.idea[program] ?? 0);
-  const last = state.training.lastIdeaWeek;
-  if (!hit || (last !== null && state.week - last < T.ideaGapWeeks)) return null;
+// The strong pairs the player hasn't tried, isn't building and could build now. Agentic angles and compliance-heavy
+// categories are left out, because the filled-in product may offer the pair by itself.
+export function ideaPairs(state) {
   const taken = new Set([...Object.keys(state.discoveredCombos), ...state.projects.map((j) => `${j.category}:${j.angle}`)]);
-  const pairs = state.market.unlockedCategories.filter((c) => !CATEGORIES[c].compliance)
-    .flatMap((c) => state.market.unlockedAngles.filter((a) => !ANGLES[a].agentic && comboFit(c, a) >= T.ideaFit && !taken.has(`${c}:${a}`)).map((a) => [c, a]));
+  return state.market.unlockedCategories.filter((c) => !CATEGORIES[c].compliance)
+    .flatMap((c) => state.market.unlockedAngles.filter((a) => !ANGLES[a].agentic && comboFit(c, a) >= B.training.ideaFit && !taken.has(`${c}:${a}`)).map((a) => [c, a]));
+}
+
+// Somebody can bring one of those pairs back, with the given chance.
+export function rollIdea(state, r, p, likely) {
+  const hit = chance(r, likely);
+  const last = state.training.lastIdeaWeek;
+  if (!hit || (last !== null && state.week - last < B.training.ideaGapWeeks)) return null;
+  const pairs = ideaPairs(state);
   if (!pairs.length) return null;
   const [category, angle] = pick(r, pairs);
   state.training.lastIdeaWeek = state.week;
@@ -124,25 +136,43 @@ function rollIdea(state, r, p, program) {
   return { category, angle };
 }
 
-// Everything a finished training gives, with the level-ups and promotion its xp brings, in one trainingLanded event
-// that carries old and new values. The usual growth events follow it. Its rolls come from a stream of their own.
 export function landTraining(ctx, p) {
   const { state } = ctx;
-  const T = B.training;
   const { program, focus } = p.training;
+  if (BIG_TRAININGS[program]) { landBigTraining(ctx, p); return; }
+  if (atConference(p)) { landConference(ctx, p); return; }
   const t = TRAINING[program];
+  const away = goesAway(program);
+  const meaning = B.training.meaning[program];
+  const first = !state.training.landed[program];
+  state.training.landed[program] = (state.training.landed[program] ?? 0) + 1;
+  state.brand = raise(state.brand, t.brand);
+  land(ctx, p, {
+    first, group: null, xp: t.xp * staffMods(p).xp,
+    give(r) {
+      const rises = rollSkills(r, p, program, focus);
+      return {
+        rises,
+        breakthrough: away ? rollBreakthrough(state, r, p, rises) : null,
+        idea: away ? rollIdea(state, r, p, B.training.idea[program] ?? 0) : null,
+        meaning: meaning ? int(r, ...meaning) : 0,
+      };
+    },
+  });
+}
+
+// Everything a finished training gives, with the level-ups and promotion its xp brings, in one trainingLanded event
+// that carries old and new values. The usual growth events follow it. give(r) rolls what it brings, in the order its
+// fields are listed: { rises, breakthrough, idea, meaning }, from a stream of its own.
+export function land(ctx, p, { first, group, xp, give }) {
+  const { state } = ctx;
+  const { program, focus } = p.training;
   const r = sideRng(state.seed, `training:${p.id}`, state.week);
   const was = { ...p, skills: { ...p.skills } };
   p.training = null;
-  const first = !state.training.landed[program];
-  state.training.landed[program] = (state.training.landed[program] ?? 0) + 1;
-
-  p.xp += t.xp * staffMods(p).xp;
-  const rises = rollSkills(r, p, program, focus);
-  const breakthrough = goesAway(program) ? rollBreakthrough(state, r, p, rises) : null;
-  const idea = goesAway(program) ? rollIdea(state, r, p, program) : null;
-  if (T.meaning[program]) p.meaning = raise(p.meaning, int(r, ...T.meaning[program]));
-  state.brand = raise(state.brand, t.brand);
+  p.xp += xp;
+  const { rises, breakthrough, idea, meaning } = give(r);
+  p.meaning = raise(p.meaning, meaning);
   const trained = [];
   for (const [skill, n] of Object.entries(rises)) {
     const from = p.skills[skill];
@@ -161,7 +191,7 @@ export function landTraining(ctx, p) {
   stats.push(...skills.sort((a, b) => (a.to - a.from) - (b.to - b.from) || (a.key === main) - (b.key === main)));
   recordGrowth(state, p, 'trained', { program, stats, breakthrough, idea });
   ctx.emit({
-    type: 'trainingLanded', staffId: p.id, program, focus, first, stats,
+    type: 'trainingLanded', staffId: p.id, program, focus, group, first, stats,
     level: { from: was.level, to: p.level }, promoted: p.seniority !== was.seniority ? p.seniority : null,
     salary: { from: was.salary, to: p.salary }, legend: !!p.legend && !was.legend, breakthrough, idea,
   });

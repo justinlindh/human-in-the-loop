@@ -19,6 +19,7 @@ import { itemBonus, researchBonus } from './bonus.js';
 import { onReachedSenior, onLevelUp, progressRecords, recordGrowth } from './progression.js';
 import { PATHS, ADDITIVE_PATH_KEYS } from '../data/paths.js';
 import { landTraining, workshopDue } from './training.js';
+import { bigTrainingOn, learningTime, noLearner } from './learning.js';
 import { eraLines, eraOnlyAllowsText, eraAtLeast } from './eras.js';
 import { remoteLearning } from './ladder.js';
 import { purposeLift } from './purpose.js';
@@ -186,6 +187,7 @@ export function generateStaff(state, { role, seniority }) {
       skin: int(r, 0, 5), hair: int(r, 0, 7), hairColor: pick(r, HAIR), shirt: pick(r, SHIRTS),
       pants: pick(r, PANTS), accessory: pick(r, ACCESSORIES), build: int(r, 0, 2),
     },
+    ...(bigTrainingOn() ? noLearner() : {}),
   };
   person.salary = Math.round((B.salary[seniority] * staffMods(person).salary * range(r, 0.9, 1.1)) / 10) * 10;
   person.voice = voiceFor(person);
@@ -228,7 +230,7 @@ export function outputMult(state, person) {
     * (state.policies.crunch && BUILDER_ROLES.has(person.role) ? 1 + B.crunchOutput : 1);
   return B.seniorityOutput[person.seniority] * (1 + B.levelOutput.perLevel * (person.level - B.levelOutput.par)) * moodMult * strained * staffMods(person).output * craft
     * Math.max(0, 1 + modifierBonus(state, 'output') + itemBonus(state, 'output') + (state.policies.daily_standups ? B.standupDailyOutput : 0))
-    * (1 + squadOutputBonus(state, person));
+    * (1 + squadOutputBonus(state, person)) * (1 - learningTime(state, person));
 }
 
 // How well someone knows the systems, 0 to 100. It comes from their level alone.
@@ -330,6 +332,12 @@ export function startBookedLeave(state, onLeave) {
 // Removes a person from staff and runs departure bookkeeping.
 export function removeStaff(state, person) {
   state.staff = state.staff.filter((p) => p.id !== person.id);
+  // The others on a big training finish it without them.
+  const training = state.bigTraining?.current;
+  if (training) {
+    training.staffIds = training.staffIds.filter((id) => id !== person.id);
+    if (!training.staffIds.length) state.bigTraining.current = null;
+  }
   onDeparture(state, person);
 }
 
@@ -498,6 +506,12 @@ export function juniorLearning(state, p, mentor = mentorOf(state, p)) {
     : 1 - B.juniorXpAutomationPenalty * state.automation.engineering.level;
 }
 
+// The xp a week of work gives this person.
+export function weeklyXp(state, p, mentor) {
+  const gain = B.xpPerWeekWorking * staffMods(p).xp * Math.max(0, 1 + modifierBonus(state, 'xp')) * (1 + itemBonus(state, 'knowledgeGain'));
+  return p.seniority === 'junior' ? gain * juniorLearning(state, p, mentor) : gain;
+}
+
 // Counts down a week of someone's time away and returns whether they are back, in the job they go to.
 export function weekAway(state, p) {
   if (p.mood !== 'away' || !(p.sabbaticalWeeksLeft > 0) || --p.sabbaticalWeeksLeft > 0) return false;
@@ -510,13 +524,8 @@ export function weekAway(state, p) {
 export function staffUpkeep(ctx) {
   const { state } = ctx;
   for (const p of state.staff) {
-    const mods = staffMods(p);
-    const working = isWorking(p);
-    const mentor = p.seniority === 'junior' ? mentorOf(state, p) : null;
-    if (working) {
-      let gain = B.xpPerWeekWorking * mods.xp * Math.max(0, 1 + modifierBonus(state, 'xp')) * (1 + itemBonus(state, 'knowledgeGain'));
-      if (p.seniority === 'junior') gain *= juniorLearning(state, p, mentor);
-      p.xp += gain;
+    if (isWorking(p)) {
+      p.xp += weeklyXp(state, p, p.seniority === 'junior' ? mentorOf(state, p) : null);
       // A workshop landing this week levels them up itself, so it all shows at once.
       if (!workshopDue(state, p)) levelUp(ctx, p);
     }
