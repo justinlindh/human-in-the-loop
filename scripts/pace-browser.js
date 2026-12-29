@@ -421,6 +421,8 @@ export async function installPlayer(o) {
         const b = [...document.querySelectorAll(`.modal button,.announce button,.coach button,.panel-head button,${ui.tip} button`)]
           .find((x) => x.checkVisibility() && /^(Got it|Onward|Nice!|Let the team order|Later|Skip tour|Close|See the decision)$/.test(x.textContent.trim()));
         if (b) click(b);
+        // A panel a reply opened has no such button: close it, or the game stays held behind it.
+        else if (r.kind === 'panel' && document.querySelector('.panel-head button.x')) closePanel();
       }
     }
     // Build mode (a reply that promises an item opens it): read the bar, Place for me, then Done.
