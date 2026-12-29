@@ -16,6 +16,13 @@
 .hitl .skrow .num { text-align: right; }
 .hitl .skrow .bar { height: 0.55em; }
 .hitl .bestskill { display: inline-flex; align-items: center; gap: 0.2em; font-weight: 600; font-size: 0.85em; white-space: nowrap; }
+/* What a person adds to a project: a part's icon and name, then dots filled for how much. */
+.hitl .adds { display: flex; flex-wrap: wrap; align-items: center; column-gap: 0.7em; font-size: 0.85em; font-weight: 700; white-space: nowrap; }
+.hitl .adds .add { display: inline-flex; align-items: center; gap: 0.2em; }
+.hitl .adds .dots { display: inline-flex; gap: 0.12em; }
+.hitl .adds .dots i { width: 0.6em; height: 0.6em; box-sizing: border-box; border: 0.11em solid var(--ink); border-radius: 50%; }
+.hitl .adds .dots i.full { background: var(--ink); }
+.hitl .adds.none { font-weight: 600; color: var(--ink-soft); }
 .hitl .dstat .dsub { display: block; font-size: 0.72em; font-weight: 500; color: var(--ink-soft); }
 .hitl .dstat .skname { display: inline-flex; align-items: center; gap: 0.2em; }
 .hitl .pstat.named { grid-template-columns: 6.8em 1fr 2.4em; font-weight: 600; }
