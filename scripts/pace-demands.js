@@ -61,7 +61,9 @@ export function occurrences(lines) {
     if (l.kind === 'panel' && l.origin === 'player') continue;
     const kind = l.kind === 'toast' && l.origin === 'player' ? 'confirmation' : l.kind;
     const byWords = ['toast', 'panel', 'card', 'tutorial'].includes(l.kind);
-    const group = byWords ? template(l.text, names) : (l.group ?? '').replace(/^hitl-(stat )?/, '');
+    const words = byWords ? template(l.text, names) : (l.group ?? '').replace(/^hitl-(stat )?/, '');
+    // The incident card's words name the product and the cause, and it is one thing however it reads.
+    const group = l.kind === 'panel' && /is down/i.test(words) ? 'incident card' : words;
     const o = { kind, group, line: group ? `${kind}: ${group}` : kind, how: HOW[kind] ?? 'passes', who: l.who ?? null,
       t: l.at, week: l.week, goneAt: null, pops: 0, company: l.company, text: l.text };
     out.push(o);
