@@ -191,7 +191,7 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     surroundings = createSurroundings({ parent: scene, low: () => q === 'low', lighting });
     agents = createAgents({
       office, parent: scene, screens, low: () => q === 'low', view: () => rig.yawStep, people: () => [...(staff?.walkers() ?? []), ...(fp.walkingAt ? [fp.walkingAt] : [])],
-      puff: (x, z) => fx.puff(x, z, 0.45), glance: (x, z) => staff?.glanceAt(x, z),
+      puff: (x, z) => fx.puff(x, z, 0.45), glance: (x, z) => staff?.glanceAt(x, z), passing: (x, z, h) => swoops.passing(x, z, h),
     });
     staff = createStaffSync({ office, parent: scene, labels: floating, fx, loose, rig, agentScreen: (id) => agents.deskScreen(id), caricature: (p) => portraits.caricature(p), setDim: (k) => { partyDim = k; }, setAccent: (...a) => lighting.setAccent(...a), setPictureLight: (a, b, i) => lighting.setPictureLight(a, b, i), setBeam: (...a) => lighting.setBeam(...a), compile: (mesh) => post.compile?.(mesh), getProps: () => props, low: () => q === 'low' });
     build = createBuild({ office, getCamera: () => rig.camera, canvas, hint: (q) => staff?.perks.playHint(q) ?? null, markers: () => staff?.perks.markers ?? [] });
@@ -425,7 +425,8 @@ export function createRenderer({ canvas, labelsEl, quality = 'high' }) {
     if (!whole && !kitsCut) { assembly.prepare(office.samples(Object.keys(KITS))); kitsCut = true; }
     else if (!whole && changed.some((c) => c.isNew && kindOf(c.obj.userData.itemId) === 'desk')) assembly.add(office.samples(['desk']), true);
     if (!stageJustBuilt) for (const c of changed) if (whole || !assembly.start(c.obj, kindOf(c.obj.userData.itemId), () => office.unmerged(c.id))) fx.pop(c.obj);
-    if (swoopIn && swoops.move()) moveWave.begin(rig.yaw, new Set(state.staff.map((s) => s.deskId)));
+    const theirs = swoopIn && new Set(state.staff.map((s) => s.deskId));
+    if (swoopIn && swoops.move(theirs)) moveWave.begin(rig.yaw, theirs);
     // Before what stories hang on the walls, which goes beside it.
     companySign?.sync(state);
     // What a question puts on stage goes up with its card (ransomware takes over every screen).

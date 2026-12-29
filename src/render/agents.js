@@ -288,12 +288,14 @@ const GLANCE_S = 11;         // from one look over at a station to the next
 const LOOK_S = 0.12;         // from one look at who is coming to the next
 const LATER = 3;             // frames from new furniture to where the stations stand among it
 const BACK_S = 0.8;          // how long its place stays clear before a station that ducked is back
+const TOP_M = 1.2;           // metres: a station's height, with the ball over its screen
 const pop = (k) => 1 + 2.4 * (k - 1) ** 3 + 1.4 * (k - 1) ** 2;
 const HALF_TURN = Math.PI, QUARTER = Math.PI / 2;
 
 // view(): which of its four views the camera shows (0 to 3). people(): everyone on the floor, as givesWay()
-// takes them. puff(x, z): dust on the floor. glance(x, z): somebody near looks over.
-export function createAgents({ office, parent, screens, low = () => false, view = () => 0, people = () => [], puff = () => {}, glance = () => {} }) {
+// takes them. puff(x, z): dust on the floor. glance(x, z): somebody near looks over. passing(x, z, h): over 0
+// while a scene's camera is about to fly right by something h metres tall there (swoop.js): stations duck.
+export function createAgents({ office, parent, screens, low = () => false, view = () => 0, people = () => [], puff = () => {}, glance = () => {}, passing = () => 0 }) {
   const group = new THREE.Group();
   group.name = 'agents';
   parent.add(group);
@@ -462,6 +464,7 @@ export function createAgents({ office, parent, screens, low = () => false, view 
       // Every screen faces the camera, whichever way the view is turned.
       const left = ((toward - u.turn + HALF_TURN) % (2 * HALF_TURN) + 2 * HALF_TURN) % (2 * HALF_TURN) - HALF_TURN;
       u.turn += left * (1 - Math.exp(-dt * TURN_RATE));
+      if (u.place && passing(u.place.x, u.place.z, TOP_M) > 0.02) u.clear = 0;
       const down = u.clear < BACK_S;
       u.duck = down ? Math.min(1, u.duck + dt / SINK_S) : Math.max(0, u.duck - dt / POP_S);
       if (!u.place || !u.k || u.duck === 1 || n >= parts.most) continue;
