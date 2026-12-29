@@ -69,6 +69,22 @@ describe('launch cards', () => {
     expect(ctx.open).toHaveBeenCalledWith('build', { view: 'new', team: [] });
   });
 
+  it('asks who works on the next version when nobody from the team is free, and starts nothing itself', () => {
+    const { s, products: [p1] } = boxedShelf(1);
+    p1.boxed = undefined;
+    p1.angle = null;
+    const openModal = vi.fn(() => vi.fn());
+    const { layer, p, ctx } = setup({ getState: () => s, openModal });
+    p.queueLaunch(p1.id);
+    p.update(s);
+    [...layer.querySelectorAll('.lnext .btn')].find((b) => b.textContent.includes('Start v2')).click();
+    expect(ctx.act).not.toHaveBeenCalled();
+    expect(openModal).toHaveBeenCalledWith(expect.objectContaining({ title: `Start ${p1.name} v2` }));
+    expect(heading(layer)).toBeUndefined();
+    openModal.mock.calls[0][0].back();
+    expect(heading(layer)).toBe(`${p1.name} launched!`);
+  });
+
   it('offers another product on a boxed card only once the first batch is ordered', () => {
     const { s, products: [box] } = boxedShelf(1);
     const { layer, p } = setup({ getState: () => s });
