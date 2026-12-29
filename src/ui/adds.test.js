@@ -33,6 +33,15 @@ describe('what a person adds to a project', () => {
     expect(said(s, 'sales').length).toBeGreaterThan(0);
   });
 
+  it('still counts a junior engineer beside a far stronger founder', () => {
+    const s = game();
+    const boss = s.staff.find((p) => p.id === 'engineer');
+    Object.assign(boss, { founder: true, level: 30, seniority: 'senior', skills: { features: 100, polish: 100, reliability: 100, novelty: 100 } });
+    const junior = { ...structuredClone(boss), id: 'junior', founder: false, level: 1, seniority: 'junior', skills: { features: 20, polish: 20, reliability: 20, novelty: 20 } };
+    s.staff.push(junior);
+    expect(said(s, 'junior')).toEqual(['features:1']);
+  });
+
   it('changes nothing', () => {
     const s = game();
     const before = JSON.stringify(s);

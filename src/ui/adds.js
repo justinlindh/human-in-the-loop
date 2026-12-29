@@ -1,28 +1,33 @@
 // What a person would add to a project: their one or two strongest parts, as one to three dots, from the sim's
 // own figures for them as if they were on it. Dots are measured against the most anyone on the team adds to any
-// one part, so two people in the same list compare at a glance.
+// one part, so two people in the same list compare at a glance. Whether somebody helps at all is judged on their
+// own weekly effort, so a strong colleague never turns a working builder into no help.
 import { h } from './dom.js';
 import { icon } from './icons.js';
 import { STATS } from './stats.js';
-import { personPoints } from '../sim/work.js';
+import { personEffort, personPoints } from '../sim/work.js';
 
-// Share of the team's best that earns three, two and one dot; under the last, a part is not worth naming.
-const THREE = 0.66, TWO = 0.33, ONE = 0.15;
+// Weekly effort, all four parts together, under which somebody hardly helps.
+const HARDLY = 2.5;
+// Share of the team's best that earns three and two dots on a part, and that names a second part at all.
+const THREE = 0.66, TWO = 0.33, SECOND = 0.15;
 const DOTS_SAID = ['', 'a little', 'a fair amount', 'a lot'];
 
-const onProject = (state, p, projectId) => personPoints(state, { ...p, assignment: { type: 'project', targetId: projectId } });
+const placed = (p, projectId) => ({ ...p, assignment: { type: 'project', targetId: projectId } });
 
 export function addsScale(state, projectId = null) {
-  return Math.max(0, ...state.staff.flatMap((p) => Object.values(onProject(state, p, projectId))));
+  return Math.max(0, ...state.staff.flatMap((p) => Object.values(personPoints(state, placed(p, projectId)))));
 }
 
 // [{ stat, dots }], strongest first, at most two; empty for somebody who hardly helps.
 export function addsOf(state, person, { projectId = null, scale = addsScale(state, projectId) } = {}) {
-  if (!scale) return [];
-  const pts = onProject(state, person, projectId);
-  return [...STATS].sort((a, b) => pts[b.id] - pts[a.id]).slice(0, 2).map((stat) => {
+  const on = placed(person, projectId);
+  const effort = Object.values(personEffort(state, on)).reduce((a, b) => a + b, 0);
+  if (!scale || effort < HARDLY) return [];
+  const pts = personPoints(state, on);
+  return [...STATS].sort((a, b) => pts[b.id] - pts[a.id]).slice(0, 2).map((stat, i) => {
     const share = pts[stat.id] / scale;
-    return { stat, dots: share >= THREE ? 3 : share >= TWO ? 2 : share >= ONE ? 1 : 0 };
+    return { stat, dots: share >= THREE ? 3 : share >= TWO ? 2 : i === 0 || share >= SECOND ? 1 : 0 };
   }).filter((x) => x.dots);
 }
 
