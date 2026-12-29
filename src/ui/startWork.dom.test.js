@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest';
-import { openStartWork } from './panels/startWork.js';
-import { suggestCrew } from './crew.js';
+import { openStartWork, maintenanceNote } from './panels/startWork.js';
+import { suggestCrew, shortWithout, SHORT } from './crew.js';
+import { RESEARCH } from '../data/research.js';
 import { createGame, dispatch } from '../sim/index.js';
 import { h } from './dom.js';
 
@@ -30,7 +31,7 @@ function open(s, action = { kind: 'update', productId: 'p1' }) {
 
 it('opens with a crew picked, and one press starts the work with them on it', () => {
   const s = game();
-  const crew = suggestCrew(s, { productId: 'p1' });
+  const crew = suggestCrew(s, { kind: 'update', productId: 'p1' });
   expect(crew.length).toBeGreaterThan(0);
   const { go, close } = open(s);
   expect(document.querySelector('h2').textContent).toBe('Start Inboxly v3');
@@ -60,17 +61,49 @@ it('picks whoever shipped it and is free before other builders, up to a usual cr
   const s = game();
   s.staff.push(person(s, 'a', 'designer', 'idle'), person(s, 'b', 'designer', 'idle'), person(s, 'c', 'designer', 'idle'), person(s, 'd', 'designer', 'idle'));
   s.flags.releaseCrew = { p1: ['d'] };
-  const crew = suggestCrew(s, { productId: 'p1' });
+  const crew = suggestCrew(s, { kind: 'update', productId: 'p1' });
   expect(crew[0]).toBe('d');
   expect(crew).toHaveLength(3);
 });
 
-it('leaves somebody on a job rather than emptying it, unless the crew would be empty', () => {
+// A company whose live product needs one level 5 engineer's worth of upkeep and a bit more.
+const upkeep = (ids) => {
   const s = game();
-  s.staff = [person(s, 'a', 'engineer', 'maintenance'), person(s, 'b', 'engineer', 'maintenance'), person(s, 'm', 'marketer', 'marketing')];
-  expect(suggestCrew(s, { productId: 'p1' })).toEqual(['a']);
-  s.staff = [person(s, 'a', 'engineer', 'maintenance')];
-  expect(suggestCrew(s, { productId: 'p1' })).toEqual(['a']);
+  s.products[0] = { ...s.products[0], angle: 'summarizer', model: 'chatgbt', customers: 400, mrr: 4000, killed: false };
+  s.staff = ids.map((id) => ({ ...person(s, id, 'engineer', 'maintenance'), name: `${id} Ng`, level: 5 }));
+  return s;
+};
+const update = { kind: 'update', productId: 'p1' };
+
+it('takes people off maintenance while it stays covered, up to a usual crew', () => {
+  const s = upkeep(['a', 'b', 'c', 'd', 'e', 'f']);
+  s.flags.releaseCrew = { p1: ['f'] };
+  const crew = suggestCrew(s, update);
+  expect(crew[0]).toBe('f');
+  expect(crew.length).toBeGreaterThan(0);
+  expect(crew.length).toBeLessThanOrEqual(3);
+  expect(shortWithout(s, crew)).toBeLessThanOrEqual(SHORT);
+  expect(maintenanceNote(s, new Set(crew))).toBeNull();
+});
+
+it('takes exactly one off maintenance when nobody can be spared, and says what that means', () => {
+  const s = upkeep(['a', 'b']);
+  s.products[0].customers = 100000;
+  expect(shortWithout(s, ['a'])).toBeGreaterThan(SHORT);
+  const crew = suggestCrew(s, update);
+  expect(crew).toHaveLength(1);
+  expect(maintenanceNote(s, new Set(crew))).toBe(`Maintenance is short until ${crew[0]} is back. Your products wear out a little meanwhile.`);
+  expect(maintenanceNote(s, new Set(['a', 'b']))).toContain('no engineer on maintenance');
+});
+
+it('takes free builders before anybody on maintenance, for a migration or an internal tool too', () => {
+  const s = upkeep(['a', 'b']);
+  s.staff.push(person(s, 'd', 'designer', 'idle'));
+  s.products[0].customers = 100000;
+  s.products[0].migrationDueWeek = s.week + 10;
+  for (const action of [{ kind: 'migration', productId: 'p1' }, { kind: 'research', researchId: Object.keys(RESEARCH)[0] }]) {
+    expect(suggestCrew(s, action)).toEqual(['d']);
+  }
 });
 
 it('warns when the ticked people would leave no engineer on maintenance', () => {
