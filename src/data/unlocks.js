@@ -39,7 +39,7 @@ export const UNLOCKS = [
     when: (s, h) => h.eraIndex >= 1,
   },
   {
-    key: 'paths', name: 'Career Paths', reason: 'Unlocks when someone is promoted to senior',
+    key: 'paths', name: 'Career Paths', reason: 'Unlocks when a teammate grows into a senior',
     explainer: 'Seniors choose where to grow: deeper craft, leading people, or watching the machines. Each path changes what they are best at.',
     when: (s) => s.flags.firstSeniorWeek !== undefined,
   },
