@@ -34,6 +34,7 @@ The look: cream, softly moulded pieces in a deep green frame, lit like the offic
 | Show cash | The counter, in the top bar only | drums anywhere else |
 | Show a person in a list | Face, name, job, stamina | the whole figure |
 | Show who is asking | The standing figure, on questions only | a figure in a list |
+| Show what a person adds to a project | A line in their row: a part's icon and name, then three dots in ink, filled for how much; two parts at most, or "Hardly helps here" | a number, or colour alone |
 | Explain more | Tip, dark | anything the player must know |
 
 ## Moulded pictures
