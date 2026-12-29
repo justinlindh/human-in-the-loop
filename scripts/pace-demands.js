@@ -3,6 +3,7 @@
 // line, by company size. Reads only; the logs stay as they are.
 //   node scripts/pace-demands.js <log.jsonl>... [--top 40] [--timeline <log.jsonl>]
 import { readFileSync } from 'node:fs';
+import { basename, dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 // A surface gone for less than this and back is the same occurrence (a menu covered it, or it was redrawn).
@@ -59,10 +60,15 @@ export function occurrences(lines) {
       : l.kind === 'mark' ? `mark:${l.who}:${l.group}`
       : l.kind === 'need' && SHARED.includes(l.group) ? `need:${l.group}` : `${l.kind}:${l.id}`;
     const prev = last.get(key);
-    if (l.transition === 'hidden') { if (prev) { prev.goneAt = l.at; prev.goneRun = l.run; if (l.resolution) prev.resolution = l.resolution; } continue; }
+    // A redrawn or renamed row can be written as shown before the old one is hidden, so it is gone only
+    // when none of its sequences is up.
+    if (l.transition === 'hidden') {
+      if (prev && prev.up.delete(l.sequence) && !prev.up.size) { prev.goneAt = l.at; prev.goneRun = l.run; }
+      continue;
+    }
     if (l.transition !== 'shown') continue;
     // The gap is in running play: time behind a card is not time the thing was gone.
-    if (prev && (prev.goneAt === null || l.run - prev.goneRun < (l.kind === 'mark' ? POPS_SECONDS : REDRAW_SECONDS))) { prev.goneAt = null; prev.pops++; lineOf.set(l.sequence, prev.line); continue; }
+    if (prev && (prev.goneAt === null || l.run - prev.goneRun < (l.kind === 'mark' ? POPS_SECONDS : REDRAW_SECONDS))) { prev.goneAt = null; prev.up.add(l.sequence); prev.pops++; lineOf.set(l.sequence, prev.line); continue; }
     // A panel the player opened is not something that came to them; a notice answering their own press is kept apart.
     if (l.kind === 'panel' && l.origin === 'player') continue;
     const kind = l.kind === 'toast' && l.origin === 'player' ? 'confirmation' : l.kind;
@@ -71,7 +77,7 @@ export function occurrences(lines) {
     // The incident card's words name the product and the cause, and it is one thing however it reads.
     const group = l.kind === 'panel' && /is down/i.test(words) ? 'incident card' : words;
     const o = { kind, group, line: group ? `${kind}: ${group}` : kind, how: HOW[kind] ?? 'passes', who: l.who ?? null,
-      t: l.at, week: l.week, goneAt: null, pops: 0, company: l.company ?? company, text: l.text };
+      t: l.at, week: l.week, goneAt: null, up: new Set([l.sequence]), pops: 0, company: l.company ?? company, text: l.text };
     out.push(o);
     last.set(key, o);
     lineOf.set(l.sequence, o.line);
@@ -121,14 +127,18 @@ export function returns(lines, lineOf) {
 // The people and products something is about; a bare number is a row's count, not anyone.
 const ids = (who) => String(who ?? '').split(',').filter((id) => /[a-z]/i.test(id));
 
+// Counted beside what happened by itself, to say how much of the time away the player gave.
+const GIVEN = 'time off the player gave';
+
 // What happened with nobody asked: questions the office answered or let go, and what people did by themselves.
 export function settled(lines) {
   const counts = new Map(), add = (k) => counts.set(k, (counts.get(k) ?? 0) + 1);
   const asks = new Map(), moods = new Map();
-  // A question that was put forward or let go by name, wherever in the log that was written.
-  const left = new Set(lines.flatMap((l) => (l.type === 'action' && ['presentAsk', 'expireAsk'].includes(l.action?.type) ? [l.action.askId]
-    : l.type === 'event' && ['askExpired', 'askPresented'].includes(l.event.type) ? [l.event.askId] : [])));
+  // A question the game put forward or let go by name, wherever in the log that was written. A call for one
+  // that raises no such event left it unshown.
+  const left = new Set(lines.flatMap((l) => (l.type === 'event' && ['askExpired', 'askPresented'].includes(l.event.type) ? [l.event.askId] : [])));
   for (const l of lines) {
+    if (l.type === 'action' && l.action?.type === 'timeOff' && l.ok !== false) add(GIVEN);
     const e = l.type === 'event' ? l.event : null;
     if (e?.type === 'quietEvent') add(`office answered: ${e.eventId}`);
     if (e?.type === 'askExpired') add(`question ran out or was let go: ${e.kind}`);
@@ -172,7 +182,7 @@ export function analyse(runs) {
     });
     const prevOfLine = new Map(), streak = {};
     for (const o of out) {
-      const L = lines.get(o.line) ?? { line: o.line, kind: o.kind, how: o.how, n: 0, since: [], soon: 0, again: 0, same: 0, run: 0, on: [], back: [], stayed: 0, expired: 0, people: {}, products: {}, delta: { cash: [], people: [], strain: [], meaning: [], customers: [] } };
+      const L = lines.get(o.line) ?? { line: o.line, kind: o.kind, how: o.how, n: 0, since: [], soon: 0, again: 0, named: 0, same: 0, run: 0, on: [], back: [], stayed: 0, people: {}, products: {}, delta: { cash: [], people: [], strain: [], meaning: [], customers: [] } };
       lines.set(o.line, L);
       L.n++;
       const prev = prevOfLine.get(o.line);
@@ -180,8 +190,8 @@ export function analyse(runs) {
         L.since.push(o.t - prev.t);
         L.again++;
         if (o.t - prev.t <= 600) L.soon++;
-        const before = ids(prev.who);
-        if (ids(o.who).some((id) => before.includes(id))) L.same++;
+        const before = ids(prev.who), now = ids(o.who);
+        if (before.length && now.length) { L.named++; if (now.some((id) => before.includes(id))) L.same++; }
         if (prev.goneAt !== null) L.back.push(Math.max(0, o.t - prev.goneAt));
       }
       prevOfLine.set(o.line, o);
@@ -189,7 +199,6 @@ export function analyse(runs) {
       streak[o.how] = streak[o.how]?.line === o.line ? { line: o.line, n: streak[o.how].n + 1 } : { line: o.line, n: 1 };
       L.run = Math.max(L.run, streak[o.how].n);
       if (o.goneAt === null) L.stayed++; else L.on.push(o.goneAt - o.t);
-      if (o.resolution && o.resolution.choice == null) L.expired++;
       if (o.company) {
         for (const [dim, bands] of [['people', PEOPLE_BANDS], ['products', PRODUCT_BANDS]]) {
           const b = band(bands, o.company[dim]);
@@ -213,23 +222,42 @@ export function report(runs, { top = 40 } = {}) {
   const shown = [...A.lines.filter(asks).slice(0, top), ...A.lines.filter((L) => !asks(L)).slice(0, top)];
   const often = (rows) => table(['kind', 'seen', 'per hour', 'per game year', 'shows', 'presses', 's it lasts', 'min since last', 'back within 10 min', 'longest run', 'same one again'],
     rows.map((L) => [L.line.replace(/\|/g, '/'), L.n, r1(L.n / hours), r1(L.n / years), L.how, PRESSES[L.kind] ?? '-', r1(median(L.on)),
-      r1(median(L.since) === null ? null : median(L.since) / 60), pct(L.soon, L.again), L.run, L.who === 0 ? '-' : pct(L.same, L.again)]));
+      r1(median(L.since) === null ? null : median(L.since) / 60), pct(L.soon, L.again), L.run, pct(L.same, L.named)]));
   const kinds = new Map();
   for (const L of A.lines) kinds.set(L.kind, { how: L.how, n: (kinds.get(L.kind)?.n ?? 0) + L.n });
   const byKind = table(['kind', 'shows', 'seen', 'per hour', 'per game year'],
     [...kinds].sort((a, b) => b[1].n - a[1].n).map(([k, v]) => [k, v.how, v.n, r1(v.n / hours), r1(v.n / years)]));
-  const after = table(['kind', 'left on screen at the end', 'ran out unanswered', 'min gone before back', 'cash', 'people', 'strain', 'meaning', 'customers'],
-    shown.filter(asks).map((L) => [L.line.replace(/\|/g, '/'), L.stayed, L.expired, r1(median(L.back) === null ? null : median(L.back) / 60),
+  const after = table(['kind', 'left on screen at the end', 'min gone before back', 'cash', 'people', 'strain', 'meaning', 'customers'],
+    shown.filter(asks).map((L) => [L.line.replace(/\|/g, '/'), L.stayed, r1(median(L.back) === null ? null : median(L.back) / 60),
       ...['cash', 'people', 'strain', 'meaning', 'customers'].map((k) => (median(L.delta[k]) === null ? '-' : Math.round(median(L.delta[k]) * 100) / 100))]));
-  const growth = (dim, bands) => {
-    const names = bands.map(([, n]) => n).filter((b) => A.seconds[dim][b]);
-    const per = (n, b) => r1((n ?? 0) / (A.seconds[dim][b] / 3600));
+  const TOTALS = { stops: 'stop the game', list: 'sit in a list', passes: 'pass by', office: 'show in the office' };
+  const growth = (dim, bands, G = A) => {
+    const names = bands.map(([, n]) => n).filter((b) => G.seconds[dim][b]);
+    const per = (n, b) => r1((n ?? 0) / (G.seconds[dim][b] / 3600));
+    const of = new Map(G.lines.map((L) => [L.line, L]));
     return table([dim, ...names], [
-      ['hours measured', ...names.map((b) => r1(A.seconds[dim][b] / 3600))],
-      ...['stops', 'list', 'passes', 'office'].map((how) => [`all that ${how === 'office' ? 'show in the office' : how === 'list' ? 'sit in a list' : how === 'stops' ? 'stop the game' : 'pass by'}, per hour`, ...names.map((b) => per(A.bandCounts[dim][b]?.[how], b))]),
-      ...shown.map((L) => [L.line.replace(/\|/g, '/'), ...names.map((b) => per(L[dim][b], b))]),
+      ['hours measured', ...names.map((b) => r1(G.seconds[dim][b] / 3600))],
+      ...Object.entries(TOTALS).map(([how, what]) => [`all that ${what}, per hour`, ...names.map((b) => per(G.bandCounts[dim][b]?.[how], b))]),
+      ...shown.map((L) => [L.line.replace(/\|/g, '/'), ...names.map((b) => per(of.get(L.line)?.[dim][b], b))]),
     ]);
   };
+  // A run's folder is named <player>-<era>-s<seed>; the slower player is set apart, since its hours sit in
+  // the small company sizes.
+  const player = (run) => /^([a-z]+)-([a-z]+)-s\d+$/.exec(run.name ?? '');
+  const cells = new Map();
+  for (const run of runs) if (player(run)) {
+    const cell = `${player(run)[1]}, ${player(run)[2]}`;
+    cells.set(cell, [...(cells.get(cell) ?? []), run]);
+  }
+  const columns = [...cells.keys()].sort(), per = columns.map((c) => analyse(cells.get(c)));
+  const byPlayer = !columns.length ? [] : ['## By player and start (per hour of play)', '', table(['per hour', ...columns], [
+    ['hours measured', ...per.map((P) => r1(P.total / 3600))],
+    ...Object.entries(TOTALS).map(([how, what]) => [`all that ${what}`, ...per.map((P) => r1(P.lines.filter((L) => L.how === how).reduce((n, L) => n + L.n, 0) / (P.total / 3600)))]),
+    ...shown.filter(asks).map((L) => [L.line.replace(/\|/g, '/'), ...per.map((P) => r1((P.lines.find((x) => x.line === L.line)?.n ?? 0) / (P.total / 3600)))]),
+  ]), ''];
+  const groups = [['careful and thorough', runs.filter((r) => ['careful', 'thorough'].includes(player(r)?.[1]))], ['slower', runs.filter((r) => player(r)?.[1] === 'slower')]];
+  const growthByPlayer = groups.filter(([, g]) => g.length).flatMap(([who, g]) => [`## By employees, ${who} (per hour of play)`, '', growth('people', PEOPLE_BANDS, analyse(g)), '']);
+  const stops = [...kinds].filter(([, v]) => v.how === 'stops').sort((a, b) => b[1].n - a[1].n).map(([k, v]) => `${v.n} ${k}`).join(', ');
   // One run's people are not another's, so each run's repeats are added up.
   const comeBack = new Map();
   for (const run of runs) for (const [line, R] of run.returns) {
@@ -243,13 +271,19 @@ export function report(runs, { top = 40 } = {}) {
       .map(([line, T]) => [line.replace(/\|/g, '/'), T.times, `${T.again} (${pct(T.again, T.times)})`, r1(median(T.minutes)), r1(median(T.weeks)), T.most]));
   const unasked = new Map();
   for (const run of runs) for (const [k, n] of run.settled) unasked.set(k, (unasked.get(k) ?? 0) + n);
+  const given = unasked.get(GIVEN) ?? 0;
+  unasked.delete(GIVEN);
   const office = table(['what happened with nobody asked', 'times', 'per hour', 'per game year'],
-    [...unasked].sort((a, b) => b[1] - a[1]).map(([k, n]) => [k, n, r1(n / hours), r1(n / years)]));
+    [...unasked].sort((a, b) => b[1] - a[1]).map(([k, n]) => [k, n, r1(n / hours), r1(n / years)]))
+    + `\n\nNot all of the time away came unasked: the players gave time off ${given} times.`;
   return [`${runs.length} games, ${r1(hours)} hours of play, ${r1(years)} game years, ${A.lines.length} kinds seen.`, '',
     '## Settled or done without the player', '', office, '',
     '## By kind', '', byKind, '', '## What asks something of you (stops the game or sits in a list)', '', often(shown.filter(asks)), '',
+    `What stops the game: ${stops}. One trouble can show as several of these and a needs row too (an outage is a staged moment, a panel, a row and a question), so the totals count signs, not separate troubles.`, '',
+    ...byPlayer,
     '## Coming back for the same person or product', '', repeats, '',
     '## What passes by or only shows', '', often(shown.filter((L) => !asks(L))), '', '## By employees (per hour of play)', '', growth('people', PEOPLE_BANDS), '',
+    ...growthByPlayer,
     '## By products (per hour of play)', '', growth('products', PRODUCT_BANDS), '',
     `## Afterwards (median change ${AFTER_WEEKS} weeks after it showed: what happened next, not what it caused)`, '', after, '',
     'Simulated players. "Nothing to do" often lasts only seconds because the player manages right after a launch, by its rules: it is not the time a person takes. A product sign\'s time is how long the state lasts, with the list open or not.'].join('\n');
@@ -274,5 +308,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     else files.push(args[i]);
   }
   if (!files.length && !line) { console.error('usage: pace-demands.js <log.jsonl>... [--top 40] [--timeline <log.jsonl>]'); process.exit(2); }
-  console.log(line ? timeline(occurrences(readLog(line))) : report(files.map((f) => occurrences(readLog(f))), { top }));
+  console.log(line ? timeline(occurrences(readLog(line)))
+    : report(files.map((f) => ({ ...occurrences(readLog(f)), name: basename(dirname(resolve(f))) })), { top }));
 }
