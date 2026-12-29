@@ -90,13 +90,15 @@ function tree(spec, side) {
   const dir = join(process.env.RUNNER_TEMP, `side-${side}`);
   if (!existsSync(dir)) {
     git(['worktree', 'add', '-q', '--detach', dir, spec[side]]);
-    if (spec.kind === 'balance') for (const f of OVERLAY) { mkdirSync(dirname(join(dir, f)), { recursive: true }); copyFileSync(join(HARNESS, f), join(dir, f)); }
+    // A balance run's side a is main as it is (--baseline main), and plays with its own harness, as locally.
+    if (spec.kind === 'balance' && side !== 'a') for (const f of OVERLAY) { mkdirSync(dirname(join(dir, f)), { recursive: true }); copyFileSync(join(HARNESS, f), join(dir, f)); }
   }
   return dir;
 }
 
-const balanceArgs = (o) => ['--seeds', String(o.seeds), '--bots', o.bots.join(','), '--start-era', o.startEra ?? 'classic', '--start-mode', o.startMode,
-  ...o.sets.flatMap((s) => ['--set', s])];
+// --set and --training try something on the branch's side only: main plays without them.
+const balanceArgs = (o, side) => ['--seeds', String(o.seeds), '--bots', o.bots.join(','), '--start-era', o.startEra ?? 'classic', '--start-mode', o.startMode,
+  ...(side === 'a' ? [] : [...(o.training ? ['--training', o.training] : []), ...o.sets.flatMap((s) => ['--set', s])])];
 const pairArgs = (o) => ['--seeds', String(o.seeds), '--bots', o.bots.join(','), ...(o.startEra ? ['--start-era', o.startEra] : []), ...(o.fields ? ['--fields', o.fields] : [])];
 
 function ci(step, index) {
@@ -112,6 +114,10 @@ function ci(step, index) {
   };
   for (const s of sides) if (!/^[0-9a-f]{40}$/.test(spec[s]) || !playable(spec[s])) fail(`side ${s} (${spec[s]}) is not a commit on a branch of this repository`);
   if (step === 'plan') {
+    // A balance.js without the option would ignore it and play no training at all.
+    if (spec.options?.training && !readFileSync(join(HARNESS, 'scripts/balance.js'), 'utf8').includes("arg('training'")) {
+      fail('--training: the runner\'s scripts/balance.js has no such option; start the run with --workflow-ref <a branch that has it>');
+    }
     appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${JSON.stringify(Array.from({ length: spec.shards }, (_, i) => i))}\n`);
     return;
   }
@@ -136,7 +142,7 @@ function ci(step, index) {
     for (const side of sides) {
       mkdirSync(parts, { recursive: true });
       const out = join(parts, `${side}-${i}.json`);
-      if (spec.kind === 'balance') node(['scripts/balance.js', ...balanceArgs(o), '--jobs', '4', '--shard', `${i}/${spec.shards}`, '--part-out', out], tree(spec, side));
+      if (spec.kind === 'balance') node(['scripts/balance.js', ...balanceArgs(o, side), '--jobs', '4', '--shard', `${i}/${spec.shards}`, '--part-out', out], tree(spec, side));
       else {
         const PAIR_SPEC = JSON.stringify({ bots: o.bots, seeds: o.seeds, jobs: 4, fields: parseFields(o.fields ?? ''), startEra: o.startEra, shard: [i, spec.shards] });
         node([join(HARNESS, 'scripts/events/pair.js'), '--side', tree(spec, side), '--out', out], HARNESS, { PAIR_SPEC, PAIR_SIDE_NAME: side });
@@ -169,7 +175,7 @@ function ci(step, index) {
       const dir = join(process.env.RUNNER_TEMP, `parts-${side}`);
       mkdirSync(dir, { recursive: true });
       for (const f of readdirSync(parts)) if (f.startsWith(`${side}-`)) copyFileSync(join(parts, f), join(dir, f));
-      return node(['scripts/balance.js', ...balanceArgs(o), '--parts', dir, ...extra], tree(spec, side));
+      return node(['scripts/balance.js', ...balanceArgs(o, side), '--parts', dir, ...extra], tree(spec, side));
     };
     if (spec.a) report('a', ['--json', join(out, 'base.json')]);
     table = report('b', ['--json', json, ...(spec.a ? ['--baseline', join(out, 'base.json')] : [])]);
@@ -195,7 +201,7 @@ function parse(argv) {
   }
   if (kind !== 'balance' && kind !== 'pair') fail(`the first argument is balance, pair, exec or tests\n${USAGE}`);
   const common = ['seeds', 'bots', 'start-era', 'json', 'jobs', 'shards', 'min-shards', 'fetch', 'workflow-ref', 'wip'];
-  return parseOptions(kind, argv, [...common, ...(kind === 'balance' ? ['start-mode', 'set', 'baseline', 'ref'] : ['a', 'b', 'fields', 'screen', 'expect', 'timeout'])]);
+  return parseOptions(kind, argv, [...common, ...(kind === 'balance' ? ['start-mode', 'set', 'training', 'baseline', 'ref'] : ['a', 'b', 'fields', 'screen', 'expect', 'timeout'])]);
 }
 
 function parseOptions(kind, argv, names) {
@@ -302,7 +308,7 @@ async function build(got) {
   if (got.fields) { try { parseFields(got.fields); } catch (e) { fail(`--fields: ${e.message}`); } }
   if (got.screen) console.log('remote-balance: --screen is a local shortcut; the whole run is played');
   try { git(['fetch', '-q', 'origin']); } catch { fail('cannot fetch origin'); }
-  const spec = { kind: got.kind, options: { seeds, bots, sets: got.sets, startMode: got['start-mode'] ?? 'garage', startEra: got['start-era'] ?? null, fields: got.fields ?? null } };
+  const spec = { kind: got.kind, options: { seeds, bots, sets: got.sets, startMode: got['start-mode'] ?? 'garage', startEra: got['start-era'] ?? null, training: got.training ?? null, fields: got.fields ?? null } };
   if (got.kind === 'pair') {
     spec.a = commit(got.a ?? 'origin/main', '--a', got.wip);
     spec.b = commit(got.b ?? 'HEAD', '--b', got.wip);
