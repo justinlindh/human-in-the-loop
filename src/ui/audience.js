@@ -39,6 +39,7 @@ export const likedBy = (s, key, value) => AUDIENCES.filter((id) => audienceFit(s
 // Their small pictures on a kind or approach tile, with the picked audience's ringed.
 export function markLiked(tile, ids, picked) {
   if (!ids.length) return;
+  if (ids.length > 2) tile.classList.add('likedrow');
   tile.append(h('span.hud-liked', { 'aria-hidden': 'true' }, ...ids.map((id) => h(`span${id === picked ? '.mine' : ''}`, { dataset: { liked: id } }, audienceArt(id, 22)))));
   tile.setAttribute('aria-label', `${tile.getAttribute('aria-label')}, liked by ${ids.map((id) => AUDIENCE_WORDS[id].name).join(' and ')}`);
 }
