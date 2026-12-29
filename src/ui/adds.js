@@ -7,8 +7,10 @@ import { icon } from './icons.js';
 import { STATS } from './stats.js';
 import { personEffort, personPoints } from '../sim/work.js';
 
-// Weekly effort, all four parts together, under which somebody hardly helps.
-const HARDLY = 2.5;
+// Somebody hardly helps when their weekly effort, all four parts together, is under this share of what they would
+// put in as an ordinary engineer: same level, seniority and condition. Sales sits near a tenth, support near a
+// quarter, marketing and security near two fifths.
+const HARDLY = 0.18;
 // Share of the team's best that earns three and two dots on a part, and that names a second part at all.
 const THREE = 0.66, TWO = 0.33, SECOND = 0.15;
 const DOTS_SAID = ['', 'a little', 'a fair amount', 'a lot'];
@@ -19,11 +21,13 @@ export function addsScale(state, projectId = null) {
   return Math.max(0, ...state.staff.flatMap((p) => Object.values(personPoints(state, placed(p, projectId)))));
 }
 
+const effortOf = (state, p) => Object.values(personEffort(state, p)).reduce((a, b) => a + b, 0);
+
 // [{ stat, dots }], strongest first, at most two; empty for somebody who hardly helps.
 export function addsOf(state, person, { projectId = null, scale = addsScale(state, projectId) } = {}) {
   const on = placed(person, projectId);
-  const effort = Object.values(personEffort(state, on)).reduce((a, b) => a + b, 0);
-  if (!scale || effort < HARDLY) return [];
+  const effort = effortOf(state, on);
+  if (!scale || !effort || effort < HARDLY * effortOf(state, { ...on, role: 'engineer', founder: false })) return [];
   const pts = personPoints(state, on);
   return [...STATS].sort((a, b) => pts[b.id] - pts[a.id]).slice(0, 2).map((stat, i) => {
     const share = pts[stat.id] / scale;
