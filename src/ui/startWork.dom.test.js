@@ -2,6 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { openStartWork, maintenanceNote } from './panels/startWork.js';
 import { suggestCrew, shortWithout, SHORT } from './crew.js';
+import { startPreview } from './panels/startPreview.js';
 import { RESEARCH } from '../data/research.js';
 import { createGame, dispatch } from '../sim/index.js';
 import { h } from './dom.js';
@@ -94,6 +95,27 @@ it('takes exactly one off maintenance when nobody can be spared, and says what t
   expect(crew).toHaveLength(1);
   expect(maintenanceNote(s, new Set(crew))).toBe(`Maintenance is short until ${crew[0]} is back. Your products wear out a little meanwhile.`);
   expect(maintenanceNote(s, new Set(['a', 'b']))).toContain('no engineer on maintenance');
+});
+
+it('passes over somebody far too slow at the work, though they leave maintenance less short', () => {
+  const s = upkeep(['a', 'b']);
+  s.products[0] = { ...s.products[0], size: 'large', customers: 100000 };
+  s.staff[0].level = 9;
+  s.staff[1].level = 1;
+  expect(shortWithout(s, ['b'])).toBeLessThan(shortWithout(s, ['a']));
+  const [fast, slow] = ['a', 'b'].map((id) => startPreview(s, update, [id]).weeks);
+  expect(slow).toBeGreaterThan(Math.max(26, 2 * fast));
+  expect(suggestCrew(s, update)).toEqual(['a']);
+});
+
+it('says maintenance is already short, when it was before anybody left it', () => {
+  const s = upkeep(['a', 'b']);
+  s.products[0].customers = 100000;
+  for (const p of s.staff) p.level = 1;
+  expect(shortWithout(s, [])).toBeGreaterThan(SHORT);
+  expect(maintenanceNote(s, new Set(['a']))).toBe('Maintenance is already short, and shorter without a. Your products wear out faster meanwhile.');
+  s.staff.push({ ...person(s, 'c', 'engineer', 'maintenance'), level: 1 });
+  expect(maintenanceNote(s, new Set(['a', 'b']))).toBe('Maintenance is already short, and shorter without them. Your products wear out faster meanwhile.');
 });
 
 it('takes free builders before anybody on maintenance, for a migration or an internal tool too', () => {
