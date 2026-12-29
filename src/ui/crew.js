@@ -7,6 +7,9 @@ import { maintenanceNeed, shortOf } from '../sim/products.js';
 
 export const USUAL_CREW = 3;
 export const SHORT = 0.05; // the shortage the needs list warns above
+// Too slow to take from maintenance on their own: past this many weeks and this many times the fastest.
+const SLOW_WEEKS = 26;
+const SLOW_TIMES = 2;
 export const builds = (p) => p.role === 'engineer' || p.role === 'designer' || !!p.founder;
 
 // How short maintenance would be with these people gone from it, 0 to 1.
@@ -30,13 +33,17 @@ export function suggestCrew(state, action) {
     if (idle(p) || squads.has(p.id)) continue;
     if (p.assignment.type !== 'maintenance' || shortWithout(state, [...picked, p.id]) <= SHORT) picked.push(p.id);
   }
-  const moves = (ids) => ids.length > 0 && startPreview(state, action, ids)?.weeks !== null;
-  if (!moves(picked)) {
-    // The one who leaves maintenance least short, among those with whom the work gets done.
+  // null when nothing would move it; a start the game would refuse has no weeks to judge by.
+  const weeksWith = (ids) => (ids.length ? startPreview(state, action, ids)?.weeks : null);
+  if (weeksWith(picked) === null) {
+    // The one who leaves maintenance least short, among those with whom the work gets done, passing over
+    // anybody far too slow at it.
     const rest = free.filter((p) => !picked.includes(p.id))
-      .map((p) => ({ p, short: shortWithout(state, [...picked, p.id]) }))
+      .map((p) => ({ p, short: shortWithout(state, [...picked, p.id]), weeks: weeksWith([...picked, p.id]) }))
       .sort((a, b) => a.short - b.short || shippedFirst(a.p, b.p));
-    const one = rest.find(({ p }) => moves([...picked, p.id])) ?? rest[0];
+    const able = rest.filter((r) => r.weeks !== null);
+    const fastest = Math.min(...able.map((r) => r.weeks));
+    const one = able.find((r) => r.weeks <= SLOW_WEEKS || r.weeks <= SLOW_TIMES * fastest) ?? rest[0];
     if (one) picked.push(one.p.id);
   }
   return picked;

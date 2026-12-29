@@ -29,7 +29,14 @@ export function doingNow(state, p) {
 export function maintenanceNote(state, picked) {
   if (leavesNoMaintenance(state, picked)) return NO_MAINTENANCE_NOTE;
   const off = state.staff.filter((p) => picked.has(p.id) && p.assignment?.type === 'maintenance');
-  if (!off.length || shortWithout(state, [...picked]) <= SHORT) return null;
+  if (!off.length) return null;
+  const after = shortWithout(state, [...picked]);
+  if (after <= SHORT) return null;
+  const before = shortWithout(state, []);
+  if (before > SHORT) {
+    if (after <= before) return null;
+    return `Maintenance is already short, and shorter without ${off.length === 1 ? off[0].name.split(' ')[0] : 'them'}. Your products wear out faster meanwhile.`;
+  }
   const until = off.length === 1 ? `${off[0].name.split(' ')[0]} is back` : "they're back";
   return `Maintenance is short until ${until}. Your products wear out a little meanwhile.`;
 }
