@@ -53,3 +53,23 @@ it('offers the switch with one press once it can be turned on', () => {
   document.querySelector('.toautomation').click();
   expect(ctx.open).toHaveBeenCalledWith('automation');
 });
+
+it('keeps what was set up while the player is away on the switch, with nobody picked', () => {
+  const { panel, ctx, state } = open(0, 'agents');
+  const name = document.querySelector('input.text');
+  name.value = 'Zebrafish';
+  name.dispatchEvent(new Event('input'));
+  const chosen = () => [...document.querySelectorAll('.hud-slot:not(.hud-slot-team)')].map((c) => c.getAttribute('aria-label'));
+  const before = chosen();
+  document.querySelector('.toautomation').click();
+  panel.el.remove();
+  state.automation.engineering.level = 1;
+  const again = buildPanel(ctx);
+  document.body.append(again.el);
+  again.update(state, true);
+  [...document.querySelectorAll('button')].find((b) => /New product/.test(b.textContent))?.click();
+  expect(chosen()).toEqual(before);
+  expect(document.querySelector('input.text').value).toBe('Zebrafish');
+  expect(blockwhy()).toMatch(/will build this/);
+  expect(start().disabled).toBe(false);
+});

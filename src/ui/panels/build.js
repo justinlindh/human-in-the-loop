@@ -35,6 +35,9 @@ const NOBODY = 'Pick at least one person';
 // Product stats as the player sees them (New ideas are stored as novelty).
 export const STAT_INFO = STATS.map((s) => ({ id: s.id, name: s.product, color: s.color, icon: s.icon }));
 
+// A company's half-made product, kept while the player is away turning on what would build it.
+const drafts = new WeakMap();
+
 export function buildPanel(ctx, arg) {
   let tab = arg?.tab ?? (arg?.projectId || arg?.productId ? 'projects' : 'new');
   const form = { name: suggestName(null, ctx.getState().era.id, ctx.getState().seed), category: null, angle: null, model: 'chatgbt', size: 'small', team: null, audience: null };
@@ -133,6 +136,11 @@ export function buildPanel(ctx, arg) {
   function refreshNew() { newView.update(ctx.getState(), true); }
 
   function renderNew(s, bind) {
+    const draft = preset ? null : drafts.get(s);
+    if (draft) {
+      drafts.delete(s);
+      Object.assign(form, draft, { team: new Set(arg?.team ?? []) });
+    }
     // Within its few weeks, the crew of the newest release is who the form starts with.
     if (!form.team) {
       const crew = releaseCrews(s).find((c) => c.fresh);
@@ -181,7 +189,7 @@ export function buildPanel(ctx, arg) {
     const startBtn = h('button.btn.go.big', { onclick: () => start() }, icon('launch'), ' Start building');
     const note = h('div.faint.small');
     const words = h('span');
-    const toSwitch = h('button.btn.small.blue.toautomation', { type: 'button', text: 'engineering automation', onclick: () => { ctx.sfx('click'); ctx.open('automation'); } });
+    const toSwitch = h('button.btn.small.blue.toautomation', { type: 'button', text: 'engineering automation', onclick: () => { ctx.sfx('click'); drafts.set(ctx.getState(), { ...form, team: null }); ctx.open('automation'); } });
     note.append(words);
     // Always laid out, so Start building stays put when the warning comes and goes.
     const maintNote = h('div.small.sumaint', { text: NO_MAINTENANCE_NOTE });
