@@ -3,7 +3,8 @@
 // the same everywhere.
 //
 // picker({ options, value, placeholder, onChange, keepValue, disabled, title, className })
-//   options: [{ value, label, sub?, person?, role?, stat?, busy?, free?, disabled?, group?, icon? }]
+//   options: [{ value, label, sub?, person?, role?, stat?, busy?, free?, disabled?, group?, icon?, extra? }]
+//   extra() returns a node shown under the row's words.
 //   onChange(value, option): called on a pick. When it returns { ok: false } the old value stays.
 //   keepValue: false resets the button to the placeholder after each pick (an "Add person" menu).
 // Returns { el, set(value), setOptions(options), setDisabled(on), value, open(), close() }.
@@ -53,7 +54,8 @@ export function picker({ options = [], value = '', placeholder = 'Choose...', on
       o.person ? portrait(o.person, 30) : o.icon ? h('span.pk-ico', null, icon(o.icon, { size: 20 })) : null,
       h('div.pk-main', null,
         h('div.pk-top', null, h('b', { text: o.label }), o.role ? roleChip(o.role) : null),
-        o.sub ? h('div.pk-sub', { text: o.sub }) : null),
+        o.sub ? h('div.pk-sub', { text: o.sub }) : null,
+        o.extra ? o.extra() : null),
       o.stat ? h('span.pk-stat', { text: o.stat }) : null,
       o.busy ? h('span.pk-tag.busy', { text: o.busy === true ? 'Busy' : o.busy }) : o.free ? h('span.pk-tag.free', { text: 'Free' }) : null);
     el.classList.toggle('sel', o.value === cur);

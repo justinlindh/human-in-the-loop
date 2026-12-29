@@ -4,7 +4,7 @@ import { h, setText, toggleClass } from '../dom.js';
 import { ROLES, roleName } from '../content.js';
 import { portrait } from '../widgets.js';
 import { icon } from '../icons.js';
-import { STATS } from '../stats.js';
+import { addsLine, addsScale } from '../adds.js';
 import { isAvailable, projectLabel } from './common.js';
 
 export const FROM = [{ id: 'maintenance', label: 'Maintenance' }, { id: 'idle', label: 'Idle' }];
@@ -72,13 +72,14 @@ export function openStaffUp(ctx, projectId) {
     sync();
   }
 
+  const scale = addsScale(s0, projectId);
+
   function row(p) {
-    const best = STATS.reduce((m, y) => ((p.skills?.[y.id] ?? 0) > (p.skills?.[m.id] ?? 0) ? y : m), STATS[0]);
     const el = h('button.pick', { onclick: () => { flip(picked, p.id); toggleClass(el, 'on', picked.has(p.id)); sync(); } },
       h('span.check', null, icon('check')),
       portrait(p, 30),
       h('span.pn', null, h('span.pnl', null, h('b', { text: p.name }), h('span.faint', { text: ` Lv${p.level}` })),
-        h('span.bestskill.pb', null, icon(best.icon, { size: 12 }), ` ${best.skill} ${Math.round(p.skills?.[best.id] ?? 0)}`)),
+        addsLine(s0, p, { projectId, scale })),
       h('span.pr', { style: { background: ROLES[p.role]?.color } }),
       h('span.small.muted.sufrom', { text: p.assignment.type === 'idle' ? 'Idle' : 'Maint.' }));
     toggleClass(el, 'on', true);

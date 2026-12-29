@@ -8,6 +8,7 @@ import { portrait } from '../widgets.js';
 import { icon } from '../icons.js';
 import { createSquadStrip, commitPlan } from '../squadPick.js';
 import { suggestCrew, builds } from '../crew.js';
+import { addsLine, addsScale } from '../adds.js';
 import { startPreview } from './startPreview.js';
 import { isAvailable, assignmentText, automatedProject } from './common.js';
 import { leavesNoMaintenance, NO_MAINTENANCE_NOTE } from './bulkAssign.js';
@@ -50,6 +51,7 @@ export function openStartWork(ctx, action, { onStarted = null, back = null } = {
   const { title, why } = startWords(s0, action);
 
   const rows = new Map();
+  const scale = addsScale(s0);
   const timeEl = h('b.swtime');
   const leaveEl = h('div.swleave');
   const goT = h('span');
@@ -76,7 +78,7 @@ export function openStartWork(ctx, action, { onStarted = null, back = null } = {
     const tag = h('span.sqtag');
     const row = h('button.pick', { type: 'button', dataset: { staff: p.id }, onclick: () => { if (picked.has(p.id)) picked.delete(p.id); else picked.add(p.id); refresh(); } },
       h('span.check', null, icon('check')), portrait(p, 30),
-      h('span.pn', null, h('span.pnl', null, h('b', { text: p.name }), h('span.faint', { text: ` Lv${p.level}` })), h('span.small.faint', { text: doingNow(s0, p) })),
+      h('span.pn', null, h('span.pnl', null, h('b', { text: p.name }), h('span.faint', { text: ` Lv${p.level}` })), h('span.small.faint', { text: doingNow(s0, p) }), addsLine(s0, p, { scale })),
       h('span.pr', { style: { background: ROLES[p.role]?.color } }), tag);
     rows.set(p.id, { row, tag });
     return row;

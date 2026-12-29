@@ -6,6 +6,7 @@ import { B } from '../content.js';
 import { portrait, roleChip, liveView, confirmButton } from '../widgets.js';
 import { icon } from '../icons.js';
 import { picker } from '../picker.js';
+import { addsLine, addsScale } from '../adds.js';
 import { projectLabel, doingText, assignmentOptions } from './common.js';
 import { SQUAD_NAMES } from '../../data/squads.js';
 
@@ -101,6 +102,7 @@ function openMembers(ctx, { sq = null } = {}) {
   const chosen = new Set(sq ? sq.memberIds : []);
   let name = sq ? sq.name : nextSquadName(s);
   let close = null;
+  const scale = addsScale(s);
   const count = h('b.num');
   const go = h('button.btn.go', { onclick: () => submit() }, sq ? 'Save members' : 'Form squad');
   const why = h('span.small.sqwhy');
@@ -114,7 +116,7 @@ function openMembers(ctx, { sq = null } = {}) {
     const tick = h('span.sqtick', null, icon('check', { size: 14 }));
     const row = h('button.sqpick', { type: 'button', onclick: () => { if (chosen.has(p.id)) chosen.delete(p.id); else chosen.add(p.id); refresh(); } },
       tick, portrait(p, 32),
-      h('span.sqpmain', null, h('span.sqptop', null, h('b', { text: p.name }), roleChip(p.role)), h('span.small.muted', { text: doingText(s, p) })),
+      h('span.sqpmain', null, h('span.sqptop', null, h('b', { text: p.name }), roleChip(p.role)), h('span.small.muted', { text: doingText(s, p) }), addsLine(s, p, { scale })),
       tag);
     row.dataset.id = p.id;
     return row;
