@@ -2,7 +2,7 @@
 tool: `node scripts/pace.js ...`
 section: sim
 who: sim, integrator, reviewer, ui
-covers: scripts/pace.js scripts/pace-browser.js scripts/pace-browser.test.mjs
+covers: scripts/pace.js scripts/pace-browser.js scripts/pace-browser.test.mjs scripts/pace-demands.js scripts/pace-demands.test.mjs
 ---
 The default mode plays the real sim through a presentation model with a simulated player. Its elapsed time and presentation counts are estimates. `--browser` instead observes the real browser UI on an unaccelerated wall clock, through the shared Chromium launcher and render lock used by `drive.mjs`.
 
@@ -41,6 +41,22 @@ An explicit `--weeks` target that hits the elapsed cap first writes its partial 
 Panel coverage includes management and advisor dialogs, the automatic incident card and remote-call grid, and maximized Yak. Information cards include launch/announcement cards and the end-of-run card. A toast group's `+N more` counter is not N visible toasts; only individual toast text actually presented in the stack or dock counts.
 
 The decision policy uses the existing bot's `botDecide`: after reading a visible decision it can resolve a chain of follow-up decisions in the same turn. Follow-ups that never reach the UI are not presentations. The browser player does not voluntarily browse management panels or switch Yak channels, so its panel and actionable-Yak rates depend on that viewing policy.
+
+## What a game asks of the player
+
+`--browser --demands` also reads the needs list's rows, the marks over heads, the signs and speech in the office, staged moments, the signs on products, new-marks and the unread badge. It appends to `log.jsonl` as it goes: every surface shown and hidden with the company's figures, every sim event, every action on the game with its week, every press, every question, chat question and letter that opened or closed, and each week's staff and product figures. `states/` holds the whole game, gzipped, every 4 weeks and at each new question, for playing a moment both ways. It takes no sample screenshots.
+
+`--sessions 3-6` has the player manage every 3 to 6 weeks, and sooner after a launch, an unlock, a question or cash falling below zero, instead of two seconds after every week. The three players: careful is `--bot sensible --sessions 3-6`; thorough is `--bot balanced`; slower is `--bot follower --sessions 3-6 --wpm 150 --choose 8` (that reading speed is an assumption).
+
+```bash
+node scripts/pace-demands.js <log.jsonl>... [--top 40]   # tables: by kind, what asks, what passes, by employees and products, afterwards
+node scripts/pace-demands.js --timeline <log.jsonl>      # everything that asked, minute by minute
+node scripts/pace-demands.test.mjs                       # the counting, on hand-written logs
+```
+
+`--demands` and `--sessions` need `--browser`. The per-player tables read the player and start from each log's folder name, `<player>-<era>-s<seed>`.
+
+A surface gone under 20 s and back counts once; a person's mark under one mood counts once a minute; a shared needs row counts as one row growing. The player's own panels are left out, and notices answering its own presses are `confirmation`. A simulated player never presses "Leave it", never looks away, and answers from its bot's rules.
 
 ## Modeled mode
 
