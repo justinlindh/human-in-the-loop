@@ -103,5 +103,33 @@ echo added >"$r/src/naïve rule.js"
 reset; play --wip || fail "a new file with a non-ASCII name goes up: $(cat "$tmp/out")"
 rm "$r/src/naïve rule.js"
 
+# The runner's steps for `balance --set --training --baseline main`, with a balance.js that writes down
+# what it was given. main's copy says so; the checkout's stands for the workflow's branch.
+mkdir -p "$r/scripts/lib"; : >"$r/scripts/lib/timing.js"
+echo '// no options' >"$r/scripts/balance.js"
+stub() { printf '%s\n' "import { appendFileSync, writeFileSync } from 'node:fs';" "const a = process.argv.slice(2);" \
+  "appendFileSync('$tmp/played', '$1: ' + a.join(' ') + '\\n');" \
+  "for (const f of ['--json', '--part-out']) if (a.includes(f)) writeFileSync(a[a.indexOf(f) + 1], '{}');"; }
+stub main >"$r/scripts/balance.js"
+git -C "$r" add -A; git -C "$r" commit -qm 'chore: a balance stub'; git -C "$r" push -q origin HEAD:main; a="$(git -C "$r" rev-parse HEAD)"
+git -C "$r" commit -qm 'chore: a branch' --allow-empty; git -C "$r" push -q origin HEAD:topic; b="$(git -C "$r" rev-parse HEAD)"
+git -C "$r" fetch -q
+SPEC="{\"kind\":\"balance\",\"shards\":1,\"a\":\"$a\",\"b\":\"$b\",\"options\":{\"seeds\":2,\"bots\":[\"x\"],\"sets\":[\"s.on=true\"],\"startMode\":\"garage\",\"startEra\":null,\"training\":\"lot\"}}"
+step() { rm -rf "$tmp/runner/side-a" "$tmp/runner/side-b"; git -C "$r" worktree prune; (cd "$r" && SPEC="$SPEC" RUNNER_TEMP="$tmp/runner" GITHUB_OUTPUT="$tmp/output" GITHUB_STEP_SUMMARY="$tmp/summary" timeout 60 node scripts/remote-balance.mjs ci "$@") >"$tmp/out" 2>&1; }
+mkdir -p "$tmp/runner"
+
+step plan; [ $? = 2 ] || fail "a runner without --training refuses it: $(cat "$tmp/out")"
+grep -q -- '--workflow-ref' "$tmp/out" || fail "and says how to run it: $(cat "$tmp/out")"
+{ stub harness; echo "// arg('training'"; } >"$r/scripts/balance.js"
+step plan || fail "a runner with --training plans: $(cat "$tmp/out")"
+
+for s in "shard 0" join; do
+  : >"$tmp/played"
+  step $s || fail "$s: $(cat "$tmp/out")"
+  grep '^main:' "$tmp/played" | grep -qE -- '--set|--training' && fail "$s: main plays as it is: $(cat "$tmp/played")"
+  [ "$(grep -c '^main:' "$tmp/played")" = 1 ] || fail "$s: main plays with its own balance.js: $(cat "$tmp/played")"
+  grep '^harness:' "$tmp/played" | grep -q -- '--training lot --set s.on=true' || fail "$s: the branch gets both: $(cat "$tmp/played")"
+done
+
 [ "$fails" = 0 ] && echo "remote-balance.test.sh: all cases passed"
 exit "$((fails > 0))"
