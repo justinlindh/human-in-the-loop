@@ -7,7 +7,7 @@ import { periodCopy } from '../../data/period-content.js';
 import { portrait } from '../widgets.js';
 import { icon } from '../icons.js';
 import { createSquadStrip, commitPlan } from '../squadPick.js';
-import { suggestCrew, builds } from '../crew.js';
+import { suggestCrew, builds, shortWithout, SHORT } from '../crew.js';
 import { addsLine, addsScale } from '../adds.js';
 import { startPreview } from './startPreview.js';
 import { isAvailable, assignmentText, automatedProject } from './common.js';
@@ -23,6 +23,15 @@ export function doingNow(state, p) {
   if (type === 'oversight') return `checking the ${agentsHere(state) ? 'agents' : 'work'}`;
   const text = assignmentText(state, p);
   return type === 'project' ? `on ${text}` : `on ${text[0].toLowerCase()}${text.slice(1)}`;
+}
+
+// What the window says about maintenance with these people ticked, or null.
+export function maintenanceNote(state, picked) {
+  if (leavesNoMaintenance(state, picked)) return NO_MAINTENANCE_NOTE;
+  const off = state.staff.filter((p) => picked.has(p.id) && p.assignment?.type === 'maintenance');
+  if (!off.length || shortWithout(state, [...picked]) <= SHORT) return null;
+  const until = off.length === 1 ? `${off[0].name.split(' ')[0]} is back` : "they're back";
+  return `Maintenance is short until ${until}. Your products wear out a little meanwhile.`;
 }
 
 // The window's title and its one line saying why.
@@ -55,7 +64,7 @@ export function openStartWork(ctx, action, { onStarted = null, back = null } = {
   const timeEl = h('b.swtime');
   const leaveEl = h('div.swleave');
   const goT = h('span');
-  const maintNote = h('div.small.sumaint', { text: NO_MAINTENANCE_NOTE });
+  const maintNote = h('div.small.sumaint');
   const go = h('button.btn.go.big', { type: 'button', onclick: () => commit() }, icon('launch'), ' ', goT);
   let close = null;
 
@@ -68,7 +77,9 @@ export function openStartWork(ctx, action, { onStarted = null, back = null } = {
       : automated ? `Agents build it: ${weeks(look.weeks)}.` : `Takes ${weeks(look.weeks)}.`;
     setText(timeEl, when);
     leaveEl.replaceChildren(...(look?.leaving ?? []).map((text) => h('div.small.warn-t', { text })));
-    maintNote.hidden = !leavesNoMaintenance(s, picked);
+    const note = maintenanceNote(s, picked);
+    maintNote.hidden = !note;
+    setText(maintNote, note ?? '');
     setText(goT, n ? `Start with ${n} ${n === 1 ? 'person' : 'people'}` : automated ? 'Start, agents build it' : 'Start, and add people later');
     strip.refresh();
   }
