@@ -70,7 +70,8 @@ export function occurrences(lines) {
     last.set(key, o);
     lineOf.set(l.sequence, o.line);
   }
-  const end = Math.max(0, ...lines.map((l) => l.at ?? l.t ?? 0));
+  // A whole game's log is longer than a call's argument list can be.
+  const end = lines.reduce((a, l) => Math.max(a, l.at ?? l.t ?? 0), 0);
   return { out, weeks, end, settled: settled(lines), returns: returns(lines, lineOf) };
 }
 
