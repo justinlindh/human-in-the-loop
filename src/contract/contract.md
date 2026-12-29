@@ -596,7 +596,7 @@ bigTrainingReason(state, trainingId, staffId?) -> string | null   // why it can'
 bigTrainingPreview(state, trainingId, staffIds) -> { ok, reason, cost, weeks, backWeek,
   gains: [{ staffId, skills: [{ skill, min, max }], meaning: { min, max } | null }],   // capped at 100
   brand, ideaChance, worse }
-learningPreview(state, level) -> { workTime /*share, 0 to 1*/, skillAYear, learns /*number of people*/, full /*number of people with nothing left to learn*/, worse, reason }
+learningPreview(state, level) -> { workTime /*share, 0 to 1*/, skillAYear, xpAYear, learns /*number of people*/, full /*number of people with nothing left to learn*/, worse, reason }
 conferenceReason(state, staffId) -> string | null
 // worse: [{ label, from, to, unit, project }], as in restOptions, for all the people together
 ```
@@ -606,6 +606,7 @@ conferenceReason(state, staffId) -> string | null
 - **Away together, back together.** Everybody who went lands in the tick of `landsWeek`, one `trainingLanded` each with the same `group`, so render, ui and audio stage one scene for all of them. Afterwards `jobAfterLeave` says what they return to.
 - **Somebody who leaves the company** while away drops out of `current.staffIds`, and the others finish. When nobody is left, `current` goes back to null.
 - **Learning at work has no event.** `skillTrained` is not sent for it. The person's page reads `p.learned.year`: "Better at Polish this year: +2". Setting the level the company already has changes nothing and doesn't start the wait.
+- **Learning at work also gives XP,** `xpAYear` over a year of work at that level. A level-up it leads to happens as usual, with its own `levelUp` event.
 - **What learning costs is in every estimate.** Work done, project weeks and staffing needs all count it, so no screen shows a date that leaves it out.
 - **UI never hides a cost.** The price, the weeks away and every line of `worse` stand above the button and change as people are picked. A person who can't go is shown with the reason, not left out.
 - **Nothing asks or reminds.** No ask, mission, advisor or Yak prompt tells the player to start a big training. When learning opens, the usual "New" note says so once.
