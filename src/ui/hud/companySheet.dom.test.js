@@ -16,6 +16,18 @@ it('says the market trend with its weeks left, and Fame once there is some', () 
   for (const part of ['Fame', '32 of 100', 'Market trend', trendName(id, s), '7 weeks left', trendSummary(id)]) expect(text).toContain(part);
 });
 
+it('names Fame campaigns only once one can be bought', () => {
+  const s = createGame({ seed: 11 });
+  s.fame = 32;
+  s.unlocks = { ...s.unlocks, marketing: 0 };
+  expect(companySheet(s).textContent).not.toContain('Fame campaigns');
+  s.era = { ...s.era, id: 'consolidation' };
+  s.officeStage = 0;
+  expect(companySheet(s).textContent).not.toContain('Fame campaigns');
+  s.officeStage = 2;
+  expect(companySheet(s).textContent).toContain('Fame campaigns raise it');
+});
+
 it('names what has fallen lately, once it has been shown, and stays quiet over a low but steady number', () => {
   const s = createGame({ seed: 11 });
   const seen = new Set(['brand', 'ik']);
