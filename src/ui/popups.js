@@ -17,6 +17,8 @@ import { orderRow, masterLine } from './panels/boxedOrder.js';
 import { pressesControl, tabWithin } from './switch.js';
 import { awaitingFirstOrder } from '../sim/boxed.js';
 import { freeOf } from './releaseCrew.js';
+import { openStartWork } from './panels/startWork.js';
+import { isAvailable } from './panels/common.js';
 import { fitCard, audienceOn, verdictLine, campaignLine, campaignNow, BIG_CAMPAIGNS } from './audience.js';
 
 const LEADERSHIP_IDS = new Set(['ceo_replace_support', 'four_day_week', 'ai_first_mandate', 'rebrand', 'pivot_pitch', 'open_plan_office',
@@ -116,6 +118,19 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     return { btn, relabel };
   }
 
+  // The "Who works on it" window stands in for the card. Back brings the card again, and so does starting
+  // from a card with several launches, whose other rows still have their shortcuts.
+  function pickCrew(p) {
+    const ids = [].concat(launch?.productId ?? p.id);
+    const again = () => {
+      const s = ctx.getState();
+      if (!s || s.gameOver || launch || letter || (shown && !elsewhere(shown))) return;
+      if (showBatch(s, ids)) launch.asked = true;
+    };
+    closeLaunch();
+    openStartWork(ctx, { kind: 'update', productId: p.id }, { back: again, onStarted: ids.length > 1 ? again : null });
+  }
+
   // "Start v{n+1} with the same team" and "Run {channel} again", after the new product where the card offers it.
   function nextSteps(s, p, { offerNew = false, onStarted = null } = {}) {
     const row = h('div.lnext');
@@ -126,9 +141,11 @@ export function createPopups({ layer, ctx, toasts, restoreDock, resolutionFor = 
     if (another) row.append(another.btn);
     // At the calmer pace the office offers new versions itself, so the card doesn't.
     if (!p.killed && !updating && !B.pace?.enabled) {
-      const free = (st) => (crew?.[1].team ?? []).map((id) => st.staff.find((x) => x.id === id)).filter((x) => x && x.assignment?.type !== 'project');
+      const free = (st) => (crew?.[1].team ?? []).map((id) => st.staff.find((x) => x.id === id)).filter((x) => x && isAvailable(x) && x.assignment?.type !== 'project');
       const n = free(s).length;
       const btn = h('button.btn', { onclick: () => {
+        // With nobody to carry over, the player picks who works on it.
+        if (!free(ctx.getState()).length) { pickCrew(p); return; }
         const res = ctx.act({ type: 'startProject', kind: 'update', productId: p.id });
         if (!res.ok) return;
         const st = ctx.getState();
