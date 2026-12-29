@@ -1,10 +1,10 @@
-// Learning at work: one setting for the whole company. It takes a share of everybody's work and slowly raises the
-// skill their job uses. Also the parts that every rule behind B.bigTraining.enabled shares.
+// Learning at work: one setting for the whole company. It takes a share of everybody's work, slowly raises
+// the skill their job uses and gives some XP. Also the parts that every rule behind B.bigTraining.enabled shares.
 import { B } from './balance.js';
 import { calendarDate } from './util.js';
 import { registerAction, registerSystem } from './registry.js';
 import { isUnlocked } from './unlocks.js';
-import { roleStats } from './staff.js';
+import { roleStats, staffMods } from './staff.js';
 import { meters } from './jobs.js';
 import { suffers } from './rest.js';
 
@@ -26,7 +26,7 @@ export function addTrainingFields(state) {
   for (const p of [...state.staff, ...state.candidates]) for (const [k, v] of Object.entries(noLearner())) p[k] ??= v;
 }
 
-const JOB_SKILLS = {
+export const JOB_SKILLS = {
   support: 'polish', sales: 'features', marketing: 'novelty', hardProblem: 'novelty',
   maintenance: 'reliability', security: 'reliability', oversight: 'reliability',
 };
@@ -52,6 +52,8 @@ export function learningSystem({ state }) {
   for (const p of state.staff) {
     if (newYear) p.learned.year = {};
     if (!learningTime(state, p)) continue;
+    // The level it may bring comes with the week's work, in staff-upkeep.
+    p.xp += (level.xpAYear / 52) * staffMods(p).xp;
     p.learned.toward += level.skillAYear / 52;
     // A hair under a whole point counts as one, since 52 parts of a year don't add up to exactly one.
     if (p.learned.toward < 1 - 1e-9) continue;
@@ -84,10 +86,10 @@ registerAction('setLearning', ({ state }, { level }) => {
 export function learningPreview(state, level) {
   const reason = levelReason(state, level);
   const known = bigTrainingOn() && Object.hasOwn(B.bigTraining.learning, level);
-  const { time, skillAYear } = known ? B.bigTraining.learning[level] : { time: 0, skillAYear: 0 };
+  const { time, skillAYear, xpAYear } = B.bigTraining.learning[known ? level : 'none'];
   const at = { ...state, learning: { ...state.learning, level } };
   return {
-    workTime: time, skillAYear, reason,
+    workTime: time, skillAYear, xpAYear, reason,
     learns: known ? state.staff.filter((p) => learningTime(at, p) > 0).length : 0,
     full: state.staff.filter((p) => !learningSkill(p)).length,
     worse: known ? suffers(state, meters(state), meters(at)) : [],

@@ -30,16 +30,35 @@ describe('how much a bot trains', () => {
     B.bigTraining.enabled = true;
     const s = game(1);
     s.staff = [];
-    const add = (job, polish) => addStaff(s, 'engineer', 'mid', { mood: 'ok', assignment: { type: job, targetId: null }, skills: { features: 50, polish, reliability: 50, novelty: 50 } });
+    const add = (job, features) => addStaff(s, 'engineer', 'mid', { mood: 'ok', assignment: { type: job, targetId: null }, skills: { features, polish: 50, reliability: 50, novelty: 50 } });
     const only = [add('maintenance', 10), add('support', 10), add('oversight', 10)];
-    const pair = [add('sales', 20), add('marketing', 30)];
-    const names = (n) => pickGroup(s, 'design_school', n).map((p) => p.id);
+    const pair = [add('sales', 20), add('idle', 90)];
+    const names = (n) => pickGroup(s, 'shipping_school', n).map((p) => p.id);
     expect(names(4)).toEqual(pair.map((p) => p.id));
-    const second = add('support', 95);
-    expect(names(4)).toEqual([only[1], ...pair].map((p) => p.id));
+    const second = add('support', 91);
+    expect(names(4)).toEqual([...pair, only[1]].map((p) => p.id));
     second.mood = 'away';
     expect(names(4)).toEqual(pair.map((p) => p.id));
     expect(names(1)).toEqual([pair[0].id]);
+  });
+
+  it('sends the people whose work uses the skill most, and nobody who gains under 4 points for their work', () => {
+    B.bigTraining.enabled = true;
+    const s = game(1);
+    s.staff = [];
+    const add = (id, role, job, skills = {}) => { addStaff(s, role, 'mid', { mood: 'ok', assignment: { type: job, targetId: null }, skills: { features: 40, polish: 40, reliability: 40, novelty: 40, ...skills } }).id = id; };
+    add('engineer selling', 'engineer', 'sales');
+    add('engineer', 'engineer', 'project');
+    add('engineer supporting', 'engineer', 'support');
+    add('designer', 'designer', 'project');
+    add('marketer', 'marketer', 'marketing');
+    add('guard', 'security', 'security');
+    add('nearly there', 'security', 'security', { reliability: 97 });
+    add('second supporter', 'support', 'support', { polish: 98, reliability: 98, features: 98 });
+    const goes = (id) => pickGroup(s, id, 9).map((p) => p.id);
+    expect(goes('reliability_camp')).toEqual(['guard', 'engineer', 'engineer selling', 'engineer supporting']);
+    expect(goes('design_school')).toEqual(['engineer supporting', 'designer']);
+    expect(goes('shipping_school')).toEqual(['engineer selling', 'engineer', 'engineer supporting', 'designer']);
   });
 
   it('today: workshops, twice as often for a lot as for a little', () => {

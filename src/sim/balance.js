@@ -77,15 +77,21 @@ export const B = {
     // when somebody could gain this many points. idea: how likely each brings a product idea; groupIdea: once for all of
     // them, as is brand. breakthrough: one for sure. fromStaff: offered from this many people, one such training at a time.
     trainings: {
-      shipping_school: { people: 4, weeks: 6, cost: 10000, skill: [8, 12], worthFrom: 5, idea: 0.1 },
-      design_school: { people: 4, weeks: 6, cost: 10000, skill: [8, 12], worthFrom: 5, idea: 0.1 },
-      reliability_camp: { people: 4, weeks: 6, cost: 10000, skill: [8, 12], worthFrom: 5, idea: 0.1 },
-      idea_lab: { people: 4, weeks: 6, cost: 10000, skill: [8, 12], worthFrom: 5, idea: 0.1 },
-      masterclass: { fromStaff: 10, people: 1, weeks: 10, cost: 30000, skill: [8, 12], worthFrom: 5, idea: 0.1, breakthrough: true },
+      shipping_school: { people: 4, weeks: 6, cost: 10000, skill: [10, 14], worthFrom: 5, idea: 0.1 },
+      design_school: { people: 4, weeks: 6, cost: 10000, skill: [10, 14], worthFrom: 5, idea: 0.1 },
+      reliability_camp: { people: 4, weeks: 6, cost: 10000, skill: [10, 14], worthFrom: 5, idea: 0.1 },
+      idea_lab: { people: 4, weeks: 6, cost: 10000, skill: [10, 14], worthFrom: 5, idea: 0.1 },
+      masterclass: { fromStaff: 10, people: 1, weeks: 10, cost: 30000, skill: [10, 14], worthFrom: 5, idea: 0.1, breakthrough: true },
       grand_tour: { fromStaff: 10, people: 4, weeks: 4, cost: 12000, skill: [3, 5], worthFrom: 3, meaning: [10, 16], brand: 2, groupIdea: 0.5 },
     },
-    // time: the share of everybody's work that a level takes. The level can change every learningGapWeeks.
-    learning: { none: { time: 0, skillAYear: 0 }, little: { time: 0.02, skillAYear: 1 }, regular: { time: 0.05, skillAYear: 2 }, lot: { time: 0.1, skillAYear: 3 } },
+    // time: the share of everybody's work that a level takes. xpAYear: XP on top of what work gives. The level can
+    // change every learningGapWeeks.
+    learning: {
+      none: { time: 0, skillAYear: 0, xpAYear: 0 },
+      little: { time: 0.0125, skillAYear: 1, xpAYear: 60 },
+      regular: { time: 0.025, skillAYear: 2, xpAYear: 90 },
+      lot: { time: 0.0375, skillAYear: 3, xpAYear: 120 },
+    },
     learningGapWeeks: 13,
     // For somebody under `below` Meaning, once in gapWeeks.
     conference: { cost: 8000, weeks: 1, meaning: [7, 13], below: 50, gapWeeks: 26 },

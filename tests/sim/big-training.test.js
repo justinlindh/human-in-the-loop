@@ -357,8 +357,9 @@ describe('learning at work', () => {
   const weeks = (s, n) => { for (let i = 0; i < n; i++) { system(s, 'learning'); s.week++; } };
   const set = (s, level) => dispatch(s, { type: 'setLearning', level });
 
-  it.each([['little', 0.02, 1], ['regular', 0.05, 2], ['lot', 0.1, 3]])('%s costs %f of the work and gives +%i a year', (level, time, points) => {
+  it.each([['little', 0.0125, 1, 60], ['regular', 0.025, 2, 90], ['lot', 0.0375, 3, 120]])('%s costs %f of the work and gives +%i and %i XP a year', (level, time, points, xp) => {
     const { s, people: [p] } = company();
+    const quick = person(s, 'engineer', { traits: ['fast_learner'] });
     addProduct(s);
     p.assignment = on('support');
     s.week = 104;
@@ -368,6 +369,33 @@ describe('learning at work', () => {
     weeks(s, 52);
     expect(p.skills).toEqual({ ...SKILLS, polish: 40 + points });
     expect(p.learned.year).toEqual({ polish: points });
+    expect(p.xp).toBeCloseTo(xp, 8);
+    expect(quick.xp).toBeCloseTo(xp * 1.5, 8);
+  });
+
+  it('gives no XP while somebody is away, burnt out or has nothing left to learn, or at none', () => {
+    const { s, people: [p, away, burnt, full] } = company();
+    weeks(s, 10);
+    expect(p.xp).toBe(0);
+    set(s, 'lot');
+    away.mood = 'away';
+    burnt.mood = 'burnout';
+    full.skills = { features: 100, polish: 100, reliability: 100, novelty: 100 };
+    weeks(s, 10);
+    expect(p.xp).toBeGreaterThan(0);
+    expect([away.xp, burnt.xp, full.xp]).toEqual([0, 0, 0]);
+  });
+
+  it('its XP brings the next level the usual way', () => {
+    const { s, people: [p, q] } = company();
+    addProduct(s);
+    s.learning = { level: 'lot', changedWeek: null };
+    for (const x of [p, q]) Object.assign(x, { assignment: on('support'), xp: B.xpPerLevel * x.level - B.xpPerWeekWorking - 1 });
+    q.skills = { features: 100, polish: 100, reliability: 100, novelty: 100 };
+    system(s, 'learning');
+    const ups = week(s).filter((e) => e.type === 'levelUp').map((e) => e.staffId);
+    expect(ups).toEqual([p.id]);
+    expect(p.level).toBe(8);
   });
 
   it('teaches what the job uses, then the next skill the role uses, and then costs nothing', () => {
@@ -450,10 +478,10 @@ describe('learning at work', () => {
     people[1].mood = 'away';
     const before = snapshot(s);
     const lot = learningPreview(s, 'lot');
-    expect(lot).toMatchObject({ workTime: 0.1, skillAYear: 3, learns: 10, full: 1, reason: null });
+    expect(lot).toMatchObject({ workTime: 0.0375, skillAYear: 3, xpAYear: 120, learns: 10, full: 1, reason: null });
     expect(lot.worse).toContainEqual(expect.objectContaining({ project: { id: 'j1', name: 'Inboxly', stops: false } }));
-    expect(learningPreview(s, 'none')).toEqual({ workTime: 0, skillAYear: 0, learns: 0, full: 1, worse: [], reason: null });
-    expect(learningPreview(s, 'heaps')).toMatchObject({ learns: 0, worse: [], reason: 'Unknown level' });
+    expect(learningPreview(s, 'none')).toEqual({ workTime: 0, skillAYear: 0, xpAYear: 0, learns: 0, full: 1, worse: [], reason: null });
+    expect(learningPreview(s, 'heaps')).toMatchObject({ xpAYear: 0, learns: 0, worse: [], reason: 'Unknown level' });
     expect(snapshot(s)).toBe(before);
   });
 

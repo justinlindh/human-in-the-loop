@@ -19,13 +19,13 @@ const isSpecial = (id) => !!numbers(id).fromStaff;
 const room = (p, st) => 100 - p.skills[st];
 
 // The skills a training raises for this person, without the ones they have in full.
-function taught(p, id) {
+export function taught(p, id) {
   const { skill, roleSkills } = BIG_TRAININGS[id];
   return (skill ? [skill] : roleStats(p.role)).filter((st) => room(p, st) > 0).slice(0, roleSkills ?? 1);
 }
 
 // The most points a training can give this person.
-export const mostGain = (p, id) => taught(p, id).reduce((n, st) => n + Math.min(numbers(id).skill[1], room(p, st)), 0);
+const mostGain = (p, id) => taught(p, id).reduce((n, st) => n + Math.min(numbers(id).skill[1], room(p, st)), 0);
 
 function drawOffers(state) {
   const r = sideRng(state.seed, 'bigTraining:offers', state.week);
