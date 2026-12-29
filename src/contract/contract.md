@@ -575,7 +575,7 @@ state.comboIdeas = { ['cat:angle']: { staffId, name, week } }   // ideas brought
 A few big trainings are a choice about time, and small training is one setting for the company. The rules, tables and refusal wording are the designer's, on #3423, and every number is in `B.bigTraining`. The whole feature sits behind `B.bigTraining.enabled`. While that is false, none of the fields below are set, the actions below are refused, the two training sections above apply as written, and a seeded game matches one without the feature.
 
 ```js
-state.bigTraining = { offers: [trainingId], until /*week the offers change*/, used /*bool: one was started from these offers*/,
+state.bigTraining = { offers: [trainingId], until /*week the offers change; null until the first ones are drawn*/, used /*bool: one was started from these offers*/,
   current: null | { trainingId, staffIds, startWeek, landsWeek } }
 // trainingId: 'shipping_school' | 'design_school' | 'reliability_camp' | 'idea_lab' | 'masterclass' | 'grand_tour'
 state.learning = { level /*'none' | 'little' | 'regular' | 'lot'*/, changedWeek /*or null*/ }
@@ -602,14 +602,14 @@ conferenceReason(state, staffId) -> string | null
 ```
 
 - **`train` is refused** while the feature is on. Workshop and course are gone, and `conference` is the only program for one person. `trainReason` and `trainOffer` stay for the feature switched off.
-- **One big training at a time,** and one from each set of offers. The offers are drawn from a random stream of their own.
+- **One big training at a time,** and one from each set of offers. The offers are drawn from a random stream of their own. There can be fewer than three, when too few trainings would help anybody.
 - **Away together, back together.** Everybody who went lands in the tick of `landsWeek`, one `trainingLanded` each with the same `group`, so render, ui and audio stage one scene for all of them. Afterwards `jobAfterLeave` says what they return to.
 - **Somebody who leaves the company** while away drops out of `current.staffIds`, and the others finish. When nobody is left, `current` goes back to null.
 - **Learning at work has no event.** `skillTrained` is not sent for it. The person's page reads `p.learned.year`: "Better at Polish this year: +2". Setting the level the company already has changes nothing and doesn't start the wait.
 - **What learning costs is in every estimate.** Work done, project weeks and staffing needs all count it, so no screen shows a date that leaves it out.
 - **UI never hides a cost.** The price, the weeks away and every line of `worse` stand above the button and change as people are picked. A person who can't go is shown with the reason, not left out.
 - **Nothing asks or reminds.** No ask, mission, advisor or Yak prompt tells the player to start a big training. When learning opens, the usual "New" note says so once.
-- **The conference** gives Meaning only: no skill, XP or brand. `restOptions` offers it as kind 'conference' in the place of 'course', to somebody `conferenceReason` allows.
+- **The conference** gives Meaning only: no skill, XP or brand. Whoever is at one has `p.training` set with the program 'conference', and comes back with `conferenceBack`, not `trainingLanded`. `restOptions` offers it as kind 'conference' in the place of 'course', to somebody `conferenceReason` allows.
 - `growth` records a big training as a 'trained' entry with the trainingId as `program`.
 - **Older saves:** the new fields load as no offers, learning 'none' and null weeks, and the first offers are drawn in the first week. Somebody already in a workshop, course or conference finishes it under the rules above, with a `trainingLanded` whose `group` is null. While `conferenceWeek` is null, `trainedWeek` counts for the conference's wait. It never blocks a big training.
 
