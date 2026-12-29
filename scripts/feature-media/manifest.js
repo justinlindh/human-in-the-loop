@@ -75,9 +75,9 @@ export const EMPTY_DESKS = { js: `(window.__emptyAt ??= (() => {
   const g = near(best); return { x: g.reduce((t, d) => t + d.x, 0) / g.length, z: g.reduce((t, d) => t + d.z, 0) / g.length };
 })())` };
 const GROWTH_CAMERA = {
-  garage: [{ at: 0, target: PEOPLE, zoom: 2.2 }],
+  garage: [{ at: 0, target: PEOPLE, zoom: 1.75 }],
   'floor-full': [{ at: 0, target: PEOPLE, zoom: 1.7 }],
-  late: [{ at: 0, target: VIEW0, zoom: 1.25 }, { at: 1, target: VIEW0, zoom: 1.25 }, { at: 5.5, target: [-1.6, -4.1], zoom: 2.5, ease: 'inOut' }],
+  late: [{ at: 0, target: VIEW0, zoom: 1.25 }, { at: 1, target: VIEW0, zoom: 1.25 }, { at: 5.5, target: [-0.9, -4.8], zoom: 2.5, ease: 'inOut' }],
 };
 // lateHires: false plays the late eras without hiring, so attrition thins the office out.
 export const GROW = (week, { lateHires = true } = {}) => `(async () => {
@@ -431,9 +431,9 @@ const ALL_ITEMS = [
     // Moving out of the garage: the game's own camera films it, so there is no camera path here.
     id: 'site-loop-move', title: 'Landing page loop: the office move', query: 'seed=1&speed=1&time=day', seconds: 14, warmup: 3, audio: true,
     setup: `(async () => { await ${PLAY({ weeks: 400, until: "s.office.stage === 0 && s.staff.length >= 5 && ((c) => { c.cash = 1e9; return sim.dispatch(c, { type: 'upgradeOffice' }).ok; })(structuredClone(s))", after: `${IN_OFFICE}${DROP_UNSTAFFED} s.cash = Math.max(s.cash, 1e6);` })}; ${CLEAN}; ${NO_SAY}; })()`,
-    actions: [...CLEAR_EARLY, { at: 1.5, js: `(() => { const r = window.__HITL.dispatch({ type: 'upgradeOffice' }); if (r && r.ok === false) console.error('capture: move refused: ' + r.reason); })()` }, ...CAMLOG(14)],
-    screenshots: [3, 4.5, 6, 8],
-    out: [{ path: 'moments/move.mp4', size: '1280x720', from: 0.5, seconds: 8.5, loop: 'none' }],
+    actions: [...CLEAR_EARLY, { at: 3.5, js: `(() => { const r = window.__HITL.dispatch({ type: 'upgradeOffice' }); if (r && r.ok === false) console.error('capture: move refused: ' + r.reason); })()` }, ...CAMLOG(14)],
+    screenshots: [5, 6.5, 8, 10],
+    out: [{ path: 'moments/move.mp4', size: '1280x720', from: 2.5, seconds: 8.5, loop: 'none' }],
   },
   {
     // The dancers at music night face the camera, so their faces read.
@@ -746,7 +746,7 @@ const ALL_ITEMS = [
   ...GROWTH_STAGES.map(([name, week, era, stage, least, most]) => ({
     id: `growth-${name}`, title: `Growth timelapse: ${name}, ${era} (week ${week})`, query: 'seed=5&speed=1&time=day', seconds: 6, warmup: 3,
     setup: GROW(week, { lateHires: false }),
-    actions: [...CLEAR_EARLY, ...CHOOSE_WHEN(null, 0, 1, 6, 1),...CAMLOG(6),
+    actions: [{ at: 0, js: NO_SAY }, ...CLEAR_EARLY, ...CHOOSE_WHEN(null, 0, 1, 6, 1),...CAMLOG(6),
       { at: 0.5, js: `(() => { const s = window.__HITL.state; (window.__captureMarks ??= []).push({ t: 0, label: 'headcount ' + s.staff.filter((p) => p.mood !== 'away').length + ' era ${era}' }); })()` },
       ...[2, 5.5].map((at) => MUST(at, GROWN(era, stage, least, most), 'the office is not at the stage and size this shot is for'))],
     ...(GROWTH_CAMERA[name] ? { camera: GROWTH_CAMERA[name] } : {}),
