@@ -1,0 +1,36 @@
+// What a person would add to a project: their one or two strongest parts, as one to three dots, from the sim's
+// own figures for them as if they were on it. Dots are measured against the most anyone on the team adds to any
+// one part, so two people in the same list compare at a glance.
+import { h } from './dom.js';
+import { icon } from './icons.js';
+import { STATS } from './stats.js';
+import { personPoints } from '../sim/work.js';
+
+// Share of the team's best that earns three, two and one dot; under the last, a part is not worth naming.
+const THREE = 0.66, TWO = 0.33, ONE = 0.15;
+const DOTS_SAID = ['', 'a little', 'a fair amount', 'a lot'];
+
+const onProject = (state, p, projectId) => personPoints(state, { ...p, assignment: { type: 'project', targetId: projectId } });
+
+export function addsScale(state, projectId = null) {
+  return Math.max(0, ...state.staff.flatMap((p) => Object.values(onProject(state, p, projectId))));
+}
+
+// [{ stat, dots }], strongest first, at most two; empty for somebody who hardly helps.
+export function addsOf(state, person, { projectId = null, scale = addsScale(state, projectId) } = {}) {
+  if (!scale) return [];
+  const pts = onProject(state, person, projectId);
+  return [...STATS].sort((a, b) => pts[b.id] - pts[a.id]).slice(0, 2).map((stat) => {
+    const share = pts[stat.id] / scale;
+    return { stat, dots: share >= THREE ? 3 : share >= TWO ? 2 : share >= ONE ? 1 : 0 };
+  }).filter((x) => x.dots);
+}
+
+export function addsLine(state, person, opts) {
+  const adds = addsOf(state, person, opts);
+  if (!adds.length) return h('span.adds.none', { text: 'Hardly helps here' });
+  const said = `Adds ${adds.map((a) => `${DOTS_SAID[a.dots]} of ${a.stat.product}`).join(', ')}`;
+  return h('span.adds', { title: said, 'aria-label': said }, ...adds.map((a) => h('span.add', null,
+    icon(a.stat.icon, { size: 12 }), ` ${a.stat.product} `,
+    h('span.dots', { 'aria-hidden': 'true' }, ...[1, 2, 3].map((n) => h('i', { class: n <= a.dots ? 'full' : '' }))))));
+}

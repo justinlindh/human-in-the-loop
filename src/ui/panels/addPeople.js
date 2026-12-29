@@ -5,6 +5,7 @@ import { ROLES } from '../content.js';
 import { portrait } from '../widgets.js';
 import { icon } from '../icons.js';
 import { createSquadStrip, commitPlan } from '../squadPick.js';
+import { addsLine, addsScale } from '../adds.js';
 import { isAvailable, projectLabel, assignmentText } from './common.js';
 
 export function openAddPeople(ctx, projectId) {
@@ -14,6 +15,7 @@ export function openAddPeople(ctx, projectId) {
   const pool = s0.staff.filter((p) => isAvailable(p) && !(p.assignment.type === 'project' && p.assignment.targetId === projectId));
   const picked = new Set();
   const rows = new Map();
+  const scale = addsScale(s0, projectId);
   const countEl = h('span.small.muted');
   const goT = h('span');
   const go = h('button.btn.go.big', { onclick: () => commit() }, icon('launch'), ' ', goT);
@@ -32,7 +34,7 @@ export function openAddPeople(ctx, projectId) {
     const tag = h('span.sqtag');
     const row = h('button.pick', { type: 'button', title: assignmentText(s0, p), onclick: () => { if (picked.has(p.id)) picked.delete(p.id); else picked.add(p.id); refresh(); } },
       h('span.check', null, icon('check')), portrait(p, 30),
-      h('span.pn', null, h('span.pnl', null, h('b', { text: p.name }), h('span.faint', { text: ` Lv${p.level}` })), h('span.small.faint', { text: assignmentText(s0, p) })),
+      h('span.pn', null, h('span.pnl', null, h('b', { text: p.name }), h('span.faint', { text: ` Lv${p.level}` })), h('span.small.faint', { text: assignmentText(s0, p) }), addsLine(s0, p, { projectId, scale })),
       h('span.pr', { style: { background: ROLES[p.role]?.color } }), tag);
     rows.set(p.id, { row, tag });
     return row;

@@ -9,6 +9,7 @@ import { looked, unlooked } from '../hud/unlockNote.js';
 import { lockLine } from '../hud/model.js';
 import { lockedKey } from '../locked.js';
 import { STATS } from '../stats.js';
+import { addsLine, addsScale } from '../adds.js';
 import { picker, personOption } from '../picker.js';
 import { openStaffUp, staffUpPool, leavesNoMaintenance, NO_MAINTENANCE_NOTE } from './bulkAssign.js';
 import { createSquadStrip, commitPlan } from '../squadPick.js';
@@ -195,6 +196,7 @@ export function buildPanel(ctx, arg) {
     const team = h('div.picker');
     const avail = s.staff.filter(isAvailable);
     const rows = new Map(); // staff id -> { row, tag }
+    const scale = addsScale(s);
     // A squad chip and a row tap share form.team; this redraws the rows, the count and the chips from it.
     function refreshTeam() {
       for (const [id, r] of rows) {
@@ -215,12 +217,9 @@ export function buildPanel(ctx, arg) {
       },
       h('span.check', null, icon('check')),
       portrait(p, 30),
-      (() => {
-        const b = STATS.reduce((m, y) => ((p.skills?.[y.id] ?? 0) > (p.skills?.[m.id] ?? 0) ? y : m), STATS[0]);
-        return h('span.pn', null, h('span.pnl', null, h('b', { text: p.name }), h('span.faint', { text: ` Lv${p.level}` })),
-          h(`span.pjob${onProj ? '.onproj' : ''}`, { text: doingText(s, p) }),
-          h('span.bestskill.pb', { title: `Best skill: ${b.skill} (drives ${b.product})` }, icon(b.icon, { size: 12 }), ` ${b.skill}`));
-      })(),
+      h('span.pn', null, h('span.pnl', null, h('b', { text: p.name }), h('span.faint', { text: ` Lv${p.level}` })),
+        h(`span.pjob${onProj ? '.onproj' : ''}`, { text: doingText(s, p) }),
+        addsLine(s, p, { scale })),
       h('span.pr', { style: { background: ROLES[p.role]?.color } }),
       h('span.pm', null, moodFace(faceOf(p), 16)),
       tag);
@@ -290,14 +289,11 @@ export function buildPanel(ctx, arg) {
         return { st, v, f, el: h('div.pstat.named', { title: st.name }, h('span.skname', null, icon(st.icon, { size: 13 }), ` ${st.name}`), h('div.bar', null, f), v) };
       });
       const people = s.staff.filter((p) => p.assignment.type === 'project' && p.assignment.targetId === j.id);
+      const scale = addsScale(s, j.id);
       const addSel = picker({
         key: `add:${j.id}`, className: 'addsel', placeholder: '+ Add person', keepValue: false, title: 'Put someone on this project',
         options: s.staff.filter((p) => isAvailable(p) && !(p.assignment.type === 'project' && p.assignment.targetId === j.id))
-          .map((p) => {
-            const best = STATS.reduce((a, x) => ((p.skills?.[x.id] ?? 0) > (p.skills?.[a.id] ?? 0) ? x : a), STATS[0]);
-            const idle = p.assignment.type === 'idle';
-            return personOption(p, { sub: idle ? `Best at ${best.skill}` : assignmentText(s, p), stat: `${best.skill.slice(0, 5)} ${Math.round(p.skills?.[best.id] ?? 0)}` });
-          }),
+          .map((p) => ({ ...personOption(p, { sub: p.assignment.type === 'idle' ? 'Nothing to do' : assignmentText(s, p) }), extra: () => addsLine(s, p, { projectId: j.id, scale }) })),
         onChange: (id) => ctx.act({ type: 'assign', staffId: id, assignment: { type: 'project', targetId: j.id } }),
       }).el;
       const crew = h('div.crew', null, ...people.map((p) => h('span.crewmate', { title: `${p.name}: click to take off this project` },
