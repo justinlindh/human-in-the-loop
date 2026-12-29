@@ -39,7 +39,7 @@ import { calmLayout, createCalm } from './calm.js';
 import './calm.css';
 import { nextDesk, needsDesk, hireBlocker } from '../panels/hire.js';
 import { createMeter } from './beads.js';
-import { listCap } from './listCap.js';
+import { listCap, giveWay, SHED, BARE } from './listCap.js';
 import { companySheet, fallenNumbers, SAYS } from './companySheet.js';
 import { icon } from '../icons.js';
 import { BOT_ICON } from '../chat.js';
@@ -671,8 +671,22 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     yak.classList.add('hud-fresh');
   }
 
-  // On a small window or a phone the chat and the video call rise into the needs list's room, so the list ends above them.
+  // The chat and the video call rise into the needs list's room, so the list ends above them. A desktop's chat
+  // gives up its older lines first; `waySig` is what that was last worked out from.
   let needsCap = '';
+  let waySig = '';
+  let wayCap = '';
+  function yakGivesWay(call) {
+    const others = [call].filter(underNeeds);
+    if (!underNeeds(yak) && !others.length) return '';
+    const seen = () => [needs.scrollHeight, needs.offsetTop, yak.offsetTop, yak.offsetHeight, smallAsk.el.hidden, chatList.textContent, ...others.map((el) => el.offsetTop)].join('|');
+    if (seen() !== waySig) {
+      // An open question is what the box is for then, so every line under it may go.
+      wayCap = giveWay(needs, yak, { lines: chatList, keep: smallAsk.el.hidden ? 1 : 0, others });
+      waySig = seen();
+    }
+    return wayCap;
+  }
   const underNeeds = (el) => el?.offsetHeight && el.offsetLeft < needs.offsetLeft + needs.offsetWidth && needs.offsetLeft < el.offsetLeft + el.offsetWidth;
   function clearNews() {
     const call = layer.querySelector(':scope > .callgrid');
@@ -708,8 +722,15 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     }
     toggleClass(layer, 'hud-cardfirst', crowded);
     let cap = '';
+    if (root.dataset.size === 'desktop') cap = yakGivesWay(call);
+    else {
+      waySig = '';
+      for (const el of [chatList, ...chatList.children]) el.classList.remove(SHED);
+      yak.classList.remove(BARE);
+    }
     if (root.dataset.size !== 'desktop' && !calm.on) {
-      const news = yak.classList.contains('hud-small-open') ? null : yak;
+      // A small window's list ends above an open question too; a touch screen puts one of the two away.
+      const news = yak.classList.contains('hud-small-open') && root.dataset.size !== 'small' ? null : yak;
       const tops = [news, call].filter(underNeeds).map((el) => el.offsetTop);
       if (tops.length) cap = listCap(needs, Math.min(...tops) - needs.offsetTop - 8, innerWidth <= 480);
     }
