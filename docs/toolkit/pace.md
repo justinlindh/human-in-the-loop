@@ -2,7 +2,7 @@
 tool: `node scripts/pace.js ...`
 section: sim
 who: sim, integrator, reviewer, ui
-covers: scripts/pace.js scripts/pace-browser.js scripts/pace-browser.test.mjs
+covers: scripts/pace.js scripts/pace-browser.js scripts/pace-browser.test.mjs scripts/pace-demands.js
 ---
 The default mode plays the real sim through a presentation model with a simulated player. Its elapsed time and presentation counts are estimates. `--browser` instead observes the real browser UI on an unaccelerated wall clock, through the shared Chromium launcher and render lock used by `drive.mjs`.
 
