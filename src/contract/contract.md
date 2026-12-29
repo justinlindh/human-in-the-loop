@@ -570,6 +570,49 @@ state.comboIdeas = { ['cat:angle']: { staffId, name, week } }   // ideas brought
 - **Old saves:** a missing `training` loads as null on a person and with zero counts and null weeks on the state, and a missing `comboIdeas` as `{}`. Someone already away on a course in such a save has had its gains, so nothing lands when they return.
 - Several people can land in one tick. Each gets an event, and how they share a scene is up to render and ui.
 
+### Big trainings and learning at work (#3423)
+
+A few big trainings are a choice about time, and small training is one setting for the company. The rules, tables and refusal wording are the designer's, on #3423, and every number is in `B.bigTraining`. The whole feature sits behind `B.bigTraining.enabled`. While that is false, none of the fields below are set, the actions below are refused, the two training sections above apply as written, and a seeded game matches one without the feature.
+
+```js
+state.bigTraining = { offers: [trainingId], until /*week the offers change*/, used /*bool: one was started from these offers*/,
+  current: null | { trainingId, staffIds, startWeek, landsWeek } }
+// trainingId: 'shipping_school' | 'design_school' | 'reliability_camp' | 'idea_lab' | 'masterclass' | 'grand_tour'
+state.learning = { level /*'none' | 'little' | 'regular' | 'lot'*/, changedWeek /*or null*/ }
+p.learned = { toward /*0 to 1, to the next point*/, year: { [skill]: n } /*points this game year*/ }
+p.bigTrainedWeek, p.conferenceWeek   // the week they last came back from one, or null
+p.training = { program /*workshop|conference|course, or a trainingId*/, focus, startWeek, landsWeek }   // focus: null, except in a workshop from an older save
+
+{ type: 'startBigTraining', trainingId, staffIds }
+{ type: 'setLearning', level }
+{ type: 'conference', staffId }
+
+{ type: 'bigTrainingStarted', trainingId, staffIds, landsWeek }
+{ type: 'trainingLanded', ..., group /*trainingId, or null*/ }   // as above; `program` is the trainingId too, and `first` counts per trainingId
+{ type: 'conferenceBack', staffId, meaning: { from, to } }
+
+// pure exports from src/sim/index.js; they work while paused and draw no game randomness
+bigTrainingReason(state, trainingId, staffId?) -> string | null   // why it can't start, or why this person can't go; without staffId, about the training itself
+bigTrainingPreview(state, trainingId, staffIds) -> { ok, reason, cost, weeks, backWeek,
+  gains: [{ staffId, skills: [{ skill, min, max }], meaning: { min, max } | null }],   // capped at 100
+  brand, ideaChance, worse }
+learningPreview(state, level) -> { workTime /*share, 0 to 1*/, skillAYear, learns /*number of people*/, full /*number of people with nothing left to learn*/, worse, reason }
+conferenceReason(state, staffId) -> string | null
+// worse: [{ label, from, to, unit, project }], as in restOptions, for all the people together
+```
+
+- **`train` is refused** while the feature is on. Workshop and course are gone, and `conference` is the only program for one person. `trainReason` and `trainOffer` stay for the feature switched off.
+- **One big training at a time,** and one from each set of offers. The offers are drawn from a random stream of their own.
+- **Away together, back together.** Everybody who went lands in the tick of `landsWeek`, one `trainingLanded` each with the same `group`, so render, ui and audio stage one scene for all of them. Afterwards `jobAfterLeave` says what they return to.
+- **Somebody who leaves the company** while away drops out of `current.staffIds`, and the others finish. When nobody is left, `current` goes back to null.
+- **Learning at work has no event.** `skillTrained` is not sent for it. The person's page reads `p.learned.year`: "Better at Polish this year: +2". Setting the level the company already has changes nothing and doesn't start the wait.
+- **What learning costs is in every estimate.** Work done, project weeks and staffing needs all count it, so no screen shows a date that leaves it out.
+- **UI never hides a cost.** The price, the weeks away and every line of `worse` stand above the button and change as people are picked. A person who can't go is shown with the reason, not left out.
+- **Nothing asks or reminds.** No ask, mission, advisor or Yak prompt tells the player to start a big training. When learning opens, the usual "New" note says so once.
+- **The conference** gives Meaning only: no skill, XP or brand. `restOptions` offers it as kind 'conference' in the place of 'course', to somebody `conferenceReason` allows.
+- `growth` records a big training as a 'trained' entry with the trainingId as `program`.
+- **Older saves:** the new fields load as no offers, learning 'none' and null weeks, and the first offers are drawn in the first week. Somebody already in a workshop, course or conference finishes it under the rules above, with a `trainingLanded` whose `group` is null. While `conferenceWeek` is null, `trainedWeek` counts for the conference's wait. It never blocks a big training.
+
 ## Advisors (#808)
 
 Three advisors (a CFO, a people lead and a tech lead) comment on what the player can already see. They offer a trade-off, never an order, and never reveal a hidden number, odds, threshold or future event. The player mostly asks for them; the sim pushes one line on its own only rarely.
