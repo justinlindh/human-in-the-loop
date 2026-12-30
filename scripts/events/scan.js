@@ -18,7 +18,7 @@ import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import { cpus, setPriority } from 'node:os';
+import { availableParallelism, setPriority } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ROOT, indexDir } from './lib.js';
 import { takeGames } from '../tools/game-pool.mjs';
@@ -167,7 +167,7 @@ export async function scan(hash, { id = null, where, then = '', within = 52, bra
   let played = 0, error = null;
   if (have() < limit && runs.length) {
     try { setPriority(10); } catch { /* keep the default */ }
-    const n = Math.max(1, Math.min(jobs ?? Math.max(1, Math.floor(cpus().length / 4)), runs.length));
+    const n = Math.max(1, Math.min(jobs ?? Math.max(1, Math.floor(availableParallelism() / 4)), runs.length));
     let next = 0;
     const lease = await takeGames(n);
     await Promise.all(Array.from({ length: lease.games }, async () => {

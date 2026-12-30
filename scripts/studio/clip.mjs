@@ -7,7 +7,7 @@
 // blender/checks/clip.mjs runs it in a browser beside the engine groups.
 import { fork } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { cpus } from 'node:os';
+import { availableParallelism } from 'node:os';
 import { GROUPS, OWN_PAGE } from '../../blender/checks/clip-groups.mjs';
 import * as PAGES from '../../blender/checks/clip-pages.js';
 import { fastRaycast } from './page-host.mjs';
@@ -50,7 +50,7 @@ async function playGroup(group, rig) {
 // Plays each group in its own process, `jobs` at a time. Returns { results: { group: cases[] }, errors },
 // where an error names a group whose process ended without results. A process that crashes before it
 // replies runs once more, and says so (crash-retry.mjs).
-export async function runGroups({ groups = ENGINE_GROUPS, rig = false, jobs = Math.max(1, cpus().length >> 3), start = (args) => fork(self, args, { serialization: 'advanced', stdio: ['ignore', 'ignore', 'pipe', 'ipc'] }), warn } = {}) {
+export async function runGroups({ groups = ENGINE_GROUPS, rig = false, jobs = Math.max(1, availableParallelism() >> 3), start = (args) => fork(self, args, { serialization: 'advanced', stdio: ['ignore', 'ignore', 'pipe', 'ipc'] }), warn } = {}) {
   const results = {}, errors = [];
   const running = new Set();
   const stop = (sig) => () => { for (const p of running) p.kill('SIGTERM'); process.exit(128 + (sig === 'SIGINT' ? 2 : sig === 'SIGHUP' ? 1 : 15)); };
@@ -103,7 +103,7 @@ if (process.argv[1] === self) {
   const groups = opt('group', ENGINE_GROUPS.join(',')).split(',').filter(Boolean);
   const bad = groups.filter((g) => !ENGINE_GROUPS.includes(g));
   if (bad.length) { console.error(`studio clip: unknown group ${bad.join(', ')} (want ${ENGINE_GROUPS.join(', ')}; ${BROWSER_ONLY.join(', ')} runs in the browser, in blender/checks/clip.mjs)`); process.exit(2); }
-  const jobs = Number(opt('jobs', Math.max(1, cpus().length >> 3)));
+  const jobs = Number(opt('jobs', Math.max(1, availableParallelism() >> 3)));
   if (!(Number.isInteger(jobs) && jobs >= 1)) { console.error(`studio clip: --jobs wants a whole number of at least 1 (got ${opt('jobs')})`); process.exit(2); }
   const { results, errors } = await runGroups({ groups, rig, jobs });
   let failed = errors.length;

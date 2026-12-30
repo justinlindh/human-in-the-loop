@@ -27,7 +27,7 @@ import { createHash } from 'node:crypto';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { spawn, execFileSync } from 'node:child_process';
 import { rmSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
-import { cpus } from 'node:os';
+import { availableParallelism } from 'node:os';
 import { makeTemp } from '../tools/tmp.mjs';
 import { guardCrash } from '../studio/crash-retry.mjs';
 import { join, resolve, dirname } from 'node:path';
@@ -145,7 +145,7 @@ if (!isMainThread) {
   if (argv.includes('--screen')) await screenThenRun(argv, opt);
   const seeds = Number(opt('seeds', 300));
   const fields = opt('fields', '');
-  const jobs = Number(opt('jobs', Math.max(1, Math.floor(cpus().length / 8))));
+  const jobs = Number(opt('jobs', Math.max(1, Math.floor(availableParallelism() / 8))));
   const timeoutMs = Number(opt('timeout', 3600)) * 1000;
   const bootRoot = resolve(HERE, '..', '..');
   // Everything that can be refused is checked before the temporary directory or the base worktree

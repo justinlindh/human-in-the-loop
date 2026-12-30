@@ -67,7 +67,7 @@ import { HELD_READ_MEASURES } from './pose-held.js';
 import { judgeScene, COVER_MEASURE } from './pose-rules.js';
 import { writeFileSync } from 'node:fs';
 import { fork, spawnSync } from 'node:child_process';
-import { cpus } from 'node:os';
+import { availableParallelism } from 'node:os';
 import { createInterface } from 'node:readline';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -131,7 +131,7 @@ const OPTS = {
 const EVERY = Number(opt('every', 6));
 // --matrix on the engine spreads its cells over --jobs processes (default a quarter of the cores), each
 // playing every n-th cell (--slice k/n, internal) and handing its cells back over IPC.
-const JOBS = Number(opt('jobs', Math.max(1, cpus().length >> 2)));
+const JOBS = Number(opt('jobs', Math.max(1, availableParallelism() >> 2)));
 const SLICE = opt('slice') ? opt('slice').split('/').map(Number) : null;
 if (!(Number.isInteger(JOBS) && JOBS >= 1)) { console.error(`pose: --jobs wants a whole number of at least 1 (got ${opt('jobs')})`); process.exit(2); }
 
