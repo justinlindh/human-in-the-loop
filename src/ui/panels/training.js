@@ -57,6 +57,13 @@ function offerGain(s, id) {
 
 const worseLines = (worse) => worse.map((w) => h('div.small.warn-t', { text: worseText(w) }));
 
+const HARDLY = 'Hardly slows anything down right now.';
+
+// The changes somebody could notice: a number of 10 or more is read as a whole one, and a line whose two sides then
+// read the same is left out.
+export const felt = (worse) => worse.map((w) => (!w.project && Math.abs(w.from) >= 10 ? { ...w, from: Math.round(w.from), to: Math.round(w.to) } : w))
+  .filter((w) => w.project || w.from !== w.to);
+
 const jobNow = (s, p) => ((p.assignment?.type ?? 'idle') === 'idle' ? 'Nothing to do' : assignmentText(s, p));
 
 // The projects and jobs that nobody works on while the picked people are gone.
@@ -94,12 +101,15 @@ export function trainingView(ctx) {
     const gives = shown === 'none' ? 'No time set aside, so nobody learns at work.'
       : `Everybody gives ${l.time}: about ${Math.round(look.workTime * 100)}% of their work time. +${look.skillAYear} skill and +${look.xpAYear} XP a year each, in what their job uses.`;
     const change = shown !== current;
+    const costs = felt(look.worse);
+    const more = LEVELS.findIndex((x) => x.id === shown) > LEVELS.findIndex((x) => x.id === current);
     return h('section.card.trn-learn', null,
       h('h3', { text: 'Learning at work' }),
       seg,
       h('div.small', { text: gives }),
       shown !== 'none' && look.full ? h('div.small.muted', { text: `${people(look.full)} ${look.full === 1 ? 'has' : 'have'} nothing left to learn.` }) : null,
-      ...(change ? worseLines(look.worse) : []),
+      ...(change ? worseLines(costs) : []),
+      more && !costs.length ? h('div.small.muted', { text: HARDLY }) : null,
       wait ? h('div.why.small', { text: wait }) : null,
       change && !wait ? h('div.small.muted', { text: `Once switched, it can't change again for ${weeks(B.bigTraining.learningGapWeeks)}.` }) : null,
       change ? h('button.btn.small.go', {
@@ -157,15 +167,23 @@ export function trainingView(ctx) {
     const n = picked.size;
     const blocked = bigTrainingReason(s, id);
     const empty = leftEmpty(s, picked);
-    // A project that would stop outright is already said by its own line above.
-    const worse = look.worse.filter((w) => !(w.project?.stops && empty.some((e) => e.projectId === w.project.id)));
+    // A project that would stop outright is already said by its "nobody works on it" line.
+    const raw = n ? look.worse.filter((w) => !(w.project?.stops && empty.some((e) => e.projectId === w.project.id))) : [];
+    const worse = felt(raw);
+    // Heaviest first: a project left with nobody, then a later ship date, then the rest.
+    const emptyLine = (e) => h('div.small.warn-t.trn-empty', { text: e.text });
+    const costs = [
+      ...empty.filter((e) => e.projectId).map(emptyLine),
+      ...worseLines(worse.filter((w) => w.project)),
+      ...empty.filter((e) => !e.projectId).map(emptyLine),
+      ...worseLines(worse.filter((w) => !w.project)),
+    ];
     const extras = [look.brand && n ? `+${look.brand} brand` : null, look.ideaChance ? `${Math.round(look.ideaChance * 100)}% chance they bring back a product idea` : null].filter(Boolean);
     const foot = h(`div.trn-foot${n ? '.trn-held' : ''}`, null,
       h('div.trn-sum', null,
         h('b.trn-cost', { text: n ? `${fmtMoney(look.cost)} · ${people(n)} away ${weeks(t.weeks)}` : `${fmtMoney(t.cost)} each · away ${weeks(t.weeks)}` }),
-        ...empty.map((e) => h('div.small.warn-t.trn-empty', { text: e.text })),
-        ...worseLines(n ? worse : []),
-        n && !worse.length && !empty.length ? h('div.small.muted', { text: 'No project or job slips.' }) : null,
+        ...costs,
+        n && !costs.length ? h('div.small.muted', { text: raw.length ? HARDLY : 'No project or job slips.' }) : null,
         extras.length ? h('div.small', { text: extras.join(' · ') }) : null),
       blocked ? h('div.why.small', { text: blocked }) : n && !look.ok ? h('div.why.small', { text: look.reason }) : null,
       h('button.btn.go.big.trn-send', {

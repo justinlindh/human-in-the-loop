@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
-import { trainingView, trainingShown } from './panels/training.js';
+import { felt, trainingView, trainingShown } from './panels/training.js';
 import { learnedLines } from './panels/personPage.js';
 import { groupToast } from './growth.js';
 import { dueNotes } from './hud/unlockNote.js';
@@ -75,6 +75,11 @@ it('shows what each person does, and says when the picks leave a project or a jo
   pickRow(3);
   expect(said()).toContain('Nobody is on Support until they\'re back');
   expect(said()).not.toContain('Inboxly');
+});
+
+it('leaves out a cost nobody could notice, and reads a big number whole', () => {
+  const line = (from, to) => ({ label: 'x', from, to, unit: 'count' });
+  expect(felt([line(508.8, 508.7), line(508.8, 507), line(0.9, 0.6)])).toEqual([line(509, 507), line(0.9, 0.6)]);
 });
 
 it('lists somebody who cannot go, with why', () => {
