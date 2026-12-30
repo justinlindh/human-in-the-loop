@@ -20,7 +20,6 @@ For a code review request (the lead names a lane branch and task):
 - Run `npm run test:push` in that worktree and report the result. For visual tasks, run `npm run snap` for the listed scenarios and Read the PNGs against the art-direction checklist.
 - Question what the PR was told to do, whoever asked, the lead included. When it changes or removes a limit, a rule or a check, find the change that added it and read why; if that reason still holds, it's a finding. A new limit without its reason beside it is a finding too.
 - Ask whether main can be released with only this PR merged. A half that a player would notice needs a switch that is off.
-- Read the "Not checked, and the weakest point" line first, and look there first.
 - Report findings ranked by severity, each with file:line, what is wrong, and what the player would experience. Say plainly when a task passes. Do not pad the list with nitpicks.
 
 For a playtest request:
