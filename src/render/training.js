@@ -7,6 +7,8 @@
 //                       bag, then go() sends them to the door.
 //   turnBack(r)         back before they were out of the door: they go out, and come in again.
 //   enters(r)           back through the door: the bag in hand and the cap on.
+//   comesIn(r, week, was)  whether this scene lets them in at the door itself, once it is their turn: several
+//                       are back from a big training together. was: they were away on a training until now.
 //   keepsOut(r)         whether someone walking is about to step between the camera and the scene, or
 //                       somebody waving goodbye.
 //   hushes(r)           whether someone is too close to a small card to start a line now.
@@ -29,16 +31,25 @@
 // A workshop is a week at their own desk (#2580): a book in both hands, more on the desk and a mark over
 // their head. At the end they get up, face the camera and cheer beside the small card. It is never filmed.
 //
+// A big training (#3423) takes up to four people away together: they meet, wave together and leave one
+// after the other. Their return is always one scene for all of them (training-group.js), as big as a
+// breakthrough. One person back from one gets the scene above, holding up what they brought back.
+//
 // The scene owns the beats and ui owns the card: window event hitl:trainingCard { phase, size, ... }
-// (open, stat, breakthrough, idea, others, means, skip, close). As they land, phase 'due' { ids } names
+// (open, stat, breakthrough, idea, others, means, skip, close). For a group, open also has { group: the
+// trainingId, people: their landings, left to right }, and phase 'person' { i }, or { all }, comes for stat. As they land, phase 'due' { ids } names
 // who the card is about, whose ordinary notices it stands in for: anyone else on it has only their numbers
 // there, or is only counted, and keeps theirs. Its sounds are hitl:training events.
 
-import { Euler, Quaternion, Vector3 } from 'three';
+import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
+import { BIG_TRAININGS } from '../data/big-trainings.js';
 import { WEEK_SECONDS } from '../pacing.js';
 import { askSwoop } from './swoop.js';
+import { BIG_SOONER } from './swoop-rules.js';
 import { swoopsOn } from './swoops.js';
-import { CARD_GAP_S, MEDIUM, mustSee, news, pickLeads, sceneBeats, sceneSize } from './training-beats.js';
+import { CARD_GAP_S, MEDIUM, groupBeats, inOrder, mustSee, news, pickLeads, sceneBeats, sceneSize } from './training-beats.js';
+import { FILM, extrasOf, filmGroup, groupKeys, hopAhead,leftToRight, lineUp, offLine, seeGroup } from './training-group.js';
+import { prize } from './training-prizes.js';
 import { bagLowest, openBook, putOnCap, travelBag, turnPages } from './training-props.js';
 
 const { sin, cos, hypot, atan2 } = Math;
@@ -48,6 +59,7 @@ const RISE_S = 0.2;                         // upright again with it before they
 const BAG_AT = { across: 0.33, ahead: 0.06, up: 0.3 };   // where it stands beside them
 const FLOOR_Y = 0.016;                      // where it stands: on top of a desk's mat, if there is one
 const lifted = new Vector3();
+const inHand = new Matrix4(), undo = new Matrix4(), turned = new Quaternion(), tilt = new Euler(), scaled = new Vector3();
 const PUSH = { from: 2.85, to: 2.25 };       // metres from the camera to them, before and after the pause
 const ASIDE = 0.54;                         // they stand this far left of the middle; the card has the right
 const WAY_IN = [1.5, 5, 14];                // metres back along the camera's way in that are checked
@@ -68,6 +80,16 @@ const READ_S = 0.7;                        // a small card's last line has been 
 const COVERED = new Set(['levelUp', 'promoted', 'traitEarned', 'skillTrained']);
 const HUSH_M = 5, HUSH_S = 3;               // nobody this close starts a line beside a small card, which waits this long for one under way
 const SWIVEL = 1.1;                        // radians a chair turns to the camera for the cheer after a workshop
+const MEET_S = 12;                          // a group waits this long for everybody to reach their place
+const JOIN_S = 1.5;                         // somebody a little later than the others still gets a place among them
+const FILE_S = 0.6;                         // between two people going out, or coming in, at the door
+const HOLD_S = 3;
+const MATE_M = 0.62, ROUND_M = 0.6;        // and they keep this far apart on the way to it, and from whoever is there already
+const INSIDE_M = 3;                         // a group lines up about this far in from the door; one that is leaving, halfway from there to its desks
+const DOOR_S = 14;                          // people back from a big training wait outside this long for the camera to be free
+const BREAK_S = 10;                        // after this long the scene calls people away from an ordinary break
+const PRIZE = { ahead: 0.08, front: 0.1, swing: 0.16, under: 0.03, out: 0.05, over: 0.02, grow: 0.25, ease: 12, big: 1.08 };   // how what they brought back sits in front of them, and on the palm of a raised hand
+const isBig = (program) => Object.hasOwn(BIG_TRAININGS, program ?? '');
 
 export function createTraining({ recs, office, walkTo, parent, spotlights = null, momentCam = null, getYaw, aspect = () => 16 / 9, spotNear = () => null, standNear = () => null, burst = () => {}, sinceStaged = () => Infinity, speaking = () => false, busy = () => false, leftOn = () => null }) {
   let run = null;                 // the reveal under way
@@ -81,6 +103,11 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   const covered = new Map();      // person id -> their last landing: { week, program, card: the card is about them }
   const goers = new Map();        // person id -> { r, p, go, t, waited, yaw }
   const turning = new Map();      // person id -> { r, t }, seconds outside so far
+  const bands = new Map();        // training and week -> { goers, ids, t, phase, placed }: a group about to leave
+  const arriving = new Map();     // person id -> r: back with a group, waiting outside for their turn at the door
+  let doorT = 0;                  // seconds until the next one of those
+  const holding = new Map();      // person id -> seconds they have let somebody of their group go ahead
+  let parting = [];               // after a group's scene: { r, t }, seconds until each goes back to work
 
   const send = (name, detail) => { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(name, { detail })); };
   const sound = (s, name, more = {}) => send('hitl:training', { sound: name, ...more, ...(s.size === 'full' ? { full: true } : {}) });
@@ -94,6 +121,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     if (!p) return;
     r.char.setHeld(null);
     p.bag.removeFromParent();
+    p.prize?.removeFromParent();
     p.cap?.removeFromParent();
     props.delete(r.id);
   }
@@ -143,6 +171,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
       new Vector3(spot.x + rt[0] * across + d[0] * ahead, up, spot.z + rt[1] * across + d[1] * ahead), yaw - 0.3);
   }
   function pickUp(p) {
+    p.prize = null;
     moveBag(p, () => { p.bag.removeFromParent(); p.r.char.setHeld(p.bag); }, new Vector3(), 0);
   }
   // They bend for it: down to the floor or back up, then `done`. Someone called away meanwhile has it in hand.
@@ -164,14 +193,43 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   }
   const setDown = (p, spot, yaw, done) => bend(p, () => placeBag(p, spot, yaw), done);
   const lift = (p, done) => bend(p, () => pickUp(p), done);
+  // The same bend, and up again with what they brought back from a big training.
+  const unpack = (p, yaw, trainingId, done) => bend(p, () => {
+    placeBag(p, p.r.pos, yaw);
+    p.prize = prize(trainingId);
+    Object.assign(p, { up: 0, out: 0.15 });
+    p.r.char.setHeld(p.prize);
+  }, done);
+  function easePrize(p, dt) {
+    if (!p.prize) return;
+    p.up += ((p.r.char.anim === 'prizeup' ? 1 : 0) - p.up) * (1 - Math.exp(-dt * PRIZE.ease));
+    // Small until they are upright again: bent over the bag, their head is right above it.
+    if (p.r.char.anim !== 'reachbag') p.out = Math.min(1, p.out + dt / PRIZE.grow);
+  }
+  // Wherever their arms are this frame it stands upright, facing the way they do: on both hands, or on the
+  // palm of the raised one, a little further out than that so it stays clear of the cap.
+  function placePrize({ r, prize: o, up = 0, out = 1 }) {
+    if (!o?.parent) return;
+    const [left, right] = r.char.probe().hands, yaw = r.char.root.rotation.y, d = [sin(yaw), cos(yaw)], rt = [cos(yaw), -sin(yaw)];
+    // In the middle, between the hands, or where the other one would be while it throws the cap. On its way
+    // up it swings out in front and to the side first, clear of their face.
+    const body = r.char.root.position, side = (right.x - body.x) * rt[0] + (right.z - body.z) * rt[1];
+    const across = (1 - (1 - up) ** 2) * (side + PRIZE.out) - side, ahead = PRIZE.ahead + (PRIZE.front - PRIZE.ahead) * up + PRIZE.swing * sin(Math.PI * up);
+    const low = Math.min(left.y, right.y) - PRIZE.under, y = low + (right.y + PRIZE.over - low) * up * up;
+    right.set(right.x + rt[0] * across + d[0] * ahead, y, right.z + rt[1] * across + d[1] * ahead);
+    inHand.compose(right, turned.setFromEuler(tilt.set(0, yaw, 0)), scaled.setScalar(Math.max(0.01, out * (1 + (PRIZE.big - 1) * up))));
+    o.parent.updateWorldMatrix(true, false);
+    inHand.premultiply(undo.copy(o.parent.matrixWorld).invert()).decompose(o.position, o.quaternion, o.scale);
+  }
 
   function leaving(r, from, go) {
     if (goers.has(r.id)) return;
-    const { startWeek, landsWeek } = r.staff.training;
+    const { startWeek, landsWeek, program } = r.staff.training;
     const p = { r, bag: travelBag(), at: new Vector3(), cap: null };
     takeProps(r);
     props.set(r.id, p);
     if (((landsWeek - startWeek) * WEEK_SECONDS) / speed < HURRY_S) { r.char.setHeld(p.bag); go(); return; }
+    if (isBig(program)) { join(r, p, from, go, `${program}:${startWeek}`); return; }
     const spot = near(r);
     const yaw = getYaw() - 0.15;
     r.char.setHeld(p.bag);
@@ -179,21 +237,69 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     goers.set(r.id, { r, p, go, t: 0, waited: 0, yaw, phase: 'walk' });
     walkTo(r, r.temp.goal, false, from);
   }
+  // Off with others: they go to a place of their own among them, once it is known who is coming.
+  function join(r, p, from, go, key) {
+    let b = bands.get(key);
+    p.big = true;
+    if (!b || b.phase !== 'walk' || b.t > JOIN_S) bands.set(key, b = { key, goers: [], ids: new Set(), round: new Map(), t: 0, phase: 'walk', placed: 0 });
+    r.char.setHeld(p.bag);
+    r.temp = { anim: 'idle', t: 1e6, goal: { x: r.pos.x, z: r.pos.z, yaw: r.yaw }, moment: 'training', stage: { beat: 'gather', role: 'goer' } };
+    const g = { r, p, go, from, t: 0, waited: 0, yaw: getYaw() - 0.15, phase: 'walk', band: b };
+    b.goers.push(g);
+    b.ids.add(r.id);
+    goers.set(r.id, g);
+  }
+  // A little way in from the door, where a group meets.
+  function inside() {
+    const { x, z } = office.current.zones.door, d = hypot(x, z) || 1, k = Math.max(0, 1 - INSIDE_M / d);
+    return { x: x * k, z: z * k };
+  }
+  const heading = (o) => (o.path.length ? o.temp?.goal ?? o.goal : null) ?? o.pos;
+  const elsewhere = (cast) => [...recs.values()].filter((o) => !cast.includes(o) && !o.hidden).flatMap((o) => (o.path.length ? [heading(o), o.pos] : [o.pos]));
+  function placeBand(b) {
+    b.placed = b.goers.length;
+    const people = b.goers.map((g) => g.r), door = inside(), n = people.length;
+    const halfway = { x: people.reduce((k, r) => k + r.pos.x / n, door.x) / 2, z: people.reduce((k, r) => k + r.pos.z / n, door.z) / 2 };
+    const spot = lineUp({ n, office, yaw: getYaw(), near: halfway, others: elsewhere(people), sees: askSwoop('sight') });
+    const order = spot ? leftToRight(people, spot) : people;
+    for (const g of b.goers) {
+      const at = spot ? spot.slots[order.indexOf(g.r)] : near(g.r);
+      g.r.temp.goal = { x: at.x, z: at.z, yaw: g.yaw };
+      walkTo(g.r, g.r.temp.goal, true, g.from);
+      g.from = g.r.pos;
+    }
+    b.at = spot ?? { x: people[0].temp.goal.x, z: people[0].temp.goal.z };
+  }
+  function stepBand(b, dt) {
+    b.t += dt;
+    b.goers = b.goers.filter((g) => goers.get(g.r.id) === g);
+    if (!b.goers.length) { bands.delete(b.key); momentCam?.release('training_leave'); return; }
+    if (b.phase !== 'walk') return;
+    if (b.placed !== b.ids.size) placeBand(b);
+    goRound(b.goers.map((g) => g.r), b.round);
+    if (b.goers.some((g) => g.r.path.length) && b.t < MEET_S) return;
+    b.phase = 'wave';
+    for (const g of b.goers) g.r.temp.stage.beat = 'leave';
+    // Whoever is nearest to the door goes first, and the others wave until it is their turn.
+    const door = office.current.zones.door, far = (g) => hypot(g.r.pos.x - door.x, g.r.pos.z - door.z);
+    [...b.goers].sort((g, h) => far(g) - far(h)).forEach((g, i) => { g.stay = WAVE_S + FILE_S * i; });
+    momentCam?.hold('training_leave', b.at, { zoom: 2.4 });
+  }
   function stepGoer(g, dt) {
     const { r, p } = g;
     const gone = () => { goers.delete(r.id); if (p.bag.parent === parent) pickUp(p); };
     if (r.temp?.moment !== 'training') { gone(); g.go(); return; }
     if (g.phase === 'walk') {
-      if (r.path.length && (g.waited += dt) < GATHER_S) return;
+      if (g.band ? g.band.phase === 'walk' : r.path.length && (g.waited += dt) < GATHER_S) return;
       // Still on the way: they wave where they have got to.
       if (r.path.length) { r.path = []; Object.assign(r.temp.goal, { x: r.pos.x, z: r.pos.z }); }
       g.phase = 'bend';
       r.char.express('delighted', { hold: 4 });
       setDown(p, r.pos, g.yaw, () => { g.phase = 'wave'; r.temp.anim = 'wave'; });
-    } else if (g.phase === 'wave' && (g.t += dt) >= WAVE_S) {
+    } else if (g.phase === 'wave' && (g.t += dt) >= (g.stay ?? WAVE_S)) {
       g.phase = 'bend';
       lift(p, () => { g.phase = 'rise'; g.t = 0; });
-    } else if (g.phase === 'rise' && (g.t += dt) >= RISE_S) { r.temp = null; gone(); g.go(); }
+    } else if (g.phase === 'rise' && (g.t += dt) >= RISE_S) { r.temp = null; gone(); g.go(); if (g.band) goRound([r, ...g.band.goers.map((o) => o.r)], new Map()); }
   }
 
   // A short course at speed, or a long way to the door: they are due back before they got out.
@@ -215,6 +321,14 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     r.char.root.visible = !r.hidden;
     if (r.hidden) return;
     turning.delete(r.id);
+    // With others back in the same moment: they come in one after the other.
+    if (waiting.some((w) => w.people?.length > 1 && w.people.some((e) => e.staffId === r.id))) {
+      r.hidden = true;
+      r.char.root.visible = false;
+      r.temp = null;
+      arriving.set(r.id, r);
+      return;
+    }
     enters(r);
     if (r.temp?.moment === 'training') r.temp = null;
     if (r.goal) walkTo(r, r.goal);
@@ -227,38 +341,74 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     r.char.setHeld(p.bag);
     r.char.express('delighted', { hold: 4 });
   }
+  function comesIn(r, week, was) {
+    if (arriving.has(r.id)) return true;
+    if (!was || r.staff.bigTrainedWeek == null || r.staff.bigTrainedWeek !== week) return false;
+    if (!arriving.size) doorT = 0.15;   // whose turn it is depends on where they are going (beginGroup)
+    arriving.set(r.id, r);
+    return true;
+  }
+  // One at a time through the door, whoever has the longest way first.
+  function letIn(dt) {
+    for (const [id, r] of arriving) if (recs.get(id) !== r || !r.hidden || r.goal?.hidden) arriving.delete(id);
+    if (!arriving.size || (doorT -= dt) > 0) return;
+    // The camera is on something else for a moment: they aren't back until it can see them come in.
+    if (waiting.some((w) => w.group && w.t < DOOR_S && sizeOf(w) === 'wait' && about(w).some((id) => arriving.has(id)))) return;
+    const { door } = office.current.zones, goal = (r) => (r.temp?.moment === 'training' ? r.temp.goal : r.goal);
+    const [r] = [...arriving.values()].sort((a, b) => hypot(goal(b).x - door.x, goal(b).z - door.z) - hypot(goal(a).x - door.x, goal(a).z - door.z));
+    arriving.delete(r.id);
+    doorT = FILE_S;
+    r.pos.set(door.x, 0, door.z);
+    r.hidden = false;
+    r.char.root.visible = true;
+    enters(r);
+    props.get(r.id).big = true;
+    walkTo(r, goal(r));
+  }
+
+  // Everybody back from a big training in one: the biggest news is about the last of them.
+  function together(landed) {
+    const people = inOrder(landed), [lead, ...rest] = [...people].reverse();
+    return { lead, others: rest.slice(0, 2), more: Math.max(0, rest.length - 2), people, group: lead.group, t: 0 };
+  }
+  // Worth waiting for the camera.
+  const must = (w) => !!w.group || mustSee(w.lead);
+  const weight = (w) => (w.group ? 6 : news(w.lead));
+  const about = (w) => (w.people ?? [w.lead]).map((e) => e.staffId);
 
   function land(events, state) {
-    const landed = (events ?? []).filter((e) => e.type === 'trainingLanded');
+    const landed = (events ?? []).filter((e) => e.type === 'trainingLanded'), group = landed.filter((e) => e.group);
     const week = state.week, senior = state.staff.filter((p) => p.seniority === 'senior').map((p) => p.id);
-    const back = pickLeads(landed)
+    const back = pickLeads(landed.filter((e) => !e.group))
       .map((c) => ({ ...c, t: 0, firstSenior: c.lead.promoted === 'senior' && senior.every((id) => id === c.lead.staffId) }))
       .filter((c) => news(c.lead) || !tooSoon() || sizeOf(c) === 'full');
+    if (group.length) back.unshift(together(group));
     // A workshop's numbers always show, however recent the last card.
     const [desk] = pickLeads(landed, { desk: true }).map((c) => ({ ...c, t: 0, desk: true }));
     for (const e of landed) {
       // A legend made at a desk is still celebrated: their card is a small one.
-      if (back.length || e.program === 'workshop') covered.set(e.staffId, { week, program: e.program, card: back.some((c) => c.lead === e) || (e === desk?.lead && !e.legend) });
+      if (back.length || e.program === 'workshop') covered.set(e.staffId, { week, program: e.program, card: back.some((c) => about(c).includes(e.staffId)) || (e === desk?.lead && !e.legend) });
       else covered.delete(e.staffId);
     }
     const cards = desk ? [...back, desk] : back;
     if (cards.length) {
-      send('hitl:trainingCard', { phase: 'due', ids: cards.map((c) => c.lead.staffId) });
+      send('hitl:trainingCard', { phase: 'due', ids: cards.flatMap(about) });
       waiting.push(...cards);
       // They are still on their way to somewhere they can be seen: the bigger news goes first.
-      if (run?.phase === 'gather' && !mustSee(run.lead) && back.some((c) => mustSee(c.lead))) putBack(run);
+      if (run?.phase === 'gather' && !must(run) && back.some(must)) putBack(run);
     }
     // Anyone beside another's workshop card shows their own gain over their head, as any skill gained does.
     const over = (e) => { const c = covered.get(e.staffId); return e.type === 'skillTrained' && c.program === 'workshop' && e.staffId !== desk?.lead.staffId; };
     return (events ?? []).filter((e) => !COVERED.has(e.type) || covered.get(e.staffId)?.week !== week || over(e));
   }
   const tooSoon = () => !!run || waiting.length > 0 || sinceCard < CARD_GAP_S;
+  const camera = (w, ask) => !!askSwoop('training', { ...ask, sooner: w.group ? BIG_SOONER : null });
   const sizeOf = (w) => sceneSize(w.lead, {
-    sinceStaged: sinceStaged(), speed, camera: !!askSwoop('training', { plan: true }), films: swoopsOn(), firstSenior: w.firstSenior,
+    sinceStaged: sinceStaged(), speed, camera: camera(w, { plan: true }), films: swoopsOn(), firstSenior: w.firstSenior, must: must(w),
   });
   const atDesk = (p) => (p.training?.program === 'workshop' && p.mood !== 'away')
     || (run?.desk && run.r.id === p.id) || waiting.some((w) => w.desk && w.lead.staffId === p.id);
-  const keeps = (p) => atDesk(p) || waiting.some((w) => w.lead.staffId === p.id);
+  const keeps = (p) => atDesk(p) || waiting.some((w) => about(w).includes(p.id));
   function covers(id, week) { const c = covered.get(id); return !!c?.card && c.week === week; }
 
   // Open floor near them that the camera sees them on, with room for a colleague either side.
@@ -287,15 +437,10 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     const spot = near.find(wayIn) ?? near[0];
     return spot ? { ...spot, yaw, d, rt } : null;
   }
-  // How far a point is from the stretch of floor between two others.
-  function offLine(o, a, b) {
-    const dx = b.x - a.x, dz = b.z - a.z, k = Math.max(0, Math.min(1, ((o.x - a.x) * dx + (o.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
-    return hypot(o.x - a.x - dx * k, o.z - a.z - dz * k);
-  }
   // Whether a point of floor is in the picture: from the camera to a little behind the three of them.
-  function inShot(p, { lens, spot: { d, rt } }) {
+  function inShot(p, { lens, cast, spot: { d, rt } }) {
     const x = p.x - lens.x, z = p.z - lens.z, deep = -(x * d[0] + z * d[1]);
-    return deep > 0 && deep < PUSH.from + 0.3 + BEHIND_M && Math.abs(x * rt[0] + z * rt[1]) < 0.3 + WIDE * deep;
+    return deep > 0 && deep < (cast ? FILM.from : PUSH.from + 0.3) + BEHIND_M && Math.abs(x * rt[0] + z * rt[1]) < 0.3 + WIDE * deep;
   }
   // How far `p` is from the middle of the strip between the overhead camera and a person waving goodbye.
   // Infinity outside the strip.
@@ -312,13 +457,43 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     if (now < WAVE_EDGE_M || crowdsWave(g, from)) return false;
     return crowdsWave(g, to) || offWave(g, to) < now;
   }
+  // People of one group keep apart on their way, to the others and back to work: whoever is behind waits, and
+  // of two about to meet, the one with further to go. Nobody waits longer than HOLD_S for the same meeting.
+  function afterMate(r) {
+    const left = (o) => { const g = o.temp?.goal ?? o.goal; return hypot(g.x - o.pos.x, g.z - o.pos.z); };
+    const faces = (a, b) => (b.pos.x - a.pos.x) * (a.path[0].x - a.pos.x) + (b.pos.z - a.pos.z) * (a.path[0].z - a.pos.z) > 0;
+    const held = holding.get(r.id), waits = [...props.values()].some(({ r: o, big }) => {
+      if (!big || o === r || o.hidden || !o.path.length) return false;
+      if (hypot(o.pos.x - r.pos.x, o.pos.z - r.pos.z) > (held == null ? MATE_M : MATE_M + 0.25) || !faces(r, o)) return false;
+      const mine = left(r), theirs = left(o);
+      return !faces(o, r) || theirs < mine || (theirs === mine && o.id < r.id);
+    });
+    if (!waits) { holding.delete(r.id); return false; }
+    if (held == null) holding.set(r.id, 0);
+    return (held ?? 0) < HOLD_S;
+  }
+  // Their way, clear of the places of the others, and of whoever lets them go ahead. `round` remembers who
+  // has theirs, and for how many who wait.
+  function goRound(people, round) {
+    const nav = office.nav();
+    for (const r of people) {
+      const waiting = people.filter((o) => o !== r && holding.has(o.id));
+      if (r.hidden || !r.path.length || holding.has(r.id) || round.get(r.id) === waiting.length || nav.isBlocked(r.pos.x, r.pos.z)) continue;
+      round.set(r.id, waiting.length);
+      const places = people.filter((o) => o !== r && o.temp?.moment === 'training').map((o) => o.temp.goal), end = r.path.at(-1);
+      const way = nav.path(r.pos, end, 0.35, { soft: true, avoid: [...places.map((q) => ({ x: q.x, z: q.z, r: ROUND_M })), ...waiting.map((o) => ({ x: o.pos.x, z: o.pos.z, r: ROUND_M }))].filter((q) => hypot(q.x - end.x, q.z - end.z) > q.r) });
+      if (way?.length >= 2) r.path = [...way.slice(1, -1), end];
+    }
+  }
   // Someone about to walk into the picture, or in front of a goodbye, waits outside it. Someone already
   // in it walks on out, but not across the front.
   function keepsOut(r) {
-    if (!r.path.length || (!goers.size && run?.size !== 'full')) return false;
+    if (!r.path.length || !props.size) return false;
+    if (props.get(r.id)?.big && afterMate(r)) return true;
+    if (!goers.size && run?.size !== 'full') return false;
     const next = r.path[0], d = hypot(next.x - r.pos.x, next.z - r.pos.z) || 1, k = Math.min(1, 0.5 / d);
     const to = { x: r.pos.x + (next.x - r.pos.x) * k, z: r.pos.z + (next.z - r.pos.z) * k };
-    for (const g of goers.values()) if (g.r !== r && g.phase !== 'walk' && crossesWave(g, r.pos, to)) return true;
+    for (const g of goers.values()) if (g.r !== r && !g.band?.ids.has(r.id) && g.phase !== 'walk' && crossesWave(g, r.pos, to)) return true;
     if (run?.size !== 'full' || !run.lens || r === run.r || run.mates.includes(r)) return false;
     if (inShot(to, run) && !inShot(r.pos, run)) return true;
     const now = offLine(r.pos, run.lens, run.spot), then = offLine(to, run.lens, run.spot);
@@ -359,14 +534,14 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     if (size === 'wait' && w.t < LAST_CALL_S) return false;
     if (size === 'medium' && !news(w.lead) && !w.cut && sinceCard < CARD_GAP_S) return false;
     const spot = size === 'full' ? pickSpot(r) : null;
-    asked = { camera: !!askSwoop('training', { plan: true }), size, spot: !!spot };
+    asked = { camera: camera(w, { plan: true }), size, spot: !!spot };
     const s = { ...w, r, since: w.t, t: 0, waited: 0, phase: 'gather', size: spot ? 'full' : 'medium', mates: [] };
     s.spot = spot ?? { ...near(r), yaw: getYaw() };
     if (!props.has(r.id)) enters(r);
     s.p = props.get(r.id);
     if (s.p.parked) { s.p.parked = false; pickUp(s.p); }
     const e = w.lead;
-    s.beats = s.size === 'full' ? sceneBeats({ rows: e.stats.length, long: e.first || mustSee(e) || w.firstSenior, extra: !!(e.breakthrough || e.idea), others: w.others.length + w.more > 0 }) : null;
+    s.beats = s.size === 'full' ? sceneBeats({ rows: e.stats.length, long: e.first || must(w) || w.firstSenior, extra: !!(e.breakthrough || e.idea), others: w.others.length + w.more > 0 }) : null;
     r.temp = { anim: 'idle', t: 1e6, goal: { x: s.spot.x, z: s.spot.z, yaw: s.spot.yaw + (spot ? 0.12 : 0) }, moment: 'training', stage: { beat: 'gather', role: 'graduate' } };
     walkTo(r, r.temp.goal);
     if (spot) {
@@ -374,6 +549,38 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
       s.lens = { x: q.x + q.d[0] * k + q.rt[0] * side, z: q.z + q.d[1] * k + q.rt[1] * side };
       gather(s);
     }
+    run = s;
+    sound(s, 'greeting');
+    return true;
+  }
+  // Everybody back from a big training takes their place, straight from the door or, when the camera was
+  // busy, from their desks. Somebody working from home is only on the card.
+  function beginGroup(w) {
+    const cast = w.people.map((e, i) => ({ e, i, r: recs.get(e.staffId) })).filter(({ r }) => r && (!r.hidden || arriving.has(r.id) || turning.has(r.id)));
+    if (!cast.length) { if (w.t <= 1) return false; unseen(w); return true; }
+    const people = cast.map((c) => c.r), late = w.t >= LAST_CALL_S;
+    const taken = ({ temp }) => temp && (temp.moment || temp.perkKey || w.t < BREAK_S);
+    if (people.some((r) => turning.has(r.id)) || (people.some(taken) && !late)) return false;
+    const size = sizeOf(w);
+    if (size === 'wait' && !late) return false;
+    for (const c of late ? cast.filter((x) => taken(x.r)) : []) cast.splice(cast.indexOf(c), 1);
+    if (!cast.length) return false;
+    const here = cast.map((c) => c.r), sees = askSwoop('sight'), n = cast.length, ask = { n, office, yaw: getYaw(), near: inside(), others: elsewhere(here), sees };
+    const film = size === 'full' ? lineUp({ ...ask, film: true }) : null, spot = film ?? lineUp(ask);
+    asked = { camera: camera(w, { plan: true }), size, spot: !!film };
+    const s = { ...w, r: here[0], cast, mates: here.slice(1), since: w.t, t: 0, waited: 0, phase: 'gather', size: film ? 'full' : 'medium', spot: spot ?? { ...inside(), yaw: getYaw() }, extras: extrasOf(w.people) };
+    if (film) Object.assign(s, { lens: film.lens, beats: groupBeats(w.people.length, s.extras.length) });
+    cast.forEach((c, k) => {
+      const at = spot?.slots[k] ?? near(c.r), inward = -0.1 * Math.sign(k - (n - 1) / 2);
+      c.r.temp = { anim: 'idle', t: 1e6, goal: { x: at.x, z: at.z, yaw: s.spot.yaw + inward }, moment: 'training', stage: { beat: 'gather', role: 'returner' } };
+      if (c.r.hidden) return;
+      if (!props.has(c.r.id)) enters(c.r);
+      const p = props.get(c.r.id);
+      p.big = true;
+      if (p.parked) { p.parked = false; pickUp(p); }
+      walkTo(c.r, c.r.temp.goal);
+    });
+    momentCam?.hold('training', () => s.spot, { zoom: film ? 2 : 2.4 });
     run = s;
     sound(s, 'greeting');
     return true;
@@ -393,10 +600,10 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     momentCam?.hold('training', () => r.pos, { zoom: 2.4 });
   }
 
-  function camera(s) {
+  function film(s) {
     const { x, z, d, rt } = s.spot, b = s.beats, side = aside(), low = side ? 0 : 0.42;
     const at = (k, y) => [x + d[0] * k + rt[0] * side, y - low, z + d[1] * k + rt[1] * side], look = [x + rt[0] * side, 0.72 - low, z + rt[1] * side];
-    return askSwoop('training', { keys: [
+    return camera(s, { keys: [
       { t: 0, overhead: true },
       { t: Math.min(1.1, b.hush), pos: at(PUSH.from, 0.98), look, fov: LENS },
       { t: Math.max(1.12, b.hush + 0.02), pos: at(PUSH.from - 0.03, 0.97), look, fov: LENS },
@@ -412,8 +619,8 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   const cheer = (s) => {
     beat(s, 'cheer');
     s.r.char.express('delighted', { hold: 9 });
-    s.r.temp.anim = 'celebrate';
-    s.toss = 0;
+    s.r.temp.anim = s.group ? 'prizeup' : 'celebrate';
+    s.p.toss = 0;
     for (const m of s.mates) { m.temp.anim = 'growthclap'; m.char.express('delighted', { hold: 4 }); }
   };
   function reveal(s) {
@@ -421,19 +628,38 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     if (e.breakthrough) { card(s, 'breakthrough'); sound(s, 'breakthrough'); for (const m of s.mates) m.char.express('awed', { hold: 3 }); }
     if (e.idea) { card(s, 'idea'); if (!e.breakthrough) sound(s, 'idea'); }
   }
-  const opened = (s) => card(s, 'open', { landed: s.lead, others: s.others, more: s.more });
+  const opened = (s) => card(s, 'open', { landed: s.lead, others: s.others, more: s.more, ...(s.group ? { group: s.group, people: s.people } : {}) });
+  // What a group's scene needs of this one.
+  const doing = (s) => ({
+    card: (phase, more) => (phase === 'open' ? opened(s) : card(s, phase, more)),
+    sound: (name, more) => sound(s, name, more),
+    once: (key, at, fn) => once(s, key, at, fn),
+    beat: (name) => beat(s, name),
+    unpack: ({ r }) => unpack(props.get(r.id), s.spot.yaw, s.group, () => { r.temp.anim = 'prizehold'; }),
+    toss: ({ r }) => { props.get(r.id).toss = 0; },
+    // Behind them, so it comes down round them and not over their faces.
+    confetti: () => { const { x, z, d, rt } = s.spot; if (d) for (const k of [-0.6, 0.6]) burst({ pos: { x: x - d[0] * 0.9 + rt[0] * k, z: z - d[1] * 0.9 + rt[1] * k } }); },
+    begin: () => {
+      for (const c of s.cast) Object.assign(c.r.temp, { keepPos: true, tick: (r, dt) => { hopAhead(c, s.spot, dt); return false; } });
+      s.key =spotlights?.begin('training', () => finish(s, true), s.beats.end) ?? null;
+    },
+    finish: () => finish(s),
+  });
 
   function scene(s) {
-    const { r, beats: b, lead: e } = s, face = (n) => r.char.express(n, { hold: 9 }), last = b.stats.length - 1;
     // Nothing over anyone's head: an emote shows through whoever stands in front of it.
     for (const m of recs.values()) if (m.char.emote) m.char.setEmote(null);
+    if (s.cast) { filmGroup(s, doing(s)); return; }
+    const { r, beats: b, lead: e } = s, face = (n) => r.char.express(n, { hold: 9 }), last = b.stats.length - 1;
+    const still = s.group ? 'prizehold' : 'idle';
     once(s, 'start', 0, () => {
       beat(s, 'reveal');
-      setDown(s.p, s.spot, s.spot.yaw, () => { if (!s.did_card) r.temp.anim = 'wave'; });
+      if (s.group) unpack(s.p, s.spot.yaw, s.group, () => { r.temp.anim = still; });
+      else setDown(s.p, s.spot, s.spot.yaw, () => { if (!s.did_card) r.temp.anim = 'wave'; });
       s.key = spotlights?.begin('training', () => finish(s, true), b.end) ?? null;
       face('delighted');
     });
-    once(s, 'card', b.card, () => { opened(s); r.temp.anim = 'idle'; face('ok'); });
+    once(s, 'card', b.card, () => { opened(s); r.temp.anim = still; face('ok'); });
     once(s, 'hush', b.hush, () => { sound(s, 'held'); face('worried'); for (const m of s.mates) m.char.express('awed', { hold: 3 }); });
     b.stats.forEach((at, i) => {
       const st = e.stats[i], up = st && st.to > st.from;
@@ -441,41 +667,45 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
         if (st) card(s, 'stat', { i });
         if (i === last) { cheer(s); return; }
         face(up ? 'delighted' : 'ok');
-        if (up && i > 0) r.temp.anim = 'growthpump';
+        if (up && i > 0 && !s.group) r.temp.anim = 'growthpump';
       });
       once(s, `land${i}`, at + 0.25, () => { if (st) sound(s, !up ? 'zero' : i === last ? 'biggest' : 'stat', up && i !== last ? { step: Math.min(3, i + 1) } : {}); });
-      if (i > 0 && i < last) once(s, `rest${i}`, at + 0.75, () => { r.temp.anim = 'idle'; face('awed'); });
+      if (i > 0 && i < last) once(s, `rest${i}`, at + 0.75, () => { r.temp.anim = still; face('awed'); });
     });
     if (b.extra != null) once(s, 'extra', b.extra, () => reveal(s));
     if (b.others != null) once(s, 'others', b.others, () => card(s, 'others'));
-    once(s, 'means', b.means, () => { card(s, 'means'); sound(s, 'chord'); beat(s, 'after'); r.temp.anim = 'idle'; face('proud'); });
+    once(s, 'means', b.means, () => { card(s, 'means'); sound(s, 'chord'); beat(s, 'after'); r.temp.anim = still; face('proud'); });
     once(s, 'close', b.close, () => { card(s, 'close'); momentCam?.release('training'); });
     if (s.t >= b.end) finish(s);
   }
   function small(s) {
+    if (s.cast) { seeGroup(s, doing(s)); return; }
     const { r, lead: e } = s, M = MEDIUM, up = e.stats.some((x) => x.to > x.from);
     once(s, 'open', M.open, () => {
       beat(s, 'small');
       opened(s);
       r.char.express('delighted', { hold: 4 });
-      if (!s.desk) setDown(s.p, r.pos, s.spot.yaw, () => { r.temp.anim = 'wave'; });
+      if (s.group) unpack(s.p, s.spot.yaw, s.group, () => { r.temp.anim = 'prizehold'; });
+      else if (!s.desk) setDown(s.p, r.pos, s.spot.yaw, () => { r.temp.anim = 'wave'; });
     });
-    once(s, 'stats', M.stats, () => { card(s, 'stat', { all: true }); s.cheered = true; r.temp.anim = s.sat ? 'growthpumpsit' : 'growthpump'; if (s.desk) { burst(r); r.char.setEmote('sparkle'); r.emoteT = M.close - M.stats; } });
+    once(s, 'stats', M.stats, () => { card(s, 'stat', { all: true }); s.cheered = true; r.temp.anim = s.sat ? 'growthpumpsit' : s.group ? 'prizeup' : 'growthpump'; if (s.desk) { burst(r); r.char.setEmote('sparkle'); r.emoteT = M.close - M.stats; } });
     once(s, 'land', M.stats + 0.25, () => sound(s, up ? 'biggest' : 'zero'));
     if (e.breakthrough || e.idea) once(s, 'extra', M.extra, () => reveal(s));
     if (s.others.length || s.more) once(s, 'others', M.others, () => card(s, 'others'));
-    once(s, 'means', M.means, () => { card(s, 'means'); sound(s, 'chord'); if (!s.desk) r.temp.anim = 'idle'; });
+    once(s, 'means', M.means, () => { card(s, 'means'); sound(s, 'chord'); if (!s.desk) r.temp.anim = s.group ? 'prizehold' : 'idle'; });
     if (s.t >= M.close) { card(s, 'close'); finish(s); }
   }
   // The cap goes up and comes down where it belongs, a little crooked.
-  function tossCap(s, dt) {
-    if (s.toss == null || !s.p?.cap) return;
-    s.toss += dt;
-    const { cap } = s.p, y = TOSS_V * s.toss - (TOSS_G * s.toss * s.toss) / 2, down = s.toss > 0.1 && y <= 0;
+  function tossCap(p, dt) {
+    if (p.toss == null || !p.cap) return;
+    p.toss += dt;
+    const { cap } = p, y = TOSS_V * p.toss - (TOSS_G * p.toss * p.toss) / 2, down = p.toss > 0.1 && y <= 0;
     cap.position.y = cap.rest + Math.max(0, y);
-    cap.rotation.set(-0.07, down ? 0.25 : s.toss * 7.3, down ? 0.12 : 0);
-    if (down) s.toss = null;
+    cap.rotation.set(-0.07, down ? 0.25 : p.toss * 7.3, down ? 0.12 : 0);
+    if (down) p.toss = null;
   }
+  // The bags in this scene: of everybody who is just back.
+  const bagsOf = (s) => (s.cast ? s.cast.map((c) => props.get(c.r.id)) : [s.p]).filter(Boolean);
 
   function finish(s, cut = false) {
     if (run !== s) return;
@@ -486,13 +716,22 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
       card(s, 'skip');
       if (!s.did_means) sound(s, 'chord');
     }
-    if (s.p?.cap) { s.p.cap.position.y = s.p.cap.rest; }
     momentCam?.release('training');
     spotlights?.end(s.key);
-    const down = s.p?.bag.parent === parent, bends = down && !cut && s.r.temp?.moment === 'training';
-    release(bends ? s.mates : [s.r, ...s.mates]);
-    if (bends) lift(s.p, () => release([s.r]));
-    else if (down) pickUp(s.p);
+    if (s.cast) for (const { r } of s.cast) if (r.temp?.moment === 'training') r.temp.stage.beat = 'part';
+    const bending = new Set();
+    for (const p of bagsOf(s)) {
+      p.toss = null;
+      if (p.cap) p.cap.position.y = p.cap.rest;
+      if (p.bag.parent !== parent) continue;
+      if (!cut && p.r.temp?.moment === 'training') { bending.add(p.r); lift(p, () => (s.cast ? 0 : release([p.r]))); } else pickUp(p);
+    }
+    const rest = [s.r, ...s.mates].filter((m) => !bending.has(m));
+    // A group doesn't set off all at once: whoever has the longest way first.
+    if (s.cast) {
+      const far = (m) => (m.goal ? hypot(m.goal.x - m.pos.x, m.goal.z - m.pos.z) : 0), first = bending.size ? REACH_S + SLIDE_S : 0;
+      parting = [s.r, ...s.mates].sort((a, b) => far(b) - far(a)).map((r, i) => ({ r, mine: r.temp, t: first + FILE_S * i }));
+    } else release(rest);
     if (s.size === 'full') askSwoop('training', { ended: true });
   }
   function filmed(skipped) { if (run?.size === 'full' && skipped) finish(run, true); }
@@ -502,11 +741,11 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   // was time to read it.
   const filming = () => !!askSwoop('filming') || busy();
   const unread = (s) => !s.did_means || s.t < MEDIUM.means + READ_S;
-  const again = (s) => waiting.unshift({ lead: s.lead, others: s.others, more: s.more, firstSenior: s.firstSenior, desk: s.desk, t: s.since, cut: s.cut || !!(s.did_open || s.did_card) });
+  const again = (s) => waiting.unshift({ lead: s.lead, others: s.others, more: s.more, people: s.people, group: s.group, firstSenior: s.firstSenior, desk: s.desk, t: s.since, cut: s.cut || !!(s.did_open || s.did_card) });
   function putBack(s) {
     run = null;
     if (s.did_open) card(s, 'close');
-    if (s.p?.bag.parent === parent) pickUp(s.p);
+    for (const p of bagsOf(s)) if (p.bag.parent === parent) pickUp(p);
     momentCam?.release('training');
     release([s.r, ...s.mates]);
     if (unread(s)) again(s);
@@ -518,14 +757,19 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     if (recs.get(r.id) !== r || r.temp?.moment !== 'training') { finish(s, true); return; }
     // A colleague called away, or who left the company, is no longer part of it.
     s.mates = s.mates.filter((m) => recs.get(m.id) === m && m.temp?.moment === 'training');
+    if (s.cast) s.cast = s.cast.filter((c) => c.r === r || s.mates.includes(c.r));
     if (s.phase === 'gather') {
       s.waited += dt;
-      const late = s.waited > GATHER_S;
+      const late = s.waited > (s.cast ? MEET_S + (s.since > DOOR_S ? 4 : 0) : GATHER_S);
+      if (s.cast) goRound(s.cast.map((c) => c.r), (s.round ??= new Map()));
+      if (s.cast?.some((c) => c.r.hidden || c.r.path.length) && !late) return;
       if (r.path.length && !late) return;
-      if (s.size === 'full') {
+      if (s.size === 'full' && s.cast) {
+        if (late || !camera(s, { keys: groupKeys(s.spot, s.beats, aspect() < 1) })) s.size = 'medium';
+      } else if (s.size === 'full') {
         if (s.mates.some((m) => m.path.length) && s.waited < GATHER_S / 2 && !late) return;
         // The player may have opened something while they walked over.
-        if (late || !camera(s)) { s.size = 'medium'; s.mates = release(s.mates); momentCam?.release('training'); }
+        if (late || !film(s)) { s.size = 'medium'; s.mates = release(s.mates); momentCam?.release('training'); }
       }
       // A line somebody beside them is in the middle of is heard out first.
       if (s.size === 'medium' && s.waited < HUSH_S && [...recs.values()].some((o) => !o.hidden && hushes(o) && speaking(o))) return;
@@ -533,7 +777,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
       s.t = 0;
     } else s.t += dt;
     if (s.size === 'full') scene(s); else small(s);
-    if (run === s) tossCap(s, dt);
+    if (run === s) for (const p of bagsOf(s)) tossCap(p, dt);
   }
   function release(people) {
     for (const m of people) if (m.temp?.moment === 'training') { m.temp = null; if (m.goal) walkTo(m, m.goal); }
@@ -541,41 +785,47 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   }
 
   function update(dt) {
-    for (const p of props.values()) { slideBag(p, dt); stepBend(p, dt); }
+    for (const p of props.values()) { slideBag(p, dt); stepBend(p, dt); easePrize(p, dt); }
+    for (const [id, t] of holding) holding.set(id, t + dt);
+    for (const q of parting) if ((q.t -= dt) <= 0 && q.r.temp === q.mine) { release([q.r]); goRound(parting.map((o) => o.r), new Map()); }
+    parting = parting.filter((q) => q.t > 0);
+    for (const b of [...bands.values()]) stepBand(b, dt);
     for (const g of [...goers.values()]) stepGoer(g, dt);
     for (const q of [...turning.values()]) stepTurn(q, dt);
     if (run) step(run, dt);
     sinceCard += dt;
     for (const w of waiting) w.t += dt;
     if (!run && waiting.length && !filming()) {
-      const queue = [...waiting].sort((a, b) => news(b.lead) - news(a.lead)), next = queue[0];
+      const queue = [...waiting].sort((a, b) => weight(b) - weight(a)), next = queue[0];
       // Nobody else's card waits for a breakthrough that only waits for the camera. Otherwise a workshop's
       // alone needn't wait for the biggest news, except when that is about to walk in.
-      const others = sizeOf(next) === 'wait' ? queue.filter((w) => !mustSee(w.lead) || w.desk)
-        : mustSee(next.lead) && next.t < COMING_S ? [] : queue.filter((w) => w.desk).slice(0, 1);
+      const others = sizeOf(next) === 'wait' ? queue.filter((w) => !must(w) || w.desk)
+        : must(next) && next.t < COMING_S ? [] : queue.filter((w) => w.desk).slice(0, 1);
       for (const w of new Set([next, ...others])) if (show(w)) { waiting.splice(waiting.indexOf(w), 1); break; }
     }
+    letIn(dt);
     for (const r of recs.values()) study(r, dt);
     for (const [id, b] of books) if (recs.get(id) !== b.r) books.delete(id);
     // Home again: the bag goes under the desk and the cap comes off. Someone with a breakthrough still to
     // show keeps the cap on, and the bag stands beside them.
     for (const p of props.values()) {
-      const { r } = p, busy = run?.r === r || goers.has(r.id) || turning.has(r.id);
+      const { r } = p, busy = run?.r === r || run?.cast?.some((c) => c.r === r) || goers.has(r.id) || turning.has(r.id);
       if (recs.get(r.id) !== r) { takeProps(r); continue; }
       const home = !(r.hidden || busy || r.temp || r.path.length || r.mode !== 'placed')
         && hypot(r.pos.x - (r.goal?.x ?? r.pos.x), r.pos.z - (r.goal?.z ?? r.pos.z)) < 0.3;
       if (!home) { if (p.parked) { p.parked = false; pickUp(p); } continue; }
-      if (!waiting.some((w) => w.lead.staffId === r.id && mustSee(w.lead))) takeProps(r);
+      if (!waiting.some((w) => must(w) && about(w).includes(r.id))) takeProps(r);
       else if (!p.parked && p.cap) { p.parked = true; placeBag(p, r.pos, r.yaw); }
     }
   }
   // Whether this landing is on show now, or never will be.
   function show(w) {
+    if (w.people?.length > 1) return beginGroup(w);
     const r = recs.get(w.lead.staffId);
     // They left the company while they waited: whoever came back with them still gets the card.
     if (!r) { const [lead, ...others] = w.others; if (lead) unseen({ ...w, lead, others }); return true; }
     // Their walk in from the door starts this frame or the next. Someone back at work from home is never seen.
-    if (r.hidden) { if (w.t <= 1 || turning.has(r.id)) return false; unseen(w); return true; }
+    if (r.hidden) { if (w.t <= 1 || turning.has(r.id) || arriving.has(r.id)) return false; unseen(w); return true; }
     return !r.temp && begin(w, r);
   }
   // Someone at a workshop: the book while they read, and the mark whenever nothing else is over their head.
@@ -599,7 +849,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   // Nobody to stage: the card alone, at its small size.
   function unseen(w) {
     const s = { ...w, size: 'medium' };
-    card(s, 'open', { landed: w.lead, others: w.others, more: w.more, alone: true });
+    card(s, 'open', { landed: w.lead, others: w.others, more: w.more, ...(w.group ? { group: w.group, people: w.people } : {}), alone: true });
     card(s, 'skip');
     sound(s, 'chord');
   }
@@ -617,18 +867,24 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
       if (moved && !(s.size === 'full' && s.phase === 'scene') && unread(s)) again(s);
     }
     if (!moved) sinceCard = Infinity;
+    if (bands.size) momentCam?.release('training_leave');
     goers.clear();
     turning.clear();
+    bands.clear();
+    arriving.clear();
+    holding.clear();
+    release(parting.map((q) => q.r));
+    parting = [];
     for (const p of [...props.values()]) takeProps(p.r);
     for (const b of books.values()) b.book.removeFromParent();
     books.clear();
   }
 
   return {
-    leaving, turnBack, enters, keepsOut, hushes, land, covers, atDesk, keeps, filmed, update, reset,
+    leaving, turnBack, enters, comesIn, keepsOut, hushes, land, covers, atDesk, keeps, filmed, update, reset,
     setSpeed(k) { speed = k; },
     // Once everyone is in this frame's pose.
-    posed() { for (const p of props.values()) keepAboveFloor(p); },
+    posed() { for (const p of props.values()) { keepAboveFloor(p); placePrize(p); } },
     // Checks: what is playing, at what size and how far in.
     get debug() { return run ? { id: run.r.id, size: run.size, phase: run.phase, t: +run.t.toFixed(3), beats: run.beats, cast: [run.r, ...run.mates].map((m) => m.id) } : null; },
     // Checks: someone's bag while it stands on the floor beside them, or null.

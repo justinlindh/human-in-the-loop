@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { pickLeads, sceneSize, sceneBeats, FULL_GAP_S } from './training-beats.js';
+import { pickLeads, sceneSize, sceneBeats, groupBeats, inOrder, FULL_GAP_S } from './training-beats.js';
 
 const landed = (staffId, rises, more = {}) => ({ staffId, program: 'course', first: false, stats: rises.map((n) => ({ key: 'features', from: 40, to: 40 + n })), breakthrough: null, legend: false, promoted: null, ...more });
 
@@ -31,6 +31,32 @@ describe('who a training scene is about', () => {
     expect(pickLeads([shop])).toEqual([]);
     expect(pickLeads([shop, course])).toEqual([{ lead: course, others: [], more: 0 }]);
     expect(pickLeads([shop, course, ...made], { desk: true })).toEqual([{ lead: made[0], others: [made[1], shop], more: 0 }]);
+  });
+});
+
+describe('several back from a big training', () => {
+  it('has the biggest news last', () => {
+    const [a, b, c] = [landed('a', [12]), landed('b', [10], { idea: { category: 'crm' } }), landed('c', [14])];
+    expect(inOrder([a, b, c]).map((e) => e.staffId)).toEqual(['a', 'c', 'b']);
+  });
+
+  it('gives everybody a turn after the pause, then the news, then what it means', () => {
+    for (const n of [2, 3, 4]) for (const extras of [0, 1, 2]) {
+      const b = groupBeats(n, extras), order = [b.card, b.hush, ...b.turns, ...b.extras, b.means, b.close, b.end];
+      expect(b.turns).toHaveLength(n);
+      expect(b.extras).toHaveLength(extras);
+      order.slice(1).forEach((t, i) => expect(t).toBeGreaterThan(order[i]));
+      expect(b.turns[0] - b.hush).toBeGreaterThan(0.8);
+      for (let i = 1; i < n; i++) expect(b.turns[i] - b.turns[i - 1]).toBeGreaterThan(1.1);
+      expect(b.end).toBeLessThan(12.5);
+    }
+  });
+
+  it('is filmed at any speed, or waits for the camera, and is seen from above when the player has films off', () => {
+    const plain = landed('a', [10]);
+    expect(sceneSize(plain, { must: true, sinceStaged: 0, speed: 4 })).toBe('full');
+    expect(sceneSize(plain, { must: true, camera: false })).toBe('wait');
+    expect(sceneSize(plain, { must: true, camera: false, films: false })).toBe('medium');
   });
 });
 

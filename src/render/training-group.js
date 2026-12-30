@@ -1,0 +1,181 @@
+// Several people off to a big training together, and back from it together (#3423): where they stand, and
+// the scene of their return. training.js owns the people, their bags and the cards, and calls this.
+//
+// They stand close, as for a group photo, those in the middle a little further back. Coming home they
+// each take something out of their bag (training-prizes.js) and hold it up in turn while their numbers
+// count, and at the end every cap goes up at once.
+
+import { GROUP_MEDIUM } from './training-beats.js';
+
+const { sin, cos, hypot, abs, SQRT2 } = Math;
+const ROOM_M = 0.27;                        // what somebody standing there needs around them
+const SEAT_M = 1.1;                         // from the middle of a desk's chair, which keeps them clear of the desk's corners too
+const BAG = { across: 0.33,ahead: 0.06, room: 0.12 };   // where their bag stands beside them, as in training.js
+// Metres to the lens, before and after the pause; how high it is, and what it looks at. The people are in
+// the upper part of the picture: the card is under them.
+export const FILM = { from: 3.6, to: 3.2, y: 1.12, look: 0.72, aside: 0.1, fov: 38 };   // aside: metres to the right, where they hold things up
+const WAY_IN = [1.5, 5, 14];                // metres back along the camera's way in that are checked
+const LINE_M = 0.5;                         // others keep this far from the lines the camera looks along
+const APART_M = 0.6;                        // and from everyone in the group
+const PILLAR_M = 1.2;                   // from above, a pillar this far to the side of somebody is clear of them and their bag
+const TURNS = [0, 0.4, -0.4, 0.8, -0.8];    // radians the group may face away from the player's view
+const OVER_M = 20;                          // how far toward the overhead camera the view has to be free
+const TRIES = 60;                           // places the camera is tried at before a worse way in will do
+const TURN_S = 0.9, STEP_S = 0.16;          // how long somebody has the floor, and how long the hop forward takes first
+const AHEAD_M = 0.5, HEAD_M = 0.22;       // how far that goes, and what a head needs there, or bent over a bag
+
+// Metres to the right (of the picture) and forward, left to right.
+const FORMATION = {
+  1: [[[0, 0]]],
+  2: [[[-0.42, 0], [0.42, 0]]],
+  3: [[[-0.7, 0], [0, -0.12], [0.7, 0]]],
+  4: [[[-1.02, 0], [-0.34, -0.12], [0.34, -0.12], [1.02, 0]]],
+};
+
+// How far a point is from the stretch of floor between two others.
+export function offLine(o, a, b) {
+  const dx = b.x - a.x, dz = b.z - a.z, k = Math.max(0, Math.min(1, ((o.x - a.x) * dx + (o.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+  return hypot(o.x - a.x - dx * k, o.z - a.z - dz * k);
+}
+
+// Open floor for n people (one to four), nearest `near`, or null. sees(p, q): nothing stands between two points.
+//   film    the camera comes in close: it has to see everyone from there. Otherwise from above.
+//   others  where everybody else stands, or is heading
+//   -> { x, z, yaw, d, rt, slots: [{ x, z }], lens }, slots left to right in the picture
+export function lineUp({ n, office, yaw, near, others = [], sees = null, film = false }) {
+  const { L } = office.current, nav = office.nav(), found = [];
+  const seats = [...(office.placed?.values() ?? [])].map((e) => e.desk?.seat).filter(Boolean);
+  for (const turn of film ? TURNS : [0]) for (const shape of FORMATION[n]) {
+    const a = yaw + turn, d = [sin(a), cos(a)], rt = [cos(a), -sin(a)];
+    const at = (q, right, fwd) => ({ x: q.x + rt[0] * right + d[0] * fwd, z: q.z + rt[1] * right + d[1] * fwd });
+    for (let x = -L.W / 2 + 0.6; x <= L.W / 2 - 0.6; x += 0.4) for (let z = -L.D / 2 + 0.6; z <= L.D / 2 - 0.6; z += 0.4) {
+      const q = { x, z }, slots = shape.map(([r, f]) => at(q, r, f));
+      if (slots.some((s) => nav.isBlocked(s.x, s.z, ROOM_M) || seats.some((o) => hypot(o.x - s.x, o.z - s.z) < SEAT_M))) continue;
+      if (slots.some((s) => { const f = at(s, 0, AHEAD_M); return nav.isBlocked(f.x, f.z, HEAD_M); })) continue;
+      if (slots.some((s) => { const b = at(s, BAG.across, BAG.ahead); return nav.isBlocked(b.x, b.z, BAG.room); })) continue;
+      const lens = at(q, 0, FILM.from);
+      if (others.some((o) => slots.some((s) => hypot(o.x - s.x, o.z - s.z) < APART_M || (film && offLine(o, lens, s) < LINE_M)))) continue;
+      // Better with nobody, and no pillar, near the lens at the edge of the picture either: it would fill a corner of it.
+      const close = film ? [...others, ...(office.current.columns ?? [])].filter((o) => { const u = o.x - lens.x, v = o.z - lens.z, deep = -(u * d[0] + v * d[1]); return deep > -0.3 && deep < FILM.from - 0.8 && abs(u * rt[0] + v * rt[1]) < 0.4 + 0.62 * deep; }).length : 0;
+      // From above, a pillar in front of them turns see-through, but it still lies over them.
+      const pillars = film ? 0 : (office.current.columns ?? []).filter((c) => slots.some((s) => {
+        const u = c.x - s.x, v = c.z - s.z, deep = u * d[0] + v * d[1];
+        return deep > 0 && deep < c.h * SQRT2 + 1 && abs(u * rt[0] + v * rt[1]) < PILLAR_M;
+      })).length;
+      found.push({ x, z, yaw: a, d, rt, slots, lens, cost: hypot(x - near.x, z - near.z) + abs(turn) * 2 + close * 1.5 + pillars * 8 });
+    }
+  }
+  found.sort((p, q) => p.cost - q.cost);
+  if (!sees) return found[0] ?? null;
+  const close = ({ x, z, d, slots }) => [FILM.from, FILM.to].every((k) => slots.every((s) => [0.45, 0.85].every((y) => sees([s.x, y, s.z], [x + d[0] * k, FILM.y, z + d[1] * k], y > 0.5 ? 0.3 : 0))));
+  // From above, all of each of them from side to side.
+  const above = ({ slots, rt }) => slots.every((s) => [-0.24, 0, 0.24].every((w) => [0.3, 0.85].every((y) => {
+    const x = s.x + rt[0] * w, z = s.z + rt[1] * w;
+    return sees([x, y, z], [x + sin(yaw) * OVER_M, y + OVER_M / SQRT2, z + cos(yaw) * OVER_M]);
+  })));
+  const wayIn = ({ x, z, d }) => WAY_IN.every((m) => sees([x, 0.8, z], [x + d[0] * (FILM.from + m), FILM.y + m * 0.7, z + d[1] * (FILM.from + m)]));
+  if (!film) return found.slice(0, TRIES * 3).find(above) ?? null;
+  let first = null, tried = 0;
+  for (const q of found) {
+    if (!close(q)) continue;
+    if (wayIn(q)) return q;
+    first ??= q;
+    if (++tried > TRIES) break;
+  }
+  return first;
+}
+
+// People from left to right in the picture, so nobody crosses in front of another on the way to their place.
+export function leftToRight(people, { rt }) {
+  const across = (r) => r.pos.x * rt[0] + r.pos.z * rt[1];
+  return [...people].sort((a, b) => across(a) - across(b));
+}
+
+// The camera for a group's return, and back overhead. narrow: a window taller than it is wide, which only just
+// has room for four.
+export function groupKeys({ x, z, d, rt }, b, narrow = false) {
+  const { y, fov } = FILM, aside = narrow ? 0.06 : FILM.aside, from = FILM.from, to = narrow ? from - 0.05 : FILM.to, mx = x + rt[0] * aside, mz = z + rt[1] * aside;
+  const at = (k, h) => [mx + d[0] * k, h, mz + d[1] * k], look = [mx, FILM.look, mz];
+  return [
+    { t: 0, overhead: true },
+    { t: 1.1, pos: at(from, y), look, fov },
+    { t: b.hush + 0.02, pos: at(from - 0.03, y), look, fov },
+    { t: b.turns[0], pos: at(Math.min(from - 0.04, to + 0.1), y - 0.05), look, fov },
+    { t: b.close, pos: at(to, y - 0.05), look, fov },
+    { t: b.end, overhead: true },
+  ];
+}
+
+// What a group's return tells besides the numbers, in order: which, and whose.
+export const extrasOf = (people) => ['breakthrough', 'idea'].flatMap((what) => people.flatMap((e, i) => (e[what] ? [{ what, i }] : [])));
+const rose = (e) => e.stats.some((x) => x.to > x.from);
+
+// Whoever holds something up is a hop ahead of the others, where nobody's head covers it.
+export function hopAhead(c, { d }, dt) {
+  const was = c.at ?? 0;
+  c.at = was + ((c.ahead ?? 0) - was) * (1 - Math.exp(-dt * 11));
+  c.r.pos.x += d[0] * (c.at - was);
+  c.r.pos.z += d[1] * (c.at - was);
+  const off = c.r.temp.goal.yaw - c.r.yaw;
+  c.r.yaw += Math.atan2(sin(off), cos(off)) * (1 - Math.exp(-dt * 9));
+}
+
+// One step of the scene. s: the run (training.js) with cast: [{ r, i }], everyone who is there, i their
+// place on the card. Then what it needs done: { card, sound, once, beat, unpack(c), toss(c), confetti(), begin(), finish() }.
+export function filmGroup(s, { card, sound, once, beat, unpack, toss, confetti, begin, finish }) {
+  const { beats: b, people, cast } = s, n = people.length;
+  const all = (fn) => { for (const c of cast) fn(c); };
+  const face = (name, hold = 9) => all(({ r }) => r.char.express(name, { hold }));
+  // Somebody hops forward and then holds theirs up, and takes it down again before they step back: it never
+  // passes through whoever is next to them.
+  const turn = (key, i, at, seconds) => {
+    const c = cast.find((x) => x.i === i);
+    if (!c) return;
+    once(`${key}step`, at, () => {
+      c.ahead = AHEAD_M;
+      c.r.char.express('delighted', { hold: 9 });
+      all((m) => { if (m !== c) m.r.char.lookAt(c.r.char.head, { hold: seconds }); });
+    });
+    once(`${key}up`, at + STEP_S, () => { c.r.temp.anim = 'prizeup'; });
+    once(`${key}down`, at + seconds, () => { c.r.temp.anim = 'prizehold'; c.r.char.express('proud', { hold: 9 }); });
+    once(`${key}back`, at + seconds + STEP_S, () => { c.ahead = 0; });
+  };
+  once('start', 0, () => { beat('reveal'); begin(); face('delighted'); });
+  all((c) => once(`unpack${c.i}`, 0.08 * cast.indexOf(c), () => unpack(c)));
+  once('card', b.card, () => card('open'));
+  once('hush', b.hush, () => { sound('held'); face('awed'); });
+  b.turns.forEach((at, i) => {
+    const e = people[i], good = rose(e);
+    once(`stat${i}`, at, () => card('person', { i }));
+    once(`land${i}`, at + 0.25, () => sound(!good ? 'zero' : i === n - 1 ? 'biggest' : 'stat', good && i < n - 1 ? { step: Math.min(3, i + 1) } : {}));
+    if (good) turn(`turn${i}`, i, at, TURN_S);
+  });
+  s.extras.forEach(({ what, i }, k) => {
+    once(`extra${k}`, b.extras[k], () => { card(what, { i }); sound(what); face('awed', 3); });
+    turn(`news${k}`, i, b.extras[k], 1);
+  });
+  once('means', b.means, () => {
+    card('means');
+    sound('chord');
+    beat('cheer');
+    face('delighted');
+    all((c) => { c.ahead = 0; c.r.temp.anim = 'prizecheer'; });
+    confetti();
+  });
+  all((c) => once(`toss${c.i}`, b.means + 0.05 * cast.indexOf(c), () => toss(c)));
+  once('calm', b.means + 1.15, () => { beat('after'); face('proud'); all((c) => { c.r.temp.anim = 'prizehold'; }); });
+  once('close', b.close, () => card('close'));
+  if (s.t >= b.end) finish();
+}
+
+// The same from above, while the clock runs: everybody at once.
+export function seeGroup(s, { card, sound, once, beat, unpack, toss, confetti, finish }) {
+  const M = GROUP_MEDIUM, { cast } = s, all = (fn) => { for (const c of cast) fn(c); };
+  once('open', M.open, () => { beat('small'); card('open'); all((c) => { c.r.char.express('delighted', { hold: M.close }); unpack(c); }); });
+  once('stats', M.stats, () => { card('person', { all: true }); all((c) => { c.r.temp.anim = 'prizecheer'; }); confetti(); });
+  all((c) => once(`toss${c.i}`, M.stats + 0.05 * cast.indexOf(c), () => toss(c)));
+  once('land', M.stats + 0.25, () => sound(s.people.some(rose) ? 'biggest' : 'zero'));
+  s.extras.forEach(({ what, i }, k) => once(`extra${k}`, M.extra + 0.2 * k, () => { card(what, { i }); if (!k) sound(what); }));
+  once('means', M.means, () => { card('means'); sound('chord'); all((c) => { c.r.temp.anim = 'prizehold'; }); });
+  if (s.t >= M.close) { card('close'); finish(); }
+}

@@ -35,8 +35,9 @@ export function pickLeads(landed, { desk = false } = {}) {
 //   camera       whether the camera is free to move in now
 //   films        whether it ever moves in: the player can turn that off, and then there is nothing to wait for
 //   firstSenior  this landing made the company's first senior
-export function sceneSize(e, { sinceStaged = Infinity, speed = 1, camera = true, films = true, firstSenior = false }) {
-  if (mustSee(e)) return camera ? 'full' : films ? 'wait' : 'medium';
+//   must         a big training: worth waiting for, as a breakthrough is
+export function sceneSize(e, { sinceStaged = Infinity, speed = 1, camera = true, films = true, firstSenior = false, must = false }) {
+  if (must || mustSee(e)) return camera ? 'full' : films ? 'wait' : 'medium';
   if (!camera || speed >= 4) return 'medium';
   return e.first || firstSenior || sinceStaged >= FULL_GAP_S ? 'full' : 'medium';
 }
@@ -63,3 +64,19 @@ export function sceneBeats({ rows, long = true, extra = false, others = false })
 
 // A medium one: everything moves at once.
 export const MEDIUM = { open: 0, stats: 0.7, extra: 1.3, others: 1.45, means: 1.6, close: 3 };
+
+// Several back from a big training at once, `n` of them: a held breath, then everybody has a turn to
+// hold up what they brought back, and the caps go up together at the end. extras: how many of them have
+// a breakthrough or an idea to tell, which come after everybody's numbers.
+const GROUP = { card: 0.9, hush: 1.35, first: 2.3, step: 1.3, crowd: 1.15, extra: 1.3, line: 1.6 };
+export function groupBeats(n, extras = 0) {
+  const { card, hush, first, line } = GROUP, step = n > 3 ? GROUP.crowd : GROUP.step;
+  const turns = Array.from({ length: n }, (_, i) => first + step * i), after = first + step * n - 0.1;
+  const means = after + GROUP.extra * extras;
+  return { card, hush, turns, extras: Array.from({ length: extras }, (_, i) => after + GROUP.extra * i), means, close: means + line, end: means + line + 0.7 };
+}
+// The same from above, with the clock running.
+export const GROUP_MEDIUM = { open: 0, stats: 0.8, extra: 1.7, means: 2.3, close: 4 };
+
+// The order a group stands in, left to right, which is the order of their turns: the biggest news last.
+export const inOrder = (landed) => [...landed].sort((a, b) => rank(a) - rank(b));

@@ -928,6 +928,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
           if (s.training && s.mood === 'away') training.leaving(r, was, () => { if (r.goal === g) walkTo(r, g, false, was); });
           else walkTo(r, g, false, was);
         } else if (!g.hidden && r.hidden) {
+          if (training.comesIn(r, state.week, backFrom)) continue;
           const d = cur.zones.door;
           r.pos.set(d.x, 0, d.z);
           r.hidden = false;

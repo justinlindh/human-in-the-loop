@@ -23,6 +23,8 @@ export const GROUPS = {
   celebrations: ['moment:growth', 'moment:company_party', 'moment:deal', 'moment:ambition_step','moment:click', 'moment:ai_interview', 'moment:game', 'moment:farewell', 'moment:fired'],
   respond: ['moment:respond:rack', 'moment:respond:desk', 'moment:respond:stuck', 'moment:respond:through', 'moment:respond:caught'],
   training: ['moment:training:'],
+  big_training: ['moment:big_training:'],
+  'big_training-hq': ['hq:moment:big_training:'],
   launch: ['moment:launch:'],
   fridge: ['moment:fridge:'],
   million: ['moment:million:'],
