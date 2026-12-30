@@ -31,6 +31,14 @@ it('gives each person a column, and lights them one at a time', () => {
   expect(lit()).toEqual([true, true, true]);
 });
 
+it("takes the width of the scene's row of people when the scene gives one", () => {
+  const { all } = open([person('a'), person('b')], { width: 697 });
+  expect(all('.trc-card')[0].classList.contains('trg-sized')).toBe(true);
+  expect(all('.trc-card')[0].style.getPropertyValue('--row')).toBe('697px');
+  document.body.replaceChildren();
+  expect(open([person('a'), person('b')]).all('.trg-sized')).toHaveLength(0);
+});
+
 it('lights everybody at once, and reveals a breakthrough in its own column', () => {
   const { send, all, lit } = open([person('a'), person('b', { breakthrough: { skill: 'polish', gain: 4 } })]);
   send({ phase: 'person', size: 'medium', all: true });

@@ -35,5 +35,10 @@ export function buildGroup(d, nameOf) {
   const card = h('div.trc-card', { role: 'status', 'aria-live': 'polite', dataset: { occludes: '' } },
     h('div.trc-head', null, h('b', { text: headNote({ ...d.people[0], program: d.group }) })),
     h('div.trc-body', null, h('div.trg-cols', { style: `--cols: ${cols.length}` }, ...cols.map((c) => c.el)), means));
+  // The scene says how wide its row of people is on screen, so each stands above their own column.
+  if (d.width > 0) {
+    card.classList.add('trg-sized');
+    card.style.setProperty('--row', `${d.width}px`);
+  }
   return { card, cols, means };
 }
