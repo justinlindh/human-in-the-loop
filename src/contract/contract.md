@@ -608,11 +608,43 @@ conferenceReason(state, staffId) -> string | null
 - **Learning at work has no event.** `skillTrained` is not sent for it. The person's page reads `p.learned.year`: "Better at Polish this year: +2". Setting the level the company already has changes nothing and doesn't start the wait.
 - **Learning at work also gives XP,** `xpAYear` over a year of work at that level. A level-up it leads to happens as usual, with its own `levelUp` event.
 - **What learning costs is in every estimate.** Work done, project weeks and staffing needs all count it, so no screen shows a date that leaves it out.
-- **UI never hides a cost.** The price, the weeks away and every line of `worse` stand above the button and change as people are picked. A person who can't go is shown with the reason, not left out.
+- **UI never hides a cost.** The price, the weeks away and every line of `worse` stand above the button and change as people are picked. Two exceptions: a line whose two numbers read the same once rounded for display is left out, and when that leaves none, the screen says that it hardly slows anything down. And where fewer than two rows of the list would fit above them, the lines may fold: the heaviest stays, and the button that opens the rest says how many costs are behind it. A person who can't go is shown with the reason, not left out.
 - **Nothing asks or reminds.** No ask, mission, advisor or Yak prompt tells the player to start a big training. When learning opens, the usual "New" note says so once.
 - **The conference** gives Meaning only: no skill, XP or brand. Whoever is at one has `p.training` set with the program 'conference', and comes back with `conferenceBack`, not `trainingLanded`. `restOptions` offers it as kind 'conference' in the place of 'course', to somebody `conferenceReason` allows.
 - `growth` records a big training as a 'trained' entry with the trainingId as `program`.
 - **Older saves:** the new fields load as no offers, learning 'none' and null weeks, and the first offers are drawn in the first week. Somebody already in a workshop, course or conference finishes it under the rules above, with a `trainingLanded` whose `group` is null. While `conferenceWeek` is null, `trainedWeek` counts for the conference's wait. It never blocks a big training.
+
+### Falling products (#3457)
+
+A product carries the "Falling" mark only when it matters and is losing customers fast. The mark says why, and a good update turns the product around. The rules, tables and wording are the designer's, on #3457, and every number is in `B.falling`. The whole feature sits behind `B.falling.enabled`. While that is false, none of the fields below are set, no event below is sent, both exports return null, and a seeded game matches one without the feature. It isn't made to run together with `B.pace.enabled`.
+
+```js
+product.falling = null | { since /*week*/, reason /*a productCauses key*/ }
+product.recent = [customers]   // the last 5 weeks, oldest first; [] for a boxed product
+project.fix = null | { reason, stat /*'features' | 'polish' | 'reliability' | 'novelty', or null*/, effort, skill }   // updates only; effort and skill are running sums for the crew's average
+state.flags.fadeFrom           // the week the switch came on in an older save; absent otherwise
+
+{ type: 'productFalling', productId, reason }    // once, when the mark comes on
+{ type: 'productTurned', productId, version }    // the mark goes off within 13 weeks after an update
+
+// pure exports from src/sim/index.js; they work while paused and draw no game randomness
+fallingInfo(state, productId) -> null | { since, loss /*share of customers lost in 4 weeks; for a boxed product, the drop in sales*/,
+  share /*of product income*/, reason, detail, cost, stat, fix, updating /*bool*/ }   // null without the mark; detail, cost and fix as in productCauses
+updatePreview(state, productId, staffIds) -> { reason, stat, fit /*0 to 1*/, outlook /*'little' | 'some' | 'good'*/,
+  soon /*weeks until an update counts in full, or 0*/, weeks /*until it ships, or null when nobody is picked*/, worse }   // worse as in bigTrainingPreview
+```
+
+- **The mark is state, not a guess from this week's figures.** It comes on and goes off at different limits, so it doesn't flicker. Every screen reads `product.falling` or `fallingInfo`, and none works it out from customers itself.
+- **`reason` can change from week to week** while the mark is up, without a new event. Starting an update copies the reason of that week into `project.fix`, and the update is judged by that one.
+- **It stays up while an update is being built,** with `updating` true, so the row can say that the next version is on its way.
+- **Some reasons no update helps with** (upkeep, bugs, support, migration, trust, compliance). Then `stat` is null and `fix` is the fix `productCauses` offers.
+- **Who builds an update decides how much it brings.** The crew's skill in `stat`, weighted by the work each of them put in, sets the freshness the product gets back. An update soon after the last release brings only part of it, and `soon` says for how long.
+- **`updatePreview` works for every product,** with or without the mark, and with nobody picked. It never promises a number of customers; `outlook` is the only forecast.
+- **UI never hides a cost.** `outlook` and every line of `worse` stand above the button and change as people are picked, with the same two exceptions as for big trainings.
+- **Products without an update for two years lose extra customers,** marked or not. That is part of the cause `age`, whose `detail` names the years.
+- **A small product that is dying gets no mark.** Its page shows the loss.
+- **`productTurned` is a good moment, and rare.** It is sent at most once for each update.
+- **Older saves:** `falling` loads as null and `recent` as empty, so the mark needs a few weeks of figures first. `fadeFrom` keeps old products from collapsing on the day the switch comes on. An update already under way takes the reason of that week, and only the work from then on counts for its crew.
 
 ## Advisors (#808)
 
