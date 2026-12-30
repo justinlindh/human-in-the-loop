@@ -19,6 +19,7 @@ import { takeFunding } from './funding.js';
 import { tasteFor } from './radio.js';
 import { holdClock } from './clock.js';
 import { addTrainingFields, bigTrainingOn } from './learning.js';
+import { addLeadFields, leadsOn } from './squads.js';
 import { foundingPacks } from '../data/packs.js';
 
 export const FUNCTIONS = ['engineering', 'support', 'sales', 'marketing', 'qa', 'ops'];
@@ -43,6 +44,7 @@ export function createGame({ seed = 1, companyName = 'Loopworks', logoColor = '#
   // Tastes are set here rather than on the first tick, so a week-0 save reloads equal to the game it saved.
   if (B.boombox.enabled) for (const p of state.staff) p.taste ??= tasteFor(state, p.id);
   if (bigTrainingOn()) addTrainingFields(state);
+  if (leadsOn()) addLeadFields(state);
   // A company taken over has been running for years, so its clock never waits.
   if (clock === 'firstProduct' && startMode !== 'takeover') holdClock(state);
   return state;

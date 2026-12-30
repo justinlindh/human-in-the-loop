@@ -1,7 +1,7 @@
 // Squads: named groups the player posts to work as a unit. Membership lives only on the squad; posting a
 // squad dispatches each member's ordinary assignment, so every other system sees people, not squads.
 import { B } from './balance.js';
-import { newId } from './util.js';
+import { clamp, newId } from './util.js';
 import { upkeepOf } from './pace.js';
 import { registerAction, registerSystem } from './registry.js';
 import { isUnlocked } from './unlocks.js';
@@ -31,10 +31,77 @@ function checkMembers(state, memberIds) {
   return null;
 }
 
+// What the other systems need of a lead who hands out work (squad-leads.js), all behind B.squadLeads.enabled.
+export const leadsOn = () => B.squadLeads.enabled;
+export const leadGood = (p) => clamp((p.level - B.squadLeads.level[0]) / (B.squadLeads.level[1] - B.squadLeads.level[0]), 0, 1);
+export const ownShare = (squad) => Math.max(0, 1 - B.squadLeads.workPerMember * (squad.memberIds.length - 1));
+const ledSquad = (state, staffId) => { const sq = leadsOn() ? squadOf(state, staffId) : null; return sq?.leadId ? sq : null; };
+
+export const placedField = () => (leadsOn() ? { placedBy: null } : {});
+export function addLeadFields(state) {
+  for (const p of state.staff) p.placedBy ??= null;
+  for (const sq of state.squads) { sq.waiting ??= []; sq.moves ??= []; }
+}
+
+// What a lead remembers about a squad from week to week: { leadId, plans, drySince }.
+export const leadMemory = (state, squad) => ((state.flags.squadLeads ??= {})[squad.id] ??= { leadId: squad.leadId, plans: {}, drySince: null });
+
+// The share of their own work somebody still does beside leading, 1 for everybody else.
+export function leadShare(state, p) {
+  const sq = ledSquad(state, p.id);
+  return sq?.leadId === p.id ? ownShare(sq) : 1;
+}
+
+// The Energy somebody at work loses a week because squad mates wait for the lead.
+export function carryStrain(state, p) {
+  const sq = ledSquad(state, p.id);
+  return sq ? Math.min(B.squadLeads.carryMost, B.squadLeads.carry * (sq.waiting ?? []).filter((w) => w.staffId !== p.id).length) : 0;
+}
+
+// Leaves a squad without a lead, because the lead left it.
+export function dropLead(squad) {
+  squad.leadId = null;
+  if (leadsOn()) squad.waiting = [];
+}
+
+// Somebody whose project is over waits for the lead. Returns false when no lead looks after them.
+export function backToLead(state, p) {
+  if (!ledSquad(state, p.id)) return false;
+  p.assignment = { type: 'idle', targetId: null };
+  p.placedBy = null;
+  return true;
+}
+
+// Notes that the player gave somebody the job they have now.
+export function placedByPlayer(state, p) {
+  if (leadsOn()) p.placedBy = ledSquad(state, p.id) && p.assignment.type !== 'idle' && p.assignment.type !== 'sabbatical' ? 'player' : null;
+}
+
+function forgetPlacing(state, staffIds) {
+  if (leadsOn()) for (const p of state.staff) if (staffIds.includes(p.id)) p.placedBy = null;
+}
+
+// With a lead, a squad's posting is what most of its members do. On a tie it stays as it is.
+export function settlePosting(state, squad) {
+  const count = new Map();
+  for (const id of squad.memberIds) {
+    const a = findStaff(state, id)?.assignment;
+    if (!a || a.type === 'idle' || !POSTINGS.has(a.type)) continue;
+    const key = `${a.type}:${a.targetId ?? ''}`;
+    count.set(key, { n: (count.get(key)?.n ?? 0) + 1, posting: { type: a.type, targetId: a.targetId ?? null } });
+  }
+  const most = Math.max(0, ...[...count.values()].map((x) => x.n));
+  const now = `${squad.posting.type}:${squad.posting.targetId ?? ''}`;
+  if (most ? count.get(now)?.n === most : squad.posting.type === 'idle') return;
+  squad.posting = most ? [...count.values()].find((x) => x.n === most).posting : { type: 'idle', targetId: null };
+  squad.postedWeek = state.week;
+}
+
 // Makes memberIds the squad's members: anyone joining leaves their old squad, and any squad that gains or
 // loses someone loses half its cohesion.
 function setMembers(state, squad, memberIds) {
   const before = new Set(squad.memberIds);
+  forgetPlacing(state, [...memberIds.filter((id) => !before.has(id)), ...squad.memberIds.filter((id) => !memberIds.includes(id))]);
   for (const other of state.squads) {
     if (other === squad) continue;
     const kept = other.memberIds.filter((id) => !memberIds.includes(id));
@@ -42,14 +109,16 @@ function setMembers(state, squad, memberIds) {
       other.memberIds = kept;
       other.crewIds = other.crewIds.filter((id) => kept.includes(id));
       other.cohesion /= 2;
-      if (other.leadId && !kept.includes(other.leadId)) other.leadId = null;
+      if (other.leadId && !kept.includes(other.leadId)) dropLead(other);
+      if (leadsOn()) other.waiting = (other.waiting ?? []).filter((w) => kept.includes(w.staffId));
     }
   }
   const changed = memberIds.length !== before.size || memberIds.some((id) => !before.has(id));
   squad.memberIds = [...memberIds];
   squad.crewIds = squad.crewIds.filter((id) => memberIds.includes(id));
   if (changed) squad.cohesion /= 2;
-  if (squad.leadId && !memberIds.includes(squad.leadId)) squad.leadId = null;
+  if (squad.leadId && !memberIds.includes(squad.leadId)) dropLead(squad);
+  if (leadsOn()) squad.waiting = (squad.waiting ?? []).filter((w) => memberIds.includes(w.staffId));
 }
 
 // Why a member can't take a posting, or null. Maintenance is engineering work; the rest follow assign's rules.
@@ -67,7 +136,7 @@ registerAction('createSquad', (ctx, { name, memberIds }) => {
   const bad = checkMembers(state, memberIds);
   if (bad) return { ok: false, reason: bad };
   const squad = { id: newId(state, 'q'), name: n, memberIds: [], leadId: null, posting: { type: 'idle', targetId: null },
-    afterLaunch: 'upkeep', benchUntil: null, cohesion: 0, formedWeek: state.week, postedWeek: state.week, crewIds: [] };
+    afterLaunch: 'upkeep', benchUntil: null, cohesion: 0, formedWeek: state.week, postedWeek: state.week, crewIds: [], ...(leadsOn() ? { waiting: [], moves: [] } : {}) };
   state.squads.push(squad);
   setMembers(state, squad, memberIds);
   return { ok: true, squadId: squad.id };
@@ -84,7 +153,10 @@ registerAction('renameSquad', (ctx, { squadId, name }) => {
 
 registerAction('disbandSquad', (ctx, { squadId }) => {
   const { state } = ctx;
-  if (!findSquad(state, squadId)) return { ok: false, reason: 'No such squad' };
+  const squad = findSquad(state, squadId);
+  if (!squad) return { ok: false, reason: 'No such squad' };
+  forgetPlacing(state, squad.memberIds);
+  if (state.flags.squadLeads) delete state.flags.squadLeads[squadId];
   state.squads = state.squads.filter((sq) => sq.id !== squadId);
   return { ok: true };
 });
@@ -103,6 +175,12 @@ registerAction('setSquadLead', (ctx, { squadId, staffId }) => {
   const squad = findSquad(ctx.state, squadId);
   if (!squad) return { ok: false, reason: 'No such squad' };
   if (staffId !== null && !squad.memberIds.includes(staffId)) return { ok: false, reason: 'Not in this squad' };
+  if (leadsOn() && squad.leadId !== staffId) {
+    // A new lead starts afresh: nobody's wait goes on, and nobody is benched or left on an upkeep crew.
+    Object.assign(leadMemory(ctx.state, squad), { leadId: staffId, plans: {}, drySince: null });
+    squad.waiting = [];
+    if (staffId !== null) Object.assign(squad, { benchUntil: null, crewIds: [] });
+  }
   squad.leadId = staffId;
   return { ok: true };
 });
@@ -142,6 +220,7 @@ registerAction('postSquad', (ctx, { squadId, posting, exclude = [] }) => {
   if (!squad.memberIds.length) return { ok: false, reason: 'The squad is empty' };
   const { placed, skipped } = postSquad(state, squad, posting, exclude);
   if (!placed.length) return { ok: false, reason: skipped[0].reason, placed, skipped };
+  for (const id of placed) placedByPlayer(state, findStaff(state, id));
   squad.posting = { type: posting.type, targetId: posting.type === 'project' ? posting.targetId : null };
   squad.postedWeek = state.week;
   squad.benchUntil = null;
@@ -168,7 +247,9 @@ export function squadOutputBonus(state, person) {
 // product already has its upkeep. With afterLaunch 'maintenance' everyone keeps their default work.
 export function squadsAfterProject(ctx, project, team, product, { cancelled = false } = {}) {
   const { state } = ctx;
+  if (leadsOn()) for (const p of team) backToLead(state, p);
   for (const sq of state.squads ?? []) {
+    if (leadsOn() && sq.leadId) { settlePosting(state, sq); continue; }
     if (sq.posting.type !== 'project' || sq.posting.targetId !== project.id) continue;
     const mine = team.filter((p) => sq.memberIds.includes(p.id));
     if (sq.afterLaunch === 'maintenance' && !cancelled) {

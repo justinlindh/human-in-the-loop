@@ -34,6 +34,7 @@ export { choiceEffects } from './choice-effects.js';
 export { costlyChoices } from './sizes.js';
 export { customerChange, productCauses } from './causes.js';
 export { fallingInfo, updatePreview } from './falling.js';
+export { leadInfo, leadPreview } from './squad-leads.js';
 export { suggestUpdateCrew } from './update-crew.js';
 export { runwayAfterHire } from './hire-runway.js';
 export { jobSuggestions } from './jobs.js';

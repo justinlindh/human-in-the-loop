@@ -7,6 +7,7 @@ import { endMentorshipsOf, personKnowHow, staffMods } from './staff.js';
 import { bumpDebt } from './debt.js';
 import { responding } from './responders.js';
 import { coolerShare } from './cooler.js';
+import { dropLead } from './squads.js';
 
 // Called whenever someone leaves (fired, resigned, event). The person must already be removed from staff.
 export function onDeparture(state, person) {
@@ -19,7 +20,8 @@ export function onDeparture(state, person) {
   for (const sq of state.squads ?? []) {
     sq.memberIds = sq.memberIds.filter((id) => id !== person.id);
     sq.crewIds = (sq.crewIds ?? []).filter((id) => id !== person.id);
-    if (sq.leadId === person.id) sq.leadId = null;
+    if (sq.leadId === person.id) dropLead(sq);
+    if (sq.waiting) sq.waiting = sq.waiting.filter((w) => w.staffId !== person.id);
   }
   for (const [name, id] of Object.entries(state.flags.owners ?? {})) if (id === person.id) state.flags[`${name}Gone`] = true;
   if (alumni.length > B.alumniKept) alumni.splice(0, alumni.length - B.alumniKept);

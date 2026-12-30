@@ -49,6 +49,7 @@ import './posts.js';
 import './advisors.js';
 import './needs-left.js';
 import './squads.js';
+import './squad-leads.js';
 import './noc.js';
 import './robot.js';
 import './packs.js';

@@ -13,6 +13,7 @@ import { currentEra, eraAtLeast, eraLines } from './eras.js';
 import { isPeriod } from '../data/period-content.js';
 import { ADVICE_LINES } from '../data/advisors.js';
 import { ROLE_JOBS, ROLE_JOBS_FALLBACK } from '../data/roles.js';
+import { leadsOn } from './squads.js';
 
 // Policies an advisor mentions once they've sat unlocked and unused for a while; after a window it lets them go.
 const WORTH_A_LOOK = ['sabbatical', 'apprenticeship', 'craft_fridays', 'blameless', 'no_crunch'];
@@ -116,7 +117,7 @@ function observe(state) {
 
 // Squads with members that have sat on an idle posting (not a post-launch bench) for squadIdleWeeks or more.
 const idleSquads = (state) => (state.squads ?? []).filter((sq) => sq.memberIds.length && sq.posting.type === 'idle'
-  && sq.benchUntil === null && state.week - sq.postedWeek >= B.squadIdleWeeks);
+  && sq.benchUntil === null && state.week - sq.postedWeek >= B.squadIdleWeeks && !(leadsOn() && sq.leadId));
 
 // Whether the staff screen offers someone a job.
 export const offered = (p, type) => ['project', 'idle'].includes(type) || (ROLE_JOBS[p.role] ?? ROLE_JOBS_FALLBACK).includes(type);

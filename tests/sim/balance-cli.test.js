@@ -43,7 +43,7 @@ describe('balance.js --play', () => {
     const both = run('--play', 'updates=never', '--training', 'little');
     expect([both.status, both.stdout.split('\n')[0]]).toEqual([0, expect.stringMatching(/training little, updates never$/)]);
     expect(run('--play', 'updates=wrong')).toMatchObject({ status: 2, stderr: expect.stringContaining('wants usual, well, badly, never, always') });
-    expect(run('--play', 'colour=blue')).toMatchObject({ status: 2, stderr: expect.stringContaining('knows training, updates, got colour') });
+    expect(run('--play', 'colour=blue')).toMatchObject({ status: 2, stderr: expect.stringContaining('knows training, updates, leads, got colour') });
     expect(run('--training', 'wrong')).toMatchObject({ status: 2, stderr: expect.stringContaining('wants none, little, lot') });
   }, 120000);
 });
