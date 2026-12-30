@@ -1,8 +1,7 @@
 // Headless balance harness: node scripts/balance.js --seeds 100 [--bots balanced,sensible] [--jobs 4] [--set path=value]
 // crises = unrecoverable outages plus bridge loans taken. Prints an era-by-era table after the main one.
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
-import { runBot, BOTS } from '../src/sim/bots.js';
-import { TRAINING_STYLES } from '../src/sim/bots-training.js';
+import * as bot from '../src/sim/bots.js';
 import { B } from '../src/sim/balance.js';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -14,6 +13,9 @@ import { ERA_STARTS } from '../src/data/era-modes.js';
 import { EARLY_ORDER } from '../src/data/early-eras.js';
 import { ERA_IDS } from '../src/data/eras.js';
 import { guardCrash } from './studio/crash-retry.mjs';
+
+// On GitHub this file also plays older trees, whose bots can't be told how to play a part of the game.
+const { runBot, BOTS, PLAY = {} } = bot;
 
 // Bots run in parallel worker threads by default, a few at a time so a run stays polite on a shared machine.
 const DEFAULT_JOBS = 3;
@@ -33,10 +35,10 @@ function applySets(sets) {
 }
 
 // One bot over the seeds; only what the tables and the JSON need, so it can cross a thread.
-function runSeeds(name, seeds, startEra, startMode, training) {
+function runSeeds(name, seeds, startEra, startMode, play) {
   const out = [];
   for (const seed of seeds) {
-    const r = runBot(name, seed, undefined, { founding: { startEra, startMode }, options: { training } });
+    const r = runBot(name, seed, undefined, { founding: { startEra, startMode }, options: play });
     const mult = r.state.founding?.eraScoreMult ?? 1;
     out.push({
       exited: r.exited, won: r.won, reason: r.reason, weeks: r.weeks, score: r.score, raw: r.score / (mult || 1),
@@ -53,7 +55,7 @@ function runSeeds(name, seeds, startEra, startMode, training) {
 
 if (!isMainThread) {
   applySets(workerData.sets);
-  parentPort.postMessage(runSeeds(workerData.name, workerData.seeds, workerData.startEra, workerData.startMode, workerData.training));
+  parentPort.postMessage(runSeeds(workerData.name, workerData.seeds, workerData.startEra, workerData.startMode, workerData.play));
 } else {
   await guardCrash('balance');
   await main();
@@ -127,8 +129,9 @@ async function main() {
   const bots = arg('bots', Object.keys(BOTS).join(',')).split(',');
   const startEra = arg('start-era', 'classic');
   const startMode = arg('start-mode', 'garage');
-  // How much every bot trains its people.
-  const training = arg('training', 'none');
+  // What every bot is told about a part of its play; --training is short for --play training=.
+  const training = arg('training', null);
+  const told = [...(training === null ? [] : [['training', training]]), ...args.flatMap((a, i) => (a === '--play' ? [(args[i + 1] ?? '').split('=')] : []))];
   const json = arg('json', null);
   const baseline = arg('baseline', null);
   const jobs = Number(arg('jobs', DEFAULT_JOBS));
@@ -144,7 +147,11 @@ async function main() {
   if (!['garage', 'takeover'].includes(startMode)) fail('unknown starting mode');
   if (startMode === 'takeover' && !Object.hasOwn(B.takeover.scoreMult, startEra)) fail('takeover requires ChatGBT or Agents');
   if (bots.some((bot) => !Object.hasOwn(BOTS, bot))) fail('unknown bot');
-  if (!Object.hasOwn(TRAINING_STYLES, training)) fail(`--training wants ${Object.keys(TRAINING_STYLES).join(', ')}`);
+  for (const [part, choice] of told) {
+    if (!Object.hasOwn(PLAY, part)) fail(`--play knows ${Object.keys(PLAY).join(', ')}, got ${part}`);
+    if (!PLAY[part].includes(choice)) fail(`--play ${part}= wants ${PLAY[part].join(', ')}`);
+  }
+  const play = Object.fromEntries(told);
   try { applySets(sets); } catch (e) { fail(e.message); }
   let base;
   if (baseline === 'main') {
@@ -180,14 +187,14 @@ async function main() {
     // After mainBaseline(), whose own run takes its places while this one holds none.
     const places = await takePlaces(Math.min(jobs, bots.length));
     if (jobs === 1) {
-      for (const name of bots) all[name] = runSeeds(name, seedsOf(name), startEra, startMode, training);
+      for (const name of bots) all[name] = runSeeds(name, seedsOf(name), startEra, startMode, play);
     } else {
       const queue = [...bots];
       const worker = async () => {
         while (queue.length) {
           const name = queue.shift();
           all[name] = await new Promise((resolve, reject) => {
-            const w = new Worker(new URL(import.meta.url), { workerData: { name, seeds: seedsOf(name), startEra, startMode, training, sets } });
+            const w = new Worker(new URL(import.meta.url), { workerData: { name, seeds: seedsOf(name), startEra, startMode, play, sets } });
             w.once('message', resolve);
             w.once('error', reject);
             w.once('exit', (code) => { if (code) reject(new Error(`worker ${name} exited with ${code}`)); });
@@ -233,7 +240,7 @@ async function main() {
       crises: median(results.map((r) => r.crises)),
     });
   }
-  console.log(`seeds per bot: ${seeds}, start: ${startEra}/${startMode}, through the career checkpoint${training === 'none' ? '' : `, training ${training}`}${sets.length ? `, set ${sets.map(([p, v]) => `${p}=${v}`).join(' ')}` : ''}`);
+  console.log(`seeds per bot: ${seeds}, start: ${startEra}/${startMode}, through the career checkpoint${Object.entries(play).map(([part, choice]) => (choice === PLAY[part][0] ? '' : `, ${part} ${choice}`)).join('')}${sets.length ? `, set ${sets.map(([p, v]) => `${p}=${v}`).join(' ')}` : ''}`);
   console.table(rows);
   const pooled = bots.flatMap((name) => all[name]);
   const mean = (xs) => xs.reduce((a, x) => a + x, 0) / xs.length;
@@ -253,7 +260,7 @@ async function main() {
     }
   }
   console.table(eraRows);
-  if (json) writeFileSync(json, JSON.stringify({ startEra, startMode, training, seeds, bots, runs }, null, 2));
+  if (json) writeFileSync(json, JSON.stringify({ startEra, startMode, play, seeds, bots, runs }, null, 2));
   if (base) {
     const paired = compare(base.runs, runs);
     if (paired.onlyA.length || paired.onlyB.length) fail('baseline and run seed sets differ');

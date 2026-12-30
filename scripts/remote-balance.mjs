@@ -96,9 +96,9 @@ function tree(spec, side) {
   return dir;
 }
 
-// --set and --training try something on the branch's side only: main plays without them.
+// --set, --play and --training try something on the branch's side only: main plays without them.
 const balanceArgs = (o, side) => ['--seeds', String(o.seeds), '--bots', o.bots.join(','), '--start-era', o.startEra ?? 'classic', '--start-mode', o.startMode,
-  ...(side === 'a' ? [] : [...(o.training ? ['--training', o.training] : []), ...o.sets.flatMap((s) => ['--set', s])])];
+  ...(side === 'a' ? [] : [...(o.training ? ['--training', o.training] : []), ...(o.plays ?? []).flatMap((s) => ['--play', s]), ...o.sets.flatMap((s) => ['--set', s])])];
 const pairArgs = (o) => ['--seeds', String(o.seeds), '--bots', o.bots.join(','), ...(o.startEra ? ['--start-era', o.startEra] : []), ...(o.fields ? ['--fields', o.fields] : [])];
 
 function ci(step, index) {
@@ -114,9 +114,11 @@ function ci(step, index) {
   };
   for (const s of sides) if (!/^[0-9a-f]{40}$/.test(spec[s]) || !playable(spec[s])) fail(`side ${s} (${spec[s]}) is not a commit on a branch of this repository`);
   if (step === 'plan') {
-    // A balance.js without the option would ignore it and play no training at all.
-    if (spec.options?.training && !readFileSync(join(HARNESS, 'scripts/balance.js'), 'utf8').includes("arg('training'")) {
-      fail('--training: the runner\'s scripts/balance.js has no such option; start the run with --workflow-ref <a branch that has it>');
+    // A balance.js without the option would ignore it and play the bots as they are.
+    for (const [name, wanted, code] of [['training', spec.options?.training, "arg('training'"], ['play', spec.options?.plays?.length, "'--play'"]]) {
+      if (wanted && !readFileSync(join(HARNESS, 'scripts/balance.js'), 'utf8').includes(code)) {
+        fail(`--${name}: the runner's scripts/balance.js has no such option; start the run with --workflow-ref <a branch that has it>`);
+      }
     }
     appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${JSON.stringify(Array.from({ length: spec.shards }, (_, i) => i))}\n`);
     return;
@@ -201,12 +203,12 @@ function parse(argv) {
   }
   if (kind !== 'balance' && kind !== 'pair') fail(`the first argument is balance, pair, exec or tests\n${USAGE}`);
   const common = ['seeds', 'bots', 'start-era', 'json', 'jobs', 'shards', 'min-shards', 'fetch', 'workflow-ref', 'wip'];
-  return parseOptions(kind, argv, [...common, ...(kind === 'balance' ? ['start-mode', 'set', 'training', 'baseline', 'ref'] : ['a', 'b', 'fields', 'screen', 'expect', 'timeout'])]);
+  return parseOptions(kind, argv, [...common, ...(kind === 'balance' ? ['start-mode', 'set', 'play', 'training', 'baseline', 'ref'] : ['a', 'b', 'fields', 'screen', 'expect', 'timeout'])]);
 }
 
 function parseOptions(kind, argv, names) {
   const known = new Set(names);
-  const got = { kind, sets: [] };
+  const got = { kind, sets: [], plays: [] };
   for (let i = 1; i < argv.length; i++) {
     const name = /^--([a-z-]+)$/.exec(argv[i])?.[1];
     if (name === 'start') { got.start = true; continue; }
@@ -214,7 +216,7 @@ function parseOptions(kind, argv, names) {
     if (name === 'front' || name === 'wip') { got[name] = true; continue; }
     const value = argv[++i];
     if (value === undefined || value.startsWith('--')) fail(`--${name} needs a value`);
-    if (name === 'set') got.sets.push(value); else got[name] = value;
+    if (name === 'set') got.sets.push(value); else if (name === 'play') got.plays.push(value); else got[name] = value;
   }
   return got;
 }
@@ -308,7 +310,7 @@ async function build(got) {
   if (got.fields) { try { parseFields(got.fields); } catch (e) { fail(`--fields: ${e.message}`); } }
   if (got.screen) console.log('remote-balance: --screen is a local shortcut; the whole run is played');
   try { git(['fetch', '-q', 'origin']); } catch { fail('cannot fetch origin'); }
-  const spec = { kind: got.kind, options: { seeds, bots, sets: got.sets, startMode: got['start-mode'] ?? 'garage', startEra: got['start-era'] ?? null, training: got.training ?? null, fields: got.fields ?? null } };
+  const spec = { kind: got.kind, options: { seeds, bots, sets: got.sets, plays: got.plays, startMode: got['start-mode'] ?? 'garage', startEra: got['start-era'] ?? null, training: got.training ?? null, fields: got.fields ?? null } };
   if (got.kind === 'pair') {
     spec.a = commit(got.a ?? 'origin/main', '--a', got.wip);
     spec.b = commit(got.b ?? 'HEAD', '--b', got.wip);

@@ -36,6 +36,18 @@ describe('balance.js --set', () => {
   }, 120000);
 });
 
+describe('balance.js --play', () => {
+  const run = (...args) => spawnSync(process.execPath, ['scripts/balance.js', '--bots', 'automateAll', '--seeds', '1', '--jobs', '1', ...args], { cwd: ROOT, encoding: 'utf8', timeout: 120000 });
+
+  it('tells every bot how to play several parts, and refuses a part or a choice it does not know', () => {
+    const both = run('--play', 'updates=never', '--training', 'little');
+    expect([both.status, both.stdout.split('\n')[0]]).toEqual([0, expect.stringMatching(/training little, updates never$/)]);
+    expect(run('--play', 'updates=wrong')).toMatchObject({ status: 2, stderr: expect.stringContaining('wants usual, well, badly, never, always') });
+    expect(run('--play', 'colour=blue')).toMatchObject({ status: 2, stderr: expect.stringContaining('knows training, updates, got colour') });
+    expect(run('--training', 'wrong')).toMatchObject({ status: 2, stderr: expect.stringContaining('wants none, little, lot') });
+  }, 120000);
+});
+
 describe('balance.js in the game pool', () => {
   // The pool stands aside under vitest unless told otherwise, and these tests may themselves hold a place.
   const run = (dir, extra, ...args) => {

@@ -10,6 +10,7 @@ import { offered } from './advisors.js';
 import { responding } from './responders.js';
 import { audienceFit } from './audience.js';
 import { paceOn } from './pace.js';
+import { fadeSteps, weeksOld } from './fade.js';
 import { CATEGORIES } from '../data/categories.js';
 import { MODELS } from '../data/models.js';
 import { AUDIENCE_DATA } from '../data/audiences.js';
@@ -27,7 +28,7 @@ function yearRevenue(state, p, force, rivals) {
   let installed = p.boxed.installed;
   let sold = 0;
   for (let i = 0; i < B.causes.costWeeks; i++) {
-    const buys = boxDemand(state, { boxed: { installed } }, target, join);
+    const buys = boxDemand(state, { ...p, boxed: { installed } }, target, join);
     sold += buys;
     installed = (installed + buys) * (1 - 1 / B.preinternet.upgradeWeeks);
   }
@@ -40,7 +41,7 @@ function steadyRevenue(state, p, force, rivals) {
   const join = Math.min(1, joinRate(state, p, force));
   if (p.boxed) {
     // Installed copies settle where new buyers replace the copies that age out.
-    const buys = boxDemand(state, { boxed: { installed: 0 } }, 1, join);
+    const buys = boxDemand(state, { ...p, boxed: { installed: 0 } }, 1, join);
     const ages = 1 / B.preinternet.upgradeWeeks;
     return target * buys / (buys + ages) * ages * B.preinternet.price;
   }
@@ -140,8 +141,10 @@ function measured(state, product, revenue = steadyRevenue, minShare = B.causes.m
   const pace = paceOn();
   const market = pace ? null : update;
   const released = Math.max(p.novelty, p.releaseFreshness ?? 0);
-  if (released - p.novelty >= (pace ? B.pace.renewal.offerLost : B.causes.staleLoss)) {
-    add('age', 'It feels old', 'An update makes it feel newer', update, better({ novelty: pace ? released : Math.min(released, p.novelty + B.updateFreshness) }));
+  const fades = fadeSteps(state, p) > 0;
+  if (fades || released - p.novelty >= (pace ? B.pace.renewal.offerLost : B.causes.staleLoss)) {
+    add('age', 'It feels old', fades ? `No update for ${Math.floor(weeksOld(state, p) / 52)} years` : 'An update makes it feel newer', update,
+      better({ novelty: pace ? released : Math.min(released, p.novelty + B.updateFreshness), renewed: true }));
   }
   const { clones } = state.market.categories[p.category];
   add('copies', 'Copycats', `${clones} ${clones === 1 ? 'copycat' : 'copycats'} in its market`, market, against({ clones: 0 }));
@@ -213,6 +216,16 @@ function ranked(state, p) {
   return other ? [...shown.slice(0, -1), other] : shown;
 }
 
+// The biggest of the causes shown that something can be done about, an update under way included, or else the biggest.
+// An outage and an empty shelf don't count. Null when there is none. state is the company as today() has it.
+export function topCause(state, p) {
+  const causes = ranked(state, p).filter((c) => !c.urgent);
+  return causes.find((c) => c.fix || c.byUpdate) ?? causes[0] ?? null;
+}
+
+// The biggest cause an update puts right, shown or not, or null.
+export const updateCause = (state, p) => settled(measured(state, p), p.causeOrder ?? []).find((c) => c.byUpdate) ?? null;
+
 // The job that works on each cause a person can fix, and what makes someone good at it: the skill it uses, or for
 // support the hours they would put in.
 export const CAUSE_JOBS = { upkeep: 'maintenance', support: 'support' };
@@ -268,13 +281,16 @@ function shownCost(p, weekly, kind) {
 // cause is B.causes.moveUp times the one above it, so a bigger one below shows the amount of the one above. A boxed
 // product's causes are ranked by what they cost once its sales settle, and show what they cost over the next
 // B.causes.costWeeks. One that costs nothing in that time shows no amount and holds none below it down.
-export function productCauses(state, productId) {
+export const productCauses = (state, productId) => causeList(state, productId).map(({ byUpdate, ...c }) => c);
+
+// The same, with whether an update puts each cause right (byUpdate).
+export function causeList(state, productId) {
   const p = findProduct(state, productId);
   if (!p || p.killed) return [];
   const now = today(state);
   const year = p.boxed ? new Map(measured(now, p, yearRevenue, 0).map((c) => [c.key, c.worth])) : null;
   let above = Infinity;
-  return ranked(now, p).map(({ worth, byUpdate, ...c }) => {
+  return ranked(now, p).map(({ worth, ...c }) => {
     const costs = c.urgent || !year ? worth : year.get(c.key) ?? 0;
     if (!c.urgent && costs > 0) above = Math.min(above, costs);
     const cost = c.urgent ? shownCost(p, costs, 'missed') : shownCost(p, costs > 0 ? above : 0, 'upTo');

@@ -32,6 +32,8 @@ import { scoreParts, newReason, updateReason } from './score-reason.js';
 import { audienceCampaign, isAudience, releaseToAudience } from './audience.js';
 import { paceOn } from './pace.js';
 import { relaunchFor } from './products.js';
+import { fallingFields, fallingOn, fixField } from './fade.js';
+import { countCrew, newFix, noteUpdate, updateResult } from './falling.js';
 import { addExtraWork, countWork, holdRenewal, inExtraWeeks, renewedScore } from './renewal.js';
 
 const STAT_LABEL = { features: 'Features', polish: 'Polish', reliability: 'Reliability', novelty: 'New ideas' };
@@ -82,6 +84,9 @@ export const BALANCED =['features', 'polish', 'reliability'];
 
 // The product score is the outlets' mean at the precision the game shows.
 const meanScore = (reviews) => round(sum(reviews, (r) => r.score) / reviews.length, 1);
+
+// The lowest target that gives a product this score or more, since the outlets score in half points.
+const atLeast = (score) => Math.min(10, Math.ceil(score * 2 * PRESS.length - 1e-9) / (2 * PRESS.length));
 
 // One review per outlet around a target score, each with a different quote that fits a first launch or an
 // update. The product's score is then the mean of these, so what the popup shows always adds up.
@@ -146,7 +151,7 @@ function baseProject(state, fields) {
     id: newId(state, 'j'), kind: fields.kind, name: fields.name, category: fields.category ?? null, angle: fields.angle ?? null,
     model: fields.model ?? null, size: fields.size ?? 'small', researchId: fields.researchId ?? null, pointsNeeded: fields.pointsNeeded, progress: 0,
     stats: zeroPoints(), productId: fields.productId ?? null, startedWeek: state.week, bankedHype: 0, agentEffort: 0, userTest: null,
-    audience: fields.audience ?? null, audienceCost: fields.audience ? audienceCampaign(state, fields.audience).cost : null,
+    audience: fields.audience ?? null, audienceCost: fields.audience ? audienceCampaign(state, fields.audience).cost : null, ...fixField(),
   };
 }
 
@@ -201,6 +206,7 @@ registerAction('startProject', (ctx, a) => {
       category: pr.category, angle: pr.angle, model: state.flags[`migrateTo_${pr.id}`] ?? pr.model, size: pr.size, productId: pr.id,
       pointsNeeded: B.migrationPoints * (1 + B.pointsGrowthPerYear * yearIndex),
     });
+    if (a.kind === 'update' && fallingOn()) project.fix = newFix(state, pr);
   } else if (a.kind === 'refactor' || a.kind === 'craft') {
     if (state.projects.some((j) => j.kind === a.kind)) return { ok: false, reason: 'Already in progress' };
     if (!freeBuilders(state)) return { ok: false, reason: 'Nobody is free to build it' };
@@ -253,7 +259,7 @@ function launchNew(ctx, j, team) {
     health: baseHealth, baseHealth, uptime: 1, launchedWeek: state.week,
     copyAtWeek: state.week + int(state.rng, B.copyDelayWeeks[0], B.copyDelayWeeks[1]),
     copied: false, wrapperHit: false, ownerId: null, migrationDueWeek: null, killed: false, causeOrder: [],
-    userTest: j.userTest ? { ...j.userTest } : null, audience: j.audience ?? null, audienceFit: null,
+    userTest: j.userTest ? { ...j.userTest } : null, audience: j.audience ?? null, audienceFit: null, ...fallingFields(),
   };
   product.scoreParts = scoreParts(state, j, team, review);
   product.scoreReason = newReason(product.score, product.scoreParts);
@@ -306,17 +312,20 @@ function complete(ctx, j) {
     const prevScore = pr.score;
     const work = scoreParts(state, j, team, review);
     const renewed = paceOn() ? renewedScore(j, pr, work, review.base) : null;
-    const target = renewed ? renewed.target : clamp(pr.score + review.base - (pr.reviewBase ?? pr.score), 1, 10);
+    const { gain, keepsScore } = updateResult(state, pr, j);
+    const moved = renewed ? renewed.target : clamp(pr.score + review.base - (pr.reviewBase ?? pr.score), 1, 10);
+    const target = keepsScore ? Math.max(moved, atLeast(pr.score)) : moved;
     pr.reviewBase = review.base;
     // Seeded from things fixed to the product (its launch week, version and place in the product list), never its
     // id, so ids handed out elsewhere cannot change the scores an update gets.
     const shown = createRng(state.seed * 7577 + state.week * 131 + (pr.launchedWeek ?? 0) * 97 + pr.version * 13 + state.products.indexOf(pr) * 7919);
     const reviews = pressReviews(state, target, { update: true, centered: true, rng: shown, remember: true });
-    Object.assign(pr, { score: meanScore(reviews), reviews, version: pr.version + 1, novelty: Math.min(10, Math.max(pr.novelty + B.updateFreshness, renewed ? pr.releaseFreshness ?? 0 : 0)), wrapperHit: false });
+    Object.assign(pr, { score: meanScore(reviews), reviews, version: pr.version + 1, novelty: Math.min(10, Math.max(pr.novelty + gain, renewed ? pr.releaseFreshness ?? 0 : 0)), wrapperHit: false });
     pr.releaseFreshness = pr.novelty;
     if (renewed) pr.relaunch = relaunchFor(state, pr);
     pr.ownerId = ownerFrom(team) ?? pr.ownerId;
     noteRelease(state, pr);
+    noteUpdate(state, pr);
     const made = renewed?.parts ?? work;
     Object.assign(pr, { scoreReason: updateReason(pr.score, prevScore, made, pr.scoreParts ?? null, pr.version), scoreParts: made });
     const prevAudienceFit = pr.audienceFit ?? null;
@@ -385,6 +394,7 @@ export function projectsSystem(ctx) {
       const bonus = reviews && st === 'reliability' ? 1 + B.reviewsReliabilityBonus : 1;
       j.stats[st] += gained[st] * speed * f * bonus;
     }
+    countCrew(ctx, j, speed * f);
     if (inExtraWeeks(state, j)) addExtraWork(j, gained);
     if (f > 0 || (step > 0 && inExtraWeeks(state, j))) countWork(j);
     j.progress = Math.min(j.pointsNeeded, j.progress + step * f);
