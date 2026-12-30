@@ -5,6 +5,7 @@
 import { traitInfo } from './content.js';
 import { PATHS } from '../data/paths.js';
 import { TRAINING } from '../data/training.js';
+import { BIG_TRAININGS } from '../data/big-trainings.js';
 import { STAT } from './stats.js';
 
 const KEEP = 12; // timeline entries per person
@@ -86,8 +87,27 @@ function trainedText(d) {
   const gains = (d.stats ?? []).filter((s) => s.key !== 'knowledge').map((s) => [label(s.key), Math.round(s.to) - Math.round(s.from)]).filter(([, n]) => n > 0);
   const text = gains.map(([k, n]) => `${k} +${n}`).join(', ');
   // Nobody leaves the office for a workshop.
-  const what = prog ? `${d.program === 'workshop' ? 'Finished' : 'Back from'} a ${prog.toLowerCase()}` : 'Finished training';
+  const big = BIG_TRAININGS[d.program]?.name;
+  const what = big ? `Back from the ${big.toLowerCase()}` : prog ? `${d.program === 'workshop' ? 'Finished' : 'Back from'} a ${prog.toLowerCase()}` : 'Finished training';
   return `${what}${text ? `: ${text}` : ''}`;
+}
+
+const listed = (all) => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`);
+
+// The one message for a group back from a big training, from its trainingLanded events. `nameOf` gives a name.
+export function groupToast(landed, nameOf) {
+  const first = (e) => nameOf(e.staffId).split(' ')[0];
+  const gains = landed.map((e) => {
+    const rose = (e.stats ?? []).map((s) => [s.key, Math.round(s.to) - Math.round(s.from)]).filter(([, n]) => n > 0)
+      .map(([k, n]) => `${k === 'meaning' ? 'Meaning' : skillName(k)} +${n}`);
+    return `${first(e)} ${rose.join(', ') || 'no change'}`;
+  });
+  const promoted = landed.filter((e) => e.promoted).map((e) => `${first(e)} is now ${e.promoted === 'mid' ? 'Mid-level' : 'Senior'}.`);
+  const broke = landed.filter((e) => e.breakthrough).map(first);
+  const program = BIG_TRAININGS[landed[0].program]?.name.toLowerCase() ?? 'training';
+  return [`${listed(landed.map(first))} ${landed.length > 1 ? 'are' : 'is'} back from the ${program}: ${gains.join('; ')}.`,
+    ...promoted, broke.length ? `${listed(broke)} had a breakthrough.` : null,
+    landed.some((e) => e.idea) ? 'They brought back a product idea.' : null].filter(Boolean).join(' ');
 }
 
 // One saved history entry (p.growth) as a timeline line.
