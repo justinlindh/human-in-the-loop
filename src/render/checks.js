@@ -3819,12 +3819,23 @@ export async function runGroupChecks(R, S, { dt = 1 / 30 } = {}) {
           if (body > out.prizeIn) { out.prizeIn = body; out.prizeBody = `${id}'s in ${o}, ${R.walkOf(id).anim} ${run?.phase} ${run?.t}`; }
         }
       }
+      // While the numbers count, every face is free for the close camera: both eyes and the mouth, clear of
+      // everything anybody holds and of everybody else.
+      const turns = run?.beats?.turns ?? run?.beats?.stats;
+      if (run?.size === 'full' && run.phase === 'scene' && run.t > turns[0] && run.t < run.beats.close) for (const id of ids) {
+        const p = R.probe(id), eyes = new THREE.Vector3(...p.eyes), side = new THREE.Vector3(p.forward[2], 0, -p.forward[0]).normalize(), from = R.swoop.camera.getWorldPosition(new THREE.Vector3());
+        const before = ids.flatMap((o) => (o === id ? meshes(charOf(R.scene, o).getObjectByName('prize') ?? new THREE.Group()) : meshes(charOf(R.scene, o))));
+        for (const [w, h] of [[-0.1, 0], [0.1, 0], [0, -0.13]]) {
+          const way = eyes.clone().addScaledVector(side, w).add(new THREE.Vector3(0, h, 0)).sub(from), ray = new THREE.Raycaster(from, way.clone().normalize(), 0, way.length() - 0.05);
+          out.faces = (out.faces ?? 0) + 1;
+          if (ray.intersectObjects(before, false).length) { out.hid = (out.hid ?? 0) + 1; out.hidWho ??= `${id}'s ${h ? 'mouth' : 'eye'} at ${run.t} s`; }
+        }
+      }
       if (run?.size === 'full' && run.phase === 'scene' && run.t > 1.2 && run.t < run.beats.means) for (const id of run.cast) {
         const film = R.probe(id).film;
         // One person throws the cap at the last number, out of the top of the picture.
         if (film && run.t < (run.beats.stats?.at(-1) ?? Infinity) && film.framed < (out.framed ?? 1)) { out.framed = film.framed; out.cutOff = `${id} at ${run.t} s`; }
-        // While somebody holds theirs up, it may be in front of whoever is next to them.
-        if (film && run.t < (run.beats.turns ?? run.beats.stats)[0] && film.visible < out.seen) { out.seen = film.visible; out.hiddenBy = `${id} behind ${film.occluder}`; }
+        if (film && film.visible < out.seen) { out.seen = film.visible; out.hiddenBy = `${id} behind ${film.occluder}`; }
       }
     };
     const nearSeat = (id) => { const e = R.office.placed.get(R.perks.peek(id)?.seat), at = R.walkOf(id)?.at; return !!e?.desk && Math.hypot(e.desk.seat.x - at.x, e.desk.seat.z - at.z) < 1; };
@@ -3840,10 +3851,10 @@ export async function runGroupChecks(R, S, { dt = 1 / 30 } = {}) {
     results.push({
       name: `moment:big_training:${trainingId}-${n}${full ? '' : '-above'}`,
       pass: ids.length === n && left && out.waved.size === n && played && [...out.sizes].join() === (full ? 'full' : 'medium') && out.held > 0
-        && (n === 1 || out.near >= 0.45) && out.inside < 0.01 && out.prizeHead === 0 && out.prizeIn < 0.02 && out.seen >= 0.75 && (out.framed ?? 1) >= 0.85,
+        && (n === 1 || out.near >= 0.45) && out.inside < 0.01 && out.prizeHead === 0 && out.prizeIn < 0.02 && (!full || (out.faces > 0 && !out.hid)) && out.seen >= 0.6 &&(out.framed ?? 1) >= 0.85,
       people: ids.length, left, waved: out.waved.size, sizes: [...out.sizes], asked: R.training.asked, held: out.held,
       nearest: Number.isFinite(out.near) ? +out.near.toFixed(2) : null, nearestAt: out.nearAt, insidePct: pc(out.inside), who: out.who,
-      prizeInHeadPct: pc(out.prizeHead), prizeInBodyPct: pc(out.prizeIn), prizeWho: out.prizeWho, prizeBody: out.prizeBody ?? null, seen: out.seen, hiddenBy: out.hiddenBy ?? null, framed: out.framed ?? null, cutOff: out.cutOff ?? null,
+      prizeInHeadPct: pc(out.prizeHead), prizeInBodyPct: pc(out.prizeIn), prizeWho: out.prizeWho, prizeBody: out.prizeBody ?? null, faceHiddenPct: pc((out.hid ?? 0) / Math.max(1, out.faces ?? 0)), faceHidden: out.hidWho ?? null, seen: out.seen, hiddenBy: out.hiddenBy ?? null, framed: out.framed ?? null, cutOff: out.cutOff ?? null,
     });
     for (let q = 0; q < 65 / dt; q++) frame();
     R.rotateView(1);

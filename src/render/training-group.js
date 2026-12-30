@@ -1,9 +1,9 @@
 // Several people off to a big training together, and back from it together (#3423): where they stand, and
 // the scene of their return. training.js owns the people, their bags and the cards, and calls this.
 //
-// They stand close, as for a group photo, those in the middle a little further back. Coming home they
-// each take something out of their bag (training-prizes.js) and hold it up in turn while their numbers
-// count, and at the end every cap goes up at once.
+// They stand in a row as for a group photo, every other one a little further back. Coming home they each
+// take something out of their bag (training-prizes.js) and show it in turn while their numbers count, and
+// at the end every cap goes up at once.
 
 import { GROUP_MEDIUM } from './training-beats.js';
 
@@ -13,7 +13,8 @@ const SEAT_M = 1.1;                         // from the middle of a desk's chair
 const BAG = { across: 0.33,ahead: 0.06, room: 0.12 };   // where their bag stands beside them, as in training.js
 // Metres to the lens, before and after the pause; how high it is, and what it looks at. The people are in
 // the upper part of the picture: the card is under them.
-export const FILM = { from: 3.75, to: 3.4, y: 1.12, look: 0.48, aside: 0.1, fov: 38 };   // aside: metres to the right, where they hold things up
+// narrow: how close it ends in a window taller than it is wide, where the card is as wide as the picture.
+export const FILM = { from: 3.9, to: 3.6, narrow: 3.05, y: 1.12, look: 0.44, fov: 38 };
 const WAY_IN = [1.5, 5, 14];                // metres back along the camera's way in that are checked
 const LINE_M = 0.5;                         // others keep this far from the lines the camera looks along
 const APART_M = 0.6;                        // and from everyone in the group
@@ -22,15 +23,12 @@ const TURNS = [0, 0.4, -0.4, 0.8, -0.8];    // radians the group may face away f
 const OVER_M = 20;                          // how far toward the overhead camera the view has to be free
 const TRIES = 60;                           // places the camera is tried at before a worse way in will do
 const TURN_S = 0.9, STEP_S = 0.16;          // how long somebody has the floor, and how long the hop forward takes first
-const AHEAD_M = 0.5, HEAD_M = 0.22;       // how far that goes, and what a head needs there, or bent over a bag
+const AHEAD_M = 0.35, HEAD_M = 0.22;      // how far that goes, and what a head needs there, or bent over a bag
 
-// Metres to the right (of the picture) and forward, left to right.
-const FORMATION = {
-  1: [[[0, 0]]],
-  2: [[[-0.42, 0], [0.42, 0]]],
-  3: [[[-0.7, 0], [0, -0.12], [0.7, 0]]],
-  4: [[[-1.02, 0], [-0.34, -0.12], [0.34, -0.12], [1.02, 0]]],
-};
+// For the close camera a group of any size is as wide as the card under it, whose columns share it evenly, so
+// everybody is right above their own numbers. Seen from above they stand as close as four do.
+const ROW_M = 2.4, BACK_M = 0.2;            // that width, and how far back every other one stands
+const formation = (n, film) => Array.from({ length: n }, (_, i) => [(i - (n - 1) / 2) * (ROW_M / (film ? n : 4)), i % 2 ? -BACK_M : 0]);   // metres to the right (of the picture) and forward
 
 // How far a point is from the stretch of floor between two others.
 export function offLine(o, a, b) {
@@ -45,7 +43,8 @@ export function offLine(o, a, b) {
 export function lineUp({ n, office, yaw, near, others = [], sees = null, film = false }) {
   const { L } = office.current, nav = office.nav(), found = [];
   const seats = [...(office.placed?.values() ?? [])].map((e) => e.desk?.seat).filter(Boolean);
-  for (const turn of film ? TURNS : [0]) for (const shape of FORMATION[n]) {
+  const shape = formation(n, film);
+  for (const turn of film ? TURNS : [0]) {
     const a = yaw + turn, d = [sin(a), cos(a)], rt = [cos(a), -sin(a)];
     const at = (q, right, fwd) => ({ x: q.x + rt[0] * right + d[0] * fwd, z: q.z + rt[1] * right + d[1] * fwd });
     for (let x = -L.W / 2 + 0.6; x <= L.W / 2 - 0.6; x += 0.4) for (let z = -L.D / 2 + 0.6; z <= L.D / 2 - 0.6; z += 0.4) {
@@ -91,16 +90,15 @@ export function leftToRight(people, { rt }) {
   return [...people].sort((a, b) => across(a) - across(b));
 }
 
-// The camera for a group's return, and back overhead. narrow: a window taller than it is wide, which only just
-// has room for four.
-export function groupKeys({ x, z, d, rt }, b, narrow = false) {
-  const { y, fov } = FILM, aside = narrow ? 0.13 : FILM.aside, from = FILM.from, to = narrow ? from - 0.05 : FILM.to, mx = x + rt[0] * aside, mz = z + rt[1] * aside;
-  const at = (k, h) => [mx + d[0] * k, h, mz + d[1] * k], look = [mx, FILM.look, mz];
+// The camera for a group's return, and back overhead. narrow: a window taller than it is wide.
+export function groupKeys({ x, z, d }, b, narrow = false) {
+  const { y, fov } = FILM, to = narrow ? FILM.narrow : FILM.to, from = to + FILM.from - FILM.to;
+  const at = (k, h) => [x + d[0] * k, h, z + d[1] * k], look = [x, FILM.look, z];
   return [
     { t: 0, overhead: true },
     { t: 1.1, pos: at(from, y), look, fov },
     { t: b.hush + 0.02, pos: at(from - 0.03, y), look, fov },
-    { t: b.turns[0], pos: at(Math.min(from - 0.04, to + 0.1), y - 0.05), look, fov },
+    { t: b.turns[0], pos: at(to + 0.04, y - 0.05), look, fov },
     { t: b.close, pos: at(to, y - 0.05), look, fov },
     { t: b.end, overhead: true },
   ];
@@ -126,8 +124,7 @@ export function filmGroup(s, { card, sound, once, beat, unpack, toss, confetti, 
   const { beats: b, people, cast } = s, n = people.length;
   const all = (fn) => { for (const c of cast) fn(c); };
   const face = (name, hold = 9) => all(({ r }) => r.char.express(name, { hold }));
-  // Somebody hops forward and then holds theirs up, and takes it down again before they step back: it never
-  // passes through whoever is next to them.
+  // Somebody hops forward and holds theirs out, and takes it down again before they step back.
   const turn = (key, i, at, seconds) => {
     const c = cast.find((x) => x.i === i);
     if (!c) return;

@@ -84,11 +84,12 @@ const MEET_S = 12;                          // a group waits this long for every
 const JOIN_S = 1.5;                         // somebody a little later than the others still gets a place among them
 const FILE_S = 0.6;                         // between two people going out, or coming in, at the door
 const HOLD_S = 3;
+const STEP_IN_M = 0.6;                      // the last bit of the way to a place in a row is straight into it
 const MATE_M = 0.62, ROUND_M = 0.48;        // and they keep this far apart on the way to it, and from whoever is there already
 const INSIDE_M = 3;                         // a group lines up about this far in from the door; one that is leaving, halfway from there to its desks
 const DOOR_S = 14;                          // people back from a big training wait outside this long for the camera to be free
 const BREAK_S = 10;                        // after this long the scene calls people away from an ordinary break
-const PRIZE = { ahead: 0.08, front: 0.1, swing: 0.16, under: 0.03, out: 0.05, over: 0.02, grow: 0.25, ease: 12, big: 1.08 };   // how what they brought back sits in front of them, and on the palm of a raised hand
+const PRIZE = { ahead: 0.08, under: 0.03, lower: 0.13, grow: 0.25, ease: 12, big: 1.15 };   // how far in front of the hands what they brought back is, how far below them it starts, held low and held out, and how much bigger it looks then
 const isBig = (program) => Object.hasOwn(BIG_TRAININGS, program ?? '');
 
 export function createTraining({ recs, office, walkTo, parent, spotlights = null, momentCam = null, getYaw, aspect = () => 16 / 9, spotNear = () => null, standNear = () => null, burst = () => {}, sinceStaged = () => Infinity, speaking = () => false, busy = () => false, leftOn = () => null }) {
@@ -206,17 +207,14 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     // Small until they are upright again: bent over the bag, their head is right above it.
     if (p.r.char.anim !== 'reachbag') p.out = Math.min(1, p.out + dt / PRIZE.grow);
   }
-  // Wherever their arms are this frame it stands upright, facing the way they do: on both hands, or on the
-  // palm of the raised one, a little further out than that so it stays clear of the cap.
+  // Wherever their arms are this frame it stands upright, facing the way they do, in the middle between the
+  // hands, or where the other one would be while it throws the cap. Held out it is taken lower down its sides,
+  // so it stays under their chin.
   function placePrize({ r, prize: o, up = 0, out = 1 }) {
     if (!o?.parent) return;
-    const [left, right] = r.char.probe().hands, yaw = r.char.root.rotation.y, d = [sin(yaw), cos(yaw)], rt = [cos(yaw), -sin(yaw)];
-    // In the middle, between the hands, or where the other one would be while it throws the cap. On its way
-    // up it swings out in front and to the side first, clear of their face.
+    const [, right] = r.char.probe().hands, yaw = r.char.root.rotation.y, d = [sin(yaw), cos(yaw)], rt = [cos(yaw), -sin(yaw)];
     const body = r.char.root.position, side = (right.x - body.x) * rt[0] + (right.z - body.z) * rt[1];
-    const across = (1 - (1 - up) ** 2) * (side + PRIZE.out) - side, ahead = PRIZE.ahead + (PRIZE.front - PRIZE.ahead) * up + PRIZE.swing * sin(Math.PI * up);
-    const low = Math.min(left.y, right.y) - PRIZE.under, y = low + (right.y + PRIZE.over - low) * up * up;
-    right.set(right.x + rt[0] * across + d[0] * ahead, y, right.z + rt[1] * across + d[1] * ahead);
+    right.set(right.x - rt[0] * side + d[0] * PRIZE.ahead, right.y - PRIZE.under - (PRIZE.lower - PRIZE.under) * up, right.z - rt[1] * side + d[1] * PRIZE.ahead);
     inHand.compose(right, turned.setFromEuler(tilt.set(0, yaw, 0)), scaled.setScalar(Math.max(0.01, out * (1 + (PRIZE.big - 1) * up))));
     o.parent.updateWorldMatrix(true, false);
     inHand.premultiply(undo.copy(o.parent.matrixWorld).invert()).decompose(o.position, o.quaternion, o.scale);
@@ -354,7 +352,10 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     if (!arriving.size || (doorT -= dt) > 0) return;
     // The camera is on something else for a moment: they aren't back until it can see them come in.
     if (waiting.some((w) => w.group && w.t < DOOR_S && sizeOf(w) === 'wait' && about(w).some((id) => arriving.has(id)))) return;
-    const { door } = office.current.zones, goal = (r) => (r.temp?.moment === 'training' ? r.temp.goal : r.goal);
+    const { door } = office.current.zones;
+    // Whoever came in before them is still in the doorway.
+    if ([...props.values()].some(({ r, big }) => big && !r.hidden && hypot(r.pos.x - door.x, r.pos.z - door.z) < MATE_M)) return;
+    const goal = (r) => (r.temp?.moment === 'training' ? r.temp.goal : r.goal);
     const [r] = [...arriving.values()].sort((a, b) => hypot(goal(b).x - door.x, goal(b).z - door.z) - hypot(goal(a).x - door.x, goal(a).z - door.z));
     arriving.delete(r.id);
     doorT = FILE_S;
@@ -472,6 +473,13 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     if (held == null) holding.set(r.id, 0);
     return (held ?? 0) < HOLD_S;
   }
+  // The point they step into the row from, straight in front of their place or behind it, on the side they come
+  // from; null when they are as good as there.
+  function beforePlace(r, nav) {
+    const { x, z, yaw } = r.temp.goal, d = [sin(yaw), cos(yaw)], side = (r.pos.x - x) * d[0] + (r.pos.z - z) * d[1] < 0 ? -1 : 1;
+    if (hypot(r.pos.x - x, r.pos.z - z) < STEP_IN_M * 1.3) return null;
+    return [side, -side].map((k) => ({ x: x + d[0] * k * STEP_IN_M, z: z + d[1] * k * STEP_IN_M })).find((q) => !nav.isBlocked(q.x, q.z, 0.2)) ?? null;
+  }
   // Their way, clear of the places of the others, and of whoever lets them go ahead. `round` remembers who
   // has theirs, and for how many who wait.
   function goRound(people, round) {
@@ -481,8 +489,10 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
       if (r.hidden || !r.path.length || holding.has(r.id) || round.get(r.id) === waiting.length || nav.isBlocked(r.pos.x, r.pos.z)) continue;
       round.set(r.id, waiting.length);
       const places = people.filter((o) => o !== r && o.temp?.moment === 'training').map((o) => o.temp.goal), end = r.path.at(-1);
-      const way = nav.path(r.pos, end, 0.35, { soft: true, avoid: [...places.map((q) => ({ x: q.x, z: q.z, r: ROUND_M })), ...waiting.map((o) => ({ x: o.pos.x, z: o.pos.z, r: ROUND_M }))].filter((q) => hypot(q.x - end.x, q.z - end.z) > q.r) });
-      if (way?.length >= 2) r.path = [...way.slice(1, -1), end];
+      const avoid = [...places.map((q) => ({ x: q.x, z: q.z, r: ROUND_M })), ...waiting.map((o) => ({ x: o.pos.x, z: o.pos.z, r: ROUND_M }))];
+      const gate = r.temp?.moment === 'training' ? beforePlace(r, nav) : null, to = gate ?? end;
+      const way = nav.path(r.pos, to, 0.35, { soft: true, avoid: avoid.filter((q) => hypot(q.x - to.x, q.z - to.z) > q.r) });
+      if (way?.length >= 2) r.path = gate ? [...way.slice(1), end] : [...way.slice(1, -1), end];
     }
   }
   // Someone about to walk into the picture, or in front of a goodbye, waits outside it. Someone already

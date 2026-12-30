@@ -1503,10 +1503,10 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         tgt.armLX = tgt.armRX = -0.75;
         tgt.armLZ = 0.16; tgt.armRZ = -0.16;
         break;
-      // Something brought home (training-prizes.js), held in both hands in front of the chest; and as high
-      // as one arm goes, out beside the head, the other arm out and a hop in the knees.
+      // Something brought home (training-prizes.js), held low in both hands; and held out in front of the
+      // chest for everyone to see, with a hop. It stays under the chin, and nobody's face is behind it.
       case 'prizehold':
-        tgt.armLX = tgt.armRX = -1.05;
+        tgt.armLX = tgt.armRX = -0.85;
         tgt.armLZ = 0.22; tgt.armRZ = -0.22;
         tgt.headX = -0.05;
         tgt.headZ = s(t * 1.7 + phase) * 0.05;
@@ -1514,18 +1514,17 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         break;
       case 'prizeup': {
         const hop = Math.max(0, s(animT * 9)) * Math.max(0, 1 - animT / 1.1);
-        tgt.armRX = HOIST[0]; tgt.armRZ = HOIST[1];
-        tgt.armLX = -0.4; tgt.armLZ = -0.75;
-        tgt.headX = -0.12; tgt.headZ = 0.1;
+        tgt.armLX = tgt.armRX = -1.4;
+        tgt.armLZ = 0.16; tgt.armRZ = -0.16;
+        tgt.headX = -0.16; tgt.headZ = s(animT * 4.5) * 0.08;
         tgt.bodyY = hop * 0.1;
         tgt.squash = 1 + hop * 0.05;
         break;
       }
-      // Everybody cheering at once: it stays in front of them, so nobody's face is behind it, and the other
-      // arm throws the cap.
+      // Everybody cheering at once: it stays in front of them, and the other arm throws the cap.
       case 'prizecheer': {
         const j = Math.max(0, s(t * 7));
-        tgt.armRX = -1.05; tgt.armRZ = -0.22;
+        tgt.armRX = -0.85; tgt.armRZ = -0.22;
         tgt.armLZ = -2.6 + s(t * 14) * 0.15;
         tgt.bodyY = j * 0.14;
         tgt.squash = j > 0.02 ? 1 + j * 0.05 : 0.93;

@@ -14,10 +14,20 @@ describe('where a group stands', () => {
     for (const n of [1, 2, 3, 4]) {
       const q = lineUp({ n, office: room(), yaw: YAW, near: NEAR });
       expect(q.slots).toHaveLength(n);
-      for (const d of gaps(q.slots)) expect(d).toBeGreaterThan(0.65);
+      for (const d of gaps(q.slots)) expect(d).toBeGreaterThan(0.6);
       const across = q.slots.map((s) => s.x * Math.cos(YAW) - s.z * Math.sin(YAW));
       expect(across).toEqual([...across].sort((a, b) => a - b));
     }
+  });
+
+  it('shares the same width between two, three or four for the close camera, as the columns of the card do', () => {
+    const widths = [2, 3, 4].map((n) => {
+      const across = lineUp({ n, office: room(), yaw: YAW, near: NEAR, film: true }).slots.map((s) => s.x * Math.cos(YAW) - s.z * Math.sin(YAW));
+      const steps = across.slice(1).map((v, i) => v - across[i]);
+      for (const v of steps) expect(v).toBeCloseTo(steps[0]);
+      return steps[0] * n;
+    });
+    for (const w of widths) expect(w).toBeCloseTo(widths[0]);
   });
 
   it('keeps clear of furniture and of everybody else, and says so when there is no room', () => {
