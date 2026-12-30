@@ -619,7 +619,7 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
         tips.el.style.bottom = `${root.offsetHeight - (calm.on ? Math.min(floor, menu.offsetTop - 52) : floor) + 10}px`;
       }
     }
-    const osig = [watched, running(), filming(),now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), left.signature(s), s.week, beforeFirstProduct(s), picked()?.join(), deskOffer(s), peopleOpen()].join('|');
+    const osig = [watched, running(), filming(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), left.signature(s), s.week, beforeFirstProduct(s), picked()?.join(), deskOffer(s), peopleOpen()].join('|');
     if (osig !== officeSig) {
       officeSig = osig;
       renderOffice(s);
