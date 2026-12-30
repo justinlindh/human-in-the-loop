@@ -15,7 +15,6 @@
 - **Gates run:** <!-- the gates that fit this change and their output: sweep and stage specs (render), paired balance runs (sim), a clip of the whole path (motion) -->
 - **Tool runs:** <!-- for a PR that adds or changes a tool: one run each of the documented usage, bad input, an interrupted run and an older checkout, and for a replacement tool its parity with the old one on the same cases. Write "not a tool change" otherwise. -->
 - **Numbers:** <!-- balance tables, perf (draw calls, frame times), pacing, as relevant -->
-- **Not checked, and the weakest point:** <!-- what you didn't run or look at, and where you'd look first for a mistake. "Nothing" is rarely true -->
 
 ## Changes to how the game plays
 
