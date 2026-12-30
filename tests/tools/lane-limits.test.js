@@ -1,6 +1,6 @@
 // scripts/tools/lane-limits.sh against stand-in processor topologies and a stand-in systemctl.
 import { describe, it, expect, afterAll } from 'vitest';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync,readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { makeTemp } from '../../scripts/tools/tmp.mjs';
@@ -25,12 +25,19 @@ function machine(name, cores, l3) {
 
 const bin = join(root, 'bin');
 put(join(bin, 'systemctl'), '#!/bin/sh\necho "$*" >>"$CALLS"\ncase "$*" in *"$REFUSE"*) exit 1;; esac\n');
+put(join(bin, 'taskset'), '#!/bin/sh\necho "$*" >>"$PINS"\n');
+put(join(bin, 'systemctl'), '#!/bin/sh\ncase "$*" in *" show "*) echo /a.scope; exit;; esac\necho "$*" >>"$CALLS"\ncase "$*" in *"$REFUSE"*) exit 1;; esac\n');
 chmodSync(join(bin, 'systemctl'), 0o755);
+chmodSync(join(bin, 'taskset'), 0o755);
+const cgroups = join(root, 'cgroup');
+put(join(cgroups, 'a.scope/cgroup.procs'), '');
+const lines = (file) => (existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n') : []);
 const run = (args, sys, refuse = 'nothing') => {
-  const calls = join(root, 'calls');
+  const calls = join(root, 'calls'), pins = join(root, 'pins');
   rmSync(calls, { force: true });
-  const r = spawnSync('bash', [script, ...args], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, HITL_SYSFS: sys, CALLS: calls, REFUSE: refuse } });
-  return { status: r.status, out: r.stdout.trim(), calls: existsSync(calls) ? readFileSync(calls, 'utf8').trim().split('\n') : [] };
+  rmSync(pins, { force: true });
+  const r = spawnSync('bash', [script, ...args], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, HITL_SYSFS: sys, HITL_CGROUPFS: cgroups, CALLS: calls, PINS: pins, REFUSE: refuse } });
+  return { status: r.status, out: r.stdout.trim(), calls: lines(calls), pins: lines(pins) };
 };
 
 describe('lane-limits.sh cpus', () => {
@@ -59,6 +66,22 @@ describe('lane-limits.sh apply', () => {
     const r = run(['apply', 'a.scope'], sys, 'IOWeight');
     expect(r.status).toBe(1);
     expect(r.calls).toHaveLength(3);
+  });
+
+  it('pins the unit\'s processes and their descendants, wherever those have moved', async () => {
+    // A shell and its child stand for a browser: only the shell is listed in the unit's cgroup.
+    const parent = spawn('sh', ['-c', 'sleep 30 & echo $!; wait']);
+    try {
+      const child = await new Promise((resolve) => parent.stdout.once('data', (d) => resolve(String(d).trim())));
+      writeFileSync(join(cgroups, 'a.scope/cgroup.procs'), `${parent.pid}\n`);
+      const r = run(['apply', 'a.scope'], sys);
+      expect(r.status).toBe(0);
+      expect(r.pins).toEqual([`-a -c -p 8-15,24-31 ${parent.pid}`, `-a -c -p 8-15,24-31 ${child}`]);
+    } finally {
+      process.kill(Number(spawnSync('pgrep', ['-P', String(parent.pid)], { encoding: 'utf8' }).stdout.trim()) || parent.pid);
+      parent.kill();
+      writeFileSync(join(cgroups, 'a.scope/cgroup.procs'), '');
+    }
   });
 
   it('refuses a missing unit', () => {
