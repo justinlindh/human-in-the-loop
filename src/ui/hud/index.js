@@ -311,6 +311,8 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
   // The desk the next hire would take offers it, while somebody could be taken on and nothing is being asked.
   const deskOffer = (s) => (!s.pendingDecision && !needsDesk(s) && s.candidates?.some((c) => !hireBlocker(s, c)) ? nextDesk(s) : null);
   const peopleOpen = () => ui.currentMenu?.() === 'staff';
+  // The camera is filming: a loop on the floor would lie across the picture.
+  const filming = () => !!(controls.renderer ?? controls.getRenderer?.())?.spotlight?.();
   function renderOffice(s) {
     // Nothing is asked for behind the title screen.
     if (!running()) return office.set([]);
@@ -325,6 +327,8 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     // While a new product is being put together, the loops show who it would take.
     const chosen = picked();
     if (chosen) return office.set(s.staff.filter((p) => !p.remote && chosen.includes(p.id)).map((p) => ({ id: p.id, ring: true, text: '' })));
+    // The office's own asks would lie across a film. The loops above answer what the player is looking at, so they stay.
+    if (filming()) return office.set([]);
     if (beforeFirstProduct(s)) {
       const founder = s.staff.find((p) => p.founder && !p.remote && p.mood !== 'away');
       return office.set(founder ? [{ id: founder.id, ring: true, text: 'What are we making?', onClick: () => open('build') }] : []);
@@ -615,7 +619,7 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
         tips.el.style.bottom = `${root.offsetHeight - (calm.on ? Math.min(floor, menu.offsetTop - 52) : floor) + 10}px`;
       }
     }
-    const osig = [watched, running(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), left.signature(s), s.week, beforeFirstProduct(s), picked()?.join(), deskOffer(s), peopleOpen()].join('|');
+    const osig = [watched, running(), filming(), now < partyUntil, question.open, !!previewView, idlePeople(s).map((p) => p.id).join(), left.signature(s), s.week, beforeFirstProduct(s), picked()?.join(), deskOffer(s), peopleOpen()].join('|');
     if (osig !== officeSig) {
       officeSig = osig;
       renderOffice(s);
