@@ -11,6 +11,7 @@ import { skillName, seniorityName } from './growth.js';
 import { STAT } from './stats.js';
 import { traitInfo, ANGLE, CATEGORY } from './content.js';
 import { TRAINING } from '../data/training.js';
+import { BIG_TRAININGS } from '../data/big-trainings.js';
 
 const CLOSE_MS = 200, SKIP_HOLD_MS = 1500;
 const MAX_MS = 25000;   // a scene whose close never arrives still takes its card away
@@ -22,7 +23,7 @@ const gain = (s) => Math.round(s.to) - Math.round(s.from);
 const stayed = (program) => TRAINING[program]?.awayWeeks === 0;
 
 export function headNote(e) {
-  const what = (TRAINING[e.program]?.name ?? 'training').toLowerCase();
+  const what = (TRAINING[e.program]?.name ?? BIG_TRAININGS[e.program]?.name ?? 'training').toLowerCase();
   const did = stayed(e.program) ? 'Finished' : 'Back from';
   return e.first ? `${did} the company's first ${what}` : `${did} the ${what}`;
 }

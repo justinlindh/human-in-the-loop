@@ -1,0 +1,36 @@
+/* The Training tab: the company's learning setting, then the big trainings on offer. */
+.hitl .trn { gap: 0.7em; }
+.hitl .trn h3 { margin: 0; font-size: 1.05em; }
+.hitl .trn-learn, .hitl .trn-big { display: flex; flex-direction: column; gap: 0.35em; }
+.hitl .trn-learn .btn { align-self: flex-start; }
+.hitl .trn-seg { align-self: flex-start; max-width: 100%; }
+.hitl .trn-seg .segb { font-size: 0.95em; padding: 0.4em 0.8em; }
+.hitl .trn-offers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4em; }
+.hitl .trn-offer { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 0.15em; text-align: center; }
+.hitl .trn-desc { margin: 0; }
+.hitl .trn-gain { font-weight: 700; }
+.hitl .picker.trn-people { max-height: none; overflow: visible; }
+.hitl .trn-people .pn .why { white-space: normal; }
+.hitl .trn-people .pn .small { white-space: normal; }
+.hitl .pick.trn-no { opacity: 0.6; cursor: default; }
+.hitl .pick.trn-no .check { visibility: hidden; }
+.hitl .trn-foot { display: flex; flex-direction: column; gap: 0.3em; padding: 0.4em 0; background: var(--paper); }
+.hitl .trn-sum { display: flex; flex-direction: column; gap: 0.1em; }
+.hitl .trn-send { align-self: flex-start; }
+/* With people picked, and where there's height for it, the price and the button stay in view while the list
+   scrolls. */
+@media (min-height: 700px) {
+  .hitl .trn-foot.trn-held { position: sticky; bottom: -0.8em; z-index: 2; border-top: 2px solid var(--paper-edge); box-shadow: 0 0 0 6px var(--paper); }
+}
+.hitl .trn-away { display: flex; flex-wrap: wrap; gap: 0.7em; }
+.hitl .trn-who { display: flex; flex-direction: column; align-items: center; }
+.hitl .trn-running { display: flex; flex-direction: column; gap: 0.5em; }
+@media (pointer: coarse) {
+  .hitl .trn-seg .segb { min-height: 44px; }
+}
+@media (max-width: 420px) {
+  .hitl .trn-seg { align-self: stretch; }
+  .hitl .trn-seg .segb { flex: 1; min-width: 0; padding: 0.4em 0.2em; }
+  .hitl .trn-offers { grid-template-columns: 1fr; }
+  .hitl .trn-offer { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; gap: 0.4em; text-align: left; }
+}

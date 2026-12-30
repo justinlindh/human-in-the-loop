@@ -84,6 +84,10 @@ function skill(bind, p, st, counts) {
     counts ? h('span.hud-countsline', { text: counts }) : null);
 }
 
+// What learning at work has added this game year, a line for each skill.
+export const learnedLines = (p) => Object.entries(p.learned?.year ?? {}).filter(([, n]) => n > 0)
+  .map(([k, n]) => `Better at ${STATS.find((st) => st.id === k)?.skill ?? k} this year: +${n}`);
+
 // parts: what the old card already builds, so both screens act the same way. { back, landing, path, assign,
 // acts, leave, growth, open: 'growth' | 'work' | null, toggle(which), done(), locked }.
 export function personPage(ctx, s, p, bind, parts) {
@@ -133,7 +137,8 @@ export function personPage(ctx, s, p, bind, parts) {
     h('section', null,
       h('h3', null, h('span', { text: 'Skills' }), h('span.hud-pp-aside', { text: `${p.seniority} ${roleName(p.role).toLowerCase()}, level ${p.level}` })),
       h('p.hud-pp-levelwhat', { text: 'Each level: more work done, and better at fixing outages.' }),
-      h('div.hud-pp-skills', null, ...STATS.map((st) => skill(bind, p, st, countsMostIn(s, p.assignment.type, st.id))))),
+      h('div.hud-pp-skills', null, ...STATS.map((st) => skill(bind, p, st, countsMostIn(s, p.assignment.type, st.id)))),
+      ...learnedLines(p).map((text) => h('p.hud-pp-learned', { text }))),
     h('div.hud-pp-foot', null, toggle('growth', 'Growth'), toggle('work', p.assignment?.type === 'idle' && p.mood !== 'away' ? 'Give work' : 'Other work'), see, parts.leave),
     parts.open === 'work' ? h('div.hud-pp-more', null, h('p', null, h('b', { text: `${jobTitle(p)}. Doing: ` }), doingText(s, p)), parts.assign, parts.acts) : null,
     parts.open === 'growth' ? h('div.hud-pp-more', null, ...parts.growth) : null,

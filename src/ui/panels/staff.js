@@ -16,7 +16,9 @@ import { eraAtLeast } from '../../sim/eras.js';
 import { isUnlocked } from '../../sim/unlocks.js';
 import { POLICIES } from '../../data/policies.js';
 import { trainOffer, trainReason } from '../../sim/training.js';
-import { careerPaths } from '../../sim/index.js';
+import { careerPaths, conferenceReason } from '../../sim/index.js';
+import { bigTrainingOn } from '../../sim/learning.js';
+import { trainingView, trainingShown } from './training.js';
 import { picker, personOption } from '../picker.js';
 import { createWire } from '../hud/beads.js';
 import { peopleList, groupsOf } from './peopleList.js';
@@ -121,7 +123,7 @@ export function landingOf(a) {
 }
 
 export function staffPanel(ctx, arg) {
-  let tab = ['hire', 'squads'].includes(arg?.tab) ? arg.tab : 'team';
+  let tab = ['hire', 'squads', 'training'].includes(arg?.tab) ? arg.tab : 'team';
   let detailId = arg?.staffId ?? null;
   // An advisor's landing on a person: the assignment it suggests (applied only on Confirm), a control to
   // highlight and a one-line reason. Cleared when the player confirms, dismisses or leaves the person.
@@ -129,17 +131,18 @@ export function staffPanel(ctx, arg) {
   let sinceFor = null, sinceList = [];
 
   // Squads unlocks later, so it goes last and Hire keeps its place.
-  const t = tabs([{ id: 'team', icon: 'menu.staff', label: 'Team' }, { id: 'hire', icon: 'hire', label: 'Hire' }, { id: 'squads', icon: 'team', label: 'Squads' }], tab, (id) => { tab = id; detailId = null; landing = null; comparing = false; t.set(id); render(); });
+  const t = tabs([{ id: 'team', icon: 'menu.staff', label: 'Team' }, { id: 'hire', icon: 'hire', label: 'Hire' }, { id: 'squads', icon: 'team', label: 'Squads' }, { id: 'training', icon: 'training', label: 'Training' }], tab,(id) => { tab = id; detailId = null; landing = null; comparing = false; t.set(id); render(); });
   const host = h('div');
 
   const detail = liveView(
-    (s) => { const p = s.staff.find((x) => x.id === detailId); return p ? [p.id, p.assignment.type, p.assignment.targetId, s.staff.map((x) => `${x.menteeId ?? ''}${x.mood}`).join(), p.mood, p.level, p.seniority, p.path, p.pathPending, p.legend, p.traits.join(), p.trainedWeek, landing ?`${landing.assign?.type}${landing.assign?.targetId}${landing.focus}` : '', s.projects.length, s.staff.length, s.policies?.sabbatical ? 1 : 0, s.week, Math.round(strainOf(p) / 5), more, !!s.flags?.leaveBooked?.[p.id], trainReason(s, p.id), lockLine(s, 'paths')].join('|') : 'gone'; },
+    (s) => { const p = s.staff.find((x) => x.id === detailId); return p ? [p.id, p.assignment.type, p.assignment.targetId, s.staff.map((x) => `${x.menteeId ?? ''}${x.mood}`).join(), p.mood, p.level, p.seniority, p.path, p.pathPending, p.legend, p.traits.join(), p.trainedWeek, landing ?`${landing.assign?.type}${landing.assign?.targetId}${landing.focus}` : '', s.projects.length, s.staff.length, s.policies?.sabbatical ? 1 : 0, s.week, Math.round(strainOf(p) / 5), more, !!s.flags?.leaveBooked?.[p.id], trainReason(s, p.id), bigTrainingOn() ? `${conferenceReason(s, p.id)}${meaningShown(s) && p.meaning < B.bigTraining.conference.below}${JSON.stringify(p.learned?.year)}` : '', lockLine(s, 'paths')].join('|') : 'gone'; },
     (s, bind) => renderDetail(s, bind));
   detail.el.classList.add('hud-pp');
   const hire = hireView(ctx);
   if (arg?.tab === 'hire') hire.focus(arg.job, arg.desk, arg.candidateId);
   const squads = squadsView(ctx, { openCard: (id) => { tab = 'team'; detailId = id; t.set('team'); render(); } });
-  let sqShown = null;
+  const training = trainingView(ctx);
+  let sqShown = null, trShown = null;
   // The team is a list by what people do, with everyone's figures side by side behind Compare.
   let comparing = false;
   // Which of the person page's two extra sections is open.
@@ -156,7 +159,7 @@ export function staffPanel(ctx, arg) {
     assign: (s, p) => assignSelect(ctx, s, p),
   });
   const team = () => (comparing ? compare : list);
-  const current = () => (tab === 'hire' ? hire : tab === 'squads' ? squads : detailId ? detail : team());
+  const current = () => (tab === 'hire' ? hire : tab === 'squads' ? squads : tab === 'training' ? training : detailId ? detail : team());
   // Where the team list was left, for coming back to it.
   let listAt = 0;
 
@@ -302,9 +305,22 @@ export function staffPanel(ctx, arg) {
       : !noLeave ? 'Needs the Sabbatical Program policy.' : s.officeStage < 1 ? `${POLICIES.sabbatical.lockText}.` : 'Not open yet.';
     acts.append(h('div.act', null, h('b', null, icon('sabbatical'), ' Sabbatical'), h('span.small.muted', { text: leaveText }),
       h('button.btn.small', { disabled: away || booked || noLeave, onclick: () => assign('sabbatical') }, away ? 'Away' : booked ? 'Leave booked' : 'Send')));
-    const trainWait = away ? null : trainReason(s, p.id);
-    acts.append(h('div.act', null, h('b', null, icon('training'), ' Training'), h('span.small.muted', { text: trainWait ?? 'Workshop, conference, or course. XP, skills and meaning.' }),
-      h('button.btn.small.blue', { disabled: away, onclick: () => openTraining(ctx, p.id) }, 'Pick a program')));
+    if (bigTrainingOn()) {
+      // With big trainings, the conference is the one thing left for a single person, and only for somebody low on
+      // Meaning.
+      const C = B.bigTraining.conference;
+      if (!away && meaningShown(s) && p.meaning < C.below) {
+        const why = conferenceReason(s, p.id);
+        acts.append(h('div.act.confact', null, h('b', null, icon('training'), ' Conference'),
+          h('span.small.muted', { text: `${C.weeks === 1 ? 'A week' : `${C.weeks} weeks`} away. +${C.meaning[0]} to +${C.meaning[1]} Meaning. ${fmtMoney(C.cost)}.` }),
+          why ? h('span.why.small', { text: why }) : null,
+          h('button.btn.small.blue', { disabled: !!why, onclick: () => { if (ctx.act({ type: 'conference', staffId: p.id }).ok) ctx.sfx('coin'); } }, 'Send')));
+      }
+    } else {
+      const trainWait = away ? null : trainReason(s, p.id);
+      acts.append(h('div.act', null, h('b', null, icon('training'), ' Training'), h('span.small.muted', { text: trainWait ?? 'Workshop, conference, or course. XP, skills and meaning.' }),
+        h('button.btn.small.blue', { disabled: away, onclick: () => openTraining(ctx, p.id) }, 'Pick a program')));
+    }
     const fire = p.founder
       ? h('button.btn.small.danger', { disabled: true, title: 'Founders cannot be fired' }, 'Founder')
       // No card around it says what goes, so the first press says it.
@@ -388,10 +404,14 @@ export function staffPanel(ctx, arg) {
       if (sqOn !== sqShown) { sqShown = sqOn; t.setHidden('squads', !sqOn); }
       t.setLabel('squads', `Squads (${s.squads?.length ?? 0} of ${SQUAD_MAX})`);
       if (tab === 'squads' && !sqOn) { tab = 'team'; t.set('team'); render(); }
+      const trOn = trainingShown(s);
+      if (trOn !== trShown) { trShown = trOn; t.setHidden('training', !trOn); }
+      if (tab === 'training' && !trOn) { tab = 'team'; t.set('team'); render(); }
       current().update(s);
     },
     show(a) {
       if (a?.tab === 'squads') { if (tab !== 'squads') { tab = 'squads'; detailId = null; t.set('squads'); render(); } squads.focus(a.squadId); }
+      else if (a?.tab === 'training') { tab = 'training'; detailId = null; landing = null; t.set('training'); render(); }
       else if (a?.tab === 'hire') { hire.focus(a.job, a.desk, a.candidateId); tab = 'hire'; detailId = null; landing = null; t.set('hire'); render(); }
       else if (a?.staffId) { tab = 'team'; detailId = a.staffId; landing = landingOf(a); t.set('team'); render(); showFocus(); }
       else if (a?.tab === 'team') { tab = 'team'; detailId = null; landing = null; t.set('team'); render(); }
