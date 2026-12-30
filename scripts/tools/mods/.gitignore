@@ -1,0 +1,4 @@
+# Claude Code writes these into a mod folder it loads. A tracked copy stops the checkout that loads the
+# mods from moving: its own untracked one is in the way.
+*/tsconfig.json
+*/.claude-plugin/types/
