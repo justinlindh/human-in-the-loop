@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { expect, it } from 'vitest';
+import { expect, it, onTestFinished } from 'vitest';
+import { B } from '../sim/balance.js';
 import { betterLine, createTrainingCard, meansLines } from './trainingCard.js';
 import { toastCondition } from './toasts.js';
 import { STAT } from './stats.js';
@@ -27,6 +28,10 @@ it('holds a carded person quiet for the week they landed in, and no longer', () 
 });
 
 it('drops "off to a course" once they are back', () => {
+  // A course is offered only while big trainings are switched off.
+  const was = B.bigTraining.enabled;
+  onTestFinished(() => { B.bigTraining.enabled = was; });
+  B.bigTraining.enabled = false;
   const s = createGame({ seed: 11 });
   s.cash = 1e6;
   const p = s.staff[0];
