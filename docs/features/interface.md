@@ -22,7 +22,7 @@ The screens are described first, one heading per screen or part.
 
 ## The first week
 
-- Until something is being built, the needs list holds one row, "Your first product", with "Choose one" (it can't be left, and stands in for "has nothing to do"), and a founder in the office asks "What are we making?"; both open Products. The office's work loops and their labels step aside while the camera is filming a moment.
+- Until something is being built, the needs list holds one row, "Your first product", with "Choose one" (it can't be left, and stands in for "has nothing to do"), and a founder in the office asks "What are we making?"; both open Products.
 - A new company waits in week one until its first product starts: the top bar says "Time starts with your first product" and there are no speed buttons until then (mail and settings stay), and the speed keys do nothing.
 - While an open drawer or box holds the clock, the pause key is lit and "Stopped while this is open" stands under the keys; pressing a speed closes it and runs.
 
@@ -103,6 +103,7 @@ The screens are described first, one heading per screen or part.
 
 ## Across every screen
 
+- **The floor during a film**: while the camera films a moment, the loops the office asks for itself ("What are we making?", "Give X work", the desk to hire for) step aside. The loops that show who a question touches, who is on a build or who is picked for a new product stay.
 - **One look**: the whole interface uses the design kit's type (Baloo 2 for words, Barlow Semi Condensed for figures) and colours (`docs/design/ui/`). Buttons, tabs and menu buttons are its raised pieces: yellow for the one main action, red for danger, and what is chosen sits sunk in mint with a ring; a locked choice lies flat. Panels, popups, notices and the side cards are cream pieces in a green frame (Yak's in purple), a question's title sits on a yellow plaque with yellow number keys on its choices, and an outage is framed in red. Meters are beads on a wire that slide when the value moves and knock as they arrive (see [sound](sound.md)).
 
 - **Pictures of things**: every product category, internal tool, training program and product size has its own small model, pictured in the same moulded-plastic style as the furniture: a gavel for Legal, a robot in a sandbox for Agent Sandbox, a cupcake, a cake and a castle for the three sizes. They show in Build, the training picker and Reports. media: none (open Build)

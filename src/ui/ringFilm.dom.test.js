@@ -9,7 +9,7 @@ afterAll(() => vi.unstubAllGlobals());
 beforeEach(() => { vi.useFakeTimers(); localStorage.clear(); pReset(); });
 afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); document.body.replaceChildren(); });
 
-it('takes the work loop off the floor while the camera films, and puts it back after', () => {
+it('takes the office\'s own loop off the floor while the camera films, keeps the one asked for, and puts it back after', () => {
   const s = createGame({ seed: 11 });
   const root = document.createElement('div');
   document.body.append(root);
@@ -23,6 +23,12 @@ it('takes the work loop off the floor while the camera films, and puts it back a
   spot = { key: 'back', kind: 'training_return' };
   run();
   expect(looped()).toEqual([]);
+  // Somebody picked in a form is still ringed: that loop answers what the player is looking at.
+  const form = root.querySelector('.hitl').appendChild(document.createElement('div'));
+  form.dataset.picked = String(s.staff[0].id);
+  run();
+  expect(looped()).toEqual([s.staff[0].id]);
+  form.remove();
   spot = null;
   run();
   expect(looped().length).toBeGreaterThan(0);

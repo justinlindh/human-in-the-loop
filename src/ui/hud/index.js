@@ -314,8 +314,8 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
   // The camera is filming: a loop on the floor would lie across the picture.
   const filming = () => !!(controls.renderer ?? controls.getRenderer?.())?.spotlight?.();
   function renderOffice(s) {
-    // Nothing is asked for behind the title screen, or across a film.
-    if (!running() || filming()) return office.set([]);
+    // Nothing is asked for behind the title screen.
+    if (!running()) return office.set([]);
     if (question.open) {
       const cost = previewView?.cells.strain;
       const inside = (id) => !s.staff.find((p) => p.id === id)?.remote;
@@ -327,6 +327,8 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     // While a new product is being put together, the loops show who it would take.
     const chosen = picked();
     if (chosen) return office.set(s.staff.filter((p) => !p.remote && chosen.includes(p.id)).map((p) => ({ id: p.id, ring: true, text: '' })));
+    // The office's own asks would lie across a film. The loops above answer what the player is looking at, so they stay.
+    if (filming()) return office.set([]);
     if (beforeFirstProduct(s)) {
       const founder = s.staff.find((p) => p.founder && !p.remote && p.mood !== 'away');
       return office.set(founder ? [{ id: founder.id, ring: true, text: 'What are we making?', onClick: () => open('build') }] : []);
