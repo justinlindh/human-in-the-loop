@@ -22,7 +22,7 @@ The screens are described first, one heading per screen or part.
 
 ## The first week
 
-- Until something is being built, the needs list holds one row, "Your first product", with "Choose one" (it can't be left, and stands in for "has nothing to do"), and a founder in the office asks "What are we making?"; both open Products.
+- Until something is being built, the needs list holds one row, "Your first product", with "Choose one" (it can't be left, and stands in for "has nothing to do"), and a founder in the office asks "What are we making?"; both open Products. The office's work loops and their labels step aside while the camera is filming a moment.
 - A new company waits in week one until its first product starts: the top bar says "Time starts with your first product" and there are no speed buttons until then (mail and settings stay), and the speed keys do nothing.
 - While an open drawer or box holds the clock, the pause key is lit and "Stopped while this is open" stands under the keys; pressing a speed closes it and runs.
 
