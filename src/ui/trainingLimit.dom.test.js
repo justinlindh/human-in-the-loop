@@ -9,8 +9,10 @@ afterAll(() => vi.unstubAllGlobals());
 
 const WAIT = 'Trained recently. Can go again in 9 weeks';
 let state, person;
-beforeEach(() => { state = createGame({ seed: 11 }); state.cash = 1e6; person = state.staff[0]; });
-afterEach(() => { document.body.replaceChildren(); });
+// The three short programs are offered only while big trainings are switched off.
+const was = B.bigTraining.enabled;
+beforeEach(() => { B.bigTraining.enabled = false; state = createGame({ seed: 11 }); state.cash = 1e6; person = state.staff[0]; });
+afterEach(() => { B.bigTraining.enabled = was; document.body.replaceChildren(); });
 
 const trainedRecently = () => { person.trainedWeek = state.week + 9 - B.trainingGapWeeks; };
 const open = () => {
