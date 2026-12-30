@@ -23,7 +23,7 @@ import { bigTrainingOn, learningTime, noLearner } from './learning.js';
 import { eraLines, eraOnlyAllowsText, eraAtLeast } from './eras.js';
 import { remoteLearning } from './ladder.js';
 import { purposeLift } from './purpose.js';
-import { squadOutputBonus } from './squads.js';
+import { leadShare, placedByPlayer, placedField, squadOutputBonus } from './squads.js';
 import { tasteFor } from './radio.js';
 import { interviewsOn, shapeCandidate, hireFeeMult, onInterviewHire } from './ai-interviews.js';
 
@@ -187,7 +187,7 @@ export function generateStaff(state, { role, seniority }) {
       skin: int(r, 0, 5), hair: int(r, 0, 7), hairColor: pick(r, HAIR), shirt: pick(r, SHIRTS),
       pants: pick(r, PANTS), accessory: pick(r, ACCESSORIES), build: int(r, 0, 2),
     },
-    ...(bigTrainingOn() ? noLearner() : {}),
+    ...(bigTrainingOn() ? noLearner() : {}), ...placedField(),
   };
   person.salary = Math.round((B.salary[seniority] * staffMods(person).salary * range(r, 0.9, 1.1)) / 10) * 10;
   person.voice = voiceFor(person);
@@ -230,7 +230,7 @@ export function outputMult(state, person) {
     * (state.policies.crunch && BUILDER_ROLES.has(person.role) ? 1 + B.crunchOutput : 1);
   return B.seniorityOutput[person.seniority] * (1 + B.levelOutput.perLevel * (person.level - B.levelOutput.par)) * moodMult * strained * staffMods(person).output * craft
     * Math.max(0, 1 + modifierBonus(state, 'output') + itemBonus(state, 'output') + (state.policies.daily_standups ? B.standupDailyOutput : 0))
-    * (1 + squadOutputBonus(state, person)) * (1 - learningTime(state, person));
+    * (1 + squadOutputBonus(state, person)) * (1 - learningTime(state, person)) * leadShare(state, person);
 }
 
 // How well someone knows the systems, 0 to 100. It comes from their level alone.
@@ -460,6 +460,7 @@ registerAction('assign', (ctx, { staffId, assignment }) => {
   if (!p) return { ok: false, reason: 'No such staff member' };
   const reason = tryAssign(ctx.state, p, assignment);
   if (reason) return { ok: false, reason };
+  placedByPlayer(ctx.state, p);
   if (assignment.type === 'sabbatical' && p.mood !== 'away') {
     ctx.emit({ type: 'toast', text: `${p.name}'s sabbatical starts right after the workshop.`, tone: 'good', topic: 'timeoff', subjectId: p.id, short: 'Workshop first, then away' });
   }
@@ -515,7 +516,10 @@ export function weeklyXp(state, p, mentor) {
 // Counts down a week of someone's time away and returns whether they are back, in the job they go to.
 export function weekAway(state, p) {
   if (p.mood !== 'away' || !(p.sabbaticalWeeksLeft > 0) || --p.sabbaticalWeeksLeft > 0) return false;
+  const had = state.flags[`returnTo_${p.id}`];
   p.assignment = jobAfterLeave(state, p);
+  // Nobody chose the job they come back to when it isn't the one they had.
+  if (p.placedBy && !(had?.type === p.assignment.type && (had.targetId ?? null) === p.assignment.targetId)) p.placedBy = null;
   p.mood = 'ok';
   delete state.flags[`returnTo_${p.id}`];
   return true;
