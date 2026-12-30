@@ -67,8 +67,9 @@ export const MEDIUM = { open: 0, stats: 0.7, extra: 1.3, others: 1.45, means: 1.
 
 // Several back from a big training at once, `n` of them: a held breath, then everybody has a turn to
 // hold up what they brought back, and the caps go up together at the end. extras: how many of them have
-// a breakthrough or an idea to tell, which come after everybody's numbers.
-const GROUP = { card: 0.9, hush: 1.35, first: 2.3, step: 1.3, crowd: 1.15, extra: 1.3, line: 1.6 };
+// a breakthrough or an idea to tell, which come after everybody's numbers. line: long enough that all the
+// numbers can be read together, 3 seconds from the last one.
+const GROUP = { card: 0.9, hush: 1.35, first: 2.3, step: 1.3, crowd: 1.15, extra: 1.3, line: 1.96 };
 export function groupBeats(n, extras = 0) {
   const { card, hush, first, line } = GROUP, step = n > 3 ? GROUP.crowd : GROUP.step;
   const turns = Array.from({ length: n }, (_, i) => first + step * i), after = first + step * n - 0.1;

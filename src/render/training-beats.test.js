@@ -48,6 +48,7 @@ describe('several back from a big training', () => {
       order.slice(1).forEach((t, i) => expect(t).toBeGreaterThan(order[i]));
       expect(b.turns[0] - b.hush).toBeGreaterThan(0.8);
       for (let i = 1; i < n; i++) expect(b.turns[i] - b.turns[i - 1]).toBeGreaterThan(1.1);
+      expect(b.close - b.turns.at(-1)).toBeGreaterThanOrEqual(3);
       expect(b.end).toBeLessThan(12.5);
     }
   });
