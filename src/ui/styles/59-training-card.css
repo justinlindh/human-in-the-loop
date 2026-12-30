@@ -63,8 +63,8 @@
   .hitl .trc.trc-group .trc-card { left: 6px; right: 6px; bottom: 6px; font-size: 12.7px; border-width: 5px; }
   .hitl .trg-col { padding-inline: 0.15em; }
 }
-/* Four columns on the narrowest screens: smaller words, so that none breaks in two. */
-@media (max-width: 360px) {
+/* Four columns on a phone held upright: smaller words, so that none breaks in two. */
+@media (max-width: 420px) {
   .hitl .trc.trc-group .trc-card { font-size: 11px; }
   .hitl .trc-group .trg-col { gap: 0.2em; padding-inline: 0; }
   .hitl .trg-extra { padding-inline: 0.1em; }

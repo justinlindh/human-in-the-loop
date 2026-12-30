@@ -131,9 +131,11 @@ it('folds the cost lines behind a button that opens them', () => {
   s.bigTraining.offers = ['shipping_school'];
   const { q, all } = open(s);
   for (const i of [1, 2]) q(`.pick[data-staff="${s.staff[i].id}"]`).click();
-  const lines = () => all('.trn-sum > :not(.trn-cost):not(.trn-rest)').length + all('.trn-rest > *').length;
-  expect(lines()).toBeGreaterThan(2);
-  expect(q('.trn-more').textContent).toBe(`${lines() - 1} more`);
+  const costs = () => all('.trn-sum .warn-t').length;
+  expect(costs()).toBeGreaterThan(2);
+  // The chance of an idea folds with the costs and isn't counted as one.
+  expect(q('.trn-rest').textContent).toContain('product idea');
+  expect(q('.trn-more').textContent).toBe(`${costs() - 1} more costs`);
   q('.trn-more').click();
   expect(q('.trn-foot').classList.contains('trn-open')).toBe(true);
   expect(q('.trn-more').textContent).toBe('Less');

@@ -180,17 +180,16 @@ export function trainingView(ctx) {
       ...worseLines(worse.filter((w) => !w.project)),
     ];
     const extras = [look.brand && n ? `+${look.brand} brand for the company` : null, look.ideaChance ? `${Math.round(look.ideaChance * 100)}% chance they bring back a product idea` : null].filter(Boolean);
-    const lines = [
-      ...costs,
-      n && !costs.length ? h('div.small.muted', { text: raw.length ? HARDLY : 'No project or job slips.' }) : null,
-      extras.length ? h('div.small', { text: extras.join(' · ') }) : null,
-    ].filter(Boolean);
-    // On a short screen the pinned footer keeps the first line and folds the others away. One line alone is
-    // shown: a button to open it would take the same room.
-    const rest = n && lines.length > 2 ? lines.slice(1) : [];
-    if (!rest.length) opened = false;
-    const label = () => (opened ? 'Less' : `${rest.length} more`);
-    const more = rest.length ? h('button.btn.small.trn-more', {
+    const first = costs[0] ?? (n ? h('div.small.muted', { text: raw.length ? HARDLY : 'No project or job slips.' }) : null);
+    const gains = extras.length ? h('div.small', { text: extras.join(' · ') }) : null;
+    // Where the pinned footer would leave no room for the list (fitFoot), the heaviest cost stays and the rest
+    // go behind a button that counts them. What the training adds goes with them, uncounted.
+    const hidden = costs.length - 1;
+    const folds = hidden > 0 || !n;
+    const rest = [...costs.slice(1), folds ? gains : null].filter(Boolean);
+    if (hidden < 1) opened = false;
+    const label = () => (opened ? 'Less' : `${hidden} more ${hidden === 1 ? 'cost' : 'costs'}`);
+    const more = hidden > 0 ? h('button.btn.small.trn-more', {
       type: 'button', 'aria-expanded': String(opened),
       onclick: () => {
         opened = !opened;
@@ -199,10 +198,12 @@ export function trainingView(ctx) {
         more.textContent = label();
       },
     }, label()) : null;
-    const foot = h(`div.trn-foot${n ? '.trn-held' : ''}${opened ? '.trn-open' : ''}`, null,
+    const foot = h(`div.trn-foot${opened ? '.trn-open' : ''}`, null,
       h('div.trn-sum', null,
         h('b.trn-cost', { text: n ? `${fmtMoney(look.cost)} · ${people(n)} away ${weeks(t.weeks)}` : `${fmtMoney(t.cost)} each · away ${weeks(t.weeks)}` }),
-        ...(rest.length ? [lines[0], h('div.trn-rest', null, ...rest)] : lines)),
+        first,
+        folds ? null : gains,
+        rest.length ? h('div.trn-rest', null, ...rest) : null),
       blocked ? h('div.why.small', { text: blocked }) : n && !look.ok ? h('div.why.small', { text: look.reason }) : null,
       h('div.trn-actions', null,
         h('button.btn.go.big.trn-send', {
@@ -247,10 +248,37 @@ export function trainingView(ctx) {
     return h('section.trn-big', null, h('h3', { text: 'Big training' }), ...body);
   }
 
+  // Fit again whenever the panel changes size, and after every rebuild.
+  let watched = null;
+  const fit = () => {
+    const scroller = view.el.closest('.panel-body');
+    if (!scroller) return;
+    if (scroller !== watched && typeof ResizeObserver === 'function') {
+      watched = scroller;
+      new ResizeObserver(() => fitFoot(view.el, scroller)).observe(scroller);
+    }
+    fitFoot(view.el, scroller);
+  };
+
   const view = liveView(
     (s) => [s.week, Math.floor(s.cash / 1000), s.learning.level, s.learning.changedWeek, s.bigTraining.used, s.bigTraining.offers.join(),
       s.bigTraining.current?.staffIds.join(), s.staff.map((p) => `${p.id}${p.mood}${p.assignment?.type}${p.assignment?.targetId}${p.training?.program ?? ''}`).join(), s.projects.map((j) => j.id).join()].join('|'),
-    (s) => (trainingShown(s) ? h('div.col.trn', null, learning(s), big(s)) : null));
+    (s) => {
+      queueMicrotask(fit);
+      return trainingShown(s) ? h('div.col.trn', null, learning(s), big(s)) : null;
+    });
   view.el.classList.add('trn-view');
   return view;
+}
+
+// The footer's lines all stand while two rows of the list still fit above it; below that it folds.
+export function fitFoot(root, scroller) {
+  const foot = root.querySelector('.trn-foot');
+  if (!foot || !scroller.clientHeight) return;
+  const open = foot.classList.contains('trn-open');
+  foot.classList.remove('trn-fold', 'trn-open');
+  const rows = [...root.querySelectorAll('.trn-people .pick')].slice(0, 2);
+  const two = rows.reduce((h, r) => h + r.offsetHeight, 0);
+  foot.classList.toggle('trn-fold', scroller.clientHeight - foot.offsetHeight < two);
+  foot.classList.toggle('trn-open', open);
 }
