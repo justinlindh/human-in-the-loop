@@ -43,6 +43,9 @@ function missing(state, type) {
   }
 }
 
+// Agents build updates on their own, so one without people isn't waiting for anybody.
+export const leftToAgents = (state, j) => j.kind === 'update' && state.automation.engineering.level > 0;
+
 // What a lead goes by: which jobs are short of people now. Good until somebody's job changes.
 function overview(state) {
   const crew = {};
@@ -58,7 +61,7 @@ function overview(state) {
   const crewOf = (j) => crew[j.id] ?? 0;
   const full = (j) => (j.kind === 'new' ? B.jobs.crew[j.size] ?? B.jobs.crew.small : EXTRA_HANDS.has(j.kind) ? B.squadLeads.others : 1);
   return {
-    alone: by(state.projects.filter((j) => !crewOf(j))),
+    alone: by(state.projects.filter((j) => !crewOf(j) && !leftToAgents(state, j))),
     short: COVER.map((type) => ({ type, gap: missing(state, type) })).filter((x) => x.gap > B.squadLeads.short)
       .sort((a, b) => (b.type === 'support') - (a.type === 'support') || b.gap - a.gap).map((x) => x.type),
     more: by(state.projects.filter((j) => crewOf(j) && crewOf(j) < full(j))),
@@ -94,12 +97,15 @@ const reachable = (state, p) => p.mood !== 'away' && !responding(state, p.id);
 
 const dice = (state, what, p) => sideRng(state.seed, `lead:${what}:${p.id}`, state.week);
 
+// Systems run before the week goes up, so what they find is first on screen in the next one. Waits count from there.
+const onScreen = (state) => state.week + 1;
+
 // How long the lead takes over somebody, drawn when they become free. A good lead gives a tired one time to breathe.
 function newPlan(state, p, good) {
   const L = B.squadLeads;
   const breathes = idle(p) && tired(p) && chance(dice(state, 'breath', p), good);
-  const since = state.week + (breathes ? L.breathWeeks : 0);
-  return { idle: idle(p), since, until: since + Math.round(next(dice(state, 'wait', p)) * L.waitWeeks * (1 - good)), told: false };
+  const breath = breathes ? L.breathWeeks : 0;
+  return { idle: idle(p), since: onScreen(state) + breath, until: state.week + breath + Math.round(next(dice(state, 'wait', p)) * L.waitWeeks * (1 - good)), told: false };
 }
 
 function choose(state, p, places, good) {
@@ -137,10 +143,10 @@ function leadWeek(ctx, sq, mem) {
     view = overview(state);
   }
   mem.plans = plans;
-  mem.drySince = dry ? mem.drySince ?? state.week : null;
-  sq.waiting = Object.entries(plans).filter(([, x]) => x.idle && state.week >= x.since).map(([staffId, x]) => ({ staffId, since: x.since }));
+  mem.drySince = dry ? mem.drySince ?? onScreen(state) : null;
+  sq.waiting = Object.entries(plans).filter(([, x]) => x.idle && onScreen(state) >= x.since).map(([staffId, x]) => ({ staffId, since: x.since }));
   for (const { staffId, since } of sq.waiting) {
-    if (plans[staffId].told || state.week - since < L.tellWeeks) continue;
+    if (plans[staffId].told || onScreen(state) - since < L.tellWeeks) continue;
     plans[staffId].told = true;
     ctx.emit({ type: 'squadMemberWaiting', squadId: sq.id, staffId });
   }

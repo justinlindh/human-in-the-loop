@@ -108,9 +108,9 @@ function startNew(s, size, model, right = 0) {
 let squadsWork = false;
 const mine = (s, people) => (squadsWork ? people.filter((p) => !squadOf(s, p.id)) : people);
 
-// Starts an update. With squads that place their own members, the bot still picks its crew.
+// Starts an update. With squads that place their own members, the bot still picks its crew, unless agents build it.
 function startUpdate(s, productId) {
-  const ids = squadsWork ? suggestedCrew(s, s.products.find((p) => p.id === productId)) : [];
+  const ids = squadsWork && !(s.automation.engineering.level > 0) ? suggestedCrew(s, s.products.find((p) => p.id === productId)) : [];
   const res = dispatch(s, { type: 'startProject', kind: 'update', productId });
   if (res.ok) for (const staffId of ids) dispatch(s, { type: 'assign', staffId, assignment: { type: 'project', targetId: res.projectId } });
 }

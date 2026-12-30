@@ -8,7 +8,7 @@ import { strainDelta } from '../../src/sim/strain.js';
 import { advice } from '../../src/sim/advisors.js';
 import { securityPosture } from '../../src/sim/incidents.js';
 import { maintenanceNeed, shortOf, supportLoad } from '../../src/sim/products.js';
-import { planWork } from '../../src/sim/work.js';
+import { planWork, projectRates } from '../../src/sim/work.js';
 import { B } from '../../src/sim/balance.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
 import { game, addStaff, addProduct, addDesks, expectFail } from './helpers.js';
@@ -18,7 +18,9 @@ let keep;
 beforeEach(() => { keep = structuredClone(L); L.enabled = true; });
 afterEach(() => { Object.assign(L, keep); });
 
-const system = (s, name = 'squad-leads') => { const ctx = makeCtx(s); getSystems().find((x) => x.name === name).fn(ctx); return ctx.events; };
+const run = (s, name) => { const ctx = makeCtx(s); getSystems().find((x) => x.name === name).fn(ctx); return ctx.events; };
+// One week as in tick(): the systems run first, and the player sees the next week.
+const system = (s) => { const events = run(s, 'squad-leads'); s.week++; return events; };
 const of = (events, type) => events.filter((e) => e.type === type);
 const job = (type, targetId = null) => ({ type, targetId });
 const jobs = (...people) => people.map((p) => p.assignment.type);
@@ -62,7 +64,7 @@ const fresh = (s, size = 'small') => {
   return Object.assign(j, { kind: 'new', size, name: `New ${size}`, category: 'email', angle: 'summarizer' });
 };
 const on = (j, ...people) => { for (const p of people) p.assignment = job('project', j.id); };
-const weeks = (s, n, each = () => {}) => { const out = []; for (let i = 0; i < n; i++) { s.week++; out.push(...system(s)); each(i + 1); } return out; };
+const weeks = (s, n, each = () => {}) => { const out = []; for (let i = 0; i < n; i++) { out.push(...system(s)); each(i + 1); } return out; };
 function reload(s) {
   const slots = new Map();
   const store = { getItem: (k) => slots.get(k) ?? null, setItem: (k, v) => slots.set(k, String(v)), removeItem: (k) => slots.delete(k) };
@@ -247,6 +249,28 @@ describe('what the lead hands out', () => {
     expect(share(18)).toBe(1);
   }, 60000);
 
+  it('leaves an update to the agents, and still puts somebody on every other project that nobody is on', () => {
+    const s = company({ products: true });
+    const boss = lead(s), a = person(s), cared = person(s, { assignment: job('maintenance') });
+    squad(s, [boss, a, cared], boss);
+    person(s, { assignment: job('support'), level: 20 }, 'support');
+    for (let i = 0; i < 3; i++) person(s, { assignment: job('maintenance'), level: 20 });
+    const j = start(s);
+    j.kind = 'update';
+    // Somebody on a hard problem moves it a little, which is not what agents do.
+    expect(boss.assignment.type).toBe('hardProblem');
+    expect(projectRates(s)[j.id]).toBeGreaterThan(0);
+    expect(rightJob(s, a)).toEqual(job('project', j.id));
+    s.automation.engineering.level = 1;
+    expect(rightJob(s, a)).toEqual(job('oversight'));
+    weeks(s, 3);
+    expect(s.staff.filter((p) => p.assignment.type === 'project')).toEqual([]);
+    for (const kind of ['new', 'migration', 'refactor']) {
+      Object.assign(j, { kind, size: 'small' });
+      expect(rightJob(s, a), kind).toEqual(job('project', j.id));
+    }
+  });
+
   it('never adds anybody to an update that has somebody, and never takes anybody off these', () => {
     const s = company({ products: true });
     const boss = lead(s), kept = [person(s, { assignment: job('hardProblem'), seniority: 'senior' }), person(s, { assignment: job('sales') }), person(s, { assignment: job('marketing') })];
@@ -324,8 +348,8 @@ describe('what the lead hands out', () => {
       dispatch(s, { type: 'cancelProject', projectId: j.id });
     }
     expect(q.moves).toHaveLength(12);
-    expect(q.moves.at(-1).week).toBe(315);
-    expect(q.moves[0].week).toBe(304);
+    expect(q.moves.at(-1).week).toBe(314);
+    expect(q.moves[0].week).toBe(303);
   });
 });
 
@@ -369,11 +393,14 @@ describe('waiting', () => {
   it('is on the list, and after 4 weeks says so once', () => {
     const { s, a, q } = stuck();
     system(s);
-    expect(q.waiting).toEqual([{ staffId: a.id, since: 300 }]);
-    expect(leadInfo(s, q.id).waiting).toEqual([{ staffId: a.id, weeks: 0 }]);
+    const shown = () => leadInfo(s, q.id).waiting;
+    expect(shown()).toEqual([{ staffId: a.id, weeks: 0 }]);
     expect(of(weeks(s, 3), 'squadMemberWaiting')).toEqual([]);
-    expect(of(weeks(s, 6), 'squadMemberWaiting')).toEqual([{ type: 'squadMemberWaiting', squadId: q.id, staffId: a.id }]);
-    expect(leadInfo(s, q.id).waiting).toEqual([{ staffId: a.id, weeks: 9 }]);
+    expect(shown()).toEqual([{ staffId: a.id, weeks: 3 }]);
+    expect(of(weeks(s, 1), 'squadMemberWaiting')).toEqual([{ type: 'squadMemberWaiting', squadId: q.id, staffId: a.id }]);
+    expect(shown()).toEqual([{ staffId: a.id, weeks: L.tellWeeks }]);
+    expect(of(weeks(s, 5), 'squadMemberWaiting')).toEqual([]);
+    expect(shown()).toEqual([{ staffId: a.id, weeks: 9 }]);
   });
 
   it('nobody is placed while the lead is away or burnt out, and whoever is due goes when they are back', () => {
@@ -478,7 +505,7 @@ describe('after a project', () => {
     const events = [...finish(s, j)];
     expect(jobs(a, b, outside)).toEqual(['idle', 'idle', 'maintenance']);
     expect([a.placedBy, b.placedBy]).toEqual([null, null]);
-    events.push(...system(s), ...system(s, 'squads'));
+    events.push(...run(s, 'squad-leads'), ...run(s, 'squads'));
     expect(q).toMatchObject({ benchUntil: null, crewIds: [] });
     expect(events.filter((e) => /^squad(Freed|BenchEnded)$/.test(e.type))).toEqual([]);
     expect(jobs(a, b)).toEqual(['maintenance', 'maintenance']);

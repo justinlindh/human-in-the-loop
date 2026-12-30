@@ -21,6 +21,23 @@ function play(leads, enabled, { seed = 3, weeks = 420, bot = 'balanced', startEr
   return { r, s: r.state, events, actions, hash: [r.reason, r.weeks, r.score, r.state.cash, r.state.rng.s].join('|') };
 }
 const count = (x, type) => x.events.filter((e) => e.type === type).length;
+// One turn in a company where one squad member of that role has nothing to do and every product needs an update: how
+// many people are on each update afterwards.
+function updateCrews(start, style, role, automated = 0) {
+  const s = structuredClone(start);
+  s.projects = [];
+  for (const p of s.staff) if (p.mood !== 'away') Object.assign(p, { mood: 'ok', strain: 0, assignment: { type: 'maintenance', targetId: null }, placedBy: null });
+  const { projectId } = dispatch(s, { type: 'startProject', kind: 'refactor' });
+  const [one, ...rest] = s.squads.flatMap((q) => q.memberIds).map((id) => s.staff.find((p) => p.id === id)).filter((p) => p.mood !== 'away');
+  for (const p of rest.slice(0, 2)) p.assignment = { type: 'project', targetId: projectId };
+  Object.assign(s.projects[0], { kind: 'new', size: 'large', pointsNeeded: 9999 });
+  for (const p of s.products) p.novelty = 1;
+  s.cash = 1e6;
+  s.automation.engineering.level = automated;
+  Object.assign(one, { role, assignment: { type: 'idle', targetId: null } });
+  botTurn('allHumans', s, { leads: style });
+  return s.projects.filter((j) => j.kind === 'update').map((j) => s.staff.filter((p) => p.assignment.targetId === j.id).length);
+}
 
 describe('switched off', () => {
   it.each([['preinternet', 'sensible', 1], ['classic', 'squads', 2], ['classic', 'follower', 1], ['agents', 'automateAll', 2]])(
@@ -76,22 +93,17 @@ describe('with leads', () => {
 
   it('starts an update for somebody with nothing to do, but not for somebody who only waits for their usual job', () => {
     const start = play('good', true, { bot: 'allHumans', weeks: 150 }).s;
-    const updates = (role) => {
-      const s = structuredClone(start);
-      s.projects = [];
-      for (const p of s.staff) if (p.mood !== 'away') Object.assign(p, { mood: 'ok', strain: 0, assignment: { type: 'maintenance', targetId: null }, placedBy: null });
-      const { projectId } = dispatch(s, { type: 'startProject', kind: 'refactor' });
-      const [one, ...rest] = s.squads.flatMap((q) => q.memberIds).map((id) => s.staff.find((p) => p.id === id)).filter((p) => p.mood !== 'away');
-      for (const p of rest.slice(0, 2)) p.assignment = { type: 'project', targetId: projectId };
-      Object.assign(s.projects[0], { kind: 'new', size: 'large', pointsNeeded: 9999 });
-      for (const p of s.products) p.novelty = 1;
-      s.cash = 1e6;
-      Object.assign(one, { role, assignment: { type: 'idle', targetId: null } });
-      botTurn('allHumans', s, { leads: 'good' });
-      return s.projects.filter((j) => j.kind === 'update').length;
-    };
-    expect(updates('designer')).toBeGreaterThan(0);
-    expect(updates('engineer')).toBe(0);
+    expect(updateCrews(start, 'good', 'designer').length).toBeGreaterThan(0);
+    expect(updateCrews(start, 'good', 'engineer')).toEqual([]);
+  }, 60000);
+
+  it.each(['good', 'nobody'])('puts a crew on an update only while engineering is not automated (%s)', (style) => {
+    const start = play(style, true, { bot: 'allHumans', weeks: 150 }).s;
+    for (const q of start.squads) q.posting = { type: 'idle', targetId: null };
+    const [byHand, byAgents] = [0, 1].map((level) => updateCrews(start, style, 'designer', level));
+    expect(Math.max(...byHand)).toBeGreaterThan(0);
+    expect(byAgents.length).toBeGreaterThan(0);
+    expect(Math.max(...byAgents)).toBe(0);
   }, 60000);
 
   it('nobody leads: the squads get whole projects and work as they do today', () => {
