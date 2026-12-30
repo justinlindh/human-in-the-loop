@@ -61,5 +61,12 @@ systemctl --user daemon-reload
 systemctl --user enable --now hitl-auto-ci.timer hitl-tmp-clean.timer hitl-shared-sync.timer hitl-feature-media.timer hitl-changelog.timer hitl-cleanup.timer hitl-dashboard.service hitl-pr-watch.service
 # Affinity is set as a process starts, so the services that stay up start again.
 systemctl --user restart hitl-dashboard.service hitl-pr-watch.service
+# A service in the middle of a run is not restarted: it is limited and its processes pinned where they are.
+for f in "$HERE"/hitl-*.service; do
+  u="$(basename "$f")"
+  case "$(systemctl --user show -p ActiveState --value "$u")" in
+    active | activating) "$HERE/../tools/lane-limits.sh" apply "$u" || echo "install: could not limit the running $u" >&2 ;;
+  esac
+done
 echo "owner dashboard: http://$dash_host:${HITL_DASH_PORT:-8790}/"
 systemctl --user list-timers 'hitl-*' --no-pager
