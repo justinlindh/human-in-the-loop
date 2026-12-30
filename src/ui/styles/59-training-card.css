@@ -39,7 +39,7 @@
 .hitl .trc.trc-group .trc-card { top: auto; bottom: 8px; left: 8px; right: 8px; margin-inline: auto; width: auto; max-width: 56em; max-height: calc(100% - 16px); transform: none; font-size: max(12.7px, 0.9em); border-width: 6px; }
 .hitl .trc.trc-group .trc-card.trg-sized { width: max-content; max-width: calc(100% - 16px); }
 /* A column never gets so thin that its longest word breaks. */
-.hitl .trg-sized .trg-cols { width: max(var(--row), var(--cols) * 7.5em); max-width: 100%; margin-inline: auto; }
+.hitl .trg-sized .trg-cols { width: max(var(--row-w), var(--cols) * 7.5em); max-width: 100%; margin-inline: auto; }
 .hitl .trc.trc-group .trc-card.trc-out { animation-name: trc-up-out; }
 .hitl .trc-group .trc-head { padding-block: 0.3em 0.4em; text-align: center; }
 .hitl .trc-group .trc-head b { font-size: 1.3em; }

@@ -38,7 +38,7 @@ export function buildGroup(d, nameOf) {
   // The scene says how wide its row of people is on screen, so each stands above their own column.
   if (d.width > 0) {
     card.classList.add('trg-sized');
-    card.style.setProperty('--row', `${d.width}px`);
+    card.style.setProperty('--row-w',`${d.width}px`);
   }
   return { card, cols, means };
 }

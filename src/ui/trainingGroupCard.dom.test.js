@@ -34,7 +34,9 @@ it('gives each person a column, and lights them one at a time', () => {
 it("takes the width of the scene's row of people when the scene gives one", () => {
   const { all } = open([person('a'), person('b')], { width: 697 });
   expect(all('.trc-card')[0].classList.contains('trg-sized')).toBe(true);
-  expect(all('.trc-card')[0].style.getPropertyValue('--row')).toBe('697px');
+  expect(all('.trc-card')[0].style.getPropertyValue('--row-w')).toBe('697px');
+  // --row is the colour behind a lit column.
+  expect(all('.trc-card')[0].style.getPropertyValue('--row')).toBe('');
   document.body.replaceChildren();
   expect(open([person('a'), person('b')]).all('.trg-sized')).toHaveLength(0);
 });
