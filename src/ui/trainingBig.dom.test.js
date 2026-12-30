@@ -54,6 +54,29 @@ it('puts the price and the time away above the button, and sends whoever is pick
   expect(q('.trn-send')).toBeNull();
 });
 
+it('shows what each person does, and says when the picks leave a project or a job empty', () => {
+  const s = company();
+  s.projects = [{ id: 'j1', kind: 'new', name: 'Inboxly', progress: 10, pointsNeeded: 100 }];
+  for (const p of s.staff) p.assignment = { type: 'idle', targetId: null };
+  s.staff[1].assignment = { type: 'project', targetId: 'j1' };
+  s.staff[2].assignment = { type: 'support', targetId: null };
+  s.staff[3].assignment = { type: 'support', targetId: null };
+  const { q } = open(s);
+  const pickRow = (i) => q(`.pick[data-staff="${s.staff[i].id}"]`).click();
+  expect(q(`.pick[data-staff="${s.staff[1].id}"] .trn-job`).textContent).toContain('Inboxly');
+  expect(q(`.pick[data-staff="${s.staff[4].id}"] .trn-job`).textContent).toBe('Nothing to do');
+  pickRow(1);
+  pickRow(2);
+  const said = () => q('.trn-foot').textContent;
+  expect(said()).toMatch(/Nobody works on Inboxly.* until they're back/);
+  expect(said()).not.toContain('Nobody is on Support');
+  expect(said()).not.toContain('No project or job slips.');
+  pickRow(1);
+  pickRow(3);
+  expect(said()).toContain('Nobody is on Support until they\'re back');
+  expect(said()).not.toContain('Inboxly');
+});
+
 it('lists somebody who cannot go, with why', () => {
   const s = company();
   s.staff[1].bigTrainedWeek = s.week;
@@ -75,7 +98,7 @@ it('changes the learning level only on the second press, and then says the wait'
   const { q, ctx } = open(s);
   q('.segb[data-level="regular"]').click();
   expect(ctx.act).not.toHaveBeenCalled();
-  expect(q('.trn-learn').textContent).toContain('an hour a week: 2.5% of the work');
+  expect(q('.trn-learn').textContent).toContain('an hour a week: about 3% of their work time');
   q('.trn-learn .btn.go').click();
   expect(s.learning.level).toBe('regular');
   expect(q('.trn-learn .why').textContent).toContain('You can change it again in 13 weeks');

@@ -13,6 +13,8 @@ import { bigTrainingOn, trainingOpen } from '../../sim/learning.js';
 import { taught, mostPeople } from '../../sim/big-training.js';
 import { bigTrainingReason, bigTrainingPreview, learningPreview } from '../../sim/index.js';
 import { worseText } from './personPage.js';
+import { assignmentText, automatedProject, jobLabel, projectLabel } from './common.js';
+import { crewOf } from '../hud/builds.js';
 
 export const trainingShown = (s) => bigTrainingOn() && !!s?.bigTraining && trainingOpen(s);
 
@@ -55,6 +57,22 @@ function offerGain(s, id) {
 
 const worseLines = (worse) => worse.map((w) => h('div.small.warn-t', { text: worseText(w) }));
 
+const jobNow = (s, p) => ((p.assignment?.type ?? 'idle') === 'idle' ? 'Nothing to do' : assignmentText(s, p));
+
+// The projects and jobs that nobody works on while the picked people are gone.
+export function leftEmpty(s, ids) {
+  const out = [];
+  const empties = (holders) => holders.some((p) => ids.has(p.id)) && holders.every((p) => ids.has(p.id) || p.mood === 'away' || p.training);
+  for (const j of s.projects) {
+    if (!automatedProject(s, j) && empties(crewOf(s, j))) out.push({ projectId: j.id, text: `Nobody works on ${projectLabel(s, j)} until they're back` });
+  }
+  for (const type of new Set(s.staff.map((p) => p.assignment?.type))) {
+    if (!type || ['idle', 'project', 'sabbatical', 'hardProblem'].includes(type)) continue;
+    if (empties(s.staff.filter((p) => p.assignment?.type === type))) out.push({ projectId: null, text: `Nobody is on ${jobLabel(s, type)} until they're back` });
+  }
+  return out;
+}
+
 export function trainingView(ctx) {
   let chosen = null; // the offer being looked at
   let level = null; // the learning level being looked at, until it is set
@@ -74,7 +92,7 @@ export function trainingView(ctx) {
       onclick: () => { level = x.id === current ? null : x.id; redraw(); },
     })));
     const gives = shown === 'none' ? 'No time set aside, so nobody learns at work.'
-      : `Everybody gives ${l.time}: ${+(look.workTime * 100).toFixed(2)}% of the work. +${look.skillAYear} skill and +${look.xpAYear} XP a year each, in what their job uses.`;
+      : `Everybody gives ${l.time}: about ${Math.round(look.workTime * 100)}% of their work time. +${look.skillAYear} skill and +${look.xpAYear} XP a year each, in what their job uses.`;
     const change = shown !== current;
     return h('section.card.trn-learn', null,
       h('h3', { text: 'Learning at work' }),
@@ -131,18 +149,23 @@ export function trainingView(ctx) {
           redraw();
         },
       }, h('span.check', null, icon('check')), portrait(p, 30),
-      h('span.pn', null, h('b', { text: p.name }), h('span.small', { class: why ? 'why' : 'faint', text: why ?? rowGain(s, p, id) })));
+      h('span.pn', null, h('b', { text: p.name }), h('span.small.trn-job', { text: jobNow(s, p) }),
+        h('span.small', { class: why ? 'why' : 'faint', text: why ?? rowGain(s, p, id) })));
     }));
 
     const look = bigTrainingPreview(s, id, [...picked]);
     const n = picked.size;
     const blocked = bigTrainingReason(s, id);
+    const empty = leftEmpty(s, picked);
+    // A project that would stop outright is already said by its own line above.
+    const worse = look.worse.filter((w) => !(w.project?.stops && empty.some((e) => e.projectId === w.project.id)));
     const extras = [look.brand && n ? `+${look.brand} brand` : null, look.ideaChance ? `${Math.round(look.ideaChance * 100)}% chance they bring back a product idea` : null].filter(Boolean);
     const foot = h(`div.trn-foot${n ? '.trn-held' : ''}`, null,
       h('div.trn-sum', null,
         h('b.trn-cost', { text: n ? `${fmtMoney(look.cost)} · ${people(n)} away ${weeks(t.weeks)}` : `${fmtMoney(t.cost)} each · away ${weeks(t.weeks)}` }),
-        ...worseLines(n ? look.worse : []),
-        n && !look.worse.length ? h('div.small.muted', { text: 'No project or job slips.' }) : null,
+        ...empty.map((e) => h('div.small.warn-t.trn-empty', { text: e.text })),
+        ...worseLines(n ? worse : []),
+        n && !worse.length && !empty.length ? h('div.small.muted', { text: 'No project or job slips.' }) : null,
         extras.length ? h('div.small', { text: extras.join(' · ') }) : null),
       blocked ? h('div.why.small', { text: blocked }) : n && !look.ok ? h('div.why.small', { text: look.reason }) : null,
       h('button.btn.go.big.trn-send', {
@@ -188,7 +211,7 @@ export function trainingView(ctx) {
 
   const view = liveView(
     (s) => [s.week, Math.floor(s.cash / 1000), s.learning.level, s.learning.changedWeek, s.bigTraining.used, s.bigTraining.offers.join(),
-      s.bigTraining.current?.staffIds.join(), s.staff.map((p) => `${p.id}${p.mood}${p.assignment?.type}${p.assignment?.targetId}${p.training?.program ?? ''}`).join()].join('|'),
+      s.bigTraining.current?.staffIds.join(), s.staff.map((p) => `${p.id}${p.mood}${p.assignment?.type}${p.assignment?.targetId}${p.training?.program ?? ''}`).join(), s.projects.map((j) => j.id).join()].join('|'),
     (s) => (trainingShown(s) ? h('div.col.trn', null, learning(s), big(s)) : null));
   view.el.classList.add('trn-view');
   return view;

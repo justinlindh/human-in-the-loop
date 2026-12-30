@@ -12,6 +12,7 @@
 .hitl .picker.trn-people { max-height: none; overflow: visible; }
 .hitl .trn-people .pn .why { white-space: normal; }
 .hitl .trn-people .pn .small { white-space: normal; }
+.hitl .trn-people .pn .trn-job { font-weight: 700; }
 .hitl .pick.trn-no { opacity: 0.6; cursor: default; }
 .hitl .pick.trn-no .check { visibility: hidden; }
 .hitl .trn-foot { display: flex; flex-direction: column; gap: 0.3em; padding: 0.4em 0; background: var(--paper); }
