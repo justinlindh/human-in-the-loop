@@ -21,7 +21,7 @@
 import { ASSETS, entryFor } from './loader.js';
 import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, ROTATE_BEDS, ERA_EXTRAS, DEAL_CUES, DEAL_BOX, DEAL_GAP_S, musicKey, radioKey, isRadioKey, CROSSFADE_BARS, PAUSE_LOWPASS, PAUSE_GAIN, MOOD,
   VOICE_VARIANTS, VOICE, GROUP_CUES, isFirstLaunch, resignReason, isWarmExit, WORLD, PROP_CUES,
-  MUSIC_NIGHT, MUSIC_NIGHT_SECONDS, isMusicNightDecision, MUSIC_BARS, PLAYLIST_MIN_S, PLAYLIST_LOOKAHEAD_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, MOMENT_HITS, MOMENT_SCENES, SILENT_MOMENTS, AFTER_STINGERS, FOCUS_KEEP, SPOTLIGHT_KEEP, SPOTLIGHT_DEFAULT, OFFICE_PROP_CUES, OFFICE_PROP_LOOPS, FRIDGE_HUM, AGENTS, TRAINING, OFFICE_LANDING_MAX_S, LAUNCH_END_SLACK_S, LAUNCH_STING_AFTER_S, BEADS, RED, OUTAGE_ALARM_S, SCENE_CUES, STEP_CHEER } from './manifest.js';
+  MUSIC_NIGHT, MUSIC_NIGHT_SECONDS, isMusicNightDecision, MUSIC_BARS, PLAYLIST_MIN_S, PLAYLIST_LOOKAHEAD_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, MOMENT_HITS, MOMENT_SCENES, SILENT_MOMENTS, AFTER_STINGERS, FOCUS_KEEP, SPOTLIGHT_KEEP, SPOTLIGHT_DEFAULT, OFFICE_PROP_CUES, OFFICE_PROP_LOOPS, FRIDGE_HUM, AGENTS, TRAINING, OFFICE_LANDING_MAX_S, LAUNCH_END_SLACK_S, LAUNCH_STING_AFTER_S, BEADS, RED, OUTAGE_ALARM_S, SCENE_CUES, STEP_CHEER, GROUP_CHEER } from './manifest.js';
 import { B } from '../sim/balance.js';
 import { ROCKET_BEATS, TREE_BEATS, HEART_BEATS, TRUST_BEATS } from '../render/ambition-beats.js';
 
@@ -397,7 +397,17 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
   };
   const trainTake = {}; // cue id -> the take played last
   let trainingPreloaded = false;
-  const trainingFiles = () => [...Object.values(TRAINING.loops), ...Object.entries(CUES).filter(([id]) => id.startsWith('train.')).flatMap(([, c]) => c.files)];
+  const trainingFiles = () => [...Object.values(TRAINING.loops), ...Object.entries(CUES).filter(([id]) => id.startsWith('train.')).flatMap(([, c]) => c.files),
+    ...[GROUP_CHEER.popper, ...Object.values(STEP_CHEER.ids).flat()].flatMap((id) => CUES[id].files)];
+  let groupBack = null; // the landings of a group whose caps are still on
+  // The recording this person cheers with: their variant's, or their voice set's other one once that is used.
+  const cheerCue = (p, used) => {
+    const ids = STEP_CHEER.ids[p.voice?.set === 'masc' ? 'masc' : 'fem'];
+    const own = ids[Math.abs(Math.floor(p.voice?.variant ?? 0)) % ids.length];
+    const id = [own, ...ids].find((x) => !used.has(x));
+    if (id) used.add(id);
+    return id;
+  };
 
   return {
     setQuality(v) { q = v === 'low' ? 'low' : 'high'; },
@@ -426,6 +436,25 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
         c.file = others.length ? pick(others) : files[0];
         trainTake[id] = c.file;
       }
+      return out;
+    },
+
+    // hitl:trainingCard: only a group's caps are heard from the card (see GROUP_CHEER).
+    trainingCard(detail, state, t) {
+      const phase = detail?.phase;
+      if (phase === 'open') groupBack = detail.people?.length > 1 ? detail.people : null;
+      if (phase === 'close' || phase === 'skip') groupBack = null;
+      if (!groupBack || !(phase === 'means' || (phase === 'person' && detail.all))) return [];
+      const people = groupBack;
+      groupBack = null;
+      if (speedNow >= 4 && detail.size !== 'full') return [];
+      const used = new Set();
+      const out = playCue(GROUP_CHEER.popper, t, { gain: GROUP_CHEER.popperGain, inMoment: true });
+      people.forEach(({ staffId }, i) => {
+        const p = state?.staff?.find((x) => x.id === staffId);
+        const id = p && cheerCue(p, used);
+        if (id) out.push(...playCue(id, t + GROUP_CHEER.at[i % GROUP_CHEER.at.length], { inMoment: true }));
+      });
       return out;
     },
 
@@ -793,12 +822,8 @@ export function createDirector({ seed = 1, quality = 'high', phone = false, beds
     ambitionCheer(detail, state, t) {
       const p = state?.staff?.find((x) => x.id === detail?.staffId);
       if (!p) return [];
-      const ids = STEP_CHEER.ids[p.voice?.set === 'masc' ? 'masc' : 'fem'];
-      const own = ids[Math.abs(Math.floor(p.voice?.variant ?? 0)) % ids.length];
-      const id = [own, ...ids].find((x) => !cheered.has(x));
-      if (!id) return [];
-      cheered.add(id);
-      return playCue(id, t, { gain: stepGain, inMoment: true });
+      const id = cheerCue(p, cheered);
+      return id ? playCue(id, t, { gain: stepGain, inMoment: true }) : [];
     },
 
     // hitl:ambitionScene from the renderer. `settled` comes when the last picture stands: at its own time,

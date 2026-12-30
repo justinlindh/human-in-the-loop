@@ -176,12 +176,18 @@ export const BEADS = { slide: 0.25, drop: 0.35, gap: 0.09, longest: 0.7, rest: 0
 //   idea          they bring back a product idea
 //   loop          `kind` 'course' | 'workshop' | 'conference', `on` true to start and false to stop
 // At top speed only a sound marked `full` (a scene that holds the clock) is heard.
+// A group back together also throws its caps up: see GROUP_CHEER.
 export const TRAINING = {
   sounds: ['greeting', 'held', 'stat', 'biggest', 'zero', 'chord', 'breakthrough', 'idea'],
   steps: 3,
   loops: { course: 'sfx/train_loop_course', workshop: 'sfx/train_loop_workshop', conference: 'sfx/train_loop_conference' },
   fade: 0.4,
 };
+
+// The caps going up when two or more come back together, heard from the card (hitl:trainingCard): `means`
+// in the filmed scene, `person` with `all` in the small one. A popper, then one voice each (see STEP_CHEER),
+// `at` seconds after it, in the order the group stands.
+export const GROUP_CHEER = { popper: 'sfx.rocket_popper', popperGain: 1.4, at: [0.05, 0.12, 0.2, 0.16] };
 
 // A notable deal's beat: a boxed sale (the seller raises a retail box) has its own sound; otherwise the era
 // picks the bell, and an era not listed in DEAL_CUES (Classic, the ChatGBT moment) rings the handbell. All of

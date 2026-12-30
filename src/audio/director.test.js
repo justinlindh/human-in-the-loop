@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createDirector, voiceBank, bedSeconds } from './director.js';
 import { ASSETS } from './loader.js';
-import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, GROUP_CUES, DUCK, PLAYLIST_MIN_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, musicKey, AGENTS, TRAINING, BEADS, RED, crunch, SCENE_CUES } from './manifest.js';
+import { BUSES, CUES, ON_EVENT, UI_CUES, MUSIC, GROUP_CUES, DUCK, PLAYLIST_MIN_S, PLAYLIST_PRELOAD_S, MOMENT_CUES, musicKey, AGENTS, TRAINING, BEADS, RED, crunch, SCENE_CUES, GROUP_CHEER } from './manifest.js';
 import { ROCKET_BEATS, TREE_BEATS, TREE_POPS, HEART_BEATS, TRUST_BEATS } from '../render/ambition-beats.js';
 import { B } from '../sim/balance.js';
 
@@ -1381,6 +1381,44 @@ describe('training scene sounds', () => {
 
   it('hushes the music for the pause', () => {
     expect(createDirector().training({ sound: 'held' }, 1)[0].duck).toBe('trainPause');
+  });
+
+  describe('a group\'s caps', () => {
+    const who = [['a', 'fem', 0], ['b', 'masc', 0], ['c', 'fem', 0], ['d', 'masc', 1]];
+    const s = state({ staff: who.map(([id, set, variant]) => ({ id, voice: { set, variant } })) });
+    const people = who.map(([staffId]) => ({ staffId }));
+    const open = (d, n = 4) => d.trainingCard({ phase: 'open', size: 'full', people: people.slice(0, n) }, s, 1);
+
+    it('pops and cheers once, a voice each, when the line saying what it means comes up', () => {
+      const d = createDirector();
+      expect(open(d)).toEqual([]);
+      expect(d.trainingCard({ phase: 'person', size: 'full', i: 0 }, s, 4)).toEqual([]);
+      const out = d.trainingCard({ phase: 'means', size: 'full' }, s, 8);
+      expect(plays(out)).toEqual(['sfx.rocket_popper', 'sfx.step_cheer_fem_1', 'sfx.step_cheer_masc_1', 'sfx.step_cheer_fem_2', 'sfx.step_cheer_masc_2']);
+      expect(out.map((c) => c.at)).toEqual([8, ...GROUP_CHEER.at.map((a) => 8 + a)]);
+      expect(d.trainingCard({ phase: 'means', size: 'full' }, s, 9)).toEqual([]);
+    });
+
+    it('cheers as the caps go up in the small scene, and not again at its last line', () => {
+      const d = createDirector();
+      open(d, 2);
+      expect(plays(d.trainingCard({ phase: 'person', size: 'medium', all: true }, s, 4))).toHaveLength(3);
+      expect(d.trainingCard({ phase: 'means', size: 'medium' }, s, 6)).toEqual([]);
+    });
+
+    it('stays quiet for one person, for a skipped scene and for a small one at top speed', () => {
+      const d = createDirector();
+      open(d, 1);
+      expect(d.trainingCard({ phase: 'means', size: 'full' }, s, 8)).toEqual([]);
+      open(d);
+      d.trainingCard({ phase: 'skip', size: 'full' }, s, 10);
+      expect(d.trainingCard({ phase: 'means', size: 'full' }, s, 11)).toEqual([]);
+      d.events([], s, 12, { speed: 4 });
+      open(d);
+      expect(d.trainingCard({ phase: 'person', size: 'medium', all: true }, s, 13)).toEqual([]);
+      open(d);
+      expect(plays(d.trainingCard({ phase: 'means', size: 'full' }, s, 20))).toHaveLength(5);
+    });
   });
 
   it('keeps the closing sounds on Low, however fast the knocks before them came', () => {

@@ -243,6 +243,7 @@ export function createAudio({ quality = 'high' } = {}) {
     addEventListener('hitl:fridge', (e) => runD(director.fridge(e.detail, now())));
     addEventListener('hitl:agents', (e) => runD(director.agents(e.detail, now())));
     addEventListener('hitl:training', (e) => runD(director.training(e.detail, now())));
+    addEventListener('hitl:trainingCard', (e) => runD(director.trainingCard(e.detail, stateNow(), now())));
     addEventListener('hitl:officeLanded', () => runD(director.officeLanded(now())));
     addEventListener('hitl:ending', (e) => runD(director.ending(e.detail)));
     addEventListener('hitl:firstAlarm', (e) => runD(director.firstAlarm(e.detail, now())));
