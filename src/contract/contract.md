@@ -789,7 +789,7 @@ squad.waiting = [{ staffId, since /*week*/ }]   // free members the lead hasn't 
 squad.moves = [{ week, staffId, assignment }]   // what the lead handed out, newest last, at most B.squadLeads.movesKept
 p.placedBy = null | 'player' | 'lead'           // who decides about the job they are on; null for a usual job, outside a squad, and in a squad that never had a lead; 'player' is kept while a squad is between two leads
 
-{ type: 'giveToLead', squadId, staffIds /*or null for everybody placed by hand*/ }   // refused without a lead: 'This squad has no lead'
+{ type: 'giveToLead', squadId, staffIds /*or null for everybody placed by hand*/ }   // refusals: 'This squad has no lead' | 'You placed nobody there'
 
 { type: 'leadGaveWork', squadId, staffId, assignment }   // no toast
 { type: 'squadMemberWaiting', squadId, staffId }         // once per wait, at 4 weeks
@@ -1319,7 +1319,7 @@ questionPrice(state, amount) -> dollars   // amount times priceScale, rounded to
 
 **Which questions, and how often**
 - **A big question always reaches the player.** The office never settles it, `B.askRates.cardChance` doesn't apply to it, and it never plays as a `quietEvent`. Small ones stay as they are.
-- **A kind that rests or already waits isn't drawn.** When the draw picks one, nothing happens that week, and nothing else takes its place.
+- **A kind that rests or already waits isn't drawn.** When the draw picks one, nothing happens that week, and nothing else takes its place. Its usual cooldown starts again, as if it had come up. A big one held back only because `B.bigQuestions.waiting` are waiting starts no cooldown.
 - **The rest starts when the card opens:** `bigAsked[bigKind]` is that week. SaaSCon and the AI Summit are on the calendar, so for those two it is the ask's own `week`. A question that goes away unseen starts no rest.
 - **At most `B.bigQuestions.waiting` big ones wait at a time.** While that many do, no new one is drawn. The ones with `onceBig` don't count, and neither do questions without `big`.
 - **The four notices** (the agents' invoice, the floor next door, companies for sale, the NOC) are questions, with the choices in their data.
@@ -1329,6 +1329,8 @@ questionPrice(state, amount) -> dollars   // amount times priceScale, rounded to
 - **Order:** emergencies, follow-ups and the must-answer asks as described under "Attention queue"; then companies for sale, SaaSCon and the Summit; then the other big ones; then everything else as today. The oldest goes first within each group.
 - **`opensEarly` is false for it,** so it waits for the normal gap, and the watching-stretch hold applies.
 - **It goes away unseen only when what it is about is gone:** the person has left, the product is retired or sold, or the listing has ended. Nothing is chosen then, and no `askExpired` is sent.
+- **Companies for sale** comes up only while there is one the company can buy, with the cash and the desks. If there is none left when the card is due to open, the question goes away and starts no rest.
+- **The moonshot's check-ins** have no rest: each one asks and waits. While one waits the lab stands still and costs nothing, and the next comes 26 weeks after the answer.
 - **`attentionSizes()` returns this feature's values** for `gap`, `gapFast`, `watchStretch` and `botGapWeeks`, and one more, `emergencyGap`: the fast gap that the spacing between emergencies is worked out from. While the switch is off it is absent, and `gapFast` serves for both. Whoever builds the attention clock reads `attentionSizes()`, never `B.attention`.
 
 **Every big question is a card**
@@ -1338,10 +1340,10 @@ questionPrice(state, amount) -> dollars   // amount times priceScale, rounded to
 
 **Prices**
 - **The scale is fixed when the card opens.** Whatever the same answer pays or brings later uses it too, so it is saved with the scheduled entry and with a follow-up question.
-- **Fixed amounts in a question the player gets are scaled,** what they pay and what they receive. Not scaled: the investor's offer, the bridge loan, the incubator, founding money, every price that grows by its own rule, small questions and the shop.
+- **Fixed amounts in a question the player gets are scaled,** what they pay and what they receive. Not scaled: the investor's offer, the bridge loan, the incubator, founding money, every price that grows by its own rule, small questions and the shop. The AI Summit costs the larger of today's price and `B.summitCost` times the scale, without the era's factor.
 - **No text names a fixed amount in a scaled question.** Texts and hints hold placeholders, and sim fills them in before the card opens.
 - **UI shows `cost` on the choice:** the amount, and about how many weeks of income that is. It works out neither.
-- **`choiceEffects` shows the scaled amounts.** Where a choice depends on something the player can see, the hint names it, such as how old the newest release is. Odds stay in words, as for every gamble.
+- **`choiceEffects` shows the scaled amounts.** Where a choice depends on something the player can see, the hint names it, such as how old the newest product is. Odds stay in words, as for every gamble.
 - **Brand that doesn't fit becomes customers.** Each point above 100 gives every live product `B.bigQuestions.brandCustomers` more customers, once. It counts only for brand from the player's answer to a big question, a gamble's result and what the answer brings later included. `choiceEffects` shows it as a part with the label 'Customers' and unit 'pct', next to the brand part.
 
 **Older saves**
