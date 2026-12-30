@@ -73,7 +73,9 @@ describe('lane-limits.sh apply', () => {
     const parent = spawn('sh', ['-c', 'sleep 30 & echo $!; wait']);
     try {
       const child = await new Promise((resolve) => parent.stdout.once('data', (d) => resolve(String(d).trim())));
-      writeFileSync(join(cgroups, 'a.scope/cgroup.procs'), `${parent.pid}\n`);
+      // A 0 is how a cgroup lists a process from another PID namespace. Followed, it would reach every
+      // process on the machine, since the kernel's first ones have 0 as their parent.
+      writeFileSync(join(cgroups, 'a.scope/cgroup.procs'), `0\n${parent.pid}\n`);
       const r = run(['apply', 'a.scope'], sys);
       expect(r.status).toBe(0);
       expect(r.pins).toEqual([`-a -c -p 8-15,24-31 ${parent.pid}`, `-a -c -p 8-15,24-31 ${child}`]);
