@@ -71,11 +71,12 @@ describe('what a big training brings back', () => {
 // Four people through the real game rules, from the wave to their desks, on the studio engine: the whole
 // renderer, in a process of its own.
 const ROOT = resolve(__dirname, '../..');
-function play() {
+function office() {
   return `
   const at = (p) => import(${JSON.stringify(`file://${ROOT}/`)} + p);
   const { createRuntime } = await at('scripts/studio/runtime.mjs');
-  const transform = (file, src) => (file.endsWith('/render/sync.js') ? src.replace('const recs = new Map();', 'const recs = globalThis.__recs = new Map();') : src);
+  const transform = (file, src) => (file.endsWith('/render/sync.js') ? src.replace('const recs = new Map();', 'const recs = globalThis.__recs = new Map();')
+    : file.endsWith('/render/training.js') ? src.replace('doorT = FILE_S;', 'doorT = globalThis.__doorS ?? FILE_S;') : src);
   const { B } = await at('src/sim/balance.js');
   B.bigTraining.enabled = true;
   const { createGame, dispatch, tick } = await at('src/sim/index.js');
@@ -92,20 +93,28 @@ function play() {
   let t = 0;
   const run = (seconds, each) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.swoop.step(1 / 30); R.advance(1 / 30); t += 1 / 30; each?.(); } };
   run(4);
-  const out = {};
-  S.bigTraining = { offers: ['design_school'], until: S.week + 20, used: false, current: null };
-  for (const p of S.staff) { p.mood = 'ok'; p.training = null; p.skills.polish = 40; }
-  const ids = S.staff.slice(-4).map((p) => p.id);
-  const sent = dispatch(S, { type: 'startBigTraining', trainingId: 'design_school', staffIds: ids });
-  out.sent = sent.ok ? true : sent.reason;
-  R.handleEvents(sent.events ?? [], S);
+  const out = {}, ids = S.staff.slice(-4).map((p) => p.id);
+  const send = () => {
+    S.bigTraining = { offers: ['design_school'], until: S.week + 20, used: false, current: null };
+    for (const p of S.staff) { p.mood = 'ok'; p.training = null; p.bigTrainedWeek = null; p.skills.polish = 40; }
+    const sent = dispatch(S, { type: 'startBigTraining', trainingId: 'design_school', staffIds: ids });
+    R.handleEvents(sent.events ?? [], S);
+    return sent.ok ? true : sent.reason;
+  };
+  const NEWS = ['trainingLanded', 'skillTrained', 'levelUp', 'promoted', 'traitEarned'];
+  const land = () => { let ev = []; for (let w = 0; w < 12 && !ev.some((e) => e.type === 'trainingLanded'); w++) { ev = tick(S); S.pendingDecision = null; } return ev.filter((e) => NEWS.includes(e.type)); };
+  const phases = () => heard.splice(0).filter((e) => e.n === 'trainingCard').map((e) => e.phase);
+  const busy = () => ids.filter((id) => recs.get(id).temp?.moment === 'training').length;`;
+}
+function play() {
+  return `${office()}
+  out.sent = send();
   const waved = new Set();
   run(26, () => { for (const id of ids) if (recs.get(id).char.anim === 'wave') waved.add(id); });
   out.waved = waved.size;
   out.away = ids.filter((id) => recs.get(id).hidden).length;
-  const land = () => { let ev = []; for (let w = 0; w < 12 && !ev.some((e) => e.type === 'trainingLanded'); w++) { ev = tick(S); S.pendingDecision = null; } return ev; };
   R.swoop.step(0, 300);
-  const events = land().filter((e) => ['trainingLanded', 'skillTrained', 'levelUp', 'promoted', 'traitEarned'].includes(e.type));
+  const events = land();
   out.landed = events.filter((e) => e.type === 'trainingLanded').map((e) => [e.staffId, e.group]);
   R.handleEvents(events, S);
   heard.length = 0;
@@ -122,7 +131,7 @@ function play() {
   out.door = door;
   out.heard = heard.splice(0);
   out.bags = ids.filter((id) => R.training.bagDown(id)).length;
-  out.busy = ids.filter((id) => recs.get(id).temp?.moment === 'training').length;
+  out.busy = busy();
   // And cut short by a press, in the middle of the turns.
   R.swoop.step(0, 300);
   R.handleEvents(events.map((e) => ({ ...e })), S);
@@ -130,20 +139,56 @@ function play() {
   R.swoop.cancel();
   run(4);
   out.cut = heard.splice(0).filter((e) => e.n === 'trainingCard').map((e) => e.phase);
-  out.after = { bags: ids.filter((id) => R.training.bagDown(id)).length, prizes: ids.filter((id) => recs.get(id).char.root.getObjectByName('prize')).length, busy: ids.filter((id) => recs.get(id).temp?.moment === 'training').length };
+  out.after = { bags: ids.filter((id) => R.training.bagDown(id)).length, prizes: ids.filter((id) => recs.get(id).char.root.getObjectByName('prize')).length, busy: busy() };
   console.log('RESULT ' + JSON.stringify(out));
   process.exit(0);
 `;
 }
+// The same four when something comes between them: somebody busy as they set off, somebody sent home as they
+// gather, and a door that lets the rest in too late for the scene.
+function apart() {
+  return `${office()}
+  // Another has a long walk, so the group is still gathering when the busy one sets off.
+  recs.get(ids[0]).temp = { anim: 'idle', perkKey: 'nap', delay: 2, t: 0 };
+  recs.get(ids[0]).path = [];
+  const { L } = R.office.current, corner = R.office.nav().freePoint(1 - L.W / 2, 1 - L.D / 2);
+  recs.get(ids[1]).pos.set(corner.x, 0, corner.z);
+  out.sent = send();
+  run(30);
+  out.away = ids.filter((id) => recs.get(id).hidden).length;
+  const back = (each, seconds = 30) => { R.swoop.step(0, 300); const ev = land(); R.handleEvents(ev, S); heard.length = 0; run(seconds, each); };
+
+  // One who has just come in, and one whose turn at the door is still to come.
+  let home = null;
+  back(() => {
+    if (home || ids.every((id) => recs.get(id).hidden)) return;
+    home = [ids.find((id) => !recs.get(id).hidden), ids.find((id) => recs.get(id).hidden)].map((id) => S.staff.find((p) => p.id === id));
+    for (const p of home) p.remote = true;
+  });
+  out.home = { phases: phases(), busy: busy(), hidden: home.filter((p) => recs.get(p.id).hidden).length, inside: ids.filter((id) => !recs.get(id).hidden).length };
+  for (const p of home) p.remote = false;
+  run(20);
+  out.again = { hidden: home.filter((p) => recs.get(p.id).hidden).length, busy: busy() };
+
+  out.sentAgain = send();
+  run(30);
+  globalThis.__doorS = 14;
+  back(null, 70);
+  out.late = { phases: phases(), busy: busy(), inside: ids.filter((id) => !recs.get(id).hidden).length };
+  console.log('RESULT ' + JSON.stringify(out));
+  process.exit(0);
+`;
+}
+function result(script) {
+  const p = spawnSync(process.execPath, ['--input-type=module', '-e', script], { cwd: ROOT, encoding: 'utf8', timeout: 240000, maxBuffer: 1 << 26 });
+  const line = p.stdout.split('\n').find((l) => l.startsWith('RESULT '));
+  if (!line) throw new Error(`no result: ${p.stderr.slice(-2000)}`);
+  return JSON.parse(line.slice(7));
+}
 
 describe('four people off to a big training and back', () => {
   let r;
-  beforeAll(() => {
-    const p = spawnSync(process.execPath, ['--input-type=module', '-e', play()], { cwd: ROOT, encoding: 'utf8', timeout: 240000, maxBuffer: 1 << 26 });
-    const line = p.stdout.split('\n').find((l) => l.startsWith('RESULT '));
-    if (!line) throw new Error(`no result: ${p.stderr.slice(-2000)}`);
-    r = JSON.parse(line.slice(7));
-  }, 260000);
+  beforeAll(() => { r = result(play()); }, 260000);
 
   it('wave together and leave their desks', () => {
     expect(r.sent).toBe(true);
@@ -174,5 +219,29 @@ describe('four people off to a big training and back', () => {
     expect(r.cut.slice(0, 3)).toEqual(['due', 'open', 'person']);
     expect(r.cut.at(-1)).toBe('skip');
     expect(r.after).toEqual({ bags: 0, prizes: 0, busy: 0 });
+  });
+});
+
+describe('four people with something between them', () => {
+  let r;
+  beforeAll(() => { r = result(apart()); }, 260000);
+
+  it('all leave, also when one of them sets off later', () => {
+    expect(r.sent).toBe(true);
+    expect(r.away).toBe(4);
+  });
+
+  it('whoever is sent home as they gather goes, the others have their scene, and nobody is kept', () => {
+    expect(r.home.phases[0]).toBe('open');
+    expect(r.home.phases.at(-1)).toBe('close');
+    expect(r.home).toMatchObject({ busy: 0, hidden: 2, inside: 2 });
+    expect(r.again).toEqual({ hidden: 0, busy: 0 });
+  });
+
+  it('whoever is still outside as the card opens comes in afterwards', () => {
+    expect(r.sentAgain).toBe(true);
+    expect(r.late.phases.filter((p) => p === 'open')).toHaveLength(1);
+    expect(r.late.phases.at(-1)).toBe('close');
+    expect(r.late).toMatchObject({ busy: 0, inside: 4 });
   });
 });

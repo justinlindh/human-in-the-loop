@@ -105,7 +105,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   const covered = new Map();      // person id -> their last landing: { week, program, card: the card is about them }
   const goers = new Map();        // person id -> { r, p, go, t, waited, yaw }
   const turning = new Map();      // person id -> { r, t }, seconds outside so far
-  const bands = new Map();        // training and week -> { goers, ids, t, phase, placed }: a group about to leave
+  const bands = new Set();        // { key: training and week, goers, ids, t, phase, placed }: a group about to leave, or those of it who set off late
   const arriving = new Map();     // person id -> r: back with a group, waiting outside for their turn at the door
   let doorT = 0;                  // seconds until the next one of those
   const holding = new Map();      // person id -> seconds they have let somebody of their group go ahead
@@ -238,9 +238,9 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   }
   // Off with others: they go to a place of their own among them, once it is known who is coming.
   function join(r, p, from, go, key) {
-    let b = bands.get(key);
+    let b = [...bands].find((o) => o.key === key && o.phase === 'walk' && o.t <= JOIN_S);
     p.big = true;
-    if (!b || b.phase !== 'walk' || b.t > JOIN_S) bands.set(key, b = { key, goers: [], ids: new Set(), round: new Map(), t: 0, phase: 'walk', placed: 0 });
+    if (!b) bands.add(b = { key, goers: [], ids: new Set(), round: new Map(), t: 0, phase: 'walk', placed: 0 });
     r.char.setHeld(p.bag);
     r.temp = { anim: 'idle', t: 1e6, goal: { x: r.pos.x, z: r.pos.z, yaw: r.yaw }, moment: 'training', stage: { beat: 'gather', role: 'goer' } };
     const g = { r, p, go, from, t: 0, waited: 0, yaw: getYaw() - 0.15, phase: 'walk', band: b };
@@ -272,7 +272,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   function stepBand(b, dt) {
     b.t += dt;
     b.goers = b.goers.filter((g) => goers.get(g.r.id) === g);
-    if (!b.goers.length) { bands.delete(b.key); momentCam?.release('training_leave'); return; }
+    if (!b.goers.length) { bands.delete(b); if (!bands.size) momentCam?.release('training_leave'); return; }
     if (b.phase !== 'walk') return;
     if (b.placed !== b.ids.size) placeBand(b);
     goRound(b.goers.map((g) => g.r), b.round);
@@ -352,10 +352,10 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     for (const [id, r] of arriving) if (recs.get(id) !== r || !r.hidden || r.goal?.hidden) arriving.delete(id);
     if (!arriving.size || (doorT -= dt) > 0) return;
     // The camera is on something else for a moment: they aren't back until it can see them come in.
-    if (waiting.some((w) => w.group && w.t < DOOR_S && sizeOf(w) === 'wait' && about(w).some((id) => arriving.has(id)))) return;
+    if (waiting.some((w) => w.group && w.t < DOOR_S && sizeOf(w) === 'wait' && about(w).some((id) => arriving.has(id)))) { doorT = 0; return; }
     const { door } = office.current.zones;
-    // Whoever came in before them is still in the doorway.
-    if ([...props.values()].some(({ r, big }) => big && !r.hidden && hypot(r.pos.x - door.x, r.pos.z - door.z) < MATE_M)) return;
+    // Whoever came in before them is still in the doorway. Somebody who stays there doesn't keep them out for good.
+    if (doorT > -HOLD_S && [...props.values()].some(({ r, big }) => big && !r.hidden && hypot(r.pos.x - door.x, r.pos.z - door.z) < MATE_M)) return;
     const goal = (r) => (r.temp?.moment === 'training' ? r.temp.goal : r.goal);
     const [r] = [...arriving.values()].sort((a, b) => hypot(goal(b).x - door.x, goal(b).z - door.z) - hypot(goal(a).x - door.x, goal(a).z - door.z));
     arriving.delete(r.id);
@@ -722,8 +722,8 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     if (run !== s) return;
     run = null;
     // Cut short: every number at once, and the last chord.
-    if (cut && s.did_start && !s.did_close) {
-      if (!s.did_card) opened(s);
+    if (cut && (s.did_start || s.did_open) && !s.did_close) {
+      if (!s.did_card && !s.did_open) opened(s);
       card(s, 'skip');
       if (!s.did_means) sound(s, 'chord');
     }
@@ -762,12 +762,26 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     if (unread(s)) again(s);
   }
 
+  // The others of a group are let go, and the scene goes on without them. False when nobody is left for it:
+  // then the card is up alone, or comes to its end.
+  function keepOnly(s, stays) {
+    const here = s.cast.filter(stays), gone = s.cast.filter((c) => !here.includes(c)).map((c) => c.r);
+    for (const r of gone) {
+      const p = props.get(r.id);
+      if (!p) continue;
+      p.toss = null;
+      if (p.cap) p.cap.position.y = p.cap.rest;
+      if (p.bag.parent === parent) pickUp(p);
+    }
+    s.cast = here;
+    if (here.length) [s.r, ...s.mates] = here.map((c) => c.r);
+    else { finish(s, true); if (s.phase === 'gather') unseen(s); }
+    release(gone.filter((r) => recs.get(r.id) === r));
+    return here.length > 0;
+  }
   function step(s, dt) {
     // Of a group, whoever is called away, sent home or gone from the company is only on the card from then on.
-    if (s.cast) {
-      const here = s.cast.filter(({ r }) => recs.get(r.id) === r && r.temp?.moment === 'training' && (!r.hidden || arriving.has(r.id)));
-      if (here.length) { s.cast = here; [s.r, ...s.mates] = here.map((c) => c.r); }
-    }
+    if (s.cast && !keepOnly(s, ({ r }) => recs.get(r.id) === r && r.temp?.moment === 'training' && !r.goal?.hidden && (!r.hidden || arriving.has(r.id)))) return;
     const { r } = s;
     if (filming()) { putBack(s); return; }
     if (recs.get(r.id) !== r || r.temp?.moment !== 'training') { finish(s, true); return; }
@@ -788,6 +802,8 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
       }
       // A line somebody beside them is in the middle of is heard out first.
       if (s.size === 'medium' && s.waited < HUSH_S && [...recs.values()].some((o) => !o.hidden && hushes(o) && speaking(o))) return;
+      // Whoever is still outside has no bag to unpack yet: they come in while it plays.
+      if (s.cast && !keepOnly(s, (c) => !c.r.hidden && props.has(c.r.id))) return;
       s.phase = 'scene';
       s.t = 0;
     } else s.t += dt;
@@ -795,7 +811,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     if (run === s) for (const p of bagsOf(s)) tossCap(p, dt);
   }
   function release(people) {
-    for (const m of people) if (m.temp?.moment === 'training') { m.temp = null; if (m.goal) walkTo(m, m.goal); }
+    for (const m of people) if (m.temp?.moment === 'training') { m.temp = null; if (m.goal && !m.hidden) walkTo(m, m.goal); }
     return [];
   }
 
@@ -804,7 +820,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     for (const [id, t] of holding) holding.set(id, t + dt);
     for (const q of parting) if ((q.t -= dt) <= 0 && q.r.temp === q.mine) { release([q.r]); goRound(parting.map((o) => o.r), new Map()); }
     parting = parting.filter((q) => q.t > 0);
-    for (const b of [...bands.values()]) stepBand(b, dt);
+    for (const b of [...bands]) stepBand(b, dt);
     for (const g of [...goers.values()]) stepGoer(g, dt);
     for (const q of [...turning.values()]) stepTurn(q, dt);
     if (run) step(run, dt);

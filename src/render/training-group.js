@@ -113,12 +113,14 @@ export const rowWidth = (aspect, height) => Math.round((ROW_M * height) / (2 * (
 export const extrasOf = (people) => ['breakthrough', 'idea'].flatMap((what) => people.flatMap((e, i) => (e[what] ? [{ what, i }] : [])));
 const rose = (e) => e.stats.some((x) => x.to > x.from);
 
-// Whoever holds something up is a hop ahead of the others, where nobody's head covers it.
-export function hopAhead(c, { d }, dt) {
+// Whoever holds something up is a hop ahead of the others, where nobody's head covers it. It goes toward the
+// camera, so they stay above their numbers and inside the picture.
+export function hopAhead(c, { lens }, dt) {
   const was = c.at ?? 0;
+  if (!c.toward) { const x = lens.x - c.r.pos.x, z = lens.z - c.r.pos.z, l = hypot(x, z); c.toward = [x / l, z / l]; }
   c.at = was + ((c.ahead ?? 0) - was) * (1 - Math.exp(-dt * 11));
-  c.r.pos.x += d[0] * (c.at - was);
-  c.r.pos.z += d[1] * (c.at - was);
+  c.r.pos.x += c.toward[0] * (c.at - was);
+  c.r.pos.z += c.toward[1] * (c.at - was);
   const off = c.r.temp.goal.yaw - c.r.yaw;
   c.r.yaw += Math.atan2(sin(off), cos(off)) * (1 - Math.exp(-dt * 9));
 }
