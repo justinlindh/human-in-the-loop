@@ -4,7 +4,7 @@
 import './unlockNote.css';
 import { h, setHidden } from '../dom.js';
 import { icon } from '../icons.js';
-import { UNLOCKS } from '../../data/unlocks.js';
+import { ASIDE_UNLOCKS, UNLOCKS } from '../../data/unlocks.js';
 
 // The words on screen, and where "Show me" goes. An era's systems are told on its card instead.
 export const NOTES = {
@@ -13,8 +13,9 @@ export const NOTES = {
   research: { name: 'Internal tools', pic: 'research.ci_cd', what: 'Build your own tools, so every later project goes better.' },
   paths: { name: 'Career paths', pic: 'item.trophy_case', what: 'Give a senior a path, and they grow where you choose.' },
   standups: { name: 'Standups', pic: 'item.meeting_table', what: 'Keep your people from losing track of each other\u2019s work.' },
+  learning: { name: 'Training', pic: 'training', what: 'Set aside time to learn at work, or send a few people on a big training.' },
 };
-const KEYS = UNLOCKS.filter((u) => !u.era && NOTES[u.key]).map((u) => u.key);
+const KEYS = [...UNLOCKS, ...ASIDE_UNLOCKS].filter((u) => !u.era && NOTES[u.key]).map((u) => u.key);
 
 const seenKey = (key) => `new.${key}`;
 // Marks a save as one whose notes are being kept, so a system it opened before then is not news.

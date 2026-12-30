@@ -23,7 +23,7 @@ import { bringAsk } from './askPresent.js';
 import { createSpacing } from './spacing.js';
 import { guardPresses } from './pressGuard.js';
 import { goalList, goalsCount, endRow } from './panels/goals.js';
-import { createGrowth, growthToast, growthToastCarded } from './growth.js';
+import { createGrowth, groupToast, growthToast, growthToastCarded } from './growth.js';
 import { createAdvisors } from './advisor.js';
 import { createOfficePrompt } from './officePrompt.js';
 import { createNewMarks, openedMarks } from './newMarks.js';
@@ -71,7 +71,7 @@ import { pressesControl, letGoIn, tabWithin } from './switch.js';
 import { watchStateClasses } from './stateClasses.js';
 import { cardOptions, showCard } from './cards.js';
 import { watchPresses, pressCue } from './pressSound.js';
-import { GOALS, GOAL, goalReward, unlockInfo, CATALOG, agentsHere } from './v2content.js';
+import { GOALS, GOAL, goalReward, unlockInfo, CATALOG, agentsHere, meaningShown } from './v2content.js';
 
 // UI sound cues go out as window events so the audio lane needs no reference to the UI.
 export function sfx(name) {
@@ -242,6 +242,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   ui.showUnlock = (key) => {
     if (key === 'research') goTo('build', { tab: 'research' });
     else if (key === 'standups') goTo('policies', { policy: 'daily_standups' });
+    else if (key === 'learning') goTo('staff', { tab: 'training' });
     else if (key === 'paths') {
       const senior = getState().staff.find((p) => p.pathPending);
       goTo('staff', senior ? { staffId: senior.id } : undefined);
@@ -302,7 +303,7 @@ export function createUI({ root, getState, dispatch, controls }) {
   const announcer = createAnnouncer({ layer, sfx, held: holdForMoment });
 
   // Progressive unlocks. A state without unlocks (the v1 sim) shows every menu.
-  const UNLOCK_HOST = { meaning: 'staff', marketing: 'marketing', ops: 'ops', models: 'models', automation: 'automation', research: 'build', paths: 'staff', standups: 'policies' };
+  const UNLOCK_HOST = { meaning: 'staff', marketing: 'marketing', ops: 'ops', models: 'models', automation: 'automation', research: 'build', paths: 'staff', standups: 'policies', learning: 'staff' };
   const hostOf = (key) => UNLOCK_HOST[key] ?? (key.startsWith('policy.') ? 'policies' : null);
   const newMenus = new Set();
   ui.newMenus = newMenus;
@@ -671,9 +672,24 @@ export function createUI({ root, getState, dispatch, controls }) {
     const evs = events.filter((e) => GROWTH.has(e.type));
     if (!evs.length) return;
     const told = growthCard.carded(state.week);
+    // A group back from a big training is one message, unless a card already tells it.
+    const groups = new Map();
+    for (const e of evs) {
+      if (e.type !== 'trainingLanded' || !e.group) continue;
+      if (!groups.has(e.group)) groups.set(e.group, []);
+      groups.get(e.group).push(e);
+    }
+    const together = new Set();
+    for (const landed of groups.values()) {
+      for (const e of landed) together.add(e.staffId);
+      if (landed.some((e) => carded.has(e.staffId))) continue;
+      const nameOf = (id) => state.staff.find((x) => x.id === id)?.name ?? 'Someone';
+      const p = state.staff.find((x) => x.id === landed[0].staffId);
+      toasts.push(groupToast(landed, nameOf), 'good', { person: p, important: true, action: () => goTo('staff', { staffId: landed[0].staffId }) });
+    }
     for (const b of growth.add(evs, state.week, carded, told)) {
       const p = state.staff.find((x) => x.id === b.staffId);
-      if (!p) continue;
+      if (!p || together.has(b.staffId)) continue;
       const text = growthToast(p.name, b, roleName(p.role));
       if (text) toasts.push(text, 'good', { person: p, action: () => goTo('staff', { staffId: p.id }) });
     }
@@ -746,6 +762,12 @@ export function createUI({ root, getState, dispatch, controls }) {
           break;
         }
         case 'say': callGrid.say(e, state); break;
+        case 'conferenceBack': {
+          const p = state.staff.find((s) => s.id === e.staffId);
+          const rose = Math.round(e.meaning.to) - Math.round(e.meaning.from);
+          if (p) toasts.push(`${p.name} is back from the conference${meaningShown(state) && rose > 0 ? `: Meaning +${rose}` : ''}.`, 'good', { person: p, action: () => goTo('staff', { staffId: p.id }) });
+          break;
+        }
         // A card-less gag: a bubble over its subject. The sim's Yak line already names it, so an unclaimed one needs no toast.
         case 'quietEvent': routeAmbient(ambient, e, state); break;
         case 'hire': {

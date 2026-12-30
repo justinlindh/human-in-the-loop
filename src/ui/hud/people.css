@@ -48,6 +48,7 @@
 .hitl.has-hud .hud-pp h3 { display: flex; justify-content: space-between; gap: 0.6em; margin: 0; font-size: 0.85em; }
 .hitl.has-hud .hud-pp-aside { font-weight: 400; }
 .hitl.has-hud .hud-pp-levelwhat { margin: 0 0 0.5em; font-size: 0.9em; }
+.hitl.has-hud .hud-pp-learned { margin: 0; font-size: 0.9em; font-weight: 800; }
 /* The skill the job goes by. */
 .hitl.has-hud .hud-counts { background: var(--held); border-radius: 6px; box-shadow: 0 0 0 2px var(--ink); padding: 0.1em 0.35em 0.25em; }
 .hitl.has-hud .hud-counts > .hud-countsline { grid-column: 1 / -1; }
