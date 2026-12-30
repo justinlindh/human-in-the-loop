@@ -68,7 +68,7 @@ cd "$snap"
 # What each gate runs.
 declare -A CMD
 gpu() { echo "HITL_GL=gpu bash scripts/with-render-lock.sh --gpu timeout 900 $*"; }
-workers="$(vitest_workers "$(nproc)" "$(cut -d' ' -f1 /proc/loadavg)" "$(ci_runs_going)")"
+workers="$(vitest_workers "$(nproc)" "$(cut -d' ' -f1 /proc/loadavg)" "$(ci_runs_going)" "$(nproc --all)")"
 CMD[test]="npm run -s test:fast -- --maxWorkers=$workers"
 if [ -n "$moment" ]; then
   # The stage scenario of that name, or one whose prop or event mentions it, gives the event to sweep.

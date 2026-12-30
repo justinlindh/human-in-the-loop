@@ -126,7 +126,8 @@ warn_job_limit
 
 poll="${HITL_HEAVY_POLL:-5}"; quiet_max="${HITL_HEAVY_QUIET:-180}"; streak_max="${HITL_HEAVY_STREAK:-3}"
 cores="$(nproc 2>/dev/null || echo 4)"
-ceiling="${HITL_HEAVY_LOAD:-$(( cores * 3 / 4 ))}"
+# The load average covers the whole machine, however few of its cores this run may use.
+ceiling="${HITL_HEAVY_LOAD:-$(( $(nproc --all 2>/dev/null || echo "$cores") * 3 / 4 ))}"
 load1() { cut -d' ' -f1 /proc/loadavg 2>/dev/null | cut -d. -f1; }
 
 # A waiter's place is a file in queue/ that it keeps locked, so a waiter that died is told apart and

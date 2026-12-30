@@ -66,7 +66,8 @@ DIR="${HITL_LOCK_DIR:-$HOME/.cache/hitl-ci}"
 SOFT="$DIR/render-checks.lock"   # software slot 1; slot k is render-checks-k.lock
 cores="$(nproc 2>/dev/null || echo 4)"
 SOFT_SLOTS="${HITL_SOFT_SLOTS:-$((cores / 4 > 0 ? cores / 4 : 1))}"
-SOFT_LOAD="${HITL_SOFT_LOAD:-$((cores * 3 / 4))}"
+# The load average covers the whole machine, however few of its cores this run may use.
+SOFT_LOAD="${HITL_SOFT_LOAD:-$(($(nproc --all 2>/dev/null || echo "$cores") * 3 / 4))}"
 soft_locks=("$SOFT"); for i in $(seq 2 "$SOFT_SLOTS"); do soft_locks+=("$DIR/render-checks-$i.lock"); done
 # About the card's memory: it holds more jobs than this, and the spare-memory rule below protects it
 # when something else fills it.
