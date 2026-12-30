@@ -463,7 +463,7 @@ else
 fi
 
 given_workers="$VITEST_WORKERS"
-[ -n "$VITEST_WORKERS" ] || VITEST_WORKERS="$(vitest_workers "$(nproc)" "$(load1)" "$(ci_runs_going)")"
+[ -n "$VITEST_WORKERS" ] || VITEST_WORKERS="$(vitest_workers "$(nproc)" "$(load1)" "$(ci_runs_going)" "$(nproc --all)")"
 FAST_WORKERS="$(fast_workers "$given_workers" "$VITEST_WORKERS")"
 [ -n "$given_workers" ] || timing_log kind=vitest tool=ci-local workers="$VITEST_WORKERS" fast="$FAST_WORKERS" cores="$(nproc)" load1="$(load1)" runs="$(ci_runs_going)"
 # GitHub's test job runs test:fast on every push to main, so the full run plays it here only when that

@@ -16,6 +16,8 @@ eq "a third of the cores at most" "$(vitest_workers 32 1.5 1)" 10
 eq "the free cores shared by three runs" "$(vitest_workers 32 20 3)" 4
 eq "an overloaded machine still gets 2" "$(vitest_workers 32 45 3)" 2
 eq "a small machine gets 2" "$(vitest_workers 4 0 1)" 2
+eq "a run limited to half the machine counts free cores against all of it" "$(vitest_workers 16 20 2 32)" 5
+eq "and is capped by the cores it may use" "$(vitest_workers 16 1 1 32)" 5
 
 # ci-local's fast_workers <given> <share>: a release's test:fast takes the cap, everything else the share.
 eval "$(sed -n '/^fast_workers() {/,/^}/p' "$HERE/ci-local.sh")"

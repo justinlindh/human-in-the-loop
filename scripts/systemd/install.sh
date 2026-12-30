@@ -2,7 +2,9 @@
 # Installs the machine's systemd user units and starts their timers: auto CI (scripts/auto-ci.sh, with
 # its own worktree of this repo), the other upkeep timers, the owner dashboard and the PR watcher.
 # Run it from the shared checkout: the shared-sync timer keeps that checkout fast-forwarded when it's idle.
-# The services take a low CPUWeight so their jobs give way to the desktop when cores are short.
+# The services take the lane limits (scripts/tools/lane-limits.sh): a low CPUWeight in the unit files,
+# and in a drop-in written here a low IOWeight and one half of the processor, as both the unit's limit and
+# its processes' affinity, which follows a browser into a scope of its own.
 # Usage: scripts/systemd/install.sh            install (or update) and start
 #        scripts/systemd/install.sh --remove   stop, disable and remove the units (the worktree stays)
 set -euo pipefail
@@ -13,6 +15,11 @@ if [ "${1:-}" = --remove ]; then
   rm -f "$UNITS/hitl-shared-sync.service" "$UNITS/hitl-shared-sync.timer" "$UNITS/hitl-changelog.service" "$UNITS/hitl-changelog.timer" "$UNITS/hitl-feature-media.service" "$UNITS/hitl-feature-media.timer" "$UNITS/hitl-main-guard.service" "$UNITS/hitl-main-guard.timer" "$UNITS/hitl-auto-ci.service" "$UNITS/hitl-auto-ci.timer" "$UNITS/hitl-tmp-clean.service" "$UNITS/hitl-tmp-clean.timer" "$UNITS/hitl-dashboard.service" "$UNITS/hitl-pr-watch.service" "$UNITS/hitl-cleanup.service" "$UNITS/hitl-cleanup.timer"
   rm -rf "$UNITS/hitl-dashboard.service.d"
   rm -rf "$UNITS/hitl-main-guard.service.d"
+  for f in "$HERE"/hitl-*.service; do
+    d="$UNITS/$(basename "$f").d"
+    rm -f "$d/limits.conf"
+    rmdir "$d" 2>/dev/null || true
+  done
   systemctl --user daemon-reload
   echo "units removed"
   exit 0
@@ -42,8 +49,17 @@ if ! node -e "import('$HERE/../dashboard/lib.mjs').then((m) => process.exit(m.bi
 fi
 mkdir -p "$UNITS/hitl-dashboard.service.d"
 printf '[Service]\nEnvironment=HITL_DASH_HOST=%s\n' "$dash_host" >"$UNITS/hitl-dashboard.service.d/host.conf"
+half="$("$HERE/../tools/lane-limits.sh" cpus)"
+for f in "$HERE"/hitl-*.service; do
+  d="$UNITS/$(basename "$f").d"
+  mkdir -p "$d"
+  { printf '[Service]\nIOWeight=10\n'
+    [ -z "$half" ] || printf 'AllowedCPUs=%s\nCPUAffinity=%s\n' "$half" "$half"
+  } >"$d/limits.conf"
+done
 systemctl --user daemon-reload
 systemctl --user enable --now hitl-auto-ci.timer hitl-tmp-clean.timer hitl-shared-sync.timer hitl-feature-media.timer hitl-changelog.timer hitl-cleanup.timer hitl-dashboard.service hitl-pr-watch.service
-systemctl --user restart hitl-dashboard.service
+# Affinity is set as a process starts, so the services that stay up start again.
+systemctl --user restart hitl-dashboard.service hitl-pr-watch.service
 echo "owner dashboard: http://$dash_host:${HITL_DASH_PORT:-8790}/"
 systemctl --user list-timers 'hitl-*' --no-pager

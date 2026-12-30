@@ -48,10 +48,12 @@ ci_runs_going() {
   echo "$held"
 }
 
+# vitest_workers <cores this run may use> <load1> <CI runs going> [<the machine's cores>]
+# The load average covers the whole machine, so the free cores are counted against all of them.
 vitest_workers() {
-  awk -v c="$1" -v l="$2" -v r="$3" 'BEGIN {
+  awk -v c="$1" -v l="$2" -v r="$3" -v m="${4:-$1}" 'BEGIN {
     if (r < 1) r = 1
-    free = c - l; w = int(free / r); cap = int(c / 3)
+    free = m - l; w = int(free / r); cap = int(c / 3)
     if (w > cap) w = cap
     if (w < 2) w = 2
     print w
