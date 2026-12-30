@@ -5,6 +5,7 @@ import { getSystems, makeCtx } from '../../src/sim/registry.js';
 import { boxDemand, churnRate, salesForce } from '../../src/sim/products.js';
 import { newInventory } from '../../src/sim/boxed.js';
 import { projectRates } from '../../src/sim/work.js';
+import { reviewScore } from '../../src/sim/projects.js';
 import { B } from '../../src/sim/balance.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
 import { game, addStaff, addProduct, snapshot } from './helpers.js';
@@ -307,6 +308,29 @@ describe('what an update brings', () => {
     expect(good.p.score).toBeLessThan(9.6);
     expect(good.p.score).toBeCloseTo(good.p.reviews.reduce((n, r) => n + r.score, 0) / good.p.reviews.length, 1);
     expect(bad.p.score).toBeLessThan(9.4);
+    expect(bad.p.reviewBase).toBeLessThan(9.4);
+  });
+
+  it('a 10 stays a 10 with a good crew, whatever each outlet makes of it', () => {
+    const scores = Array.from({ length: 60 }, (_, i) => shipped([95], { score: 10, reviewBase: 10, launchedWeek: 40 + i }).p.score);
+    expect(scores.filter((x) => x !== 10)).toEqual([]);
+  });
+
+  it('after a kept score the next version is measured against the work that earned it', () => {
+    const parts = { quality: 1.4, bar: 1, combo: 1, trend: 1, low: [], by: null };
+    const { s, p } = shipped([95], { score: 7, reviewBase: 7.2, scoreParts: parts });
+    expect([p.score, p.reviewBase, p.scoreParts]).toEqual([7, 7.2, parts]);
+    s.staff = [];
+    // Built with 1.5 points of work for each point it needed, by nobody whose skill could keep the score.
+    const j = start(s, p);
+    for (const st of ['features', 'polish', 'reliability']) j.stats[st] = 0.5 * j.pointsNeeded;
+    j.progress = j.pointsNeeded;
+    const { base } = reviewScore(structuredClone(s), j);
+    build(s);
+    expect(p.version).toBe(3);
+    expect(Math.abs(p.score - (7 + base - 7.2))).toBeLessThan(0.13);
+    expect(p.reviewBase).toBe(base);
+    expect(p.scoreParts.quality).toBeCloseTo(1.5, 6);
   });
 
   describe('productTurned', () => {

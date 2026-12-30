@@ -95,7 +95,7 @@ const atLeast = (score) => Math.min(10, Math.ceil(score * 2 * PRESS.length - 1e-
 // stream and leave state.rng exactly as it would otherwise be.
 // With `remember`, quotes shown earlier in the run (state.flags.shownQuotes) wait until every quote that fits
 // has had its turn. Each quote is still one draw, so memory changes the words and never the random stream.
-export function pressReviews(state, target, { update = false, centered = false, rng = state.rng, remember = false } = {}) {
+export function pressReviews(state, target, { update = false, centered = false, exact = false, rng = state.rng, remember = false } = {}) {
   const used = new Set();
   const shown = remember ? (state.flags.shownQuotes ??= []) : [];
   const quoteFor = (score) => {
@@ -133,13 +133,16 @@ export function pressReviews(state, target, { update = false, centered = false, 
   const want = Math.round(clamp(target, 1, 10) * 2 * scores.length);
   let gap = want - Math.round(sum(scores, (x) => x) * 2);
   const order = scores.map((_, i) => i).sort((a, b) => Math.sign(gap) * ((raw[b] - scores[b]) - (raw[a] - scores[a])) || a - b);
-  for (const i of order) {
-    if (!gap) break;
-    const next = scores[i] + Math.sign(gap) / 2;
-    if (next < 1 || next > 10) continue;
-    scores[i] = next;
-    gap -= Math.sign(gap);
-  }
+  // One round can fall short of a target close to 1 or 10, where some outlets have no room left; `exact` goes on.
+  do {
+    for (const i of order) {
+      if (!gap) break;
+      const next = scores[i] + Math.sign(gap) / 2;
+      if (next < 1 || next > 10) continue;
+      scores[i] = next;
+      gap -= Math.sign(gap);
+    }
+  } while (exact && gap);
   return PRESS.map((outlet, i) => ({ outlet: periodCopy(state, 'press', outlet).name, score: scores[i], quote: quoteFor(scores[i]) }));
 }
 
@@ -315,11 +318,13 @@ function complete(ctx, j) {
     const { gain, keepsScore } = updateResult(state, pr, j);
     const moved = renewed ? renewed.target : clamp(pr.score + review.base - (pr.reviewBase ?? pr.score), 1, 10);
     const target = keepsScore ? Math.max(moved, atLeast(pr.score)) : moved;
-    pr.reviewBase = review.base;
+    // A score that the crew kept is still the one earlier work earned, so the next version is measured against that work.
+    const kept = keepsScore && moved < pr.score;
+    if (!kept) pr.reviewBase = review.base;
     // Seeded from things fixed to the product (its launch week, version and place in the product list), never its
     // id, so ids handed out elsewhere cannot change the scores an update gets.
     const shown = createRng(state.seed * 7577 + state.week * 131 + (pr.launchedWeek ?? 0) * 97 + pr.version * 13 + state.products.indexOf(pr) * 7919);
-    const reviews = pressReviews(state, target, { update: true, centered: true, rng: shown, remember: true });
+    const reviews = pressReviews(state, target, { update: true, centered: true, exact: keepsScore, rng: shown, remember: true });
     Object.assign(pr, { score: meanScore(reviews), reviews, version: pr.version + 1, novelty: Math.min(10, Math.max(pr.novelty + gain, renewed ? pr.releaseFreshness ?? 0 : 0)), wrapperHit: false });
     pr.releaseFreshness = pr.novelty;
     if (renewed) pr.relaunch = relaunchFor(state, pr);
@@ -327,7 +332,7 @@ function complete(ctx, j) {
     noteRelease(state, pr);
     noteUpdate(state, pr);
     const made = renewed?.parts ?? work;
-    Object.assign(pr, { scoreReason: updateReason(pr.score, prevScore, made, pr.scoreParts ?? null, pr.version), scoreParts: made });
+    Object.assign(pr, { scoreReason: updateReason(pr.score, prevScore, made, pr.scoreParts ?? null, pr.version), scoreParts: kept ? pr.scoreParts ?? null : made });
     const prevAudienceFit = pr.audienceFit ?? null;
     releaseToAudience(state, pr, { first: false });
     recordRelease(state, pr, before);
