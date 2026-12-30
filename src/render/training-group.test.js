@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { BIG_TRAININGS } from '../data/big-trainings.js';
-import { extrasOf, lineUp } from './training-group.js';
+import { extrasOf, lineUp, rowWidth } from './training-group.js';
 import { prize } from './training-prizes.js';
 
 const YAW = Math.PI / 4, NEAR = { x: 0, z: 0 };
@@ -28,6 +28,13 @@ describe('where a group stands', () => {
       return steps[0] * n;
     });
     for (const w of widths) expect(w).toBeCloseTo(widths[0]);
+  });
+
+  it('says how wide the row is in the picture, which grows with the window and fits a phone', () => {
+    expect(rowWidth(16 / 9, 1080) / rowWidth(16 / 9, 720)).toBeCloseTo(1.5, 1);
+    const phone = rowWidth(390 / 844, 844);
+    expect(phone).toBeGreaterThan(340);
+    expect(phone).toBeLessThan(390);
   });
 
   it('keeps clear of furniture and of everybody else, and says so when there is no room', () => {
@@ -81,7 +88,7 @@ function play() {
   while (S.staff.length < 13) S.staff.push({ ...structuredClone(kind), id: 'x' + S.staff.length, name: 'Kit ' + S.staff.length, founder: false, deskId: null, seat: null });
   const { R, clock } = await createRuntime({ state: S, quality: 'medium', transform });
   const heard = [], recs = globalThis.__recs;
-  for (const n of ['hitl:trainingCard', 'hitl:swoop']) window.addEventListener(n, (e) => heard.push({ n: n.slice(5), t: +t.toFixed(2), phase: e.detail.phase ?? e.detail.active, i: e.detail.i, size: e.detail.size, group: e.detail.group, people: e.detail.people?.map((p) => p.staffId), ids: e.detail.ids }));
+  for (const n of ['hitl:trainingCard', 'hitl:swoop']) window.addEventListener(n, (e) => heard.push({ n: n.slice(5), t: +t.toFixed(2), phase: e.detail.phase ?? e.detail.active, i: e.detail.i, size: e.detail.size, width: e.detail.width, group: e.detail.group, people: e.detail.people?.map((p) => p.staffId), ids: e.detail.ids }));
   let t = 0;
   const run = (seconds, each) => { for (let i = 0; i < seconds * 30; i++) { clock.tick(); R.sync(S); R.swoop.step(1 / 30); R.advance(1 / 30); t += 1 / 30; each?.(); } };
   run(4);
@@ -154,6 +161,7 @@ describe('four people off to a big training and back', () => {
     const card = r.heard.filter((e) => e.n === 'trainingCard'), opened = card.filter((e) => e.phase === 'open');
     expect(opened).toHaveLength(1);
     expect(opened[0]).toMatchObject({ size: 'full', group: 'design_school' });
+    expect(opened[0].width).toBeGreaterThan(300);
     expect([...opened[0].people].sort()).toEqual(r.landed.map(([id]) => id).sort());
     expect(card.filter((e) => e.phase === 'person').map((e) => e.i)).toEqual([0, 1, 2, 3]);
     expect(card.slice(-2).map((e) => e.phase)).toEqual(['means', 'close']);

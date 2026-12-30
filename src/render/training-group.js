@@ -5,6 +5,7 @@
 // take something out of their bag (training-prizes.js) and show it in turn while their numbers count, and
 // at the end every cap goes up at once.
 
+import { lensHalf } from './swoop.js';
 import { GROUP_MEDIUM } from './training-beats.js';
 
 const { sin, cos, hypot, abs, SQRT2 } = Math;
@@ -103,6 +104,10 @@ export function groupKeys({ x, z, d }, b, narrow = false) {
     { t: b.end, overhead: true },
   ];
 }
+
+// How wide the whole row is in a picture `height` pixels high once the camera is there: the card's columns
+// together, for each to be under its person.
+export const rowWidth = (aspect, height) => Math.round((ROW_M * height) / (2 * (aspect < 1 ? FILM.narrow : FILM.to) * lensHalf(FILM.fov, aspect)));
 
 // What a group's return tells besides the numbers, in order: which, and whose.
 export const extrasOf = (people) => ['breakthrough', 'idea'].flatMap((what) => people.flatMap((e, i) => (e[what] ? [{ what, i }] : [])));

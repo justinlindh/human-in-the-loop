@@ -37,7 +37,8 @@
 //
 // The scene owns the beats and ui owns the card: window event hitl:trainingCard { phase, size, ... }
 // (open, stat, breakthrough, idea, others, means, skip, close). For a group, open also has { group: the
-// trainingId, people: their landings, left to right }, and phase 'person' { i }, or { all }, comes for stat. As they land, phase 'due' { ids } names
+// trainingId, people: their landings, left to right, width: of their whole row in the close picture, in
+// pixels }, and phase 'person' { i }, or { all }, comes for stat. As they land, phase 'due' { ids } names
 // who the card is about, whose ordinary notices it stands in for: anyone else on it has only their numbers
 // there, or is only counted, and keeps theirs. Its sounds are hitl:training events.
 
@@ -48,7 +49,7 @@ import { askSwoop } from './swoop.js';
 import { BIG_SOONER } from './swoop-rules.js';
 import { swoopsOn } from './swoops.js';
 import { CARD_GAP_S, MEDIUM, groupBeats, inOrder, mustSee, news, pickLeads, sceneBeats, sceneSize } from './training-beats.js';
-import { FILM, extrasOf, filmGroup, groupKeys, hopAhead,leftToRight, lineUp, offLine, seeGroup } from './training-group.js';
+import { FILM, extrasOf, filmGroup, groupKeys, hopAhead, leftToRight, lineUp, offLine, rowWidth, seeGroup } from './training-group.js';
 import { prize } from './training-prizes.js';
 import { bagLowest, openBook, putOnCap, travelBag, turnPages } from './training-props.js';
 
@@ -638,7 +639,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     if (e.breakthrough) { card(s, 'breakthrough'); sound(s, 'breakthrough'); for (const m of s.mates) m.char.express('awed', { hold: 3 }); }
     if (e.idea) { card(s, 'idea'); if (!e.breakthrough) sound(s, 'idea'); }
   }
-  const opened = (s) => card(s, 'open', { landed: s.lead, others: s.others, more: s.more, ...(s.group ? { group: s.group, people: s.people } : {}) });
+  const opened = (s) => card(s, 'open', { landed: s.lead, others: s.others, more: s.more, ...(s.group ? { group: s.group, people: s.people } : {}), ...(s.cast && s.size === 'full' ? { width: rowWidth(aspect(), window.innerHeight) } : {}) });
   // What a group's scene needs of this one.
   const doing = (s) => ({
     card: (phase, more) => (phase === 'open' ? opened(s) : card(s, phase, more)),
