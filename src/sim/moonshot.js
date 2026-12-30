@@ -6,6 +6,7 @@ import { money, raiseDecision } from './events.js';
 import { cardWaiting } from './asks.js';
 import { runway } from './needs.js';
 import { categoryPrice, paceOn } from './pace.js';
+import { fallingFields } from './fade.js';
 import { liveProducts, noteRelease } from './projects.js';
 import { announceLaunch } from './launch-note.js';
 import { SKILLED } from './score-reason.js';
@@ -71,7 +72,7 @@ export function launchMoonshot(ctx, m) {
     customers, mrr: customers * categoryPrice(category), hype: B.moonshotProduct.hype, novelty: B.moonshotProduct.novelty, releaseFreshness: B.moonshotProduct.novelty,
     health: B.moonshotProduct.health, baseHealth: B.moonshotProduct.health, uptime: 1,
     launchedWeek: state.week, copyAtWeek: state.week + B.copyDelayWeeks[1], copied: false, wrapperHit: false, ownerId: null, migrationDueWeek: null, killed: false, causeOrder: [], userTest: null,
-    scoreReason: { ...SKILLED }, scoreParts: null, audience: null, audienceFit: null,
+    scoreReason: { ...SKILLED }, scoreParts: null, audience: null, audienceFit: null, ...fallingFields(),
   });
   noteRelease(state, state.products.at(-1));
   state.stats.launches++;

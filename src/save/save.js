@@ -21,6 +21,8 @@ import { MENUS } from '../sim/menus.js';
 import { addMillionGoal } from '../sim/goals.js';
 import { testTitle } from '../sim/purpose.js';
 import { addTrainingFields, bigTrainingOn } from '../sim/learning.js';
+import { fallingOn } from '../sim/fade.js';
+import { addFallingFields } from '../sim/falling.js';
 
 export const SAVE_KEY = 'hitl.save.v1';
 
@@ -256,6 +258,7 @@ function normalize(state) {
     for (const p of state.staff) p.deskId = null;
     assignSeats(state, { inOrder: true });
   }
+  if (fallingOn()) addFallingFields(state);
   return state;
 }
 

@@ -23,6 +23,7 @@ import { addDeal, flushDeals } from './deals.js';
 import { clearSoldDesks } from './left-behind.js';
 import { fitAppeal } from './audience.js';
 import { ageing, categoryPrice, paceOn, relaunchLeft, upkeepOf } from './pace.js';
+import { fadeChurn, fadeSales } from './fade.js';
 
 // Addressable customers in a category right now: the AI market grows toward full size over the early years.
 export function marketSize(state, category) {
@@ -151,7 +152,7 @@ export function relaunchFor(state, p) {
 
 // Copies of a boxed product buyers ask for in a week.
 export const boxDemand = (state, p, target, rate) => Math.max(0, target - p.boxed.installed) * Math.min(1, rate) * (1 + itemBonus(state, 'retailDemand'))
-  * Math.max(0, 1 + modifierBonus(state, 'boxDemand'));
+  * Math.max(0, 1 + modifierBonus(state, 'boxDemand')) * (1 - fadeSales(state, p));
 
 // The share of a product's customers that leave in a week, with its service down or up.
 export const churnRate = (state, p, force, down = false) => Math.max(B.minChurn, B.baseChurn - B.churnBrandRelief * state.brand
@@ -159,7 +160,7 @@ export const churnRate = (state, p, force, down = false) => Math.max(B.minChurn,
   + state.ops.supportShortfall * B.supportShortfallChurn * force.supportLoss
   + (1 - Math.min(10, p.novelty) / 10) * B.staleChurn
   + (down ? B.outageChurn : 0)) * Math.max(0, 1 + modifierBonus(state, 'churn')) * force.pathChurn
-  * (1 - B.fameChurnRelief * (state.fame ?? 0) / 100);
+  * (1 - B.fameChurnRelief * (state.fame ?? 0) / 100) + fadeChurn(state, p);
 
 // What a week does to an online product's customers: how many it holds once the new ones have joined, and how many
 // of those stay.

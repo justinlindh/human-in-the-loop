@@ -103,7 +103,7 @@ echo added >"$r/src/naïve rule.js"
 reset; play --wip || fail "a new file with a non-ASCII name goes up: $(cat "$tmp/out")"
 rm "$r/src/naïve rule.js"
 
-# The runner's steps for `balance --set --training --baseline main`, with a balance.js that writes down
+# The runner's steps for `balance --set --training --play --baseline main`, with a balance.js that writes down
 # what it was given. main's copy says so; the checkout's stands for the workflow's branch.
 mkdir -p "$r/scripts/lib"; : >"$r/scripts/lib/timing.js"
 echo '// no options' >"$r/scripts/balance.js"
@@ -114,21 +114,24 @@ stub main >"$r/scripts/balance.js"
 git -C "$r" add -A; git -C "$r" commit -qm 'chore: a balance stub'; git -C "$r" push -q origin HEAD:main; a="$(git -C "$r" rev-parse HEAD)"
 git -C "$r" commit -qm 'chore: a branch' --allow-empty; git -C "$r" push -q origin HEAD:topic; b="$(git -C "$r" rev-parse HEAD)"
 git -C "$r" fetch -q
-SPEC="{\"kind\":\"balance\",\"shards\":1,\"a\":\"$a\",\"b\":\"$b\",\"options\":{\"seeds\":2,\"bots\":[\"x\"],\"sets\":[\"s.on=true\"],\"startMode\":\"garage\",\"startEra\":null,\"training\":\"lot\"}}"
+SPEC="{\"kind\":\"balance\",\"shards\":1,\"a\":\"$a\",\"b\":\"$b\",\"options\":{\"seeds\":2,\"bots\":[\"x\"],\"sets\":[\"s.on=true\"],\"startMode\":\"garage\",\"startEra\":null,\"training\":\"lot\",\"plays\":[\"updates=well\",\"x=y\"]}}"
 step() { rm -rf "$tmp/runner/side-a" "$tmp/runner/side-b"; git -C "$r" worktree prune; (cd "$r" && SPEC="$SPEC" RUNNER_TEMP="$tmp/runner" GITHUB_OUTPUT="$tmp/output" GITHUB_STEP_SUMMARY="$tmp/summary" timeout 60 node scripts/remote-balance.mjs ci "$@") >"$tmp/out" 2>&1; }
 mkdir -p "$tmp/runner"
 
 step plan; [ $? = 2 ] || fail "a runner without --training refuses it: $(cat "$tmp/out")"
 grep -q -- '--workflow-ref' "$tmp/out" || fail "and says how to run it: $(cat "$tmp/out")"
 { stub harness; echo "// arg('training'"; } >"$r/scripts/balance.js"
-step plan || fail "a runner with --training plans: $(cat "$tmp/out")"
+step plan; [ $? = 2 ] || fail "a runner without --play refuses it: $(cat "$tmp/out")"
+grep -q -- '--play: the runner' "$tmp/out" || fail "and names it: $(cat "$tmp/out")"
+{ stub harness; echo "// arg('training' '--play'"; } >"$r/scripts/balance.js"
+step plan || fail "a runner with both plans: $(cat "$tmp/out")"
 
 for s in "shard 0" join; do
   : >"$tmp/played"
   step $s || fail "$s: $(cat "$tmp/out")"
-  grep '^main:' "$tmp/played" | grep -qE -- '--set|--training' && fail "$s: main plays as it is: $(cat "$tmp/played")"
+  grep '^main:' "$tmp/played" | grep -qE -- '--set|--training|--play' && fail "$s: main plays as it is: $(cat "$tmp/played")"
   [ "$(grep -c '^main:' "$tmp/played")" = 1 ] || fail "$s: main plays with its own balance.js: $(cat "$tmp/played")"
-  grep '^harness:' "$tmp/played" | grep -q -- '--training lot --set s.on=true' || fail "$s: the branch gets both: $(cat "$tmp/played")"
+  grep '^harness:' "$tmp/played" | grep -q -- '--training lot --play updates=well --play x=y --set s.on=true' || fail "$s: the branch gets them all: $(cat "$tmp/played")"
 done
 
 [ "$fails" = 0 ] && echo "remote-balance.test.sh: all cases passed"

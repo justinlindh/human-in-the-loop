@@ -40,7 +40,11 @@ import { companyChoices, costlyChoices } from './sizes.js';
 import { careerPaths } from './progression.js';
 import { AUDIENCES, bestAudience } from './audience.js';
 import { paceOn, attentionSizes, categoryPrice } from './pace.js';
-import { trainPeople } from './bots-training.js';
+import { TRAINING_STYLES, trainPeople } from './bots-training.js';
+import { UPDATE_STYLES, handleUpdates, isPicked, updatesAsToday } from './bots-updates.js';
+
+// The parts of its play that every bot can be told, each with its choices; the first is what it does anyway.
+export const PLAY = { training: Object.keys(TRAINING_STYLES), updates: UPDATE_STYLES };
 
 // Where the events of the bots' own dispatches go while botTurn or botDecide runs (null: dropped).
 let sink = null;
@@ -325,6 +329,10 @@ const crewOf = (s, j) => s.staff.filter((p) => p.assignment.type === 'project' &
 // Engineering automation works on new products, updates, and migrations even with nobody assigned.
 const AUTOMATED_KINDS = new Set(['new', 'update', 'migration']);
 let humansOnly = false;
+// Whether the bots update products by their own rule this turn, or handleUpdates does it for them.
+let ownUpdates = true;
+// Projects whose crew the bot leaves as it is.
+const openProjects = (s) => s.projects.filter((j) => !isPicked(s, j.id));
 const stalled = (s, j) => !crewOf(s, j).length && !(!humansOnly && s.automation.engineering.level > 0 && AUTOMATED_KINDS.has(j.kind));
 
 // Starts updates only when no stalled project is already waiting, and cancels optional projects that have
@@ -344,22 +352,26 @@ function maintainProducts(s) {
   for (const p of liveProducts(s)) {
     const busy = s.projects.some((j) => j.productId === p.id);
     if (p.migrationDueWeek !== null && !busy) dispatch(s, { type: 'startProject', kind: 'migration', productId: p.id });
-    else if (!paceOn() && p.novelty < 3 && !busy && s.cash > 50000 && !waiting() && (automated || free())) dispatch(s, { type: 'startProject', kind: 'update', productId: p.id });
+    else if (!paceOn() && ownUpdates && p.novelty < 3 && !busy && s.cash > 50000 && !waiting() && (automated || free())) dispatch(s, { type: 'startProject', kind: 'update', productId: p.id });
   }
   if (s.comprehensionDebt > 40 && !s.projects.some((j) => j.kind === 'refactor') && !waiting() && free()) dispatch(s, { type: 'startProject', kind: 'refactor' });
 }
 
+// Lends one more engineer from a project to maintenance when it runs short.
+function lendToMaintenance(s) {
+  if (!liveProducts(s).length || !(s.ops.maintenanceShortfall > 0.15)) return;
+  const pull = builders(s).find((p) => p.role === 'engineer' && p.assignment.type === 'project' && !p.founder && !isPicked(s, p.assignment.targetId));
+  if (pull) dispatch(s, { type: 'assign', staffId: pull.id, assignment: { type: 'maintenance', targetId: null } });
+}
+
 // Staffs every project: the first new project gets the most people; maintenance keeps one engineer.
 function staffProjects(s) {
-  const projects = [...s.projects].sort((a, b) => (a.kind === 'new' ? -1 : 1) - (b.kind === 'new' ? -1 : 1));
+  const projects = openProjects(s).sort((a, b) => (a.kind === 'new' ? -1 : 1) - (b.kind === 'new' ? -1 : 1));
   if (!projects.length) return;
   const free = builders(s).filter((p) => ['idle', 'maintenance'].includes(p.assignment.type) || (p.assignment.type === 'project' && !s.projects.some((j) => j.id === p.assignment.targetId)));
   // Keep enough engineers on maintenance that products stay healthy; pull one more off projects when short.
   const maint = builders(s).filter((p) => p.assignment.type === 'maintenance' && p.role === 'engineer');
-  if (liveProducts(s).length && s.ops.maintenanceShortfall > 0.15) {
-    const pull = builders(s).find((p) => p.role === 'engineer' && p.assignment.type === 'project' && !p.founder);
-    if (pull) dispatch(s, { type: 'assign', staffId: pull.id, assignment: { type: 'maintenance', targetId: null } });
-  }
+  lendToMaintenance(s);
   const keep = s.ops.maintenanceShortfall > 0.05 ? maint.length : Math.max(liveProducts(s).length ? 1 : 0, maint.length - 1);
   const spare = free.filter((p) => p.assignment.type !== 'maintenance' || maint.indexOf(p) >= keep);
   let i = 0;
@@ -372,7 +384,7 @@ function staffProjects(s) {
   // A migration, or a new product nobody is on, borrows someone from whichever project has the biggest crew.
   for (const j of s.projects.filter((x) => x.kind === 'migration' || (x.kind === 'new' && stalled(s, x)))) {
     if (crewOf(s, j).length) continue;
-    const donor = s.projects.map((x) => crewOf(s, x)).filter((c) => c.length > 1).sort((a, b) => b.length - a.length)[0];
+    const donor = openProjects(s).map((x) => crewOf(s, x)).filter((c) => c.length > 1).sort((a, b) => b.length - a.length)[0];
     const p = donor?.find((x) => !x.founder) ?? donor?.[0];
     if (p) dispatch(s, { type: 'assign', staffId: p.id, assignment: { type: 'project', targetId: j.id } });
   }
@@ -384,11 +396,8 @@ function staffProjects(s) {
 let useSquads = false;
 function staffSquads(s) {
   if (!(s.officeStage >= 1 || s.staff.length >= B.squadUnlockStaff)) { staffProjects(s); return; }
-  // Products outgrow their crews; lend one more engineer to maintenance when it runs short.
-  if (liveProducts(s).length && s.ops.maintenanceShortfall > 0.15) {
-    const pull = builders(s).find((p) => p.role === 'engineer' && p.assignment.type === 'project' && !p.founder);
-    if (pull) dispatch(s, { type: 'assign', staffId: pull.id, assignment: { type: 'maintenance', targetId: null } });
-  }
+  // Products outgrow their crews.
+  lendToMaintenance(s);
   const inSquad = new Set(s.squads.flatMap((q) => q.memberIds));
   for (const p of builders(s).filter((x) => !inSquad.has(x.id))) {
     const room = s.squads.filter((q) => q.memberIds.length < B.botBuildersPerProject).sort((a, b) => a.memberIds.length - b.memberIds.length)[0];
@@ -396,7 +405,7 @@ function staffSquads(s) {
     else if (s.squads.length < B.squadMax) dispatch(s, { type: 'createSquad', name: SQUAD_NAMES[s.squads.length], memberIds: [p.id] });
   }
   const taken = new Set(s.squads.filter((q) => q.posting.type === 'project').map((q) => q.posting.targetId));
-  const projects = [...s.projects].sort((a, b) => (a.kind === 'new' ? -1 : 1) - (b.kind === 'new' ? -1 : 1));
+  const projects = openProjects(s).sort((a, b) => (a.kind === 'new' ? -1 : 1) - (b.kind === 'new' ? -1 : 1));
   for (const q of s.squads) {
     if (!q.memberIds.length || (q.posting.type === 'project' && s.projects.some((j) => j.id === q.posting.targetId))) continue;
     const j = projects.find((x) => !taken.has(x.id));
@@ -532,7 +541,7 @@ function takeOffers(s, noHelper = () => {}) {
   const failing = needsSignals(s).weakProducts.map((w) => w.productId);
   if (s.outage?.unrecoverable && !failing.includes(s.outage.productId)) failing.push(s.outage.productId);
   for (const productId of failing) {
-    const fixable = productCauses(s, productId).filter((c) => c.fix && !(paceOn() && c.fix === 'update'));
+    const fixable = productCauses(s, productId).filter((c) => c.fix && !((paceOn() || !ownUpdates) && c.fix === 'update'));
     // A list of nothing but burnt-out people is as good as an empty one.
     const spent = new Set(s.staff.filter((p) => p.mood === 'burnout').map((p) => p.id));
     const alone = fixable.filter((c) => c.fix === 'staff' && c.helpers.every((h) => spent.has(h.staffId)));
@@ -544,7 +553,7 @@ function takeOffers(s, noHelper = () => {}) {
     else if (cause?.fix === 'consultants') dispatch(s, { type: 'callConsultants' });
   }
   for (const p of present(s).filter((x) => x.assignment.type === 'idle')) {
-    const offers = jobSuggestions(s, p.id);
+    const offers = jobSuggestions(s, p.id).filter((o) => !isPicked(s, o.assignment.targetId));
     if (offers.length) dispatch(s, { type: 'assign', staffId: p.id, assignment: anyOf(s, `job:${p.id}`, offers).assignment });
   }
 }
@@ -722,10 +731,12 @@ function answerMail(name, s) {
   }
 }
 
-// options.training: how much it trains its people, 'none' | 'little' | 'lot' (bots-training.js).
-export function botTurn(name, s, { onEvents = null, training = 'none', ...options } = {}) {
+// options.training: how much it trains its people, 'none' | 'little' | 'lot' (bots-training.js). options.updates: how it
+// handles updates, 'usual' | 'well' | 'badly' | 'never' | 'always' (bots-updates.js).
+export function botTurn(name, s, { onEvents = null, training = 'none', updates = 'usual', ...options } = {}) {
   const prev = sink;
   sink = onEvents;
+  ownUpdates = updatesAsToday(updates);
   try {
     furnish(s);
     if (name !== 'recklessHumans') decorate(s);
@@ -739,6 +750,8 @@ export function botTurn(name, s, { onEvents = null, training = 'none', ...option
     if (ROBOT_BOTS.has(name)) runRobot(s);
     answerPrompts(name, s);
     answerMail(name, s);
+    // Before the bot's own turn, while the people a project has just let go are still free.
+    handleUpdates(s, name, updates, dispatch);
     for (const a of BOTS[name](s, options)) dispatch(s, a);
     trainPeople(s, training, dispatch);
     // Every bot but the reckless one verifies its gold masters once the policy opens.
@@ -752,6 +765,7 @@ export function botTurn(name, s, { onEvents = null, training = 'none', ...option
     }
   } finally {
     sink = prev;
+    ownUpdates = true;
   }
 }
 
@@ -760,7 +774,7 @@ export function botTurn(name, s, { onEvents = null, training = 'none', ...option
 // stage was reached; exited is true for a retirement (IPO or acquisition).
 // onWeek(state, tickEvents) after each tick; onEvents(events, action) for every dispatch; setup(state) once at the start;
 // stopWhen(state) after each week ends the run early once it returns true;
-// founding: { founders, funding } passed to createGame; options: passed to the bot, such as follower's heedHireWarning, or training.
+// founding: { founders, funding } passed to createGame; options: passed to the bot, such as follower's heedHireWarning, or the parts of PLAY.
 export function runBot(name, seed, maxWeeks = null, { onWeek, onEvents = null, setup, founding = {}, stopWhen = null, options = {} } = {}) {
   const s = createGame({ seed, companyName: `Bot ${name}`, ...founding });
   maxWeeks ??= B.runWeeks + earlyWeeks(s);
