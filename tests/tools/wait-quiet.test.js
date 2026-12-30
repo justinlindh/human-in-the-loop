@@ -87,6 +87,26 @@ describe('wait-quiet.sh', () => {
     expect([timed.stdout, after.status]).toEqual(['held\n', 0]);
   });
 
+  it('counts only the cores it may run on', () => {
+    // The sleep stand-in is left out: this file is moved on by hand. Cores 2 and 3 work, 0 and 1 idle.
+    const at = (n) => `cpu  ${200 * n} 0 0 ${200 * n} 0 0 0 0 0 0\n` + [0, 1, 2, 3].map((c) => `cpu${c} ${c > 1 ? 100 * n : 0} 0 0 ${c > 1 ? 0 : 100 * n} 0 0 0 0 0 0\n`).join('');
+    const file = join(tmp, 'half');
+    const status = join(tmp, 'status');
+    writeFileSync(file, at(1));
+    writeFileSync(join(tmp, 'half.next'), at(2));
+    const moving = join(tmp, 'moving');
+    mkdirSync(moving);
+    writeFileSync(join(moving, 'sleep'), `#!/bin/sh\ncp "${join(tmp, 'half.next')}" "${file}"\n`, { mode: 0o755 });
+    const limited = (allowed) => {
+      writeFileSync(file, at(1));
+      writeFileSync(status, `Name:\tbash\nCpus_allowed_list:\t${allowed}\n`);
+      return run({ file, env: {} }, ['--timing', '--max', '0', '--', 'echo', 'ran'], { PATH: `${moving}:${process.env.PATH}`, HITL_WAIT_STATUS: status, HITL_LOCK_DIR: join(tmp, 'half-locks') });
+    };
+    expect(limited('2-3').stderr).toMatch(/2 of 2 cores busy/);
+    expect(limited('0,1').stdout).toBe('ran\n');
+    expect(limited('0-3').stdout).toBe('ran\n');
+  });
+
   it('runs when the machine cannot be measured, and refuses bad usage', () => {
     const none = { file: join(tmp, 'none'), env: {} };
     expect(run(none, ['--', 'echo', 'ran']).stdout).toBe('ran\n');

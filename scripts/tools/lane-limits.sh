@@ -31,8 +31,9 @@ processes() {
   cg="$(systemctl --user show -p ControlGroup --value "$1")" && [ -n "$cg" ] || return 1
   dir="${HITL_CGROUPFS:-/sys/fs/cgroup}$cg"
   [ -d "$dir" ] || return 1
+  # A cgroup lists a process from another PID namespace as 0, which would take in every process.
   awk 'NR==FNR { kids[$2] = kids[$2] " " $1; next }
-    { queue[++n] = $1 }
+    $1 > 0 { queue[++n] = $1 }
     END { for (i = 1; i <= n; i++) { p = queue[i]; if (seen[p]++) continue; print p
             m = split(kids[p], k, " "); for (j = 1; j <= m; j++) queue[++n] = k[j] } }' \
     <(ps -eo pid=,ppid=) <(find "$dir" -name cgroup.procs -exec cat {} +)

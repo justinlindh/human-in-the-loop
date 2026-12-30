@@ -79,9 +79,11 @@ const HOLD_MAX_MS = 10 * 60_000
 
 async function readBusy($: EngineInterface, signal: AbortSignal | undefined): Promise<{ busy: number; cores: number } | null> {
   try {
+    // A child has the session's affinity: the engine refuses a read of /proc/self.
+    const status = (await $.process.run(['cat', '/proc/self/status'], { timeoutMs: 10000 })).stdout
     const before = await $.fs.read('/proc/stat')
     await $.clock.sleep(SAMPLE_MS, { signal })
-    return busyCores(before, await $.fs.read('/proc/stat'))
+    return busyCores(before, await $.fs.read('/proc/stat'), status)
   } catch { return null }
 }
 
