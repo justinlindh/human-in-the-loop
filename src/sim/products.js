@@ -18,6 +18,7 @@ import { autoArrange, spentOn } from './office.js';
 import { rivalPressure } from './ladder.js';
 import { purposeLift } from './purpose.js';
 import { outageProductGone } from './incidents.js';
+import { backToLead } from './squads.js';
 import { ageInstalls, installedCustomers, sellBoxes } from './boxed.js';
 import { addDeal, flushDeals } from './deals.js';
 import { clearSoldDesks } from './left-behind.js';
@@ -295,7 +296,7 @@ export function sunsetProduct(ctx, p, { quiet = false } = {}) {
   const cancelled = state.projects.filter((j) => j.productId === p.id);
   if (cancelled.length) {
     const ids = new Set(cancelled.map((j) => j.id));
-    for (const s of state.staff) if (s.assignment.type === 'project' && ids.has(s.assignment.targetId)) s.assignment = defaultAssignment(s);
+    for (const s of state.staff) if (s.assignment.type === 'project' && ids.has(s.assignment.targetId) && !backToLead(state, s)) s.assignment = defaultAssignment(s);
     state.projects = state.projects.filter((j) => !ids.has(j.id));
   }
   if (quiet) return cancelled;

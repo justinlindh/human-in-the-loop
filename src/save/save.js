@@ -23,6 +23,7 @@ import { testTitle } from '../sim/purpose.js';
 import { addTrainingFields, bigTrainingOn } from '../sim/learning.js';
 import { fallingOn } from '../sim/fade.js';
 import { addFallingFields } from '../sim/falling.js';
+import { addLeadFields, leadsOn } from '../sim/squads.js';
 
 export const SAVE_KEY = 'hitl.save.v1';
 
@@ -259,6 +260,7 @@ function normalize(state) {
     assignSeats(state, { inOrder: true });
   }
   if (fallingOn()) addFallingFields(state);
+  if (leadsOn()) addLeadFields(state);
   return state;
 }
 

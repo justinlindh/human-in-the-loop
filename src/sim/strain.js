@@ -5,6 +5,7 @@ import { modifierBonus } from './modifiers.js';
 import { itemBonus } from './bonus.js';
 import { VACATION_PUSHES } from '../data/modifiers.js';
 import { goAway, leavingNow, SICK_LEAVE, staffMods, startBookedLeave } from './staff.js';
+import { carryStrain } from './squads.js';
 import { emitChat } from './chat.js';
 import { paceOn } from './pace.js';
 import { pick } from './rng.js';
@@ -25,7 +26,7 @@ export function strainDelta(state, p, burntOut) {
   extra += Math.max(0, modifierBonus(state, 'output')) * B.strainPerCrunch;
   // On-call pressure lasts the first weeks of an outage; after that people stop pulling all-nighters.
   if (state.outage && state.outage.weeks < B.strainOnCallWeeks && (p.role === 'engineer' || p.founder)) extra += B.strainOnCall;
-  extra += Math.min(B.strainSlackMax, burntOut * B.strainSlack);
+  extra += Math.min(B.strainSlackMax, burntOut * B.strainSlack) + carryStrain(state, p);
   if (state.policies.crunch && (a === 'project' || a === 'maintenance')) extra += B.crunchStrain * (1 + itemBonus(state, 'crunchStrain'));
   if (state.policies.no_crunch) extra *= B.noCrunchStrainMult;
   const drain = Math.max(0, 1 + modifierBonus(state, 'staminaDrain') + itemBonus(state, 'staminaDrain'));

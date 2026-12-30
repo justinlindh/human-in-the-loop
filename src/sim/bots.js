@@ -41,10 +41,12 @@ import { careerPaths } from './progression.js';
 import { AUDIENCES, bestAudience } from './audience.js';
 import { paceOn, attentionSizes, categoryPrice } from './pace.js';
 import { TRAINING_STYLES, trainPeople } from './bots-training.js';
-import { UPDATE_STYLES, handleUpdates, isPicked, updatesAsToday } from './bots-updates.js';
+import { UPDATE_STYLES, handleUpdates, isPicked, suggestedCrew, updatesAsToday } from './bots-updates.js';
+import { LEAD_STYLES, gatherSquads, runSquads, squadsPlace } from './bots-leads.js';
+import { squadOf } from './squads.js';
 
 // The parts of its play that every bot can be told, each with its choices; the first is what it does anyway.
-export const PLAY = { training: Object.keys(TRAINING_STYLES), updates: UPDATE_STYLES };
+export const PLAY = { training: Object.keys(TRAINING_STYLES), updates: UPDATE_STYLES, leads: LEAD_STYLES };
 
 // Where the events of the bots' own dispatches go while botTurn or botDecide runs (null: dropped).
 let sink = null;
@@ -102,8 +104,19 @@ function startNew(s, size, model, right = 0) {
   return { type: 'startProject', kind: 'new', name: botProductName(s, combo.c), category: combo.c, angle: combo.a, model, size, audience: pickAudience(s, combo.c, combo.a, right) };
 }
 
+// Whether squads place their own members this turn (bots-leads.js), so the bot puts only the others on projects.
+let squadsWork = false;
+const mine = (s, people) => (squadsWork ? people.filter((p) => !squadOf(s, p.id)) : people);
+
+// Starts an update. With squads that place their own members, the bot still picks its crew.
+function startUpdate(s, productId) {
+  const ids = squadsWork ? suggestedCrew(s, s.products.find((p) => p.id === productId)) : [];
+  const res = dispatch(s, { type: 'startProject', kind: 'update', productId });
+  if (res.ok) for (const staffId of ids) dispatch(s, { type: 'assign', staffId, assignment: { type: 'project', targetId: res.projectId } });
+}
+
 function assignAll(s, people, projectId) {
-  return people.filter((p) => !(p.assignment.type === 'project' && p.assignment.targetId === projectId))
+  return mine(s, people).filter((p) => !(p.assignment.type === 'project' && p.assignment.targetId === projectId))
     .map((p) => ({ type: 'assign', staffId: p.id, assignment: { type: 'project', targetId: projectId } }));
 }
 
@@ -347,12 +360,14 @@ function maintainProducts(s) {
   }
   // An optional project starts only if automation will work on it or someone is free to take it.
   const waiting = () => s.projects.some((j) => stalled(s, j));
-  const free = () => builders(s).some((p) => p.assignment.type === 'idle');
+  // A squad's member with a usual job only waits to be placed.
+  const placed = (p) => squadsWork && squadOf(s, p.id) && defaultAssignment(p).type !== 'idle';
+  const free = () => builders(s).some((p) => p.assignment.type === 'idle' && !placed(p));
   const automated = !humansOnly && s.automation.engineering.level > 0;
   for (const p of liveProducts(s)) {
     const busy = s.projects.some((j) => j.productId === p.id);
     if (p.migrationDueWeek !== null && !busy) dispatch(s, { type: 'startProject', kind: 'migration', productId: p.id });
-    else if (!paceOn() && ownUpdates && p.novelty < 3 && !busy && s.cash > 50000 && !waiting() && (automated || free())) dispatch(s, { type: 'startProject', kind: 'update', productId: p.id });
+    else if (!paceOn() && ownUpdates && p.novelty < 3 && !busy && s.cash > 50000 && !waiting() && (automated || free())) startUpdate(s, p.id);
   }
   if (s.comprehensionDebt > 40 && !s.projects.some((j) => j.kind === 'refactor') && !waiting() && free()) dispatch(s, { type: 'startProject', kind: 'refactor' });
 }
@@ -368,7 +383,7 @@ function lendToMaintenance(s) {
 function staffProjects(s) {
   const projects = openProjects(s).sort((a, b) => (a.kind === 'new' ? -1 : 1) - (b.kind === 'new' ? -1 : 1));
   if (!projects.length) return;
-  const free = builders(s).filter((p) => ['idle', 'maintenance'].includes(p.assignment.type) || (p.assignment.type === 'project' && !s.projects.some((j) => j.id === p.assignment.targetId)));
+  const free = mine(s, builders(s)).filter((p) => ['idle', 'maintenance'].includes(p.assignment.type) || (p.assignment.type === 'project' && !s.projects.some((j) => j.id === p.assignment.targetId)));
   // Keep enough engineers on maintenance that products stay healthy; pull one more off projects when short.
   const maint = builders(s).filter((p) => p.assignment.type === 'maintenance' && p.role === 'engineer');
   lendToMaintenance(s);
@@ -384,7 +399,7 @@ function staffProjects(s) {
   // A migration, or a new product nobody is on, borrows someone from whichever project has the biggest crew.
   for (const j of s.projects.filter((x) => x.kind === 'migration' || (x.kind === 'new' && stalled(s, x)))) {
     if (crewOf(s, j).length) continue;
-    const donor = openProjects(s).map((x) => crewOf(s, x)).filter((c) => c.length > 1).sort((a, b) => b.length - a.length)[0];
+    const donor = openProjects(s).map((x) => mine(s, crewOf(s, x))).filter((c) => c.length > 1).sort((a, b) => b.length - a.length)[0];
     const p = donor?.find((x) => !x.founder) ?? donor?.[0];
     if (p) dispatch(s, { type: 'assign', staffId: p.id, assignment: { type: 'project', targetId: j.id } });
   }
@@ -459,7 +474,7 @@ function balanced(s) {
     dispatch(s, startNew(s, size, model, B.audience.botRight));
   }
   maintainProducts(s);
-  if (useSquads) staffSquads(s);
+  if (useSquads && !squadsWork) staffSquads(s);
   else staffProjects(s);
   spendLate(s);
 
@@ -532,7 +547,7 @@ function takeOffers(s, noHelper = () => {}) {
   if (!s.projects.some((j) => j.kind === 'new')) {
     const { category, angle, model, size, audience } = fillInProduct(s);
     const team = builders(s).filter((p) => p.assignment.type === 'idle' || (p.founder && p.assignment.type !== 'project'));
-    const res = team.length ? dispatch(s, { type: 'startProject', kind: 'new', name: botProductName(s, category), category, angle, model, size, audience: audience ?? pickAudience(s, category, angle) }) : { ok: false };
+    const res = team.length || (squadsWork && s.squads.length) ? dispatch(s, { type: 'startProject', kind: 'new', name: botProductName(s, category), category, angle, model, size, audience: audience ?? pickAudience(s, category, angle) }) : { ok: false };
     if (res.ok) act(s, assignAll(s, team, res.projectId));
   }
   for (const p of liveProducts(s)) {
@@ -548,11 +563,11 @@ function takeOffers(s, noHelper = () => {}) {
     for (const c of alone) noHelper(CAUSE_JOBS[c.key], productId);
     const cause = fixable.find((c) => !alone.includes(c) && !(c.fix === 'patch' && patchQuote(s, s.products.find((p) => p.id === productId)).reason));
     if (cause?.fix === 'staff') dispatch(s, { type: 'assign', staffId: anyOf(s, `help:${productId}`, cause.helpers).staffId, assignment: { type: CAUSE_JOBS[cause.key], targetId: null } });
-    else if (cause?.fix === 'update') dispatch(s, { type: 'startProject', kind: 'update', productId });
+    else if (cause?.fix === 'update') startUpdate(s, productId);
     else if (cause?.fix === 'patch') dispatch(s, { type: 'mailPatch', productId });
     else if (cause?.fix === 'consultants') dispatch(s, { type: 'callConsultants' });
   }
-  for (const p of present(s).filter((x) => x.assignment.type === 'idle')) {
+  for (const p of mine(s, present(s)).filter((x) => x.assignment.type === 'idle')) {
     const offers = jobSuggestions(s, p.id).filter((o) => !isPicked(s, o.assignment.targetId));
     if (offers.length) dispatch(s, { type: 'assign', staffId: p.id, assignment: anyOf(s, `job:${p.id}`, offers).assignment });
   }
@@ -732,11 +747,13 @@ function answerMail(name, s) {
 }
 
 // options.training: how much it trains its people, 'none' | 'little' | 'lot' (bots-training.js). options.updates: how it
-// handles updates, 'usual' | 'well' | 'badly' | 'never' | 'always' (bots-updates.js).
-export function botTurn(name, s, { onEvents = null, training = 'none', updates = 'usual', ...options } = {}) {
+// handles updates, 'usual' | 'well' | 'badly' | 'never' | 'always' (bots-updates.js). options.leads: who leads its squads,
+// 'hand' | 'good' | 'weak' | 'watched' | 'nobody' | 'mixed' (bots-leads.js).
+export function botTurn(name, s, { onEvents = null, training = 'none', updates = 'usual', leads = 'hand', ...options } = {}) {
   const prev = sink;
   sink = onEvents;
   ownUpdates = updatesAsToday(updates);
+  squadsWork = squadsPlace(leads);
   try {
     furnish(s);
     if (name !== 'recklessHumans') decorate(s);
@@ -750,10 +767,12 @@ export function botTurn(name, s, { onEvents = null, training = 'none', updates =
     if (ROBOT_BOTS.has(name)) runRobot(s);
     answerPrompts(name, s);
     answerMail(name, s);
+    gatherSquads(s, leads, dispatch);
     // Before the bot's own turn, while the people a project has just let go are still free.
     handleUpdates(s, name, updates, dispatch);
     for (const a of BOTS[name](s, options)) dispatch(s, a);
     trainPeople(s, training, dispatch);
+    runSquads(s, leads, dispatch);
     // Every bot but the reckless one verifies its gold masters once the policy opens.
     if (name !== 'recklessHumans' && !s.policies.verify_masters && isUnlocked(s, 'policy.verify_masters')) dispatch(s, { type: 'setPolicy', id: 'verify_masters', on: true });
     for (const p of liveProducts(s).filter((p) => p.boxed)) {
@@ -766,6 +785,7 @@ export function botTurn(name, s, { onEvents = null, training = 'none', updates =
   } finally {
     sink = prev;
     ownUpdates = true;
+    squadsWork = false;
   }
 }
 

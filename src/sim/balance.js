@@ -263,6 +263,25 @@ export const B = {
     // The most weeks since its last release a product counts in a save from before these rules.
     savedAge: 52,
   },
+  // A squad's lead hands out work (#3458). While enabled is false nothing here reaches a game.
+  squadLeads: {
+    enabled: false,
+    // How good a lead is: 0 up to level[0], 1 from level[1]. In words: weak under okay, okay under good.
+    level: [5, 18], okay: 0.35, good: 0.7,
+    // The share of their own work a lead loses for each other member.
+    workPerMember: 0.05,
+    // A free member waits up to waitWeeks x (1 - how good) weeks, and gets the right job with a chance of rightJob[0],
+    // up to rightJob[1] more by how good the lead is.
+    waitWeeks: 8, rightJob: [0.4, 0.6],
+    // From this Energy down a good lead gives somebody breathWeeks to catch their breath first.
+    tiredEnergy: 40, breathWeeks: 2,
+    // The Energy a week each waiting member costs every squad mate at work, and the most it comes to.
+    carry: 1, carryMost: 3,
+    // Jobs count as covered up to this much short. others: people on research, a refactor or a migration.
+    short: 0.05, others: 2,
+    // Weeks of waiting before the player hears of it, and how many moves a squad remembers.
+    tellWeeks: 4, movesKept: 12,
+  },
   // Hiring for a failing product (#2248) carries a warning when it would leave fewer weeks of cash than this.
   hireWarnWeeks: 26,
   // A choice changes the company (#2248) when a modifier it brings lasts modifierWeeks or more: two years, so that a
