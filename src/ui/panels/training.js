@@ -7,7 +7,7 @@ import { portrait, liveView } from '../widgets.js';
 import { icon } from '../icons.js';
 import { STAT } from '../stats.js';
 import { skillName } from '../growth.js';
-import { meaningShown } from '../v2content.js';
+import { agentsHere, meaningShown } from '../v2content.js';
 import { BIG_TRAININGS } from '../../data/big-trainings.js';
 import { bigTrainingOn, trainingOpen } from '../../sim/learning.js';
 import { taught, mostPeople } from '../../sim/big-training.js';
@@ -50,9 +50,9 @@ export function rowGain(s, p, id) {
 function offerGain(s, id) {
   const t = B.bigTraining.trainings[id];
   const { skill, roleSkills } = BIG_TRAININGS[id];
-  const what = skill ? STAT[skill].skill : roleSkills > 1 ? 'their two main skills' : 'their main skill';
+  const what = skill ? STAT[skill].skill : roleSkills > 1 ? 'in their two main skills' : 'in their main skill';
   return [`${range(t.skill)} ${what}`, t.breakthrough ? 'a breakthrough for sure' : null,
-    t.meaning && meaningShown(s) ? `${range(t.meaning)} Meaning` : null, t.brand ? `+${t.brand} brand` : null].filter(Boolean).join(', ');
+    t.meaning && meaningShown(s) ? `${range(t.meaning)} Meaning` : null, t.brand ? `+${t.brand} brand for the company` : null].filter(Boolean).join(', ');
 }
 
 const worseLines = (worse) => worse.map((w) => h('div.small.warn-t', { text: worseText(w) }));
@@ -75,7 +75,7 @@ export function leftEmpty(s, ids) {
   }
   for (const type of new Set(s.staff.map((p) => p.assignment?.type))) {
     if (!type || ['idle', 'project', 'sabbatical', 'hardProblem'].includes(type)) continue;
-    if (empties(s.staff.filter((p) => p.assignment?.type === type))) out.push({ projectId: null, text: `Nobody is on ${jobLabel(s, type)} until they're back` });
+    if (empties(s.staff.filter((p) => p.assignment?.type === type))) out.push({ projectId: null, text: `${type === 'oversight' ? `Nobody checks the ${agentsHere(s) ? 'agents' : 'work'}` : `Nobody is on ${jobLabel(s, type)}`} until they're back` });
   }
   return out;
 }
@@ -178,7 +178,7 @@ export function trainingView(ctx) {
       ...empty.filter((e) => !e.projectId).map(emptyLine),
       ...worseLines(worse.filter((w) => !w.project)),
     ];
-    const extras = [look.brand && n ? `+${look.brand} brand` : null, look.ideaChance ? `${Math.round(look.ideaChance * 100)}% chance they bring back a product idea` : null].filter(Boolean);
+    const extras = [look.brand && n ? `+${look.brand} brand for the company` : null, look.ideaChance ? `${Math.round(look.ideaChance * 100)}% chance they bring back a product idea` : null].filter(Boolean);
     const foot = h(`div.trn-foot${n ? '.trn-held' : ''}`, null,
       h('div.trn-sum', null,
         h('b.trn-cost', { text: n ? `${fmtMoney(look.cost)} · ${people(n)} away ${weeks(t.weeks)}` : `${fmtMoney(t.cost)} each · away ${weeks(t.weeks)}` }),

@@ -673,7 +673,12 @@ export function createUI({ root, getState, dispatch, controls }) {
     if (!evs.length) return;
     const told = growthCard.carded(state.week);
     // A group back from a big training is one message, unless a card already tells it.
-    const groups = Map.groupBy(evs.filter((e) => e.type === 'trainingLanded' && e.group), (e) => e.group);
+    const groups = new Map();
+    for (const e of evs) {
+      if (e.type !== 'trainingLanded' || !e.group) continue;
+      if (!groups.has(e.group)) groups.set(e.group, []);
+      groups.get(e.group).push(e);
+    }
     const together = new Set();
     for (const landed of groups.values()) {
       for (const e of landed) together.add(e.staffId);
