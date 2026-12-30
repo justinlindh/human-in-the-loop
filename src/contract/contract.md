@@ -89,7 +89,7 @@ Project = {
 Product = {
   id, name, category, angle, model, modelVersion, version /*1,2,...*/, size,
   stats: { features, polish, reliability, novelty }, score /*0..10*/,
-  reviewBase,    // noise-free review base (1..10) of the last version shipped; an update moves score by the change in it; a save without it, and an acquired product, start it at score
+  reviewBase,    // noise-free review base (1..10) of the last version shipped; an update moves score by the change in it; a save without it, and an acquired product, start it at score. With `B.falling.enabled` on, a score that a good crew kept from falling keeps the base it was earned with
   reviews: [{ outlet, score, quote }],
   customers, mrr, hype /*0..100*/, novelty /*0..10*/, health /*0..100*/, baseHealth, uptime /*0..1*/,
   launchedWeek, copyAtWeek, copied, wrapperHit, ownerId /*or null, see "Product owners"*/, migrationDueWeek /*or null*/, killed,
@@ -97,7 +97,7 @@ Product = {
   releaseFreshness,   // saved; the novelty at its last release (launch or update), or null in a save without it; null shows no age cause until the next release; an acquired product starts it at its novelty
   userTest,      // null, or { problem, fixed }, copied from its project at launch (see "The first user test")
   scoreReason,   // saved; why the last version shipped scored what it did (see "Why a launch scored what it did"); null for an acquired product, and in a save without it until the next release
-  scoreParts,    // saved; what that score was made of, kept so the next update can be compared with it. sim's own: UI and render never read it
+  scoreParts,    // saved; what that score was made of, kept so the next update can be compared with it. sim's own: UI and render never read it. With `B.falling.enabled` on, a score kept from falling keeps the parts of the version that earned it
   release,       // saved; its last launch or update as it was on the day (see "What a launch and an update show"); null for an acquired product
   launchNote,    // boolean, saved; true from a launch or update without a card until the player dismisses its note (see "Which launches get a card"); false in a save without it
   audience, audienceFit,   // saved; who it is for and how well it fits them (see "Who a product is for"); both null in a save without them
@@ -1093,7 +1093,7 @@ isDated(ask) -> boolean   // pure export from src/sim/index.js: true for an ask 
 - What the world does by itself still happens: a rival whose merger offer went unseen shuts down, the dot-com bust and the Y2K night shift arrive, and a moonshot lab the player already funded carries on at its weekly cost.
 - **The moonshot's unveiling** waits for the player. Its weekly cost stops while it waits, and an extension runs from the answer.
 - **Always a question:** an event with `alwaysCard: true` in its data reaches the player as a question whenever it is rolled. `B.askRates.cardChance` never settles it as a `quietEvent`. It waits in the queue like any everyday ask, so it can still run out unseen, and then it changes nothing. Only `incubator_house` has the mark. It is not a must-answer ask: those never run out.
-- **Notices, never questions:** these four play as a `quietEvent` with an important Yak line. What each does is fixed, never picked from the event's choices, and its line says so:
+- **Notices, never questions** (with `B.bigQuestions.enabled` on they are questions, see "Big questions (#3459)"): these four play as a `quietEvent` with an important Yak line. What each does is fixed, never picked from the event's choices, and its line says so:
 
 | Notice | What happens | What the line tells the player |
 |---|---|---|
@@ -1293,6 +1293,60 @@ state.officeLog: [{       // saved; oldest first, at most the newest B.officeLog
 - UI reads the list and never parses Yak for it. It shows the newest first, in one place in Company, and may link to the person or product. It doesn't announce entries: whatever is announced today stays as it is.
 - There is no undo. What an ordinary action can change, the player changes where that action is.
 - Recording an entry draws no game randomness, emits no event and changes no outcome.
+
+## Big questions (#3459)
+
+The big questions about money, people and chances always come to the player, less often each, and their prices grow with the company. The rules, tables and wording are the designer's, on #3459, and every number is in `B.bigQuestions`. The whole feature sits behind `B.bigQuestions.enabled`, and that does nothing unless `B.falling.enabled` and `B.squadLeads.enabled` are on too. "On" below means all three. While it is off, none of the fields below are set, `priceScale` returns 1, `questionPrice` returns the amount it was given, and a seeded game matches one without the feature. It isn't made to run together with `B.pace.enabled`.
+
+```js
+// in the data of an event or a mail template
+big: 'money' | 'people' | 'chance'   // absent on a small one, and on one that keeps its own rules (attacks, eras, the mission and so on)
+bigKind: string     // shared by questions that count as one kind; its own id when absent
+rests: weeks        // how long the kind rests; B.bigQuestions.rests when absent
+onceBig: true       // comes once a game, so it doesn't count toward the three that may wait
+
+state.bigAsked = { [bigKind]: week }   // saved; {} for a new company
+ask.big             // on state.asks: as in the data, or null
+pendingDecision.big          // as in the data, or null
+pendingDecision.priceScale   // the scale its amounts were worked out with; 1 on a question that doesn't scale
+pendingDecision.from         // { name, org, staffId } as on a letter, for a question that is a letter with the switch off; null on every other
+pendingDecision.choices[i].cost = null | { amount /*whole dollars, positive*/, incomeWeeks /*weeks of product income, or null without any*/ }   // what the choice certainly costs
+
+// pure exports from src/sim/index.js; they work while paused and draw no game randomness
+priceScale(state) -> number               // 1 or more, for a question that opened now
+questionPrice(state, amount) -> dollars   // amount times priceScale, rounded to two digits that count; the amount itself while priceScale is 1
+```
+
+**Which questions, and how often**
+- **A big question always reaches the player.** The office never settles it, `B.askRates.cardChance` doesn't apply to it, and it never plays as a `quietEvent`. Small ones stay as they are.
+- **A kind that rests or already waits isn't drawn.** When the draw picks one, nothing happens that week, and nothing else takes its place.
+- **The rest starts when the card opens:** `bigAsked[bigKind]` is that week. SaaSCon and the AI Summit are on the calendar, so for those two it is the ask's own `week`. A question that goes away unseen starts no rest.
+- **At most `B.bigQuestions.waiting` big ones wait at a time.** While that many do, no new one is drawn. The ones with `onceBig` don't count, and neither do questions without `big`.
+- **The four notices** (the agents' invoice, the floor next door, companies for sale, the NOC) are questions, with the choices in their data.
+
+**Waiting**
+- **A big ask has `expiresWeek: null`.** `expireAsk` refuses it with 'This one needs an answer', the bots' expiry leaves it alone, and it neither counts toward `queueCap` nor is pushed out by it.
+- **Order:** emergencies, follow-ups and the must-answer asks as described under "Attention queue"; then companies for sale, SaaSCon and the Summit; then the other big ones; then everything else as today. The oldest goes first within each group.
+- **`opensEarly` is false for it,** so it waits for the normal gap, and the watching-stretch hold applies.
+- **It goes away unseen only when what it is about is gone:** the person has left, the product is retired or sold, or the listing has ended. Nothing is chosen then, and no `askExpired` is sent.
+- **`attentionSizes()` returns this feature's values** for `gap`, `gapFast`, `watchStretch` and `botGapWeeks`, and one more, `emergencyGap`: the fast gap that the spacing between emergencies is worked out from. While the switch is off it is absent, and `gapFast` serves for both. Whoever builds the attention clock reads `attentionSizes()`, never `B.attention`.
+
+**Every big question is a card**
+- It opens as `pendingDecision`, never as a Yak prompt or a letter, however small the rule under "How big a decision is" would make it. `askQueued` and `askPresented` say 'decision'.
+- A question that is a letter with the switch off keeps the letter's text, and `from` names the sender. Its `eventId` is `mail:<template>`. No mail is added to `state.mail`.
+- `recruiter_poach` is never sent. When it would be drawn, `poached_by_bigco` comes up instead, and the two are one kind.
+
+**Prices**
+- **The scale is fixed when the card opens.** Whatever the same answer pays or brings later uses it too, so it is saved with the scheduled entry and with a follow-up question.
+- **Fixed amounts in a question the player gets are scaled,** what they pay and what they receive. Not scaled: the investor's offer, the bridge loan, the incubator, founding money, every price that grows by its own rule, small questions and the shop.
+- **No text names a fixed amount in a scaled question.** Texts and hints hold placeholders, and sim fills them in before the card opens.
+- **UI shows `cost` on the choice:** the amount, and about how many weeks of income that is. It works out neither.
+- **`choiceEffects` shows the scaled amounts.** Where a choice depends on something the player can see, the hint names it, such as how old the newest release is. Odds stay in words, as for every gamble.
+- **Brand that doesn't fit becomes customers.** Each point above 100 gives every live product `B.bigQuestions.brandCustomers` more customers, once. It counts only for brand from the player's answer to a big question, a gamble's result and what the answer brings later included. `choiceEffects` shows it as a part with the label 'Customers' and unit 'pct', next to the brand part.
+
+**Older saves**
+- `bigAsked` starts from when the player last saw a kind, where the save knows it. Otherwise the kind isn't resting.
+- Questions already waiting stay. A big one among them stops running out and gets its price when it opens. A card that is open keeps the prices it has, with `priceScale` 1, and a letter that is open ends as it does with the switch off.
 
 ## Sizes, causes and suggested jobs (#2248)
 
