@@ -632,6 +632,8 @@ fallingInfo(state, productId) -> null | { since, loss /*share of customers lost 
   share /*of product income*/, reason, detail, cost, stat, fix, updating /*bool*/ }   // null without the mark; detail, cost and fix as in productCauses
 updatePreview(state, productId, staffIds) -> { reason, stat, fit /*0 to 1*/, outlook /*'little' | 'some' | 'good'*/,
   soon /*how many weeks too early it would ship to count in full, or 0*/, weeks /*until it ships, or null when nobody is picked*/, worse }   // worse as in bigTrainingPreview
+suggestUpdateCrew(state, productId) -> { staffIds /*ticked when the window opens; may be empty*/,
+  better: [{ staffId, value /*their skill in what's needed*/, assignment }] }   // up to 3, best first, only people who beat the best one ticked; null with the switch off
 ```
 
 - **The mark is state, not a guess from this week's figures.** It comes on and goes off at different limits, so it doesn't flicker. Every screen reads `product.falling` or `fallingInfo`, and none works it out from customers itself.
@@ -641,6 +643,7 @@ updatePreview(state, productId, staffIds) -> { reason, stat, fit /*0 to 1*/, out
 - **Some reasons no update helps with** (upkeep, bugs, support, migration, trust, compliance). In `fallingInfo`, `stat` is null then and `fix` is the fix `productCauses` offers. In `updatePreview`, `stat` is null only when the product has no cause an update puts right.
 - **Who builds an update decides how much it brings.** The crew's skill in `stat`, weighted by the work each of them put in, sets the freshness the product gets back. An update soon after the last release brings only part of it, and `soon` says for how long.
 - **`updatePreview` works for every product,** with or without the mark, and with nobody picked. It never promises a number of customers; `outlook` is the only forecast.
+- **The suggested crew is safe, and often not the best.** `staffIds` holds only people who can be spared: nobody from a project or another job, and nobody maintenance would miss. When it's empty, nobody is ticked. UI names everybody in `better` with what they are on, and one tap adds them. The window and the test players both use this export, so they can't drift apart. Anything that isn't an update keeps today's suggestion.
 - **UI never hides a cost.** `outlook` and every line of `worse` stand above the button and change as people are picked, with the same two exceptions as for big trainings.
 - **Products without an update for two years lose extra customers,** marked or not. That is part of the cause `age`, whose `detail` names the years.
 - **A small product that is dying gets no mark.** Its page shows the loss.
@@ -784,7 +787,7 @@ The lead gives free members their next job, and their level decides how well. Th
 ```js
 squad.waiting = [{ staffId, since /*week*/ }]   // free members the lead hasn't placed yet; [] without a lead
 squad.moves = [{ week, staffId, assignment }]   // what the lead handed out, newest last, at most B.squadLeads.movesKept
-p.placedBy = null | 'player' | 'lead'           // who decides about the job they are on; null for a usual job, and always null outside a squad with a lead
+p.placedBy = null | 'player' | 'lead'           // who decides about the job they are on; null for a usual job, outside a squad, and in a squad that never had a lead; 'player' is kept while a squad is between two leads
 
 { type: 'giveToLead', squadId, staffIds /*or null for everybody placed by hand*/ }   // refused without a lead: 'This squad has no lead'
 
@@ -794,7 +797,8 @@ p.placedBy = null | 'player' | 'lead'           // who decides about the job the
 
 // pure exports from src/sim/index.js; they work while paused and draw no game randomness
 leadInfo(state, squadId) -> null | { staffId, good /*0 to 1*/, word /*'weak' | 'okay' | 'good'*/, ownWork /*share of their own work they still do*/,
-  waiting: [{ staffId, weeks }], tired: [staffId], byHand: [staffId] /*placed by the player on a job that is never done*/, noWork /*bool*/ }   // null without a lead
+  waiting: [{ staffId, weeks }], tired: [staffId], byHand: [staffId] /*placed by the player on a job that is never done*/, 
+  noWork: null | { since /*week*/, staffIds } }   // null without a lead
 leadPreview(state, squadId, staffId) -> { good, word, ownWork, worse }   // before choosing a lead; worse as in bigTrainingPreview
 ```
 
@@ -804,9 +808,9 @@ leadPreview(state, squadId, staffId) -> { good, word, ownWork, worse }   // befo
 - **Choosing a lead:** a squad's first lead gets every member, whatever job they have. When another lead follows, also after a gap, the player's placements stay. Somebody who joins the squad belongs to the lead, and somebody who leaves loses the mark.
 - **With a lead, nobody is benched.** `benchUntil` stays null, `crewIds` stays empty, `afterLaunch` is kept but does nothing, and neither `squadFreed` nor `squadBenchEnded` is sent. The advisor topic `squadIdle` doesn't come up either.
 - **Members may do different jobs.** `posting` is what most of them do. Only somebody the player placed by hand on another job is "on loan". Cohesion counts for those on the posting, as above.
-- **"Nothing to do" leaves the list** for members of a squad with a lead, until somebody has waited 4 weeks. Then it returns with the reason, naming the lead.
+- **"Nothing to do" leaves the list** for members of a squad with a lead, until somebody has waited 4 weeks. Then it returns with the reason, naming the lead. Weeks without any work a member could do don't count as waiting. After 4 such weeks the list gets one row for the whole squad, saying that it has no work left, and its button opens the squad's card.
 - **How long somebody still has to wait stays inside sim.** UI shows only how long it has been.
-- **The card shows every move the same way,** good or bad, so the player judges the lead. When `noWork` is true it says that the squad has no work left and that the player can start something.
+- **The card shows every move the same way,** good or bad, so the player judges the lead. When `noWork` is set it says that the squad has no work left and that the player can start something.
 - **UI never hides a cost.** Before somebody becomes a lead, the work they'd lose and every line of `worse` stand above the button.
 - **While the lead is away or burnt out,** nobody hands out work, and members who finish wait.
 - **Older saves:** a lead who is already set takes over in the first week, members keep their jobs, `placedBy` is null for all of them, and both lists start empty.
