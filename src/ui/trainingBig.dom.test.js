@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
-import { trainingView, trainingShown } from './panels/training.js';
+import { felt, trainingView, trainingShown } from './panels/training.js';
 import { learnedLines } from './panels/personPage.js';
 import { groupToast } from './growth.js';
 import { dueNotes } from './hud/unlockNote.js';
@@ -77,6 +77,11 @@ it('shows what each person does, and says when the picks leave a project or a jo
   expect(said()).not.toContain('Inboxly');
 });
 
+it('leaves out a cost nobody could notice, and reads a big number whole', () => {
+  const line = (from, to) => ({ label: 'x', from, to, unit: 'count' });
+  expect(felt([line(508.8, 508.7), line(508.8, 507), line(0.9, 0.6)])).toEqual([line(509, 507), line(0.9, 0.6)]);
+});
+
 it('lists somebody who cannot go, with why', () => {
   const s = company();
   s.staff[1].bigTrainedWeek = s.week;
@@ -115,4 +120,23 @@ it('gives learning its own New note when it opens', () => {
   s.tipsSeen = { 'new.since': 1 };
   s.unlocks = { ...s.unlocks, learning: 30 };
   expect(dueNotes(s)).toContain('learning');
+});
+
+it('folds the cost lines behind a button that opens them', () => {
+  const s = company();
+  s.projects = [{ id: 'j1', kind: 'new', name: 'Inboxly', progress: 10, pointsNeeded: 100 }];
+  for (const p of s.staff) p.assignment = { type: 'idle', targetId: null };
+  s.staff[1].assignment = { type: 'project', targetId: 'j1' };
+  s.staff[2].assignment = { type: 'support', targetId: null };
+  s.bigTraining.offers = ['shipping_school'];
+  const { q, all } = open(s);
+  for (const i of [1, 2]) q(`.pick[data-staff="${s.staff[i].id}"]`).click();
+  const costs = () => all('.trn-sum .warn-t').length;
+  expect(costs()).toBeGreaterThan(2);
+  // The chance of an idea folds with the costs and isn't counted as one.
+  expect(q('.trn-rest').textContent).toContain('product idea');
+  expect(q('.trn-more').textContent).toBe(`${costs() - 1} more costs`);
+  q('.trn-more').click();
+  expect(q('.trn-foot').classList.contains('trn-open')).toBe(true);
+  expect(q('.trn-more').textContent).toBe('Less');
 });

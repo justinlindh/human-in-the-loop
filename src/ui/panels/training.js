@@ -57,6 +57,13 @@ function offerGain(s, id) {
 
 const worseLines = (worse) => worse.map((w) => h('div.small.warn-t', { text: worseText(w) }));
 
+const HARDLY = 'Hardly slows anything down right now.';
+
+// The changes somebody could notice: a number of 10 or more is read as a whole one, and a line whose two sides then
+// read the same is left out.
+export const felt = (worse) => worse.map((w) => (!w.project && Math.abs(w.from) >= 10 ? { ...w, from: Math.round(w.from), to: Math.round(w.to) } : w))
+  .filter((w) => w.project || w.from !== w.to);
+
 const jobNow = (s, p) => ((p.assignment?.type ?? 'idle') === 'idle' ? 'Nothing to do' : assignmentText(s, p));
 
 // The projects and jobs that nobody works on while the picked people are gone.
@@ -77,6 +84,7 @@ export function trainingView(ctx) {
   let chosen = null; // the offer being looked at
   let level = null; // the learning level being looked at, until it is set
   const picked = new Set();
+  let opened = false; // a short screen's pinned footer showing every line
 
   const redraw = () => view.update(ctx.getState(), true);
 
@@ -94,12 +102,15 @@ export function trainingView(ctx) {
     const gives = shown === 'none' ? 'No time set aside, so nobody learns at work.'
       : `Everybody gives ${l.time}: about ${Math.round(look.workTime * 100)}% of their work time. +${look.skillAYear} skill and +${look.xpAYear} XP a year each, in what their job uses.`;
     const change = shown !== current;
+    const costs = felt(look.worse);
+    const more = LEVELS.findIndex((x) => x.id === shown) > LEVELS.findIndex((x) => x.id === current);
     return h('section.card.trn-learn', null,
       h('h3', { text: 'Learning at work' }),
       seg,
       h('div.small', { text: gives }),
       shown !== 'none' && look.full ? h('div.small.muted', { text: `${people(look.full)} ${look.full === 1 ? 'has' : 'have'} nothing left to learn.` }) : null,
-      ...(change ? worseLines(look.worse) : []),
+      ...(change ? worseLines(costs) : []),
+      more && !costs.length ? h('div.small.muted', { text: HARDLY }) : null,
       wait ? h('div.why.small', { text: wait }) : null,
       change && !wait ? h('div.small.muted', { text: `Once switched, it can't change again for ${weeks(B.bigTraining.learningGapWeeks)}.` }) : null,
       change ? h('button.btn.small.go', {
@@ -157,26 +168,54 @@ export function trainingView(ctx) {
     const n = picked.size;
     const blocked = bigTrainingReason(s, id);
     const empty = leftEmpty(s, picked);
-    // A project that would stop outright is already said by its own line above.
-    const worse = look.worse.filter((w) => !(w.project?.stops && empty.some((e) => e.projectId === w.project.id)));
+    // A project that would stop outright is already said by its "nobody works on it" line.
+    const raw = n ? look.worse.filter((w) => !(w.project?.stops && empty.some((e) => e.projectId === w.project.id))) : [];
+    const worse = felt(raw);
+    // Heaviest first: a project left with nobody, then a later ship date, then the rest.
+    const emptyLine = (e) => h('div.small.warn-t.trn-empty', { text: e.text });
+    const costs = [
+      ...empty.filter((e) => e.projectId).map(emptyLine),
+      ...worseLines(worse.filter((w) => w.project)),
+      ...empty.filter((e) => !e.projectId).map(emptyLine),
+      ...worseLines(worse.filter((w) => !w.project)),
+    ];
     const extras = [look.brand && n ? `+${look.brand} brand for the company` : null, look.ideaChance ? `${Math.round(look.ideaChance * 100)}% chance they bring back a product idea` : null].filter(Boolean);
-    const foot = h(`div.trn-foot${n ? '.trn-held' : ''}`, null,
+    const first = costs[0] ?? (n ? h('div.small.muted', { text: raw.length ? HARDLY : 'No project or job slips.' }) : null);
+    const gains = extras.length ? h('div.small', { text: extras.join(' · ') }) : null;
+    // Where the pinned footer would leave no room for the list (fitFoot), the heaviest cost stays and the rest
+    // go behind a button that counts them. What the training adds goes with them, uncounted.
+    const hidden = costs.length - 1;
+    const folds = hidden > 0 || !n;
+    const rest = [...costs.slice(1), folds ? gains : null].filter(Boolean);
+    if (hidden < 1) opened = false;
+    const label = () => (opened ? 'Less' : `${hidden} more ${hidden === 1 ? 'cost' : 'costs'}`);
+    const more = hidden > 0 ? h('button.btn.small.trn-more', {
+      type: 'button', 'aria-expanded': String(opened),
+      onclick: () => {
+        opened = !opened;
+        foot.classList.toggle('trn-open', opened);
+        more.setAttribute('aria-expanded', String(opened));
+        more.textContent = label();
+      },
+    }, label()) : null;
+    const foot = h(`div.trn-foot${opened ? '.trn-open' : ''}`, null,
       h('div.trn-sum', null,
         h('b.trn-cost', { text: n ? `${fmtMoney(look.cost)} · ${people(n)} away ${weeks(t.weeks)}` : `${fmtMoney(t.cost)} each · away ${weeks(t.weeks)}` }),
-        ...empty.map((e) => h('div.small.warn-t.trn-empty', { text: e.text })),
-        ...worseLines(n ? worse : []),
-        n && !worse.length && !empty.length ? h('div.small.muted', { text: 'No project or job slips.' }) : null,
-        extras.length ? h('div.small', { text: extras.join(' · ') }) : null),
+        first,
+        folds ? null : gains,
+        rest.length ? h('div.trn-rest', null, ...rest) : null),
       blocked ? h('div.why.small', { text: blocked }) : n && !look.ok ? h('div.why.small', { text: look.reason }) : null,
-      h('button.btn.go.big.trn-send', {
-        type: 'button', disabled: !look.ok,
-        onclick: () => {
-          if (!ctx.act({ type: 'startBigTraining', trainingId: id, staffIds: [...picked] }).ok) return;
-          ctx.sfx('confirm');
-          picked.clear();
-          redraw();
-        },
-      }, n ? `Send ${people(n)}` : 'Pick who goes'));
+      h('div.trn-actions', null,
+        h('button.btn.go.big.trn-send', {
+          type: 'button', disabled: !look.ok,
+          onclick: () => {
+            if (!ctx.act({ type: 'startBigTraining', trainingId: id, staffIds: [...picked] }).ok) return;
+            ctx.sfx('confirm');
+            picked.clear();
+            redraw();
+          },
+        }, n ? `Send ${people(n)}` : 'Pick who goes'),
+        more));
 
     return [
       h('p.trn-desc.small', { text: BIG_TRAININGS[id].desc }),
@@ -209,10 +248,37 @@ export function trainingView(ctx) {
     return h('section.trn-big', null, h('h3', { text: 'Big training' }), ...body);
   }
 
+  // Fit again whenever the panel changes size, and after every rebuild.
+  let watched = null;
+  const fit = () => {
+    const scroller = view.el.closest('.panel-body');
+    if (!scroller) return;
+    if (scroller !== watched && typeof ResizeObserver === 'function') {
+      watched = scroller;
+      new ResizeObserver(() => fitFoot(view.el, scroller)).observe(scroller);
+    }
+    fitFoot(view.el, scroller);
+  };
+
   const view = liveView(
     (s) => [s.week, Math.floor(s.cash / 1000), s.learning.level, s.learning.changedWeek, s.bigTraining.used, s.bigTraining.offers.join(),
       s.bigTraining.current?.staffIds.join(), s.staff.map((p) => `${p.id}${p.mood}${p.assignment?.type}${p.assignment?.targetId}${p.training?.program ?? ''}`).join(), s.projects.map((j) => j.id).join()].join('|'),
-    (s) => (trainingShown(s) ? h('div.col.trn', null, learning(s), big(s)) : null));
+    (s) => {
+      queueMicrotask(fit);
+      return trainingShown(s) ? h('div.col.trn', null, learning(s), big(s)) : null;
+    });
   view.el.classList.add('trn-view');
   return view;
+}
+
+// The footer's lines all stand while two rows of the list still fit above it; below that it folds.
+export function fitFoot(root, scroller) {
+  const foot = root.querySelector('.trn-foot');
+  if (!foot || !scroller.clientHeight) return;
+  const open = foot.classList.contains('trn-open');
+  foot.classList.remove('trn-fold', 'trn-open');
+  const rows = [...root.querySelectorAll('.trn-people .pick')].slice(0, 2);
+  const two = rows.reduce((h, r) => h + r.offsetHeight, 0);
+  foot.classList.toggle('trn-fold', scroller.clientHeight - foot.offsetHeight < two);
+  foot.classList.toggle('trn-open', open);
 }
