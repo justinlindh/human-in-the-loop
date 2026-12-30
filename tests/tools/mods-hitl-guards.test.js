@@ -134,6 +134,15 @@ describe('hitl-guards rules', () => {
     expect(busyCores('', 'x')).toBe(null);
   });
 
+  it('counts only the cores the session may run on', () => {
+    const stat = (n) => `cpu  ${200 * n} 0 0 ${200 * n} 0 0 0 0 0 0\n` + [0, 1, 2, 3].map((c) => `cpu${c} ${c > 1 ? 100 * n : 0} 0 0 ${c > 1 ? 0 : 100 * n} 0 0 0 0 0 0\n`).join('');
+    const may = (list) => busyCores(stat(0), stat(1), `Cpus_allowed_list:\t${list}\n`);
+    expect(may('2-3')).toEqual({ busy: 2, cores: 2 });
+    expect(may('0,1')).toEqual({ busy: 0, cores: 2 });
+    expect(may('0-3')).toEqual({ busy: 2, cores: 4 });
+    expect(may('8-15')).toEqual({ busy: 2, cores: 4 });
+  });
+
   it('knows a hand-written wait on the load average from text that mentions one', () => {
     for (const c of [
       'while [ $(cut -d. -f1 /proc/loadavg) -gt 40 ]; do sleep 30; done; npm test',

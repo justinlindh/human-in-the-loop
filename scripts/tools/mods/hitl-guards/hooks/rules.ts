@@ -214,14 +214,38 @@ export function isRenderJob(command: string): boolean {
   });
 }
 
-// Cores busy between two readings of /proc/stat, with iowait counted as idle, and the machine's core
-// count; null when the text does not read as two such readings. scripts/tools/wait-quiet.sh measures the same.
-export function busyCores(before: string, after: string): { busy: number; cores: number } | null {
+// The CPU numbers in a /proc/<pid>/status text's Cpus_allowed_list; empty when it has none.
+function allowedCpus(status: string): Set<number> {
+  const may = new Set<number>()
+  for (const part of /^Cpus_allowed_list:\s*(\S+)/m.exec(status)?.[1].split(',') ?? []) {
+    const [lo, hi = lo] = part.split('-').map(Number)
+    for (let c = lo; c <= hi; c++) may.add(c)
+  }
+  return may
+}
+
+// Cores busy between two readings of /proc/stat, with iowait counted as idle, and how many cores were
+// counted: those `status` allows, or all of them where it names every one or none. Null when the text does
+// not read as two such readings. scripts/tools/wait-quiet.sh measures the same.
+export function busyCores(before: string, after: string, status = ''): { busy: number; cores: number } | null {
+  const may = allowedCpus(status)
+  const all = [...after.matchAll(/^cpu(\d+) /gm)].map((m) => Number(m[1]))
+  const mine = all.filter((c) => may.has(c))
+  const some = mine.length > 0 && mine.length < all.length
   const read = (text: string) => {
-    const t = /^cpu\s+(.*)$/m.exec(text)?.[1].trim().split(/\s+/).slice(0, 8).map(Number);
-    return t && t.length >= 5 && t.every(Number.isFinite) ? { total: t.reduce((a, b) => a + b, 0), quiet: t[3] + t[4] } : null;
+    const lines = some
+      ? [...text.matchAll(/^cpu(\d+)[ \t]+(.*)$/gm)].filter((m) => may.has(Number(m[1]))).map((m) => m[2])
+      : [/^cpu\s+(.*)$/m.exec(text)?.[1]]
+    let total = 0, quiet = 0
+    for (const line of lines) {
+      const t = line?.trim().split(/\s+/).slice(0, 8).map(Number)
+      if (!t || t.length < 5 || !t.every(Number.isFinite)) return null
+      total += t.reduce((a, b) => a + b, 0)
+      quiet += t[3] + t[4]
+    }
+    return { total, quiet }
   };
-  const a = read(before), b = read(after), cores = after.match(/^cpu\d+ /gm)?.length ?? 0;
+  const a = read(before), b = read(after), cores = some ? mine.length : all.length;
   if (!a || !b || !cores || b.total <= a.total) return null;
   return { busy: Math.round(((b.total - a.total - (b.quiet - a.quiet)) * cores) / (b.total - a.total)), cores };
 }

@@ -9,12 +9,14 @@
 #       For frame-time and other timing measurements only: a time taken under load is wrong, so after the
 #       same 10 minutes (--max or HITL_WAIT_MAX to queue longer) it runs nothing and exits 75. While the
 #       command runs it holds a shared lock on timing.lock in HITL_LOCK_DIR (~/.cache/hitl-ci).
-# Quiet means fewer than HITL_WAIT_BUSY cores busy (default: three quarters of them). It says on stderr how
-# long it waited. With a command, the exit status is the command's. Bad usage exits 2.
+# Quiet means fewer than HITL_WAIT_BUSY cores busy (default: three quarters of them), counting only the
+# cores this run may use: a free core it cannot run on is no help to it. It says on stderr how long it
+# waited. With a command, the exit status is the command's. Bad usage exits 2.
 # A look that reads nothing, or counters that did not move, says nothing about the load: it looks again, as
 # on a busy machine. Only where the stat file cannot be read at all does it run without waiting.
 # Env: HITL_WAIT_POLL (seconds between looks, 15), HITL_WAIT_SAMPLE (seconds each look measures, 2),
-# HITL_WAIT_SAY (seconds between --timing notices, 600), HITL_WAIT_STAT (file read for /proc/stat).
+# HITL_WAIT_SAY (seconds between --timing notices, 600), HITL_WAIT_STAT and HITL_WAIT_STATUS
+# (files read for /proc/stat and /proc/self/status).
 set -uo pipefail
 
 usage() { echo "usage: scripts/tools/wait-quiet.sh [--timing] [--max <s>] [-- <command> [args...]]" >&2; exit 2; }
@@ -32,10 +34,15 @@ done
 
 stat="${HITL_WAIT_STAT:-/proc/stat}"
 sample="${HITL_WAIT_SAMPLE:-2}"; poll="${HITL_WAIT_POLL:-15}"; say="${HITL_WAIT_SAY:-600}"
-# "<total> <idle + iowait> <cores>"; nothing when the file does not read as /proc/stat.
+status="${HITL_WAIT_STATUS:-/proc/self/status}"
+# "<total> <idle + iowait> <cores>" of the cores this run may use; nothing when the file does not read as
+# /proc/stat. Where the list names every core in the file, or none, the file's totals are used.
 ticks() {
-  awk '$1 == "cpu" { for (i = 2; i <= 9; i++) t += $i; q = $5 + $6 } $1 ~ /^cpu[0-9]+$/ { n++ }
-    END { if (t && n) printf "%.0f %.0f %d\n", t, q, n }' "$stat" 2>/dev/null
+  awk -v list="$(awk '/^Cpus_allowed_list:/ { print $2 }' "$status" 2>/dev/null)" '
+    BEGIN { k = split(list, r, ","); for (i = 1; i <= k; i++) { if (split(r[i], e, "-") < 2) e[2] = e[1]; for (c = e[1] + 0; c <= e[2] + 0; c++) may[c] = 1 } }
+    $1 == "cpu" { for (i = 2; i <= 9; i++) t += $i; q = $5 + $6 }
+    $1 ~ /^cpu[0-9]+$/ { n++; if ((substr($1, 4) + 0) in may) { m++; for (i = 2; i <= 9; i++) mt += $i; mq += $5 + $6 } }
+    END { if (m && m < n) { t = mt; q = mq; n = m } if (t && n) printf "%.0f %.0f %d\n", t, q, n }' "$stat" 2>/dev/null
 }
 # Sets busy and cores; fails when they cannot be measured.
 look() {
