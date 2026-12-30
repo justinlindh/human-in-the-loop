@@ -13,7 +13,7 @@ const SEAT_M = 1.1;                         // from the middle of a desk's chair
 const BAG = { across: 0.33,ahead: 0.06, room: 0.12 };   // where their bag stands beside them, as in training.js
 // Metres to the lens, before and after the pause; how high it is, and what it looks at. The people are in
 // the upper part of the picture: the card is under them.
-export const FILM = { from: 3.6, to: 3.2, y: 1.12, look: 0.72, aside: 0.1, fov: 38 };   // aside: metres to the right, where they hold things up
+export const FILM = { from: 3.75, to: 3.4, y: 1.12, look: 0.48, aside: 0.1, fov: 38 };   // aside: metres to the right, where they hold things up
 const WAY_IN = [1.5, 5, 14];                // metres back along the camera's way in that are checked
 const LINE_M = 0.5;                         // others keep this far from the lines the camera looks along
 const APART_M = 0.6;                        // and from everyone in the group
@@ -94,7 +94,7 @@ export function leftToRight(people, { rt }) {
 // The camera for a group's return, and back overhead. narrow: a window taller than it is wide, which only just
 // has room for four.
 export function groupKeys({ x, z, d, rt }, b, narrow = false) {
-  const { y, fov } = FILM, aside = narrow ? 0.06 : FILM.aside, from = FILM.from, to = narrow ? from - 0.05 : FILM.to, mx = x + rt[0] * aside, mz = z + rt[1] * aside;
+  const { y, fov } = FILM, aside = narrow ? 0.13 : FILM.aside, from = FILM.from, to = narrow ? from - 0.05 : FILM.to, mx = x + rt[0] * aside, mz = z + rt[1] * aside;
   const at = (k, h) => [mx + d[0] * k, h, mz + d[1] * k], look = [mx, FILM.look, mz];
   return [
     { t: 0, overhead: true },

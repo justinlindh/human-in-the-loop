@@ -84,7 +84,7 @@ const MEET_S = 12;                          // a group waits this long for every
 const JOIN_S = 1.5;                         // somebody a little later than the others still gets a place among them
 const FILE_S = 0.6;                         // between two people going out, or coming in, at the door
 const HOLD_S = 3;
-const MATE_M = 0.62, ROUND_M = 0.6;        // and they keep this far apart on the way to it, and from whoever is there already
+const MATE_M = 0.62, ROUND_M = 0.48;        // and they keep this far apart on the way to it, and from whoever is there already
 const INSIDE_M = 3;                         // a group lines up about this far in from the door; one that is leaving, halfway from there to its desks
 const DOOR_S = 14;                          // people back from a big training wait outside this long for the camera to be free
 const BREAK_S = 10;                        // after this long the scene calls people away from an ordinary break
@@ -752,12 +752,16 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   }
 
   function step(s, dt) {
+    // Of a group, whoever is called away, sent home or gone from the company is only on the card from then on.
+    if (s.cast) {
+      const here = s.cast.filter(({ r }) => recs.get(r.id) === r && r.temp?.moment === 'training' && (!r.hidden || arriving.has(r.id)));
+      if (here.length) { s.cast = here; [s.r, ...s.mates] = here.map((c) => c.r); }
+    }
     const { r } = s;
     if (filming()) { putBack(s); return; }
     if (recs.get(r.id) !== r || r.temp?.moment !== 'training') { finish(s, true); return; }
     // A colleague called away, or who left the company, is no longer part of it.
     s.mates = s.mates.filter((m) => recs.get(m.id) === m && m.temp?.moment === 'training');
-    if (s.cast) s.cast = s.cast.filter((c) => c.r === r || s.mates.includes(c.r));
     if (s.phase === 'gather') {
       s.waited += dt;
       const late = s.waited > (s.cast ? MEET_S + (s.since > DOOR_S ? 4 : 0) : GATHER_S);
