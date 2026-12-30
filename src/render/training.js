@@ -45,6 +45,8 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { BIG_TRAININGS } from '../data/big-trainings.js';
 import { WEEK_SECONDS } from '../pacing.js';
+import { pathGap } from './guest.js';
+import { pathLength } from './layout.js';
 import { askSwoop } from './swoop.js';
 import { BIG_SOONER } from './swoop-rules.js';
 import { swoopsOn } from './swoops.js';
@@ -87,7 +89,8 @@ const FILE_S = 0.6;                         // between two people going out, or 
 const HOLD_S = 3;
 const STEP_IN_M = 0.6;                      // the last bit of the way to a place in a row is straight into it
 const MATE_M = 0.62, ROUND_M = 0.48;        // and they keep this far apart on the way to it, and from whoever is there already
-const INSIDE_M = 3;                         // a group lines up about this far in from the door; one that is leaving, halfway from there to its desks
+const ROUND_MORE_M = 3;                     // the longest detour round somebody who isn't one of the group
+const INSIDE_M = 3;                        // a group lines up about this far in from the door; one that is leaving, halfway from there to its desks
 const DOOR_S = 14;                          // people back from a big training wait outside this long for the camera to be free
 const BREAK_S = 10;                        // after this long the scene calls people away from an ordinary break
 const PRIZE = { ahead: 0.08, under: 0.03, lower: 0.13, grow: 0.25, ease: 12, big: 1.15 };   // how far in front of the hands what they brought back is, how far below them it starts, held low and held out, and how much bigger it looks then
@@ -476,23 +479,33 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   }
   // The point they step into the row from, straight in front of their place or behind it, on the side they come
   // from; null when they are as good as there.
-  function beforePlace(r, nav) {
+  function beforePlace(r, nav, still) {
     const { x, z, yaw } = r.temp.goal, d = [sin(yaw), cos(yaw)], side = (r.pos.x - x) * d[0] + (r.pos.z - z) * d[1] < 0 ? -1 : 1;
     if (hypot(r.pos.x - x, r.pos.z - z) < STEP_IN_M * 1.3) return null;
-    return [side, -side].map((k) => ({ x: x + d[0] * k * STEP_IN_M, z: z + d[1] * k * STEP_IN_M })).find((q) => !nav.isBlocked(q.x, q.z, 0.2)) ?? null;
+    const free = (q) => !nav.isBlocked(q.x, q.z, 0.2) && !still.some((o) => hypot(o.pos.x - q.x, o.pos.z - q.z) < ROUND_M);
+    return [side, -side].map((k) => ({ x: x + d[0] * k * STEP_IN_M, z: z + d[1] * k * STEP_IN_M })).find(free) ?? null;
   }
-  // Their way, clear of the places of the others, and of whoever lets them go ahead. `round` remembers who
-  // has theirs, and for how many who wait.
+  // Their way, clear of the places of the others, of whoever lets them go ahead, and of anybody else who stands
+  // about. They keep it until somebody stands in it: `round` remembers who that was, and where, for each of them.
   function goRound(people, round) {
-    const nav = office.nav();
+    const nav = office.nav(), standing = [...recs.values()].filter((o) => !people.includes(o) && !o.hidden && !o.path.length && !nav.isBlocked(o.pos.x, o.pos.z));
     for (const r of people) {
-      const waiting = people.filter((o) => o !== r && holding.has(o.id));
-      if (r.hidden || !r.path.length || holding.has(r.id) || round.get(r.id) === waiting.length || nav.isBlocked(r.pos.x, r.pos.z)) continue;
-      round.set(r.id, waiting.length);
+      if (r.hidden || !r.path.length || holding.has(r.id)) continue;
+      const still = [...people.filter((o) => o !== r && holding.has(o.id)), ...standing], way0 = [r.pos, ...r.path];
+      const met = still.filter((o) => pathGap(way0, o.pos) < ROUND_M).map((o) => `${o.id}:${o.pos.x.toFixed(1)}:${o.pos.z.toFixed(1)}`).join();
+      if (round.has(r.id) && (!met || round.get(r.id) === met) || nav.isBlocked(r.pos.x, r.pos.z)) continue;
+      round.set(r.id, met);
       const places = people.filter((o) => o !== r && o.temp?.moment === 'training').map((o) => o.temp.goal), end = r.path.at(-1);
-      const avoid = [...places.map((q) => ({ x: q.x, z: q.z, r: ROUND_M })), ...waiting.map((o) => ({ x: o.pos.x, z: o.pos.z, r: ROUND_M }))];
-      const gate = r.temp?.moment === 'training' ? beforePlace(r, nav) : null, to = gate ?? end;
-      const way = nav.path(r.pos, to, 0.35, { soft: true, avoid: avoid.filter((q) => hypot(q.x - to.x, q.z - to.z) > q.r) });
+      const mates = [...places, ...still.filter((o) => people.includes(o)).map((o) => o.pos)], others = standing.map((o) => o.pos);
+      const clearOf = (to, list) => nav.path(r.pos, to, 0.35, { soft: true, avoid: list.filter((q) => hypot(q.x - to.x, q.z - to.z) > ROUND_M).map((q) => ({ x: q.x, z: q.z, r: ROUND_M })) });
+      // Somebody who fills an aisle is squeezed past when the way round them is much longer.
+      const plan = (to) => {
+        const near = clearOf(to, mates), far = clearOf(to, [...mates, ...others]);
+        return !far || near && pathLength(r.pos, far) > pathLength(r.pos, near) + ROUND_MORE_M ? near : far;
+      };
+      let gate = r.temp?.moment === 'training' ? beforePlace(r, nav, still) : null, way = plan(gate ?? end);
+      // A way that crosses their own place on the way to the far side stops there.
+      if (gate && way && pathGap(way, end) < STEP_IN_M / 3) { gate = null; way = plan(end); }
       if (way?.length >= 2) r.path = gate ? [...way.slice(1), end] : [...way.slice(1, -1), end];
     }
   }

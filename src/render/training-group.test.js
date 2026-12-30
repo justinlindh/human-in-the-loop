@@ -110,7 +110,23 @@ function play() {
   return `${office()}
   out.sent = send();
   const waved = new Set();
-  run(26, () => { for (const id of ids) if (recs.get(id).char.anim === 'wave') waved.add(id); });
+  // Somebody who isn't going stands in the middle of the way of the one with the furthest to go.
+  run(0.3);
+  const long = (r) => r.path.reduce((k, q, i) => k + Math.hypot(q.x - (r.path[i - 1] ?? r.pos).x, q.z - (r.path[i - 1] ?? r.pos).z), 0);
+  const walker = ids.map((id) => recs.get(id)).sort((a, b) => long(b) - long(a))[0], other = recs.get(S.staff.find((p) => !ids.includes(p.id) && !p.founder).id);
+  let left = long(walker) / 2, k = 0, from = walker.pos;
+  while (Math.hypot(walker.path[k].x - from.x, walker.path[k].z - from.z) < left) { left -= Math.hypot(walker.path[k].x - from.x, walker.path[k].z - from.z); from = walker.path[k++]; }
+  const f = left / Math.hypot(walker.path[k].x - from.x, walker.path[k].z - from.z), spot = { x: from.x + (walker.path[k].x - from.x) * f, z: from.z + (walker.path[k].z - from.z) * f };
+  other.pos.set(spot.x, 0, spot.z);
+  other.path = [];
+  other.temp = { anim: 'idle', t: 1e6, goal: { ...spot, yaw: 0 } };
+  out.way = +long(walker).toFixed(2);
+  out.past = 9;
+  run(26, () => {
+    for (const id of ids) if (recs.get(id).char.anim === 'wave') waved.add(id);
+    if (!waved.size) out.past = Math.min(out.past, Math.hypot(walker.pos.x - spot.x, walker.pos.z - spot.z));
+  });
+  other.temp = null;
   out.waved = waved.size;
   out.away = ids.filter((id) => recs.get(id).hidden).length;
   R.swoop.step(0, 300);
@@ -194,6 +210,11 @@ describe('four people off to a big training and back', () => {
     expect(r.sent).toBe(true);
     expect(r.waved).toBe(4);
     expect(r.away).toBe(4);
+  });
+
+  it('go round somebody who stands in their way', () => {
+    expect(r.way).toBeGreaterThan(1.2);
+    expect(r.past).toBeGreaterThan(0.4);
   });
 
   it('come in one after the other, and never into each other', () => {
