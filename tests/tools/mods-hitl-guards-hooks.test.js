@@ -32,6 +32,7 @@ function engine({ loads = [10], answer = () => undefined, cwd = '/w', top = '/w'
       list: async () => { throw new Error('no such dir'); },
     },
     process: {
+      hookEnv: async () => ({ CLAUDE_PLUGIN_ROOT: '/mod' }),
       run: async (argv) => {
         calls.push(argv.join(' '));
         const topOf = argv.join(' ') === 'git rev-parse --show-toplevel' ? (top ? { stdout: `${top}\n` } : { exitCode: 128, stderr: 'fatal: not a git repository' }) : undefined;
@@ -52,17 +53,17 @@ function engine({ loads = [10], answer = () => undefined, cwd = '/w', top = '/w'
 const CREATED = 'https://github.com/me/repo/pull/77\n';
 const view = (info) => (argv) => (argv[1] === 'pr' && argv[2] === 'view' ? { stdout: JSON.stringify(info) } : argv[1] === 'pr' && argv[2] === 'merge' ? { exitCode: 0 } : argv[0] === 'git' ? { stdout: '/w\n' } : undefined);
 
-describe('a teammate pane\'s CPU weight', () => {
+describe('a teammate pane\'s limits', () => {
   const pane = '0::/user.slice/user-1000.slice/user@1000.service/app.slice/tmux-spawn-0a1b-22.scope\n';
   const started = async (cgroup, opts = {}) => {
     const answer = (argv) => (argv[0] === 'cat' ? (cgroup === undefined ? { exitCode: 1 } : { stdout: cgroup }) : undefined);
     const t = engine({ ...opts, answer });
     await t.start();
-    return t.calls.filter((c) => c.startsWith('systemctl'));
+    return t.calls.filter((c) => c.startsWith('bash') && c.includes('lane-limits.sh'));
   };
 
-  it('lowers the session\'s own tmux pane scope, not on disk', async () => {
-    expect(await started(pane)).toEqual(['systemctl --user set-property --runtime tmux-spawn-0a1b-22.scope CPUWeight=20']);
+  it('limits the session\'s own tmux pane scope', async () => {
+    expect(await started(pane)).toEqual(['bash /mod/../../../tools/lane-limits.sh apply tmux-spawn-0a1b-22.scope']);
   });
 
   it('leaves a terminal window or a service alone', async () => {

@@ -1,7 +1,7 @@
 import type { Register, EngineInterface } from 'claude-code'
 import { branchSwitch, busyCores, busyLimit, createdPr, handWrittenWait, heldPr, isRenderJob, isTimingJob, TIMING_HOLD, TIMING_PREFIX,noticeNote, ownersOf, paneScope, parseNotice,repoRelative, shellWrites, stripTrailers, type ShellWrite } from './rules.ts'
 import { armAfterReload, registerContext } from './context.ts'
-import { inRepo } from './repo.ts'
+import { inRepo, scriptsDir } from './repo.ts'
 
 // Shared guards for the Human in the Loop lanes (issue #1313). Each guard fails open: an error in one
 // passes the call on untouched.
@@ -76,8 +76,6 @@ async function watchersOf($: EngineInterface, cwd: string): Promise<string[]> {
 const HOLD_POLL_MS = 15_000
 const SAMPLE_MS = 2_000
 const HOLD_MAX_MS = 10 * 60_000
-// Against the desktop's default of 100.
-const PANE_CPU_WEIGHT = 20
 
 async function readBusy($: EngineInterface, signal: AbortSignal | undefined): Promise<{ busy: number; cores: number } | null> {
   try {
@@ -131,15 +129,15 @@ export const register: Register = on => {
   })
 
   // A reload starts the module over: clear any status line the one before it left.
-  // A teammate's pane also takes a low CPU weight, so its jobs give way to the desktop: nice only ranks
-  // processes within one scope. --runtime keeps it off disk, and it goes with the pane.
+  // A teammate's pane also takes the lane limits (scripts/tools/lane-limits.sh): half the processor and a
+  // low CPU and IO weight, which nice can't give since it only ranks processes within one scope.
   on('session.start', async ($, e, next) => {
     try { $.ui.status(undefined) } catch { /* fail open */ }
     try { if (await inRepo($)) await armAfterReload($) } catch { /* fail open */ }
     try {
       // A child reads its own cgroup, which is the session's: the engine refuses a read of /proc/self.
       const scope = (await inRepo($)) ? paneScope((await $.process.run(['cat', '/proc/self/cgroup'], { timeoutMs: 10000 })).stdout) : null
-      if (scope) await $.process.run(['systemctl', '--user', 'set-property', '--runtime', scope, `CPUWeight=${PANE_CPU_WEIGHT}`], { timeoutMs: 10000 })
+      if (scope) await $.process.run(['bash', `${await scriptsDir($)}/tools/lane-limits.sh`, 'apply', scope], { timeoutMs: 10000 })
     } catch { /* fail open */ }
     return next(e)
   })

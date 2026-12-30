@@ -1,5 +1,5 @@
 import type { Register, EngineInterface, Timer } from 'claude-code'
-import { inRepo } from './repo.ts'
+import { inRepo, scriptsDir } from './repo.ts'
 
 // A session's context: the handoff reminder during turns no typed prompt started, and the compaction of a
 // teammate that has sat idle. Both fail open.
@@ -14,12 +14,6 @@ const KEEP = 'Keep every running background job (task id, output file, what to d
 function orElse(value: string | undefined, fallback: number): number {
   const n = Number(value)
   return Number.isFinite(n) && n > 0 ? n : fallback
-}
-
-// The scripts/ directory of the checkout this mod was loaded from, so what runs is the mod's own version.
-async function scriptsDir($: EngineInterface): Promise<string> {
-  const env = await $.process.hookEnv()
-  return `${env.CLAUDE_PLUGIN_ROOT}/../../..`
 }
 
 async function tokens($: EngineInterface): Promise<number> {

@@ -22,7 +22,7 @@ import { createReport, pageErrorDetail } from './report.mjs';
 import { graphBase, graphPassedAt, recordGraphPass, requestedFiles } from './cache.mjs';
 import { execFileSync, fork } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { cpus } from 'node:os';
+import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { touchedSpecs } from './stage-touched.js';
 import { retryCrash } from '../../scripts/studio/crash-retry.mjs';
@@ -1031,7 +1031,7 @@ const TRACK_LOADS = !!hash && !BROWSER;
 const loadedByHosts = new Set();
 const LOAD_LOG_HOOK = new URL('../../scripts/studio/load-log.mjs', import.meta.url).href;
 // Browsers default to 6; engine processes to a quarter of the cores.
-const JOBS = Math.max(1, Number(args.find((a) => a.startsWith('--jobs='))?.slice(7)) || (BROWSER ? 6 : cpus().length >> 2));
+const JOBS = Math.max(1, Number(args.find((a) => a.startsWith('--jobs='))?.slice(7)) || (BROWSER ? 6 : availableParallelism() >> 2));
 const H = BROWSER ? await startHarness({ browsers: JOBS }) : null;
 const wanted = Object.entries(SPECS).filter(([k]) => !ONLY || ONLY.some((o) => picks(o, k, SPECS[k])));
 const byMoment = new Map();
