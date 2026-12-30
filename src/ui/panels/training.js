@@ -84,6 +84,7 @@ export function trainingView(ctx) {
   let chosen = null; // the offer being looked at
   let level = null; // the learning level being looked at, until it is set
   const picked = new Set();
+  let opened = false; // a short screen's pinned footer showing every line
 
   const redraw = () => view.update(ctx.getState(), true);
 
@@ -179,22 +180,41 @@ export function trainingView(ctx) {
       ...worseLines(worse.filter((w) => !w.project)),
     ];
     const extras = [look.brand && n ? `+${look.brand} brand for the company` : null, look.ideaChance ? `${Math.round(look.ideaChance * 100)}% chance they bring back a product idea` : null].filter(Boolean);
-    const foot = h(`div.trn-foot${n ? '.trn-held' : ''}`, null,
+    const lines = [
+      ...costs,
+      n && !costs.length ? h('div.small.muted', { text: raw.length ? HARDLY : 'No project or job slips.' }) : null,
+      extras.length ? h('div.small', { text: extras.join(' · ') }) : null,
+    ].filter(Boolean);
+    // On a short screen the pinned footer keeps the first line and folds the others away. One line alone is
+    // shown: a button to open it would take the same room.
+    const rest = n && lines.length > 2 ? lines.slice(1) : [];
+    if (!rest.length) opened = false;
+    const label = () => (opened ? 'Less' : `${rest.length} more`);
+    const more = rest.length ? h('button.btn.small.trn-more', {
+      type: 'button', 'aria-expanded': String(opened),
+      onclick: () => {
+        opened = !opened;
+        foot.classList.toggle('trn-open', opened);
+        more.setAttribute('aria-expanded', String(opened));
+        more.textContent = label();
+      },
+    }, label()) : null;
+    const foot = h(`div.trn-foot${n ? '.trn-held' : ''}${opened ? '.trn-open' : ''}`, null,
       h('div.trn-sum', null,
         h('b.trn-cost', { text: n ? `${fmtMoney(look.cost)} · ${people(n)} away ${weeks(t.weeks)}` : `${fmtMoney(t.cost)} each · away ${weeks(t.weeks)}` }),
-        ...costs,
-        n && !costs.length ? h('div.small.muted', { text: raw.length ? HARDLY : 'No project or job slips.' }) : null,
-        extras.length ? h('div.small', { text: extras.join(' · ') }) : null),
+        ...(rest.length ? [lines[0], h('div.trn-rest', null, ...rest)] : lines)),
       blocked ? h('div.why.small', { text: blocked }) : n && !look.ok ? h('div.why.small', { text: look.reason }) : null,
-      h('button.btn.go.big.trn-send', {
-        type: 'button', disabled: !look.ok,
-        onclick: () => {
-          if (!ctx.act({ type: 'startBigTraining', trainingId: id, staffIds: [...picked] }).ok) return;
-          ctx.sfx('confirm');
-          picked.clear();
-          redraw();
-        },
-      }, n ? `Send ${people(n)}` : 'Pick who goes'));
+      h('div.trn-actions', null,
+        h('button.btn.go.big.trn-send', {
+          type: 'button', disabled: !look.ok,
+          onclick: () => {
+            if (!ctx.act({ type: 'startBigTraining', trainingId: id, staffIds: [...picked] }).ok) return;
+            ctx.sfx('confirm');
+            picked.clear();
+            redraw();
+          },
+        }, n ? `Send ${people(n)}` : 'Pick who goes'),
+        more));
 
     return [
       h('p.trn-desc.small', { text: BIG_TRAININGS[id].desc }),

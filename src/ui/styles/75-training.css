@@ -17,11 +17,30 @@
 .hitl .pick.trn-no .check { visibility: hidden; }
 .hitl .trn-foot { display: flex; flex-direction: column; gap: 0.3em; padding: 0.4em 0; background: var(--paper); }
 .hitl .trn-sum { display: flex; flex-direction: column; gap: 0.1em; }
-.hitl .trn-send { align-self: flex-start; }
-/* With people picked, and where there's height for it, the price and the button stay in view while the list
-   scrolls. */
-@media (min-height: 700px) {
-  .hitl .trn-foot.trn-held { position: sticky; bottom: -0.8em; z-index: 2; border-top: 2px solid var(--paper-edge); box-shadow: 0 0 0 6px var(--paper); }
+.hitl .trn-rest { display: flex; flex-direction: column; gap: 0.1em; }
+.hitl .trn-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em; }
+.hitl .trn-more { display: none; }
+/* With people picked, the price and the button stay in view while the list scrolls. */
+.hitl .trn-foot.trn-held { position: sticky; bottom: -0.8em; z-index: 2; border-top: 2px solid var(--paper-edge); box-shadow: 0 0 0 6px var(--paper); }
+@media (max-height: 699px) {
+  .hitl .trn-held .trn-more { display: inline-flex; align-items: center; }
+  .hitl .trn-held:not(.trn-open) .trn-rest { display: none; }
+  .hitl .trn-held.trn-open .trn-sum { max-height: 36vh; overflow-y: auto; }
+}
+/* Sideways, the button sits beside the lines. */
+@media (max-height: 499px) and (orientation: landscape) {
+  .hitl .trn-foot.trn-held { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: 0.6em; }
+  .hitl .trn-held .trn-sum { flex: 1 1 12em; min-width: 0; }
+  .hitl .trn-held .trn-actions { flex-direction: column; }
+}
+/* A small phone sideways has a narrow panel as well: the lines come first and the two buttons share a row. */
+@media (max-height: 499px) and (max-width: 700px) and (orientation: landscape) {
+  .hitl .trn-foot.trn-held { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0.15em; padding: 0.2em 0 0; }
+  .hitl .trn-held .trn-sum { flex: none; gap: 0; }
+  .hitl .trn-held .trn-cost { font-size: 0.9em; }
+  .hitl .trn-held .trn-actions { flex-direction: row; flex-wrap: nowrap; gap: 0.3em; }
+  .hitl .trn-held .btn.trn-send { font-size: 0.85em; padding: 0.25em 0.5em; }
+  .hitl .trn-held.trn-open .trn-sum { max-height: 28vh; }
 }
 .hitl .trn-away { display: flex; flex-wrap: wrap; gap: 0.7em; }
 .hitl .trn-who { display: flex; flex-direction: column; align-items: center; }

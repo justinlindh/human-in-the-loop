@@ -121,3 +121,20 @@ it('gives learning its own New note when it opens', () => {
   s.unlocks = { ...s.unlocks, learning: 30 };
   expect(dueNotes(s)).toContain('learning');
 });
+
+it('folds the cost lines behind a button that opens them', () => {
+  const s = company();
+  s.projects = [{ id: 'j1', kind: 'new', name: 'Inboxly', progress: 10, pointsNeeded: 100 }];
+  for (const p of s.staff) p.assignment = { type: 'idle', targetId: null };
+  s.staff[1].assignment = { type: 'project', targetId: 'j1' };
+  s.staff[2].assignment = { type: 'support', targetId: null };
+  s.bigTraining.offers = ['shipping_school'];
+  const { q, all } = open(s);
+  for (const i of [1, 2]) q(`.pick[data-staff="${s.staff[i].id}"]`).click();
+  const lines = () => all('.trn-sum > :not(.trn-cost):not(.trn-rest)').length + all('.trn-rest > *').length;
+  expect(lines()).toBeGreaterThan(2);
+  expect(q('.trn-more').textContent).toBe(`${lines() - 1} more`);
+  q('.trn-more').click();
+  expect(q('.trn-foot').classList.contains('trn-open')).toBe(true);
+  expect(q('.trn-more').textContent).toBe('Less');
+});
