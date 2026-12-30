@@ -12,6 +12,7 @@ import { STAT } from './stats.js';
 import { traitInfo, ANGLE, CATEGORY } from './content.js';
 import { TRAINING } from '../data/training.js';
 import { BIG_TRAININGS } from '../data/big-trainings.js';
+import { buildGroup } from './trainingGroupCard.js';
 
 const CLOSE_MS = 200, SKIP_HOLD_MS = 1500;
 const MAX_MS = 25000;   // a scene whose close never arrives still takes its card away
@@ -86,8 +87,24 @@ export function createTrainingCard(layer, { getState, getRenderer = () => null, 
   const emit = (name, detail) => win.dispatchEvent(new CustomEvent(name, { detail }));
   const still = () => !!win.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
+  function openGroup(d) {
+    const g = buildGroup(d, nameOf);
+    const el = h(`div.hud-bare.trc.trc-group.trc-${d.size === 'full' ? 'full' : 'medium'}`, null, g.card);
+    layer.append(el);
+    cur = { el, card: g.card, rows: [], cols: g.cols, means: g.means, raf: 0, timer: win.setTimeout(close, MAX_MS), closing: 0, follow: 0 };
+  }
+
+  function lightColumn(c, jump) {
+    if (c.lit) return;
+    c.lit = true;
+    c.el.classList.add('trc-lit');
+    const count = c.rows.reduce((n, s) => n + Math.abs(Math.round(s.to / 10) - Math.round(s.from / 10)), 0);
+    if (!jump && !still() && count) emit('hitl:beads', { count, together: false });
+  }
+
   function open(d) {
     remove();
+    if (d.group && d.people?.length > 1) { openGroup(d); return; }
     const e = d.landed;
     if (!e) return;
     const name = nameOf(e.staffId);
@@ -166,6 +183,7 @@ export function createTrainingCard(layer, { getState, getRenderer = () => null, 
   function skip() {
     if (!cur) return;
     light(cur.rows, true);
+    for (const c of cur.cols ?? []) { lightColumn(c, true); for (const el of [c.breakthrough, c.idea]) if (el) reveal(el); }
     for (const el of [cur.breakthrough, cur.idea, cur.others, cur.means]) if (el) reveal(el);
     win.clearTimeout(cur.timer);
     cur.timer = win.setTimeout(close, SKIP_HOLD_MS);
@@ -199,7 +217,9 @@ export function createTrainingCard(layer, { getState, getRenderer = () => null, 
     if (d.phase === 'stat') light(d.all ? cur.rows : cur.rows.slice(d.i, d.i + 1), false);
     else if (d.phase === 'skip') skip();
     else if (d.phase === 'close') close();
-    else if (d.phase === 'means') reveal(cur.means);
+    else if (d.phase === 'means') { if (cur.means) reveal(cur.means); }
+    else if (d.phase === 'person') { for (const c of d.all ? cur.cols ?? [] : [cur.cols?.[d.i]].filter(Boolean)) lightColumn(c, false); }
+    else if (cur.cols) { const el = cur.cols[d.i]?.[d.phase]; if (el) reveal(el); }
     else if (cur[d.phase]) reveal(cur[d.phase]);
   });
 
