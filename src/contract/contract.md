@@ -608,11 +608,47 @@ conferenceReason(state, staffId) -> string | null
 - **Learning at work has no event.** `skillTrained` is not sent for it. The person's page reads `p.learned.year`: "Better at Polish this year: +2". Setting the level the company already has changes nothing and doesn't start the wait.
 - **Learning at work also gives XP,** `xpAYear` over a year of work at that level. A level-up it leads to happens as usual, with its own `levelUp` event.
 - **What learning costs is in every estimate.** Work done, project weeks and staffing needs all count it, so no screen shows a date that leaves it out.
-- **UI never hides a cost.** The price, the weeks away and every line of `worse` stand above the button and change as people are picked. A person who can't go is shown with the reason, not left out.
+- **UI never hides a cost.** The price, the weeks away and every line of `worse` stand above the button and change as people are picked. Two exceptions: a line whose two numbers read the same once rounded for display is left out, and when that leaves none, the screen says that it hardly slows anything down. And where fewer than two rows of the list would fit above them, the lines may fold: the heaviest stays, and the button that opens the rest says how many costs are behind it. A person who can't go is shown with the reason, not left out.
 - **Nothing asks or reminds.** No ask, mission, advisor or Yak prompt tells the player to start a big training. When learning opens, the usual "New" note says so once.
 - **The conference** gives Meaning only: no skill, XP or brand. Whoever is at one has `p.training` set with the program 'conference', and comes back with `conferenceBack`, not `trainingLanded`. `restOptions` offers it as kind 'conference' in the place of 'course', to somebody `conferenceReason` allows.
 - `growth` records a big training as a 'trained' entry with the trainingId as `program`.
 - **Older saves:** the new fields load as no offers, learning 'none' and null weeks, and the first offers are drawn in the first week. Somebody already in a workshop, course or conference finishes it under the rules above, with a `trainingLanded` whose `group` is null. While `conferenceWeek` is null, `trainedWeek` counts for the conference's wait. It never blocks a big training.
+
+### Falling products (#3457)
+
+A product carries the "Falling" mark only when it matters and is losing customers fast. The mark says why, and a good update turns the product around. The rules, tables and wording are the designer's, on #3457, and every number is in `B.falling`. The whole feature sits behind `B.falling.enabled`. While that is false, none of the fields below are set, no event below is sent, both exports return null, and a seeded game matches one without the feature. It isn't made to run together with `B.pace.enabled`.
+
+```js
+product.falling = null | { since /*week*/, reason /*a productCauses key*/ }
+product.recent = [customers]   // the last 5 weeks, oldest first; [] for a boxed product
+project.fix = null | { reason, stat /*'features' | 'polish' | 'reliability' | 'novelty', or null*/, effort, skill }   // updates only; effort and skill are running sums for the crew's average
+state.flags.fadeFrom           // the week the switch came on in an older save; absent otherwise
+
+{ type: 'productFalling', productId, reason }    // once, when the mark comes on
+{ type: 'productTurned', productId, version }    // after an update that shipped with the mark up: the mark is off and the product is gaining customers again
+
+// pure exports from src/sim/index.js; they work while paused and draw no game randomness
+fallingInfo(state, productId) -> null | { since, loss /*share of customers lost in 4 weeks; for a boxed product, the drop in sales*/,
+  share /*of product income*/, reason, detail, cost, stat, fix, updating /*bool*/ }   // null without the mark; detail, cost and fix as in productCauses
+updatePreview(state, productId, staffIds) -> { reason, stat, fit /*0 to 1*/, outlook /*'little' | 'some' | 'good'*/,
+  soon /*how many weeks too early it would ship to count in full, or 0*/, weeks /*until it ships, or null when nobody is picked*/, worse }   // worse as in bigTrainingPreview
+suggestUpdateCrew(state, productId) -> { staffIds /*ticked when the window opens; may be empty*/,
+  better: [{ staffId, value /*their skill in what's needed*/, assignment }] }   // up to 3, best first, only people who beat the best one ticked; null with the switch off
+```
+
+- **The mark is state, not a guess from this week's figures.** It comes on and goes off at different limits, so it doesn't flicker. Every screen reads `product.falling` or `fallingInfo`, and none works it out from customers itself.
+- **`reason` can change from week to week** while the mark is up, without a new event.
+- **The mark's reason and the update's reason can differ.** The mark names the biggest cause something can be done about, such as support. An update works on the biggest cause an update puts right, and `updatePreview` and `project.fix` hold that one, fixed in the week the update starts. When the two differ, UI says that the mark's reason is the bigger problem.
+- **It stays up while an update is being built,** with `updating` true, so the row can say that the next version is on its way.
+- **Some reasons no update helps with** (upkeep, bugs, support, migration, trust, compliance). In `fallingInfo`, `stat` is null then and `fix` is the fix `productCauses` offers. In `updatePreview`, `stat` is null only when the product has no cause an update puts right.
+- **Who builds an update decides how much it brings.** The crew's skill in `stat`, weighted by the work each of them put in, sets the freshness the product gets back. An update soon after the last release brings only part of it, and `soon` says for how long.
+- **`updatePreview` works for every product,** with or without the mark, and with nobody picked. It never promises a number of customers; `outlook` is the only forecast.
+- **The suggested crew is safe, and often not the best.** `staffIds` holds only people who can be spared: nobody from a project or another job, and nobody maintenance would miss. When it's empty, nobody is ticked. UI names everybody in `better` with what they are on, and one tap adds them. The window and the test players both use this export, so they can't drift apart. Anything that isn't an update keeps today's suggestion.
+- **UI never hides a cost.** `outlook` and every line of `worse` stand above the button and change as people are picked, with the same two exceptions as for big trainings.
+- **Products without an update for two years lose extra customers,** marked or not. That is part of the cause `age`, whose `detail` names the years.
+- **A small product that is dying gets no mark.** Its page shows the loss.
+- **`productTurned` is a good moment, and rare.** It is sent at most once for each update. A product that only stops losing customers sends nothing.
+- **Older saves:** `falling` loads as null and `recent` as empty, so the mark needs a few weeks of figures first. `fadeFrom` keeps old products from collapsing on the day the switch comes on. An update already under way takes the reason of that week, and only the work from then on counts for its crew.
 
 ## Advisors (#808)
 
@@ -743,6 +779,41 @@ Events:
 { type: 'squadFreed', squadId, productId, crewIds }   // a squad's project finished: crewIds stay on maintenance, the rest are benched; an update or migration sends its product's id with empty crewIds; productId null (and crewIds empty) for a project with no product (refactor, craft, research, cancelled)
 { type: 'squadBenchEnded', squadId }                  // the bench ran out and benched members went back to their default work
 ```
+
+### A squad's lead hands out work (#3458)
+
+The lead gives free members their next job, and their level decides how well. The rules, tables and wording are the designer's, on #3458, and every number is in `B.squadLeads`. The whole feature sits behind `B.squadLeads.enabled`. While that is false, none of the fields below are set, no event below is sent, `giveToLead` is refused, both exports return null, and a seeded game matches one without the feature. It isn't made to run together with `B.pace.enabled`. A squad without a lead works as described above, with the switch on too.
+
+```js
+squad.waiting = [{ staffId, since /*week*/ }]   // free members the lead hasn't placed yet; [] without a lead
+squad.moves = [{ week, staffId, assignment }]   // what the lead handed out, newest last, at most B.squadLeads.movesKept
+p.placedBy = null | 'player' | 'lead'           // who decides about the job they are on; null for a usual job, outside a squad, and in a squad that never had a lead; 'player' is kept while a squad is between two leads
+
+{ type: 'giveToLead', squadId, staffIds /*or null for everybody placed by hand*/ }   // refused without a lead: 'This squad has no lead'
+
+{ type: 'leadGaveWork', squadId, staffId, assignment }   // no toast
+{ type: 'squadMemberWaiting', squadId, staffId }         // once per wait, at 4 weeks
+{ type: 'squadLeadLost', squadId }                       // the lead left the company or the squad
+
+// pure exports from src/sim/index.js; they work while paused and draw no game randomness
+leadInfo(state, squadId) -> null | { staffId, good /*0 to 1*/, word /*'weak' | 'okay' | 'good'*/, ownWork /*share of their own work they still do*/,
+  waiting: [{ staffId, weeks }], tired: [staffId], byHand: [staffId] /*placed by the player on a job that is never done*/, 
+  noWork: null | { since /*week*/, staffIds } }   // null without a lead
+leadPreview(state, squadId, staffId) -> { good, word, ownWork, worse }   // before choosing a lead; worse as in bigTrainingPreview
+```
+
+- **Level is all that makes a good lead.** There is no other number, and UI shows the word, not `good`.
+- **A lead hands out only work the player has started,** and only work: never a new product, an update, a campaign, a hire, time off, training or a hard problem. A lead never adds people to an update that already has somebody.
+- **The player always wins.** `assign`, and `postSquad` for each member it placed, set `placedBy` to 'player' while the squad has a lead, and the lead leaves them alone. A project ends that by itself when it is done. A job that is never done keeps it until `giveToLead`, which sets 'lead' and changes nobody's job.
+- **Choosing a lead:** a squad's first lead gets every member, whatever job they have. When another lead follows, also after a gap, the player's placements stay. Somebody who joins the squad belongs to the lead, and somebody who leaves loses the mark.
+- **With a lead, nobody is benched.** `benchUntil` stays null, `crewIds` stays empty, `afterLaunch` is kept but does nothing, and neither `squadFreed` nor `squadBenchEnded` is sent. The advisor topic `squadIdle` doesn't come up either.
+- **Members may do different jobs.** `posting` is what most of them do. Only somebody the player placed by hand on another job is "on loan". Cohesion counts for those on the posting, as above.
+- **"Nothing to do" leaves the list** for members of a squad with a lead, until somebody has waited 4 weeks. Then it returns with the reason, naming the lead. Weeks without any work a member could do don't count as waiting. After 4 such weeks the list gets one row for the whole squad, saying that it has no work left, and its button opens the squad's card.
+- **How long somebody still has to wait stays inside sim.** UI shows only how long it has been.
+- **The card shows every move the same way,** good or bad, so the player judges the lead. When `noWork` is set it says that the squad has no work left and that the player can start something.
+- **UI never hides a cost.** Before somebody becomes a lead, the work they'd lose and every line of `worse` stand above the button.
+- **While the lead is away or burnt out,** nobody hands out work, and members who finish wait.
+- **Older saves:** a lead who is already set takes over in the first week, members keep their jobs, `placedBy` is null for all of them, and both lists start empty.
 
 ## Incidents (#830)
 
