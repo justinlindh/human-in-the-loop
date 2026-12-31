@@ -668,7 +668,7 @@ const list = [
     text: 'Someone is trying ten million leaked passwords against {product}. Some of them work.',
     choices: [
       { label: 'Force password resets', hint: 'A few customers leave; brand up', effects: { customersPct: -3, brand: 1 }, outcome: 'Customers grumble, then enable two-factor.' },
-      { label: 'Patch it quietly', hint: 'Risky if it leaks', effects: { gamble: { p: 0.4, effects: { brand: -6 } } }, outcome: 'You patch it and hope nobody noticed.' },
+      { label: 'Patch it quietly', hint: '4 in 10 that it leaks: a brand hit', effects: { gamble: { p: 0.4, effects: { brand: -6 } } }, outcome: 'You patch it and hope nobody noticed.' },
     ],
   },
   {
@@ -689,7 +689,7 @@ const list = [
     text: 'A tiny package someone installed at 2 a.m. turned out to be a crypto miner in a trench coat.',
     choices: [
       { label: 'Audit every dependency', hint: 'Costs cash; the code gets cleaner', effects: { cash: -15000, debt: -3 }, outcome: 'You now know what left-pad is. Again.' },
-      { label: 'Remove it and move on', hint: 'Risky', effects: { gamble: { p: 0.5, effects: { brand: -5, debt: 3 } } }, outcome: 'Probably fine. Probably.' },
+      { label: 'Remove it and move on', hint: 'Half the time: a brand hit, and the code gets messier', effects: { gamble: { p: 0.5, effects: { brand: -5, debt: 3 } } }, outcome: 'Probably fine. Probably.' },
     ],
   },
   {
@@ -699,7 +699,7 @@ const list = [
     text: 'Customer data is for sale on a forum with a very bad font.',
     choices: [
       { label: 'Disclose it publicly', hint: 'Brand and cash hit now', effects: { brand: -3, cash: -10000 }, outcome: 'The disclosure is clear and nobody enjoys reading it.' },
-      { label: 'Say nothing', hint: 'Half the time it comes out anyway, badly', effects: { gamble: { p: 0.5, effects: { brand: -12, cash: -30000 } } }, outcome: 'You refresh the news every morning now.' },
+      { label: 'Say nothing', hint: 'Half the time it comes out anyway: -{$30000|$30k} and a big brand hit', effects: { gamble: { p: 0.5, effects: { brand: -12, cash: -30000 } } }, outcome: 'You refresh the news every morning now.' },
     ],
   },
   {
@@ -710,7 +710,7 @@ const list = [
     text: 'An email from "you" asked finance to buy {$25000|$25,000} of gift cards "for a client". Finance almost did it. Finance is very efficient.',
     choices: [
       { label: 'Mandatory security training', hint: 'Small cost, team grumbles', effects: { cash: -4000, teamMeaning: -1 }, outcome: 'The training video is 40 minutes long.' },
-      { label: 'Laugh it off', hint: 'It may happen again', effects: { gamble: { p: 0.3, effects: { cash: -25000 } } }, outcome: 'Finance now calls you before buying anything.' },
+      { label: 'Laugh it off', hint: '3 in 10 that it happens again: -{$25000|$25k}', effects: { gamble: { p: 0.3, effects: { cash: -25000 } } }, outcome: 'Finance now calls you before buying anything.' },
     ],
   },
   {
