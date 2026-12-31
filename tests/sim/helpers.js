@@ -16,6 +16,14 @@ export function pinPacing(values) {
   afterEach(() => { Object.assign(B.pacing, keep); });
 }
 
+// Holds the big trainings off for every test in the calling file or describe block, for tests about the workshops,
+// courses and conferences that `train` sends people to.
+export function oldTraining() {
+  let keep;
+  beforeEach(() => { keep = B.bigTraining.enabled; B.bigTraining.enabled = false; });
+  afterEach(() => { B.bigTraining.enabled = keep; });
+}
+
 // dispatch, tick and makeCtx for tests about a question once it is on screen: they stand in for the sim's own and
 // open whatever waits in the ask queue right away, where the game's attention clock leaves a gap first. A card
 // behind an open decision still waits until that one is answered.

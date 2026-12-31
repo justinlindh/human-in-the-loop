@@ -3,7 +3,7 @@ import { B } from '../../src/sim/balance.js';
 import { dispatch, restOptions, tick, weeksToBurnout } from '../../src/sim/index.js';
 import { getSystems, makeCtx } from '../../src/sim/registry.js';
 import { assertFinite, runBot } from '../../src/sim/bots.js';
-import { game, addStaff, addProduct, snapshot } from './helpers.js';
+import { game, addStaff, addProduct, snapshot, oldTraining } from './helpers.js';
 
 const on = (type, targetId = null) => ({ type, targetId });
 
@@ -136,21 +136,25 @@ describe('weeksToBurnout', () => {
     expect(weeksToBurnout(s, p.id)?.weeks ?? null).toBe(played(s, p.id));
   });
 
-  it('counts leave that is booked for after a workshop', () => {
-    const s = company();
-    const p = person(s, 'engineer', 'mid', { strain: 78 });
-    s.policies.crunch = true;
-    dispatch(s, { type: 'train', staffId: p.id, program: 'workshop', focus: 'features' });
-    const without = weeksToBurnout(s, p.id).weeks;
-    dispatch(s, { type: 'timeOff', staffId: p.id });
-    expect(weeksToBurnout(s, p.id)).toBe(null);
-    const keep = B.rest.forecastWeeks;
-    B.rest.forecastWeeks = 26;
-    try {
-      const out = weeksToBurnout(s, p.id);
-      expect(out.weeks).toBe(played(s, p.id));
-      expect(out.weeks).toBeGreaterThan(without);
-    } finally { B.rest.forecastWeeks = keep; }
+  describe('with the old programs', () => {
+    oldTraining();
+
+    it('counts leave that is booked for after a workshop', () => {
+      const s = company();
+      const p = person(s, 'engineer', 'mid', { strain: 78 });
+      s.policies.crunch = true;
+      dispatch(s, { type: 'train', staffId: p.id, program: 'workshop', focus: 'features' });
+      const without = weeksToBurnout(s, p.id).weeks;
+      dispatch(s, { type: 'timeOff', staffId: p.id });
+      expect(weeksToBurnout(s, p.id)).toBe(null);
+      const keep = B.rest.forecastWeeks;
+      B.rest.forecastWeeks = 26;
+      try {
+        const out = weeksToBurnout(s, p.id);
+        expect(out.weeks).toBe(played(s, p.id));
+        expect(out.weeks).toBeGreaterThan(without);
+      } finally { B.rest.forecastWeeks = keep; }
+    });
   });
 });
 
@@ -169,7 +173,7 @@ describe('restOptions', () => {
     const out = restOptions(s, p.id);
     expect(snapshot(s)).toBe(before);
     assertFinite(out);
-    expect(kinds(out)).toEqual(['off', 'job', 'course']);
+    expect(kinds(out)).toEqual(['off', 'job', 'sabbatical']);
     for (const x of out) {
       expect(Object.keys(x).sort()).toEqual(['action', 'change', 'cost', 'kind', 'label', 'worse']);
       expect(Object.keys(x.cost).sort()).toEqual(['cash', 'startsIn', 'weeksAway']);
@@ -185,22 +189,12 @@ describe('restOptions', () => {
   it('offers a sabbatical once there is room and the policy is on', () => {
     const s = company();
     const p = person(s, 'engineer', 'mid', { strain: 75 });
-    expect(kinds(restOptions(s, p.id))).toEqual(['off', 'course']);
+    expect(kinds(restOptions(s, p.id))).toEqual(['off']);
     s.policies.sabbatical = true;
     const out = restOptions(s, p.id);
-    expect(kinds(out)).toEqual(['off', 'course', 'sabbatical']);
+    expect(kinds(out)).toEqual(['off', 'sabbatical']);
     expect(pick(out, 'sabbatical').cost).toEqual({ cash: 0, weeksAway: B.sabbaticalWeeks, startsIn: 0 });
     expect(dispatch(s, pick(out, 'sabbatical').action).ok).toBe(true);
-  });
-
-  it('leaves the course out when it is too dear or too soon after the last one', () => {
-    const s = company();
-    const p = person(s, 'engineer', 'mid', { strain: 75 });
-    s.cash = 100;
-    expect(kinds(restOptions(s, p.id))).toEqual(['off']);
-    s.cash = 500000;
-    p.trainedWeek = s.week - 1;
-    expect(kinds(restOptions(s, p.id))).toEqual(['off']);
   });
 
   it('gives the energy and meaning they really come back with', () => {
@@ -219,35 +213,58 @@ describe('restOptions', () => {
     }
   });
 
-  it('waits for a workshop to finish, and offers no second leave once one is booked', () => {
-    const s = company();
-    s.policies.sabbatical = true;
-    const p = person(s, 'engineer', 'mid', { strain: 70 });
-    dispatch(s, { type: 'train', staffId: p.id, program: 'workshop', focus: 'features' });
-    const out = restOptions(s, p.id);
-    expect(kinds(out)).toEqual(['off', 'sabbatical']);
-    const off = pick(out, 'off');
-    expect(off.cost).toEqual({ cash: 0, weeksAway: B.timeOffWeeks, startsIn: 2 });
-    dispatch(s, off.action);
-    expect(kinds(restOptions(s, p.id))).toEqual([]);
-    for (let i = 0; i < off.cost.startsIn + off.cost.weeksAway; i++) week(s);
-    expect(p.mood).not.toBe('away');
-    expect(off.change[0].to).toBe(Math.round(100 - p.strain));
-  });
+  describe('with the old programs', () => {
+    oldTraining();
 
-  it('time off booked behind a workshop comes before sick leave', () => {
-    const s = company();
-    const p = person(s, 'engineer', 'mid', { strain: 95, mood: 'burnout', meaning: 50 });
-    s.flags.wornOutWeeks = { [p.id]: B.sickLeave.after };
-    dispatch(s, { type: 'train', staffId: p.id, program: 'workshop', focus: 'features' });
-    const off = pick(restOptions(s, p.id), 'off');
-    dispatch(s, off.action);
-    for (let i = 0; i < off.cost.startsIn; i++) week(s);
-    week(s);
-    expect(s.flags[`awayFor_${p.id}`]).toBe('Time off');
-    for (let i = 1; i < off.cost.weeksAway; i++) week(s);
-    expect(p.mood).not.toBe('away');
-    expect(off.change.map((c) => c.to)).toEqual([Math.round(100 - p.strain), Math.round(p.meaning)]);
+    it('offers a course before a sabbatical', () => {
+      const s = company();
+      const p = person(s, 'engineer', 'mid', { strain: 75 });
+      expect(kinds(restOptions(s, p.id))).toEqual(['off', 'course']);
+      s.policies.sabbatical = true;
+      expect(kinds(restOptions(s, p.id))).toEqual(['off', 'course', 'sabbatical']);
+    });
+
+    it('leaves the course out when it is too dear or too soon after the last one', () => {
+      const s = company();
+      const p = person(s, 'engineer', 'mid', { strain: 75 });
+      s.cash = 100;
+      expect(kinds(restOptions(s, p.id))).toEqual(['off']);
+      s.cash = 500000;
+      p.trainedWeek = s.week - 1;
+      expect(kinds(restOptions(s, p.id))).toEqual(['off']);
+    });
+
+    it('waits for a workshop to finish, and offers no second leave once one is booked', () => {
+      const s = company();
+      s.policies.sabbatical = true;
+      const p = person(s, 'engineer', 'mid', { strain: 70 });
+      dispatch(s, { type: 'train', staffId: p.id, program: 'workshop', focus: 'features' });
+      const out = restOptions(s, p.id);
+      expect(kinds(out)).toEqual(['off', 'sabbatical']);
+      const off = pick(out, 'off');
+      expect(off.cost).toEqual({ cash: 0, weeksAway: B.timeOffWeeks, startsIn: 2 });
+      dispatch(s, off.action);
+      expect(kinds(restOptions(s, p.id))).toEqual([]);
+      for (let i = 0; i < off.cost.startsIn + off.cost.weeksAway; i++) week(s);
+      expect(p.mood).not.toBe('away');
+      expect(off.change[0].to).toBe(Math.round(100 - p.strain));
+    });
+
+    it('time off booked behind a workshop comes before sick leave', () => {
+      const s = company();
+      const p = person(s, 'engineer', 'mid', { strain: 95, mood: 'burnout', meaning: 50 });
+      s.flags.wornOutWeeks = { [p.id]: B.sickLeave.after };
+      dispatch(s, { type: 'train', staffId: p.id, program: 'workshop', focus: 'features' });
+      const off = pick(restOptions(s, p.id), 'off');
+      expect(off.cost.startsIn).toBeGreaterThan(0);
+      dispatch(s, off.action);
+      for (let i = 0; i < off.cost.startsIn; i++) week(s);
+      week(s);
+      expect(s.flags[`awayFor_${p.id}`]).toBe('Time off');
+      for (let i = 1; i < off.cost.weeksAway; i++) week(s);
+      expect(p.mood).not.toBe('away');
+      expect(off.change.map((c) => c.to)).toEqual([Math.round(100 - p.strain), Math.round(p.meaning)]);
+    });
   });
 
   it('offers the job that saves the most energy, and only from 1 a week', () => {
@@ -287,15 +304,16 @@ describe('restOptions', () => {
     s.policies.sabbatical = true;
     const j = project(s, { pointsNeeded: 60 });
     const p = person(s, 'engineer', 'mid', { strain: 40, assignment: on('project', j.id) });
-    let [off, , leave] = restOptions(s, p.id);
+    const out = restOptions(s, p.id);
+    let off = pick(out, 'off');
     const line = off.worse.find((c) => c.label === 'Weeks left on Legalese');
     expect(line.to - line.from).toBe(B.timeOffWeeks);
     // They come back from a sabbatical to their usual job, so nobody finishes this one.
     expect(line.project).toEqual({ id: j.id, name: 'Legalese', stops: false });
-    expect(leave.worse).toContainEqual({ label: 'People on Legalese', from: 1, to: 0, unit: 'count', project: { id: j.id, name: 'Legalese', stops: true } });
+    expect(pick(out, 'sabbatical').worse).toContainEqual({ label: 'People on Legalese', from: 1, to: 0, unit: 'count', project: { id: j.id, name: 'Legalese', stops: true } });
 
     person(s, 'engineer', 'mid', { assignment: on('project', j.id) });
-    [off, , leave] = restOptions(s, p.id);
+    off = pick(restOptions(s, p.id), 'off');
     const shared = off.worse.find((c) => c.label === 'Weeks left on Legalese');
     expect(shared ? shared.to - shared.from : 0).toBeLessThan(B.timeOffWeeks);
     expect(off.worse.some((c) => c.label.startsWith('People on'))).toBe(false);

@@ -69,7 +69,7 @@ export const B = {
   },
   // Big trainings, learning at work and the conference that gives only Meaning. Off, the three programs above apply.
   bigTraining: {
-    enabled: false,
+    enabled: true,
     // From how many people it opens. A new set of `offers` trainings every offerWeeks. One in `oneIn` people can go,
     // and the same person again after againWeeks at home.
     opensAt: 5, offers: 3, offerWeeks: 26, oneIn: 3, againWeeks: 52,
