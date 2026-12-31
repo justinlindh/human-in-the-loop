@@ -69,11 +69,11 @@ export const OFFICE_NODS = [
     text: 'Two efficiency consultants, both named Rob, will interview everyone this week. Their first question: "So what would you say you do here?"',
     stage: { prop: 'visitor_chair', anchor: 'door' },
     choices: [
-      { label: 'Let them work', hint: `${k(N.consultantFee)}; the two they rate lowest are let go; output up for 26 weeks; the team hates it`, effects: {
+      { label: 'Let them work', hint: `{$${N.consultantFee}|${k(N.consultantFee)}}; the two they rate lowest are let go; output up for 26 weeks; the team hates it`, effects: {
         cash: -N.consultantFee, efficiencyCuts: N.consultantCuts, teamMeaning: N.consultantMeaning,
         modifier: { key: 'output', value: N.consultantOutput, weeks: N.consultantWeeks, label: 'Post-consultant hustle' } },
       outcome: 'The Robs recommend two departures and a new cover sheet. Everyone else walks a little faster past the meeting room.' },
-      { label: 'Take the report, file it', hint: `${k(N.consultantFee)}, and nothing changes`, effects: { cash: -N.consultantFee }, outcome: 'The report is 140 pages. It is filed under R, for Rob.' },
+      { label: 'Take the report, file it', hint: `{$${N.consultantFee}|${k(N.consultantFee)}}, and nothing changes`, effects: { cash: -N.consultantFee }, outcome: 'The report is 140 pages. It is filed under R, for Rob.' },
       { label: 'Send them home', hint: 'Brand down a little: they will blog about it', effects: { brand: -1 }, outcome: 'The Robs leave. Their blog post is called "Culture Fit: A Warning". Four people forward it to you.' },
     ],
   },

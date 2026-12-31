@@ -32,6 +32,7 @@ export { goalHelpers, goalText } from './goals.js';
 export { needsSignals } from './needs.js';
 export { choiceEffects } from './choice-effects.js';
 export { costlyChoices } from './sizes.js';
+export { priceScale, questionPrice } from './question-prices.js';
 export { customerChange, productCauses } from './causes.js';
 export { fallingInfo, updatePreview } from './falling.js';
 export { leadInfo, leadPreview } from './squad-leads.js';

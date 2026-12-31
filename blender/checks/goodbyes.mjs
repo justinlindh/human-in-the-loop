@@ -70,7 +70,7 @@ async function main() {
       done();
     });
   });
-  const jobs = Math.min(+(args.jobs ?? Math.max(1, availableParallelism() >> 2)), todo.length);
+  const jobs = Math.min(+(args.jobs ?? Math.max(1, Math.min(8, availableParallelism() >> 1))), todo.length);
   await Promise.all(Array.from({ length: jobs }, async () => { while (todo.length) await one(todo.shift()); }));
   rmSync(dir, { recursive: true, force: true });
 

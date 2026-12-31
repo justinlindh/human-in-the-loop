@@ -4,6 +4,7 @@ import { emitChat } from './chat.js';
 import { raiseDecision } from './events.js';
 import { leaveProp } from './props.js';
 import { onCallQuarter } from './pace.js';
+import { scaled } from './question-prices.js';
 import { Y2K_REPLIES } from '../data/y2k.js';
 
 export const y2kSeason = (s) => s.era.id === 'dotcom' && calendarDate(s).year === B.y2k.year;
@@ -11,12 +12,12 @@ export const y2kProjectOpen = (s) => y2kSeason(s)
   && (s.flags.y2k?.contracts ?? 0) < B.y2k.contractLimit
   && !s.projects.some((j) => j.kind === 'y2k_compliance');
 
-export function y2kOnCall(ctx, choice) {
+export function y2kOnCall(ctx, choice, priceScale = 1) {
   const { state } = ctx;
   if (!y2kSeason(state)) return;
   const f = state.flags.y2k ??= {};
   if (f.onCall) return;
-  const fee = B.y2k.consultantRate * B.y2k.consultantMultiplier;
+  const fee = scaled(B.y2k.consultantRate * B.y2k.consultantMultiplier, priceScale);
   if (choice === 'consultant' && state.cash < fee) return;
   f.onCall = choice;
   if (choice === 'consultant') state.cash -= fee;

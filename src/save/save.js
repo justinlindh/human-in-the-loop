@@ -24,6 +24,8 @@ import { addTrainingFields, bigTrainingOn } from '../sim/learning.js';
 import { fallingOn } from '../sim/fade.js';
 import { addFallingFields } from '../sim/falling.js';
 import { addLeadFields, leadsOn } from '../sim/squads.js';
+import { bigOf, bigOn } from '../sim/big-questions.js';
+import { bringBigQuestions } from '../sim/big-saves.js';
 
 export const SAVE_KEY = 'hitl.save.v1';
 
@@ -223,13 +225,14 @@ function normalize(state) {
   state.asks = state.asks.filter((a) => !RETIRED_BOXED_EVENTS.includes(a.ref?.eventId));
   for (const a of state.asks) { a.attackId ??= null; a.rush ??= false; if (needsAnswer(a) || waitsUntilSeen(state, EVENTS[a.ref?.eventId])) a.expiresWeek = null; }
   resumeFirstTest(state);
-  // Someone always watches a NOC whose choice came up: people, unless the player handed it over.
-  if (state.flags.nocBetAsked && !state.ops.noc && state.pendingDecision?.eventId !== 'noc_bet') {
+  // Someone always watches a NOC whose choice came up: people, unless the player handed it over or is still to be asked.
+  const nocWaits = bigOf(EVENTS.noc_bet) && state.asks.some((a) => a.ref?.eventId === 'noc_bet');
+  if (state.flags.nocBetAsked && !state.ops.noc && state.pendingDecision?.eventId !== 'noc_bet' && !nocWaits) {
     Object.assign(state.ops, { noc: 'humans', nocSince: null });
     state.asks = state.asks.filter((a) => a.ref?.eventId !== 'noc_bet');
   }
-  // A waiting question whose event is a notice plays as one at the next tick.
-  const notices = state.asks.filter((a) => EVENTS[a.ref?.eventId]?.quiet === 'notice');
+  // A waiting question whose event is a notice plays as one at the next tick, unless it is one for the player.
+  const notices = state.asks.filter((a) => EVENTS[a.ref?.eventId]?.quiet === 'notice' && !bigOf(EVENTS[a.ref.eventId]));
   state.asks = state.asks.filter((a) => !notices.includes(a));
   for (const a of notices) state.scheduled.push({ id: `sch_${a.id}`, week: state.week, kind: 'event', payload: { eventId: a.ref.eventId, subjectId: a.ref.subjectId } });
   state.scheduled = state.scheduled.filter((x) => !RETIRED_BOXED_EVENTS.includes(x.payload?.eventId));
@@ -261,6 +264,7 @@ function normalize(state) {
   }
   if (fallingOn()) addFallingFields(state);
   if (leadsOn()) addLeadFields(state);
+  if (bigOn()) bringBigQuestions(state);
   return state;
 }
 

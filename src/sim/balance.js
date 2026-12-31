@@ -282,6 +282,28 @@ export const B = {
     // Weeks of waiting before the player hears of it, and how many moves a squad remembers.
     tellWeeks: 4, movesKept: 12,
   },
+  // The big questions about money, people and chances always come to the player, less often each. Does nothing unless
+  // falling and squadLeads are on too.
+  bigQuestions: {
+    enabled: false,
+    // Weeks a kind of question rests once it was on screen, and how many big ones may wait at a time.
+    rests: 104, waiting: 3,
+    // Prices are as written up to this income a month from products, over the last `weeks`, and grow with it above that.
+    income: 100000, weeks: 13,
+    // In place of the values in `attention`. emergencyGap: the fast gap that the one between emergencies comes from.
+    attention: { gap: 60, gapFast: 100, watchStretch: 120, botGapWeeks: 7, emergencyGap: 150 },
+    // Each point of brand above 100 from an answer gives every live product this share more customers, once.
+    brandCustomers: 0.005,
+    // SaaSCon: customers for the newest product in percent, `fresh` up to freshWeeks weeks after its launch.
+    freshWeeks: 13, booth: { small: { fresh: 5, other: 1 }, big: { fresh: 15, other: 3 } },
+    // The chance that the AI Summit's big part goes well, and what each point of the best AI product's score adds.
+    summitChance: { none: 0.3, perScore: 0.05 },
+    // After a small counter-offer: the chance that they leave within `weeks`, unless their pay reaches `match` times the old.
+    counter: { leaves: 0.5, weeks: 13, match: 1.2 },
+    // The biggest customer: `share` of the customers of one of the `among` online products that earn the most. The
+    // discount costs `months` of what they pay. They leave with a chance of from - perScore x the score, least to most.
+    customer: { among: 3, share: 0.15, months: 6, bluff: { from: 1.25, perScore: 0.125, least: 0.1, most: 0.9 } },
+  },
   // Hiring for a failing product (#2248) carries a warning when it would leave fewer weeks of cash than this.
   hireWarnWeeks: 26,
   // A choice changes the company (#2248) when a modifier it brings lasts modifierWeeks or more: two years, so that a

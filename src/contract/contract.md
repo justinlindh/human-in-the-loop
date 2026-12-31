@@ -1326,10 +1326,11 @@ questionPrice(state, amount) -> dollars   // amount times priceScale, rounded to
 
 **Waiting**
 - **A big ask has `expiresWeek: null`.** `expireAsk` refuses it with 'This one needs an answer', the bots' expiry leaves it alone, and it neither counts toward `queueCap` nor is pushed out by it.
-- **Order:** emergencies, follow-ups and the must-answer asks as described under "Attention queue"; then companies for sale, SaaSCon and the Summit; then the other big ones; then everything else as today. The oldest goes first within each group.
+- **Order:** emergencies, follow-ups and the must-answer asks as described under "Attention queue"; then companies for sale, SaaSCon and the Summit; then the other big ones; then everything else as today. The oldest goes first within each group. With this switch on, `askRank` gives the big questions their place, for the page's clock too.
+- **Its turn:** a question that needs an answer and has waited `B.bigQuestions.turnAfter` weeks (26) goes ahead of waiting emergencies, oldest first, once the normal gap since the last question is over. Then emergencies go first again until that gap is over once more. It never goes ahead of a follow-up or a pressing or rush question. `askTurn(state, ask) -> boolean` says whether an ask has waited that long, and is false with the switch off. The clock asks it and doesn't count weeks itself.
 - **`opensEarly` is false for it,** so it waits for the normal gap, and the watching-stretch hold applies.
-- **It goes away unseen only when what it is about is gone:** the person has left, the product is retired or sold, or the listing has ended. Nothing is chosen then, and no `askExpired` is sent.
-- **Companies for sale** comes up only while there is one the company can buy, with the cash and the desks. If there is none left when the card is due to open, the question goes away and starts no rest.
+- **It goes away unseen only when what it is about is gone:** the person has left, the product is retired or sold, the listing has ended, or its era has ended. Nothing is chosen then, and no `askExpired` is sent. If that happens while its card is open, the card closes in the same way, without an answer.
+- **Companies for sale** comes up only while there is one the company can buy, with the cash and the desks. If there is none left when the card is due to open, the question goes away and starts no rest. The offer on an open card is for the company the card names: if that one is out of reach by then, the choice is refused with the reason, and no other company is bought.
 - **The moonshot's check-ins** have no rest: each one asks and waits. While one waits the lab stands still and costs nothing, and the next comes 26 weeks after the answer.
 - **`attentionSizes()` returns this feature's values** for `gap`, `gapFast`, `watchStretch` and `botGapWeeks`, and one more, `emergencyGap`: the fast gap that the spacing between emergencies is worked out from. While the switch is off it is absent, and `gapFast` serves for both. Whoever builds the attention clock reads `attentionSizes()`, never `B.attention`.
 
@@ -1922,7 +1923,7 @@ No new fields. A question that comes up by chance is a card when its best and wo
 
 **New functions in `src/sim/asks.js`** for whoever builds the clock (they change nothing)
 - `unseen(state, ask) -> boolean`: always false with the switch off and for an emergency.
-- `askRank(state, ask, smallDue) -> number | null`: the place in the order above, lowest first. Null for an emergency and with the switch off: the usual order holds then. It doesn't know which questions open early above 1x; the clock puts those first.
+- `askRank(state, ask, smallDue) -> number | null`: the place in the order above, lowest first. Null for an emergency and with the switch off: the usual order holds then. With `B.bigQuestions.enabled` on it gives a place too, by the order under "Big questions (#3459)". It doesn't know which questions open early above 1x; the clock puts those first.
 
 ### The office does the chores
 

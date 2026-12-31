@@ -11,6 +11,8 @@ import { openEventPrompt, openQueuedStaffPrompt } from './prompts.js';
 import { openEventMail, sendTemplate } from './mail.js';
 import { applyEffects } from './effects.js';
 import { paceOn } from './pace.js';
+import { bigOf, bigOn, bigRank } from './big-questions.js';
+import { bestDeal } from './acquire.js';
 
 // The ask queue (#1639): with B.pacing.askQueue on, decisions, Yak prompts and letters wait here as candidates
 // instead of opening, and the attention clock (or a bot) presents them one at a time. Off, nothing reaches it.
@@ -27,7 +29,7 @@ const RANK = { emergency: 0, normal: 1, low: 2 };
 // A choice only the player can make (`noExpire` or `waits` in its data, or `paceWaits` under B.pace): it goes ahead of
 // everyday questions and never expires, goes stale or counts toward the cap.
 const noExpire = (ev) => !!(ev?.noExpire || (ev?.paceWaits === 'early' && paceOn()));
-export const mustAsk = (ev) => noExpire(ev) || !!ev?.waits || !!(ev?.paceWaits && paceOn());
+export const mustAsk = (ev) => noExpire(ev) || !!ev?.waits || !!(ev?.paceWaits && paceOn()) || !!bigOf(ev);
 // Two more were queued without an expiresWeek: the first ask of an `untilSeen` event, and under B.pace one the office
 // may not settle (onlyPlayer).
 export function needsAnswer(ask) {
@@ -122,6 +124,7 @@ function enqueue(ctx, { kind, priority, ref, defaultChoice, attackId = null, rus
   const waits = priority === 'emergency' || mustAsk(ev) || waitsUntilSeen(state, ev) || (kind === 'decision' && onlyPlayer(state, ev, ref.subjectId));
   const ask = {
     id: `ask${state.flags.askSeq}`, kind, priority, week: state.week, expiresWeek: waits ? null : state.week + B.attention.staleWeeks, defaultChoice, ref, attackId, rush,
+    ...(bigOn() ? { big: bigOf(ev) } : {}),
   };
   state.asks.push(ask);
   ctx.emit({ type: 'askQueued', askId: ask.id, kind, priority });
@@ -137,10 +140,11 @@ function enqueue(ctx, { kind, priority, ref, defaultChoice, attackId = null, rus
 const seqOf = (a) => Number(a.id.slice(3));
 
 // vars: a card that brings its own (an interview tape) keeps them for when it opens.
-export function queueDecision(ctx, eventId, subjectId, vars = null, attackId = null) {
+// priceScale: that of the answer this question follows from.
+export function queueDecision(ctx, eventId, subjectId, vars = null, attackId = null, priceScale = null) {
   const ev = EVENTS[eventId];
   return enqueue(ctx, { kind: 'decision', priority: decisionPriority(ev),
-    ref: { eventId, subjectId, ...(vars ? { vars } : {}) }, defaultChoice: defaultChoiceOf(ev), attackId, rush: !!ev.rush });
+    ref: { eventId, subjectId, ...(vars ? { vars } : {}), ...(priceScale ? { priceScale } : {}) }, defaultChoice: defaultChoiceOf(ev), attackId, rush: !!ev.rush });
 }
 
 export function queuePrompt(ctx, ev, subjectId) {
@@ -175,13 +179,13 @@ export function dropStale(ctx) {
 registerSystem('asks', dropStale, 9);
 
 // A card from the attack last shown goes first, then a rush card, then emergencies, the ones that need an answer,
-// dated ones, normal and low; oldest first within each. Under B.pace askRank orders all but the first three.
+// the big ones, dated ones, normal and low; oldest first within each. Under B.pace askRank orders all but the first three.
 export function headAsk(state) {
   const asks = state.asks ?? [];
   const last = state.flags.lastAskAttackId ?? null;
   const smallDue = state.week - (state.flags.lastSmallAskWeek ?? 0) >= B.pace.attention.botSmallTurnWeeks;
   const follow = (a) => (last !== null && a.attackId === last ? 0 : a.rush ? 1 : 2);
-  const rank = (a) => askRank(state, a, smallDue) ?? (a.priority === 'emergency' ? 0 : needsAnswer(a) ? 0.5 : isDated(a) ? 0.75 : RANK[a.priority]);
+  const rank = (a) => askRank(state, a, smallDue) ?? (a.priority === 'emergency' ? 0 : bigOf(EVENTS[a.ref.eventId]) ? bigRank(EVENTS[a.ref.eventId]) : needsAnswer(a) ? 0.5 : isDated(a) ? 0.75 : RANK[a.priority]);
   return asks.length ? [...asks].sort((a, b) => follow(a) - follow(b) || rank(a) - rank(b) || a.week - b.week || seqOf(a) - seqOf(b))[0] : null;
 }
 
@@ -197,11 +201,12 @@ function open(ctx, ask) {
   if (ref.promptTemplate) return openQueuedStaffPrompt(ctx, ref);
   const ev = EVENTS[ref.eventId];
   if (!ev) return false;
-  // Under B.pace a question can wait for years, and there may be nobody left to ask about.
-  if (paceOn() && ask.kind === 'decision' && needsAnswer(ask) && subjectGone(state, ref.subjectId)) return false;
+  // Under B.pace a question can wait for years, as a big one can, and there may be nobody left to ask about.
+  if ((paceOn() || bigOf(ev)) && ask.kind === 'decision' && needsAnswer(ask) && subjectGone(state, ref.subjectId)) return false;
+  if (bigOf(ev) && ev.id === 'deals_open' && !bestDeal(state)) return false;
   // A scripted beat whose condition no longer holds (an offer to a company that stopped qualifying) has gone stale.
   if (ev.scripted && ev.when && !ev.when(state, helpers(state))) return false;
-  if (ask.kind === 'decision') return raiseDecision(ctx, ev.id, ref.subjectId, { fromQueue: true, asked: true, vars: ref.vars ?? null });
+  if (ask.kind === 'decision') return raiseDecision(ctx, ev.id, ref.subjectId, { fromQueue: true, asked: true, vars: ref.vars ?? null, raisedWeek: ask.week, priceScale: ref.priceScale });
   if (ask.kind === 'prompt') { state.chatPrompts ??= []; openEventPrompt(ctx, ev, ref.subjectId); return true; }
   openEventMail(ctx, ev, ref.subjectId);
   return true;
