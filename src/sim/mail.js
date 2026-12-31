@@ -6,6 +6,8 @@ import { emitChat } from './chat.js';
 import { eraAllowsText, eraLines, currentEra } from './eras.js';
 import { liveProducts } from './projects.js';
 import { decisionVars, fillText } from './events.js';
+import { bigOn } from './big-questions.js';
+import { scaleFor } from './question-prices.js';
 import { firstAskMissed, noteFirstAskSeen } from './first-asks.js';
 import { grantBlocker } from './props.js';
 import { askQueueOn, queueTemplateLetter } from './asks.js';
@@ -208,6 +210,7 @@ export function openEventMail(outer, ev, subjectId) {
   state.mail ??= [];
   const meta = EVENT_MAIL[ev.id];
   const vars = decisionVars(state, ctx.rng, subjectId);
+  if (bigOn()) vars.priceScale = scaleFor(state, ev);
   const fill2 = (t) => fillText(state, ctx.rng, t, subjectId, vars);
   addMail(ctx, {
     kind: ev.id, category: meta.category, important: true,

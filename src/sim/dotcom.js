@@ -28,11 +28,11 @@ export function dotcomDecisionOpen(state, id) {
 for (const id of ['dotcom_ipo_frenzy', 'dotcom_bust', 'dotcom_y2k_oncall']) registerDecisionGate(id, (state) => dotcomDecisionOpen(state, id));
 
 // Financing and settlement are idempotent, including when a queued card survives a save/load.
-export function dotcomEffect(ctx, choice) {
+export function dotcomEffect(ctx, choice, priceScale = 1) {
   const { state } = ctx;
   const f = state.flags.dotcom;
   if (!f) return;
-  if (choice.startsWith('y2k_')) { y2kOnCall(ctx, choice.slice(4)); return; }
+  if (choice.startsWith('y2k_')) { y2kOnCall(ctx, choice.slice(4), priceScale); return; }
   if (choice === 'float' || choice === 'private') {
     if (!dotcomDecisionOpen(state, 'dotcom_ipo_frenzy')) return;
     f.float = choice === 'float';

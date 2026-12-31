@@ -34,7 +34,7 @@ export const SV_NODS = [
     text: '{rival} launched The Box: a brushed-aluminium cube that does what your product does, slower, for four times the price. Analysts love it.',
     stage: { prop: 'box_poster', anchor: 'wall' },
     choices: [
-      { label: 'Build our own box', hint: `${k(N.boxCost)}; hype up; the code gets a bit messier`, effects: { cash: -N.boxCost, hype: N.boxHype, debt: N.boxDebt },
+      { label: 'Build our own box', hint: `{$${N.boxCost}|${k(N.boxCost)}}; hype up; the code gets a bit messier`, effects: { cash: -N.boxCost, hype: N.boxHype, debt: N.boxDebt },
         leaves: { prop: 'box_cube', anchor: 'subjectDesk', until: { weeks: N.boxCubeWeeks } },
         outcome: '{name} gets a cube on their desk and a deadline. The cube has no ports. The deadline has no mercy.' },
       { label: 'Stay software', hint: 'Brand up a little now, and again later when The Box ages badly', effects: { brand: 1, later: [
@@ -67,7 +67,7 @@ export const SV_NODS = [
     choices: [
       { label: 'Ship it', hint: 'Hype up now, fading over the next weeks; the team loves it', effects: { hype: N.kielbasaHype, teamMeaning: 2, later: [{ inWeeks: N.kielbasaFadeWeeks, effects: { hype: -Math.round(N.kielbasaHype / 2) } }] },
         outcome: 'The app store listing gets forty thousand downloads and one furious review from a hot dog.' },
-      { label: 'Sell the tech', hint: `{incumbent} pays ${k(N.kielbasaSale)}`, effects: { cash: N.kielbasaSale },
+      { label: 'Sell the tech', hint: `{incumbent} pays {$${N.kielbasaSale}|${k(N.kielbasaSale)}}`, effects: { cash: N.kielbasaSale },
         outcome: '{incumbent} buys it for a sum nobody will say out loud. They rename it "Sausage Intelligence".' },
       { label: 'Keep it as a demo', hint: 'They love it, and so does the team', effects: { meaning: 6, teamMeaning: 2 },
         outcome: 'It becomes the office party trick. It identifies the office plant as kielbasa. Nobody corrects it.' },

@@ -9,6 +9,7 @@ import { weeklyCosts } from './economy.js';
 import { STATS } from './staff.js';
 import { equityKept, fundingKept } from './endgame.js';
 import { applyEffects, checkCondition, freeMentor } from './effects.js';
+import { scaled } from './question-prices.js';
 import { firstTestDone } from './first-test.js';
 import { moonshotStatus } from './moonshot.js';
 import { promptChoices } from './prompts.js';
@@ -223,7 +224,7 @@ function partsOf(cur, fx, subjectId, source, vars, inWeeks = 0, depth = 0) {
 
   if (fx.cash) {
     if (!inWeeks) apply({ cash: fx.cash });
-    put('cash', 'Cash', 'company', { amount: fx.cash, unit: 'cash' });
+    put('cash', 'Cash', 'company', { amount: scaled(fx.cash, vars?.priceScale), unit: 'cash' });
   }
   for (const [key, k] of Object.entries(POINTS)) {
     if (!fx[key]) continue;
@@ -276,7 +277,7 @@ function partsOf(cur, fx, subjectId, source, vars, inWeeks = 0, depth = 0) {
 
   const coded = Object.fromEntries(Object.entries(fx).filter(([k, v]) => v && (k in MEASURED || k in RANDOM)));
   if (Object.keys(coded).length) out.push(...measure(cur, coded, subjectId, source, vars, inWeeks));
-  if (fx.cond) out.push(...partsOf(cur, checkCondition(cur.s, fx.cond.test, subjectId) ? fx.cond.then : fx.cond.else, subjectId, source, vars, inWeeks, depth + 1));
+  if (fx.cond) out.push(...partsOf(cur, checkCondition(cur.s, fx.cond.test, subjectId, vars?.priceScale) ? fx.cond.then : fx.cond.else, subjectId, source, vars, inWeeks, depth + 1));
   for (const l of fx.later ?? []) out.push(...partsOf(cur, l.effects, subjectId, source, vars, inWeeks + l.inWeeks, depth + 1));
   if (fx.followUp && !fx.followUp.maybe) out.push(part('followUp', 'Comes back', { inWeeks: inWeeks + fx.followUp.inWeeks }));
   // A gamble keeps its odds and outcomes to itself, except that it says when it could cost one of DANGERS.

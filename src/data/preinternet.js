@@ -12,7 +12,7 @@ const FOUNDER_EVENTS = [
     title: 'One booth left',
     text: 'The fall computer show has one booth left, between a mouse-mat vendor and a man demonstrating a typing tutor at speed.',
     choices: [
-      { label: 'Book the booth', hint: '-$6,000; brand +2, hype +10 on your newest product', effects: { cash: -6000, brand: 2, hype: 10 },
+      { label: 'Book the booth', hint: '-{$6000|$6,000}; brand +2, hype +10 on your newest product', effects: { cash: -6000, brand: 2, hype: 10 },
         outcome: 'Three days of handshakes, one carrier bag of business cards. Two of them are real leads.' },
       { label: 'Walk the floor', hint: 'No cost', effects: {},
         outcome: 'You collect every free pen in the hall and one good idea, written on the back of a brochure.' },
@@ -31,7 +31,7 @@ const FOUNDER_EVENTS = [
     title: 'An end cap, exclusively',
     text: 'A software distributor offers {product} the end cap in every store it supplies, as long as nobody else gets to sell it.',
     choices: [
-      { label: 'Sign the exclusive', hint: '-$4,000 in co-op fees; box sales +30% for 26 weeks', effects: { cash: -4000, modifier: [{ key: 'boxDemand', value: 0.3, weeks: 26, label: 'End-cap exclusive' }] },
+      { label: 'Sign the exclusive', hint: '-{$4000|$4,000} in co-op fees; box sales +30% for 26 weeks', effects: { cash: -4000, modifier: [{ key: 'boxDemand', value: 0.3, weeks: 26, label: 'End-cap exclusive' }] },
         outcome: 'The box now greets everyone who walks in. Some of them pick it up on purpose.' },
       { label: 'Keep every channel', hint: 'No cost', effects: {},
         outcome: 'The end cap goes to a flight simulator. It deserves it, honestly.' },

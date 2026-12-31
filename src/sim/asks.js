@@ -140,10 +140,11 @@ function enqueue(ctx, { kind, priority, ref, defaultChoice, attackId = null, rus
 const seqOf = (a) => Number(a.id.slice(3));
 
 // vars: a card that brings its own (an interview tape) keeps them for when it opens.
-export function queueDecision(ctx, eventId, subjectId, vars = null, attackId = null) {
+// priceScale: that of the answer this question follows from.
+export function queueDecision(ctx, eventId, subjectId, vars = null, attackId = null, priceScale = null) {
   const ev = EVENTS[eventId];
   return enqueue(ctx, { kind: 'decision', priority: decisionPriority(ev),
-    ref: { eventId, subjectId, ...(vars ? { vars } : {}) }, defaultChoice: defaultChoiceOf(ev), attackId, rush: !!ev.rush });
+    ref: { eventId, subjectId, ...(vars ? { vars } : {}), ...(priceScale ? { priceScale } : {}) }, defaultChoice: defaultChoiceOf(ev), attackId, rush: !!ev.rush });
 }
 
 export function queuePrompt(ctx, ev, subjectId) {
@@ -205,7 +206,7 @@ function open(ctx, ask) {
   if (bigOf(ev) && ev.id === 'deals_open' && !bestDeal(state)) return false;
   // A scripted beat whose condition no longer holds (an offer to a company that stopped qualifying) has gone stale.
   if (ev.scripted && ev.when && !ev.when(state, helpers(state))) return false;
-  if (ask.kind === 'decision') return raiseDecision(ctx, ev.id, ref.subjectId, { fromQueue: true, asked: true, vars: ref.vars ?? null, raisedWeek: ask.week });
+  if (ask.kind === 'decision') return raiseDecision(ctx, ev.id, ref.subjectId, { fromQueue: true, asked: true, vars: ref.vars ?? null, raisedWeek: ask.week, priceScale: ref.priceScale });
   if (ask.kind === 'prompt') { state.chatPrompts ??= []; openEventPrompt(ctx, ev, ref.subjectId); return true; }
   openEventMail(ctx, ev, ref.subjectId);
   return true;

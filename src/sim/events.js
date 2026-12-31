@@ -27,6 +27,8 @@ import { askQueueOn, queueDecision, queuePrompt, queueEventLetter, defaultChoice
 import { sensibleValue, founderCall, playedQuietly, takesOffJob, costsMoney, letsGo, LEAST_BAD } from './value.js';
 import { paceOn } from './pace.js';
 import { bigOf, bigOn, held, noteBigAsked } from './big-questions.js';
+import { costOf, fillPrices, scaled, scaleFor } from './question-prices.js';
+import { choiceEffects } from './choice-effects.js';
 import { asksFirst, firstAskWaiting, noteFirstAskSeen } from './first-asks.js';
 import { cashWarning } from './needs.js';
 import { decisionSize } from './sizes.js';
@@ -38,8 +40,10 @@ import { packAllows } from './packs.js';
 // What attackers ask for: sized to the company's cash and revenue, between a floor and a cap, and never
 // more than a share of the cash in hand, so paying hurts without ending a careful company.
 // What a side-room talk ('small') or a main-stage turn ('big') at the AI Summit costs in this era.
-export function summitCost(state, size) {
-  return Math.round(B.summitCost[size] * B.summitEraMult[Math.max(0, eraIndex(state))]);
+// scale: that of the question (question-prices.js), which takes the place of the era's factor where it costs more.
+export function summitCost(state, size, scale = 1) {
+  const today = Math.round(B.summitCost[size] * B.summitEraMult[Math.max(0, eraIndex(state))]);
+  return Math.max(today, scaled(B.summitCost[size], scale));
 }
 
 export const money = (n) => (n >= 1e6 ? `$${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : `$${Math.round(n / 1000)}k`);
@@ -67,7 +71,7 @@ export function fillText(state, rng, text, subjectId, vars = null) {
   const person = state.staff.find((p) => p.id === subjectId) ?? state.candidates?.find((c) => c.id === subjectId);
   const product = state.products.find((p) => p.id === subjectId);
   const v = vars ?? decisionVars(state, rng, subjectId);
-  const own = Object.entries(v.fill ?? {}).reduce((t, [key, words]) => t.replaceAll(`{${key}}`, words), periodText(state, text));
+  const own = Object.entries(v.fill ?? {}).reduce((t, [key, words]) => t.replaceAll(`{${key}}`, words), fillPrices(periodText(state, text), v.priceScale));
   return own
     .replaceAll('{name}', person?.name ?? 'Someone')
     .replaceAll('{founder}', v.founder ?? 'A founder')
@@ -87,13 +91,14 @@ export function fillText(state, rng, text, subjectId, vars = null) {
     .replaceAll('{moonshotWeekly}', money(state.flags.moonshot?.weekly ?? moonshotWeekly(state)))
     .replaceAll('{lastBetCost}', money(Math.max(0, state.cash) * B.lastBetCashShare))
     .replaceAll('{foundationCost}', money(Math.max(0, state.cash) * B.foundationCashShare))
-    .replaceAll('{summitSmall}', `$${Math.round(summitCost(state, 'small') / 1000)}k`)
-    .replaceAll('{summitBig}', `$${Math.round(summitCost(state, 'big') / 1000)}k`)
+    .replaceAll('{summitSmall}', thousands(summitCost(state, 'small', v.priceScale)))
+    .replaceAll('{summitBig}', thousands(summitCost(state, 'big', v.priceScale)))
     .replaceAll('{ransom}', `$${Math.round(v.ransom ?? ransomFor(state)).toLocaleString('en-US')}`);
 }
+const thousands = (n) => (n >= 1e6 ? money(n) : `$${Math.round(n / 1000)}k`);
 
 // Why a choice cannot be picked right now (its requirement, or a grant that cannot happen), or null.
-export function choiceBlocker(state, c, subjectId) {
+export function choiceBlocker(state, c, subjectId, scale = 1) {
   if (c.effects?.preinternet) {
     const reason = preinternetChoiceReason(state, c.effects.preinternet, subjectId);
     if (reason) return reason;
@@ -102,7 +107,7 @@ export function choiceBlocker(state, c, subjectId) {
     const reason = hireProblem(state, subjectId);
     if (reason) return reason;
   }
-  if (c.requires && !checkCondition(state, c.requires, subjectId)) return requireReason(state, c.requires);
+  if (c.requires && !checkCondition(state, c.requires, subjectId, scale)) return requireReason(state, c.requires);
   return grantBlocker(state, c);
 }
 
@@ -136,7 +141,7 @@ function takeIncident(state, eventId, vars) {
   return inc;
 }
 
-export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, asked = false, fromQueue = false, vars: own = null, text = null, quiet = false, attackId = null, raisedWeek = ctx.state.week } = {}) {
+export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, asked = false, fromQueue = false, vars: own = null, text = null, quiet = false, attackId = null, raisedWeek = ctx.state.week, priceScale: carried = null } = {}) {
   const { state } = ctx;
   const ev = EVENTS[eventId];
   if (!ev || !ev.choices) return false;
@@ -153,18 +158,19 @@ export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, a
   // With the ask queue on, a card the game raises waits there; one the player asked for opens at once.
   if (askQueueOn() && !fromQueue && !asked) {
     if (paceOn() && MEMORABLE.has(eventId) && state.asks?.some((a) => a.ref.eventId === eventId)) return false;
-    queueDecision(ctx, eventId, subjectId, own, attackId);
+    queueDecision(ctx, eventId, subjectId, own, attackId, carried);
     return true;
   }
+  const again = { eventId, subjectId, ...(carried ? { priceScale: carried } : {}) };
   if (state.pendingDecision) {
-    if (queue) state.scheduled.push({ id: newId(state, 'sch'), week: state.week, kind: 'event', payload: { eventId, subjectId } });
+    if (queue) state.scheduled.push({ id: newId(state, 'sch'), week: state.week, kind: 'event', payload: again });
     return false;
   }
   // Decisions that are not emergencies wait for a breather after the last one.
   const spaced = !IMMEDIATE_KINDS.has(ev.kind) && !asked;
   const last = lastPauseWeek(state);
   if (spaced && last !== undefined && state.week - last < B.decisionGapWeeks) {
-    if (queue) state.scheduled.push({ id: newId(state, 'sch'), week: last + B.decisionGapWeeks, kind: 'event', payload: { eventId, subjectId } });
+    if (queue) state.scheduled.push({ id: newId(state, 'sch'), week: last + B.decisionGapWeeks, kind: 'event', payload: again });
     return false;
   }
   // A desk-staged decision about someone who is out waits for them, a week at a time, for up to
@@ -181,7 +187,7 @@ export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, a
     const waits = (state.flags.deskWait ??= {});
     waits[waitKey] ??= state.week;
     if (state.week - waits[waitKey] < B.deskStageWaitWeeks) {
-      state.scheduled.push({ id: newId(state, 'sch'), week: state.week + 1, kind: 'event', payload: { eventId, subjectId } });
+      state.scheduled.push({ id: newId(state, 'sch'), week: state.week + 1, kind: 'event', payload: again });
       return false;
     }
   }
@@ -193,6 +199,9 @@ export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, a
   if (ev.marks) state.flags[ev.marks] = state.week;
   const vars = own ?? decisionVars(state, ctx.rng, subjectId);
   if (details?.fill) vars.fill = details.fill;
+  // The price is fixed as the question opens, also for what an answer brings later.
+  const priceScale = scaleFor(state, ev, carried);
+  if (bigOn()) vars.priceScale = priceScale;
   takeIncident(state, eventId, vars);
   const { size, agree } = decisionSize(state, { eventId, subjectId, vars });
   // A small decision doesn't stop the clock: it opens in Yak as a prompt. One the player asked to see, or that
@@ -202,16 +211,17 @@ export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, a
     return true;
   }
   const fill = (t) => fillText(state, ctx.rng, t, subjectId, vars);
+  const costs = bigOn() ? choiceEffects(state, { eventId, subjectId, vars }).map((parts) => costOf(state, parts)) : null;
   state.pendingDecision = {
     eventId, subjectId, vars, size: size === 'company' ? 'company' : 'ordinary',
     title: fill(details?.words?.title ?? ev.title),
     text: fill(details?.words?.text ?? text ?? ev.text),
     choices: ev.choices.map((c, i) => {
-      const why = details?.blocked?.[c.effects?.renew ?? c.effects?.letOut] ?? choiceBlocker(state, c, subjectId);
-      return { label: fill(c.label), hint: fill(details?.words?.hints?.[i] ?? c.hint), available: !why, reason: why, agree: agree[i] };
+      const why = details?.blocked?.[c.effects?.renew ?? c.effects?.letOut] ?? choiceBlocker(state, c, subjectId, priceScale);
+      return { label: fill(c.label), hint: fill(details?.words?.hints?.[i] ?? c.hint), available: !why, reason: why, agree: agree[i], ...(costs ? { cost: costs[i] } : {}) };
     }),
     stage: ev.stage ? { ...ev.stage, ...stageTile(state, ev.stage.anchor, subjectId) } : null,
-    ...(bigOn() ? { big } : {}),
+    ...(bigOn() ? { big, priceScale } : {}),
     ...details?.fields,
   };
   noteBigAsked(state, ev, raisedWeek);
@@ -643,7 +653,7 @@ registerAction('resolveDecision', (ctx, { choice, productIds }) => {
   const c = ev.choices[choice];
   // What an answer to a renewal can do depends on the products or the crew the card opened with, so the card's own word counts.
   const onCard = c.effects?.renew || c.effects?.letOut ? d.choices[choice].reason : null;
-  const why = onCard ?? choiceBlocker(state, c, d.subjectId);
+  const why = onCard ?? choiceBlocker(state, c, d.subjectId, d.vars?.priceScale);
   if (why) return { ok: false, reason: why };
   const round = d.renewal && c.effects?.renew !== 'later' ? renewalRound(d, c, productIds) : [];
   if (!round) return { ok: false, reason: 'Pick a product' };

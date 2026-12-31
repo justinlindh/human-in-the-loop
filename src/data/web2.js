@@ -5,7 +5,7 @@ export const WEB2_EVENTS = [
   { ...period, id: 'web2_recovery', random: false, kind: 'era', title: 'The revenue slide contains revenue',
     text: 'The company has paying customers to find. Their IT department approves Internet Exploder 6. Foxfire is not approved. A newer browser is still a proposal in a meeting room.',
     choices: [
-      { label: 'Fund the QA bench', hint: `-$${B.web2.qaCost / 1000}K, messy code ${B.web2.qaDebt}`, effects: { cash: -B.web2.qaCost, debt: B.web2.qaDebt }, outcome: 'The test machine is labelled CLIENT. Nobody is allowed to update it.' },
+      { label: 'Fund the QA bench', hint: `-{$${B.web2.qaCost}|$${B.web2.qaCost / 1000}K}, messy code ${B.web2.qaDebt}`, effects: { cash: -B.web2.qaCost, debt: B.web2.qaDebt }, outcome: 'The test machine is labelled CLIENT. Nobody is allowed to update it.' },
       { label: 'Keep the runway', hint: 'No cost; web projects still include compatibility work', effects: {}, outcome: 'The budget is small. The conditional comment is long.' },
     ] },
   { ...period, id: 'web2_activex', title: 'An Active-ish control',

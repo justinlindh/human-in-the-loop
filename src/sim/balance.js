@@ -288,6 +288,8 @@ export const B = {
     enabled: false,
     // Weeks a kind of question rests once it was on screen, and how many big ones may wait at a time.
     rests: 104, waiting: 3,
+    // Prices are as written up to this income a month from products, over the last `weeks`, and grow with it above that.
+    income: 100000, weeks: 13,
     // In place of the values in `attention`. emergencyGap: the fast gap that the one between emergencies comes from.
     attention: { gap: 60, gapFast: 100, watchStretch: 120, botGapWeeks: 7, emergencyGap: 150 },
   },

@@ -362,7 +362,7 @@ const list = [
     title: 'Time for a rebrand?',
     text: '{name} thinks the logo "feels very 2020s". An agency sent a deck with a lot of lowercase letters.',
     choices: [
-      { label: 'Go bold', hint: 'Costs $20k now; lands in 6 weeks, could flop', effects: { cash: -20000, later: [{ inWeeks: 6, effects: { gamble: { p: 0.6, effects: { brand: 8 }, else: { brand: -4 } } } }] }, outcome: 'The new logo is a lowercase blob. The reveal is in six weeks.' },
+      { label: 'Go bold', hint: 'Costs {$20000|$20k} now; lands in 6 weeks, could flop', effects: { cash: -20000, later: [{ inWeeks: 6, effects: { gamble: { p: 0.6, effects: { brand: 8 }, else: { brand: -4 } } } }] }, outcome: 'The new logo is a lowercase blob. The reveal is in six weeks.' },
       { label: 'Refresh the logo', hint: 'Small cost, small brand bump', effects: { cash: -3000, brand: 1 }, outcome: 'Same logo, slightly rounder. People say it looks "friendlier".' },
       { label: 'Keep it', hint: 'Nothing happens', effects: {}, outcome: 'The agency sends a follow-up deck. It is also lowercase.' },
     ],
@@ -591,7 +591,7 @@ const list = [
     text: 'An agent spun up 4,000 GPUs to "optimize" a cron job. The bill has stopped counting. Finance has not.',
     choices: [
       { label: 'Pay it and apologize to finance', hint: 'Big cash hit', effects: { cash: -25000 }, outcome: 'Finance puts a sticky note on the agent. It does nothing.' },
-      { label: 'Beg the cloud provider for credits', hint: 'Half the time you still pay $30k', effects: { gamble: { p: 0.5, effects: { cash: -30000 } } }, outcome: 'You write a very nice email.' },
+      { label: 'Beg the cloud provider for credits', hint: 'Half the time you still pay {$30000|$30k}', effects: { gamble: { p: 0.5, effects: { cash: -30000 } } }, outcome: 'You write a very nice email.' },
       { label: 'Write it up properly', hint: 'Responders give it one more week; the code gets cleaner, and they learn the systems. Stings a little without blameless postmortems', effects: { postmortem: true }, outcome: 'The postmortem includes a graph shaped like a rocket, and a budget alert shaped like a smaller rocket.' },
       { label: 'Patch and move on', hint: 'Back to work now; the code gets messier', effects: { debt: 3 }, outcome: 'The cron job still runs every minute. It is just cheaper about it now.' },
     ],
@@ -705,7 +705,7 @@ const list = [
     when: () => true,
     stage: { prop: 'gift_cards', anchor: 'subjectDesk' },
     title: 'The CEO wants gift cards',
-    text: 'An email from "you" asked finance to buy $25,000 of gift cards "for a client". Finance almost did it. Finance is very efficient.',
+    text: 'An email from "you" asked finance to buy {$25000|$25,000} of gift cards "for a client". Finance almost did it. Finance is very efficient.',
     choices: [
       { label: 'Mandatory security training', hint: 'Small cost, team grumbles', effects: { cash: -4000, teamMeaning: -1 }, outcome: 'The training video is 40 minutes long.' },
       { label: 'Laugh it off', hint: 'It may happen again', effects: { gamble: { p: 0.3, effects: { cash: -25000 } } }, outcome: 'Finance now calls you before buying anything.' },
@@ -773,7 +773,7 @@ const list = [
     choices: [
       { label: 'Go all in', hint: 'Every automation dial +25% and a hype bump; people burn out faster for 26 weeks', effects: { automationBump: 0.25, hype: 15, modifier: { key: 'meaningDrain', value: 0.4, weeks: 26, label: 'Agent gold rush' } }, outcome: 'The agents start work on Monday. By Wednesday one of them has opened a ticket about the other.' },
       { label: 'Humans stay in the loop', hint: 'Brand up; people recover faster for 26 weeks', effects: { brand: 2, modifier: { key: 'meaningRecovery', value: 0.3, weeks: 26, label: 'Humans in the loop' } }, outcome: 'You put a sign on the door: HUMANS IN THE LOOP. Someone adds "mostly" in pencil.' },
-      { label: 'Pilot with people checking', hint: '-$10k; more hours checking the agents, and fewer go rogue, for 52 weeks', effects: { cash: -10000, modifier: [{ key: 'oversight', value: 0.3, weeks: 52, label: 'Agent pilot program' }, { key: 'rogueRisk', value: -0.3, weeks: 52, label: 'Agent pilot program' }] }, outcome: 'Every agent gets a babysitter and a tiny badge. The badges were a mistake. Everyone loves them.' },
+      { label: 'Pilot with people checking', hint: '-{$10000|$10k}; more hours checking the agents, and fewer go rogue, for 52 weeks', effects: { cash: -10000, modifier: [{ key: 'oversight', value: 0.3, weeks: 52, label: 'Agent pilot program' }, { key: 'rogueRisk', value: -0.3, weeks: 52, label: 'Agent pilot program' }] }, outcome: 'Every agent gets a babysitter and a tiny badge. The badges were a mistake. Everyone loves them.' },
     ],
   },
   {
@@ -782,8 +782,8 @@ const list = [
     title: 'Consolidation',
     text: 'Everyone is buying everyone. Two of your vendors merged, a third is "exploring strategic options", and regulators have discovered AI. There is a hearing. It is on TV.',
     choices: [
-      { label: 'Hire a compliance lead', hint: '-$25k; fewer customers leave for 52 weeks', effects: { cash: -25000, modifier: { key: 'churn', value: -0.15, weeks: 52, label: 'Compliance lead' } }, outcome: 'They arrive with three binders and a label maker. Everyone feels safer and slightly afraid.' },
-      { label: 'Lobby a little', hint: '-$10k and a coin flip: good press or a scandal', effects: { cash: -10000, gamble: { p: 0.5, effects: { brand: 5 }, else: { brand: -6 } } }, outcome: 'You buy a senator a sandwich. The results are pending.' },
+      { label: 'Hire a compliance lead', hint: '-{$25000|$25k}; fewer customers leave for 52 weeks', effects: { cash: -25000, modifier: { key: 'churn', value: -0.15, weeks: 52, label: 'Compliance lead' } }, outcome: 'They arrive with three binders and a label maker. Everyone feels safer and slightly afraid.' },
+      { label: 'Lobby a little', hint: '-{$10000|$10k} and a coin flip: good press or a scandal', effects: { cash: -10000, gamble: { p: 0.5, effects: { brand: 5 }, else: { brand: -6 } } }, outcome: 'You buy a senator a sandwich. The results are pending.' },
       { label: 'Keep your head down', hint: 'Nothing now; the price war slows signups for 26 weeks', effects: { modifier: { key: 'acquisition', value: -0.1, weeks: 26, label: 'Price war' } }, outcome: 'You ship features and ignore the news. The news does not ignore you.' },
     ],
   },
@@ -795,7 +795,7 @@ const list = [
     choices: [
       { label: 'Lean into craft', hint: 'Brand up; people recover faster for 52 weeks', effects: { brand: 3, purpose: { craft: 8, people: 4 }, modifier: { key: 'meaningRecovery', value: 0.3, weeks: 52, label: 'The craft turn' } }, outcome: 'You rewrite the About page. It now has photos of actual people. Some of them are even smiling.' },
       { label: 'Automate to the floor', hint: 'Every automation dial +25%; people burn out faster for 26 weeks', effects: { automationBump: 0.25, purpose: { craft: -8, people: -8, growth: 6 }, modifier: { key: 'meaningDrain', value: 0.4, weeks: 26, label: 'Automate to the floor' } }, outcome: 'Margins go up. The office gets quieter. Someone starts a support group in the kitchen.' },
-      { label: 'Become the trusted one', hint: '-$20k; fewer customers leave for 52 weeks', effects: { cash: -20000, purpose: { trust: 10, craft: 2 }, modifier: { key: 'churn', value: -0.15, weeks: 52, label: 'Trust program' } }, outcome: 'You publish your incident history, your model choices, and a phone number that a human answers.' },
+      { label: 'Become the trusted one', hint: '-{$20000|$20k}; fewer customers leave for 52 weeks', effects: { cash: -20000, purpose: { trust: 10, craft: 2 }, modifier: { key: 'churn', value: -0.15, weeks: 52, label: 'Trust program' } }, outcome: 'You publish your incident history, your model choices, and a phone number that a human answers.' },
     ],
   },
   // The first product's user test (raised halfway through the first build)
@@ -819,7 +819,7 @@ const list = [
     title: 'The office closes',
     text: 'The whole world is working from home for a while. Everyone takes a laptop and a monitor from the office, except {name}, who says somebody has to keep the place running.',
     choices: [
-      { label: 'Laptops and a stipend for everyone', hint: '-$5k; people take it better', effects: { cash: -5000, teamMeaning: 3 }, outcome: 'Someone buys a chair that costs more than their first car. It is a very good chair.' },
+      { label: 'Laptops and a stipend for everyone', hint: '-{$5000|$5k}; people take it better', effects: { cash: -5000, teamMeaning: 3 }, outcome: 'Someone buys a chair that costs more than their first car. It is a very good chair.' },
       { label: 'Keep calm and ship', hint: 'More output for 10 weeks; people burn out faster for 10 weeks', effects: { modifier: [{ key: 'output', value: 0.05, weeks: 10, label: 'Lockdown sprint' }, { key: 'meaningDrain', value: 0.3, weeks: 10, label: 'Lockdown sprint' }] }, outcome: 'The commit graph goes up. So does the number of people who have not been outside.' },
       { label: 'A daily video call for everyone', hint: 'Knowledge keeps flowing; the camera fatigue is real', effects: { ik: 5, teamMeaning: -2 }, outcome: 'You learn what everyone\'s kitchen looks like. One person always has their camera off. You respect it.' },
     ],
@@ -992,7 +992,7 @@ const list = [
     title: 'Humans on the phones?',
     text: 'The board has a spreadsheet showing support run entirely by agents. The support team has seen the spreadsheet. The spreadsheet is very convincing.',
     choices: [
-      { label: 'Keep humans on support', hint: '-$20k; Purpose up if this is who you are', effects: { cash: -20000, teamMeaning: 2, purpose: { people: 6, trust: 6, craft: 3 } }, outcome: 'The support team sends you a photo of their very old headsets, raised in salute.' },
+      { label: 'Keep humans on support', hint: '-{$20000|$20k}; Purpose up if this is who you are', effects: { cash: -20000, teamMeaning: 2, purpose: { people: 6, trust: 6, craft: 3 } }, outcome: 'The support team sends you a photo of their very old headsets, raised in salute.' },
       { label: 'Hand support to the agents', hint: 'Support automation up; Purpose down unless you are here to grow', effects: { setAutomation: { support: 1 }, purpose: { people: -10, trust: -6, craft: -3, growth: 5 } }, outcome: 'The agents are polite, fast, and very sure about refunds.' },
     ],
   },
@@ -1048,7 +1048,7 @@ const list = [
     text: 'A committee on AI in the workplace would like {company} to testify. The invitation is on very thick paper. The hearing will be on television.',
     choices: [
       { label: 'Send a founder', hint: 'A gamble: they come across well, or a clip goes viral for the wrong reasons. The report lands 13 weeks later', effects: { gamble: { p: 0.55, effects: { brand: 6 }, else: { brand: -5 } }, followUp: { eventId: 'hearing_report', inWeeks: 13 } }, outcome: 'Your founder practises in the mirror. The mirror has questions.' },
-      { label: 'Send the lawyers', hint: '-$30k; safe and very boring. The report lands 13 weeks later', effects: { cash: -30000, followUp: { eventId: 'hearing_report', inWeeks: 13 } }, outcome: 'The lawyers say "we would have to get back to you" eleven times. It is a masterpiece.' },
+      { label: 'Send the lawyers', hint: '-{$30000|$30k}; safe and very boring. The report lands 13 weeks later', effects: { cash: -30000, followUp: { eventId: 'hearing_report', inWeeks: 13 } }, outcome: 'The lawyers say "we would have to get back to you" eleven times. It is a masterpiece.' },
       { label: 'Decline politely', hint: 'Brand down a little; the report lands 13 weeks later', effects: { brand: -3, followUp: { eventId: 'hearing_report', inWeeks: 13 } }, outcome: 'Your empty chair is on the news. It looks very dignified. It does not help.' },
     ],
   },
@@ -1058,7 +1058,7 @@ const list = [
     title: 'The committee report',
     text: 'The committee has published its report. Page 212 mentions {company}. Nobody has read pages 1 to 211.',
     choices: [
-      { label: 'Comply early', hint: '-$40k; fewer customers leave for 52 weeks, and Purpose up if you promised trust', effects: { cash: -40000, purpose: { trust: 6, people: 3 }, modifier: { key: 'churn', value: -0.1, weeks: 52, label: 'Early compliance' } }, outcome: 'You are the first company to comply. There is a small ceremony. Nobody attends.' },
+      { label: 'Comply early', hint: '-{$40000|$40k}; fewer customers leave for 52 weeks, and Purpose up if you promised trust', effects: { cash: -40000, purpose: { trust: 6, people: 3 }, modifier: { key: 'churn', value: -0.1, weeks: 52, label: 'Early compliance' } }, outcome: 'You are the first company to comply. There is a small ceremony. Nobody attends.' },
       { label: 'Wait for the final rules', hint: 'Nothing now; signups slow a little for 26 weeks while customers wait to see', effects: { modifier: { key: 'acquisition', value: -0.08, weeks: 26, label: 'Regulatory fog' } }, outcome: 'You wait. Everyone waits. The rules are still being written. By an agent, allegedly.' },
     ],
   },
@@ -1069,7 +1069,7 @@ const list = [
     text: '{alum}, who left a while ago, writes: "My old team is looking around. I told them you were the good kind of chaos."',
     choices: [
       { label: 'Take the introductions', hint: 'Three senior candidates appear', effects: { candidates: 'seniorBatch', teamMeaning: 1 }, outcome: 'Three very good résumés arrive, each with a nice note about {alum}.' },
-      { label: 'Invite {alum} to lunch', hint: '-$500; knowledge flows back a little', effects: { cash: -500, ik: 3 }, outcome: '{alum} explains how the billing service really works. Someone takes notes this time.' },
+      { label: 'Invite {alum} to lunch', hint: '-{$500|$500}; knowledge flows back a little', effects: { cash: -500, ik: 3 }, outcome: '{alum} explains how the billing service really works. Someone takes notes this time.' },
     ],
   },
   {
@@ -1079,7 +1079,7 @@ const list = [
     text: '{alum}, who used to work here, just launched a company that competes with {product}. Their launch post thanks you for "everything I learned about what not to do".',
     choices: [
       { label: 'Congratulate them publicly', hint: 'Brand up a little; a new clone in the market', effects: { brand: 1, clones: 1 }, outcome: 'Your reply is gracious. Their reply is more gracious. It becomes a whole thing.' },
-      { label: 'Offer to acquire them', hint: '-$120k; no new competitor, and a few hires come home', effects: { cash: -120000, candidates: 'seniorBatch' }, outcome: '{alum} signs. Their first week back, they sit at their old desk out of habit.' },
+      { label: 'Offer to acquire them', hint: '-{$120000|$120k}; no new competitor, and a few hires come home', effects: { cash: -120000, candidates: 'seniorBatch' }, outcome: '{alum} signs. Their first week back, they sit at their old desk out of habit.' },
     ],
   },
   {
@@ -1131,7 +1131,7 @@ const list = [
     title: 'A bank wants it on their servers',
     text: 'A regional bank wants {product} installed in their own server room. They will pay well. They also sent a 90-page security questionnaire.',
     choices: [
-      { label: 'Do the install', hint: '+$20k; less output for 8 weeks', effects: { cash: 20000, modifier: { key: 'output', value: -0.1, weeks: 8, label: 'The bank install' } }, outcome: 'Your engineer spends three weeks in a room with no windows and one very old chair.' },
+      { label: 'Do the install', hint: '+{$20000|$20k}; less output for 8 weeks', effects: { cash: 20000, modifier: { key: 'output', value: -0.1, weeks: 8, label: 'The bank install' } }, outcome: 'Your engineer spends three weeks in a room with no windows and one very old chair.' },
       { label: 'Say no', hint: 'Nothing happens', effects: {}, outcome: 'The bank is disappointed. The bank is always a little disappointed.' },
     ],
   },
@@ -1317,8 +1317,8 @@ const list = [
     text: 'The biggest software expo of the year. {incumbent} has a booth with a slide.',
     choices: [
       { label: 'Skip it', hint: 'Nothing happens', effects: {}, outcome: 'You watch the keynote on stream. It is fine.' },
-      { label: 'Small booth', hint: '-$15k, brand +2, hype +10 on newest product', effects: { cash: -15000, brand: 2, hype: 10 }, leaves: { prop: 'swag_box', until: { weeks: 4 } }, outcome: 'A folding table, a banner, and a lot of stickers.' },
-      { label: 'Big booth', hint: '-$40k, brand +5, hype +25. Needs the Office Floor', requires: 'stage1', effects: { cash: -40000, brand: 5, hype: 25 }, leaves: { prop: 'swag_box', until: { weeks: 4 } }, outcome: 'Your booth has a slide too. Yours is bigger.' },
+      { label: 'Small booth', hint: '-{$15000|$15k}, brand +2, hype +10 on newest product', effects: { cash: -15000, brand: 2, hype: 10 }, leaves: { prop: 'swag_box', until: { weeks: 4 } }, outcome: 'A folding table, a banner, and a lot of stickers.' },
+      { label: 'Big booth', hint: '-{$40000|$40k}, brand +5, hype +25. Needs the Office Floor', requires: 'stage1', effects: { cash: -40000, brand: 5, hype: 25 }, leaves: { prop: 'swag_box', until: { weeks: 4 } }, outcome: 'Your booth has a slide too. Yours is bigger.' },
     ],
   },
   {
