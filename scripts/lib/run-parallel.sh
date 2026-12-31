@@ -3,6 +3,8 @@
 # prints each one's output in order under a header. Exits 0 only if every command did.
 # Stopped by TERM, INT or HUP (a time limit), it still prints each one's output, the finished ones
 # first, and names the ones still running; it then exits 128 plus the signal.
+# With HITL_GPU_SHORT=1 (the render lock's word for a card short of memory) the commands run one after
+# another instead.
 # Usage: scripts/lib/run-parallel.sh <name>=<command> ...
 set -uo pipefail
 dir="$(mktemp -d)"
@@ -30,7 +32,10 @@ stopped() { # <signal> <number>
   done
   for name in "${done_[@]}"; do read -r r s < <(ended "$name"); report "$name" "exit $r, ${s}s"; done
   for name in "${running[@]}"; do report "$name" "still running after ${SECONDS}s"; done
-  echo "run-parallel: stopped by $1 after ${SECONDS}s; still running: ${running[*]:-none}; finished: ${done_[*]:-none}"
+  local unstarted=("${all[@]:${#names[@]}}")
+  unstarted=("${unstarted[@]%%=*}")
+  r=""; [ ${#unstarted[@]} = 0 ] || r="; not started: ${unstarted[*]}"
+  echo "run-parallel: stopped by $1 after ${SECONDS}s; still running: ${running[*]:-none}; finished: ${done_[*]:-none}$r"
   for i in "${!pids[@]}"; do pkill -TERM -P "${pids[$i]}" 2>/dev/null; kill "${pids[$i]}" 2>/dev/null; done
   exit $((128 + $2))
 }
@@ -38,11 +43,14 @@ trap 'stopped TERM 15' TERM
 trap 'stopped INT 2' INT
 trap 'stopped HUP 1' HUP
 
+all=("$@")
 for arg in "$@"; do
   name="${arg%%=*}"; cmd="${arg#*=}"
   names+=("$name")
   HITL_VITE_CACHE=".vite/parallel-$name" bash -c 'bash -c "$1"; r=$?; echo "$r $SECONDS" >"$2"; exit "$r"' _ "$cmd" "$dir/$name.rc" >"$dir/$name.log" 2>&1 &
   pids+=($!)
+  # The loop below collects the exit code again.
+  [ "${HITL_GPU_SHORT:-}" != 1 ] || wait "$!"
 done
 rc=0
 for i in "${!pids[@]}"; do

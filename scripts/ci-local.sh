@@ -677,7 +677,7 @@ render_gate() { # <command...>
 HITL_GPU_MIN_MB=800 pstep golden render_gate render_step golden gpu "node blender/checks/golden.mjs"
 game_step lifecycle browser bash "$SELF/with-render-lock.sh" --gpu bash "$SELF/nice10.sh" npm run lifecycle -- --quality low --no-shots
 game_step soak browser bash "$SELF/with-render-lock.sh" --gpu bash "$SELF/nice10.sh" npm run soak
-step render-checks render_gate render_step render-checks gpu "bash '$SELF/lib/run-parallel.sh' $render_parts"
+HITL_GPU_SERIAL_MB="${HITL_GPU_SERIAL_MB:-${render_serial_mb:-}}" step render-checks render_gate render_step render-checks gpu "bash '$SELF/lib/run-parallel.sh' $render_parts"
 gh_step perf-budget tools perf_budget
 step phone-check phone_check
 step stage stage_check
