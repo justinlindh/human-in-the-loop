@@ -7,7 +7,7 @@
 
 import { lensHalf, offLine } from './swoop.js';
 import { GROUP_MEDIUM } from './training-beats.js';
-import { RISE, TURNS, WAY_IN, bestShot, openView, pillarsInShot } from './training-spot.js';
+import { LAST_M, RISE, TURNS, WAY_IN, bestShot, openView, pillarsInShot } from './training-spot.js';
 
 const { sin, cos, hypot, abs, SQRT2 } = Math;
 const ROOM_M = 0.27;                        // what somebody standing there needs around them
@@ -66,10 +66,11 @@ export function lineUp({ n, office, yaw, near, others = [], sees = null, film = 
     const x = s.x + rt[0] * w, z = s.z + rt[1] * w;
     return sees([x, y, z], [x + sin(yaw) * OVER_M, y + OVER_M / SQRT2, z + cos(yaw) * OVER_M]);
   })));
-  const wayIn = ({ x, z, d }) => WAY_IN.every((m) => sees([x, 0.8, z], [x + d[0] * (FILM.from + m), FILM.y + m * RISE, z + d[1] * (FILM.from + m)]));
   if (!film) return found.slice(0, TRIES * 3).find(above) ?? null;
-  const picture = { y: FILM.y, look: FILM.look, fov: FILM.fov, aspect }, shot = (q) => pillarsInShot(office.current.columns, q, picture);
+  const picture = { y: FILM.y, look: FILM.look, fov: FILM.fov, aspect, past: BACK_M + 0.4 }, shot = (q) => pillarsInShot(office.current.columns, q, picture);
   const clear = (q) => close(q) && [FILM.from, FILM.to].every((k) => openView(sees, q, k, picture));
+  const wayIn = (q) => WAY_IN.every((m) => sees([q.x, 0.8, q.z], [q.x + q.d[0] * (FILM.from + m), FILM.y + m * RISE, q.z + q.d[1] * (FILM.from + m)]))
+    && LAST_M.every((m) => openView(sees, q, FILM.from + m, { ...picture, y: FILM.y + m * RISE }));
   return bestShot([found], { shot, at: [FILM.from, FILM.to], clear, wayIn, tries: TRIES });
 }
 

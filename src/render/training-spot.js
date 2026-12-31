@@ -9,21 +9,24 @@ export const TURNS = [0, 0.4, -0.4, 0.8, -0.8];     // radians they may face awa
 export const SIDE_M = 0.85;                        // people keep this far from the line the camera looks along
 export const WAY_IN = [1.5, 5, 14];                // metres back along the camera's way in that are checked
 export const RISE = 0.7;                           // how much higher it is for each of those
+export const LAST_M = [0.4, 1.5];                  // the last stretch, where furniture right under the lens fills the picture
 const TRIES = 80;                           // the nearest places that are looked at closely
+const MATES_BACK = 0.8;                     // how far behind them the two colleagues stand
 
 const PILLAR_HALF = 0.27;                   // half a pillar's width, seen corner on
 const EDGE = 1.08;                          // the picture, and a little beside it
 const PASSING = [0.3, 0.7, 1.1, 1.5, 2, 2.6, 3.3, 4.2, 5.5, 7];
 export const PASSING_SHARE = 0.1;           // a pillar this small in the picture may slip by on the way in
 
-// The share of the picture, 0 to 1, that pillars cover in front of somebody at `person`.
+// The share of the picture, 0 to 1, that pillars cover: those in front of somebody at `person`, and with
+// `past` those beside them too, up to that many metres behind them.
 //   from, look   the lens, and what it looks at: [x, y, z]
 //   half         half the picture's height, a metre from the lens
-export function pillarShare(columns, from, look, person, { half, aspect }) {
+export function pillarShare(columns, from, look, person, { half, aspect, past = -0.3 }) {
   if (!columns?.length) return 0;
   const [vx, vy, vz] = look.map((v, i) => v - from[i]), l = hypot(vx, vy, vz), flat = hypot(vx, vz) || 1;
   const f = [vx / l, vy / l, vz / l], r = [-vz / flat, vx / flat], u = [-f[1] * (vx / flat), flat / l, -f[1] * (vz / flat)];
-  const reach = ((person.x - from[0]) * vx + (person.z - from[2]) * vz) / flat - 0.3;
+  const reach = ((person.x - from[0]) * vx + (person.z - from[2]) * vz) / flat + past;
   let share = 0;
   for (const c of columns) {
     const x = c.x - from[0], z = c.z - from[2], ahead = (x * vx + z * vz) / flat, across = x * r[0] + z * r[1];
@@ -44,10 +47,11 @@ export function pillarShare(columns, from, look, person, { half, aspect }) {
 // The same for a camera that comes down to `k` metres in front of a place, `side` to the right of it: at rest
 // there, and the most at any moment on its way in.
 //   shot: { x, z, d, rt }, side, y, look (heights), fov, aspect
-export function pillarsInShot(columns, { x, z, d, rt }, { side = 0, y, look, fov, aspect }) {
+//   past  how far behind them a pillar still counts at rest: beside people it fills as much as before them
+export function pillarsInShot(columns, { x, z, d, rt }, { side = 0, y, look, fov, aspect, past }) {
   const lens = { half: lensHalf(fov, aspect), aspect }, aim = [x + rt[0] * side, look, z + rt[1] * side];
-  const share = (k, up) => pillarShare(columns, [aim[0] + d[0] * k, y + up, aim[2] + d[1] * k], aim, { x, z }, lens);
-  return { still: (...ks) => max(...ks.map((k) => share(k, 0))), passing: (k) => max(...PASSING.map((m) => share(k + m, m * RISE))) };
+  const share = (k, up, more) => pillarShare(columns, [aim[0] + d[0] * k, y + up, aim[2] + d[1] * k], aim, { x, z }, { ...lens, ...more });
+  return { still: (...ks) => max(...ks.map((k) => share(k, 0, { past }))), passing: (k) => max(...PASSING.map((m) => share(k + m, m * RISE))) };
 }
 
 // Whether next to nothing stands in the rest of the picture either, nearer the lens than the people: tall
@@ -103,7 +107,7 @@ export function soloSpot({ office, yaw, pos, home, others = [], sees, side = 0, 
     const at = (x, z, fwd, right) => ({ x: x + d[0] * fwd + rt[0] * right, z: z + d[1] * fwd + rt[1] * right });
     for (let x = -L.W / 2 + 0.8; x < L.W / 2 - 0.8; x += 0.4) for (let z = -L.D / 2 + 0.8; z < L.D / 2 - 0.8; z += 0.4) {
       if (nav.isBlocked(x, z, 0.4)) continue;
-      const mates = [at(x, z, -0.8, -0.92), at(x, z, -0.74, 0.7)];
+      const mates = [at(x, z, -MATES_BACK, -0.92), at(x, z, 0.06 - MATES_BACK, 0.7)];
       if (mates.some((m) => nav.isBlocked(m.x, m.z, 0.28))) continue;
       const lens = at(x, z, PUSH.from + 0.3, side);
       if (others.some((o) => offLine(o, lens, { x, z }) < SIDE_M || mates.some((m) => hypot(o.x - m.x, o.z - m.z) < 0.45))) continue;
@@ -113,11 +117,11 @@ export function soloSpot({ office, yaw, pos, home, others = [], sees, side = 0, 
   };
   // Facing the player's view if they can, and turned away from it only when no place like that is free.
   function* lists() { for (const turn of TURNS) yield facing(yaw + turn); }
-  const picture = { side, y: EYE_Y, look: LOOK_Y, fov: LENS, aspect }, shot = (q) => pillarsInShot(columns, q, picture);
+  const picture = { side, y: EYE_Y, look: LOOK_Y, fov: LENS, aspect, past: MATES_BACK + 0.4 }, shot = (q) => pillarsInShot(columns, q, picture);
   const clear = (q) => [PUSH.from, PUSH.to].map((k) => q.at(q.x, q.z, k, side))
     .every((c) => sees([q.x, 0.75, q.z], [c.x, 0.85, c.z], 0.3) && sees([q.mates[0].x, 0.8, q.mates[0].z], [c.x, 0.85, c.z]))
     && [PUSH.from, PUSH.to].every((k) => openView(sees, q, k, picture));
   // And best nothing crosses the picture while the camera is on its way down from the overhead view.
-  const wayIn = (q) => { const c = q.at(q.x, q.z, PUSH.from, side); return WAY_IN.every((m) => sees([q.x, 0.75, q.z], [c.x + q.d[0] * m, 0.85 + m * RISE, c.z + q.d[1] * m])); };
+  const wayIn = (q) => { const c = q.at(q.x, q.z, PUSH.from, side); return WAY_IN.every((m) => sees([q.x, 0.75, q.z], [c.x + q.d[0] * m, 0.85 + m * RISE, c.z + q.d[1] * m])) && LAST_M.every((m) => openView(sees, q, PUSH.from + m, { ...picture, y: EYE_Y + m * RISE })); };
   return bestShot(lists(), { shot, at: [PUSH.from, PUSH.to], clear, wayIn, tries: TRIES });
 }

@@ -19,11 +19,12 @@ function room({ columns = [], shelves = [] }) {
   return { office: { current: { L, columns }, placed: new Map(), nav: () => ({ isBlocked }) }, sees, crosses };
 }
 
-// The share of the picture that something solid fills in front of the people, counted line by line.
-function filled(crosses, pos, look, fov, person) {
+// The share of the picture that something solid fills, counted line by line: in front of the people, or up
+// to `past` metres behind the one at `person`.
+function filled(crosses, pos, look, fov, person, past = -0.45) {
   const cam = new THREE.PerspectiveCamera(fov, ASPECT, 0.01, 100), fwd = new THREE.Vector3(), dir = new THREE.Vector3();
   cam.position.set(...pos); cam.lookAt(...look); cam.updateMatrixWorld(); cam.getWorldDirection(fwd);
-  const tan = Math.tan(THREE.MathUtils.degToRad(fov / 2)), depth = dir.set(...person).sub(cam.position).dot(fwd) - 0.45, nx = 32, ny = 20;
+  const tan = Math.tan(THREE.MathUtils.degToRad(fov / 2)), depth = dir.set(...person).sub(cam.position).dot(fwd) + past, nx = 32, ny = 20;
   let n = 0;
   for (let a = 0; a < nx; a++) for (let b = 0; b < ny; b++) {
     dir.set((((a + 0.5) / nx) * 2 - 1) * tan * ASPECT, (((b + 0.5) / ny) * 2 - 1) * tan, -1);
@@ -33,19 +34,20 @@ function filled(crosses, pos, look, fov, person) {
   return n / nx / ny;
 }
 const back = ({ x, z, d, rt }, side, k, y) => [x + d[0] * k + rt[0] * side, y, z + d[1] * k + rt[1] * side];
-const solo = (r, q, k, up = 0) => filled(r.crosses, back(q, SIDE, k + up, EYE_Y + up * 0.7), [q.x + q.rt[0] * SIDE, LOOK_Y, q.z + q.rt[1] * SIDE], LENS, [q.x, 0.75, q.z]);
-const group = (r, q, k, up = 0) => filled(r.crosses, back(q, 0, k + up, FILM.y + up * 0.7), [q.x, FILM.look, q.z], FILM.fov, [q.x, 0.75, q.z]);
+const solo = (r, q, k, up = 0, past) => filled(r.crosses, back(q, SIDE, k + up, EYE_Y + up * 0.7), [q.x + q.rt[0] * SIDE, LOOK_Y, q.z + q.rt[1] * SIDE], LENS, [q.x, 0.75, q.z], past);
+const group = (r, q, k, up = 0, past) => filled(r.crosses, back(q, 0, k + up, FILM.y + up * 0.7), [q.x, FILM.look, q.z], FILM.fov, [q.x, 0.75, q.z], past);
 
 const eachPlace = (r, n) => VIEWS.flatMap((yaw) => STARTS.map((pos) => (n === 1
   ? soloSpot({ office: r.office, yaw, pos, home: pos, sees: r.sees, side: SIDE, aspect: ASPECT })
   : lineUp({ n, office: r.office, yaw, near: pos, sees: r.sees, film: true, aspect: ASPECT }))));
 
 describe('where the close camera finds people who are back from a training', () => {
-  for (const [what, r] of [['pillars', room({ columns: PILLARS })], ['tall furniture', room({ shelves: SHELVES })]]) {
+  // A pillar beside them, level with their colleagues, fills as much of it as one in front.
+  for (const [what, r, past] of [['pillars', room({ columns: PILLARS }), { solo: 1, group: 0.4 }], ['tall furniture', room({ shelves: SHELVES }), {}]]) {
     it(`keeps ${what} out of the picture, wherever they are and whichever way the view is turned`, () => {
       for (const n of [1, 2, 3, 4]) for (const q of eachPlace(r, n)) {
         expect(q).toBeTruthy();
-        for (const k of n === 1 ? [PUSH.from, PUSH.to] : [FILM.from, FILM.to]) expect((n === 1 ? solo : group)(r, q, k)).toBeLessThan(0.06);
+        for (const k of n === 1 ? [PUSH.from, PUSH.to] : [FILM.from, FILM.to]) expect(n === 1 ? solo(r, q, k, 0, past.solo) : group(r, q, k, 0, past.group)).toBeLessThan(0.06);
       }
     });
   }
