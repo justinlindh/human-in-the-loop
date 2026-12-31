@@ -589,12 +589,9 @@ export function createAttention(cfg = {}) {
       // drought: that long with nothing to answer has been watching enough, whatever beats broke it.
       const dry = !!drought && unasked >= c.drought;
       const keptClear = () => !dry && !watched && t - windowStart >= c.watchWindow - c.watchStretch && stretch() < c.watchStretch;
-      // A question in its turn goes ahead of waiting emergencies once the gap is over. It restarts the gap,
-      // so emergencies lead again until that has passed.
-      if (due && head.priority === 'emergency' && !askOpen && settled(due) && gapOver() && !keptClear()) {
-        owed = 0;
-        return present(due);
-      }
+      // A question in its turn goes ahead of waiting emergencies once the gap is over, without the time owed,
+      // which would let them keep restarting it. The turn restarts the gap, so emergencies lead again.
+      if (due && head.priority === 'emergency' && !askOpen && settled(due) && since >= fast && !keptClear()) return present(due);
       if (!settled(head)) return out;
       if (head.priority === 'emergency') {
         // An emergency on the heels of another waits, still first in line: its share of the fast gap at

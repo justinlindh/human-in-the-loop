@@ -1000,6 +1000,20 @@ describe('emergencies spaced out, and what follows a card', () => {
       expect(row(make(), [sos('b'), sos('c'), q('q'), q('r')], 1).map(([, id]) => id)).toEqual(['q', 'b', 'r', 'c']);
     });
 
+    it('waits for the normal gap without the time owed to questions that opened early', () => {
+      const att = make({ needsAnswer: (a) => !!a.early, opensEarly: (a) => !!a.early });
+      const early = (id) => ({ id, priority: 'normal', early: true });
+      // Two open early at 2x, 40 s each inside the gap, then another emergency.
+      for (const x of [sos('a'), early('m'), early('n'), sos('e')]) {
+        expect(until(att, [x], { speed: 2 })[1]).toBe(x.id);
+        card(att);
+      }
+      expect(until(att, [sos('b'), sos('c'), q('q')], { speed: 2 })).toEqual([100, 'q']);
+      card(att);
+      // The next everyday question still owes it.
+      expect(until(att, [{ id: 'z', priority: 'normal' }], { speed: 2 })).toEqual([180, 'z']);
+    });
+
     it('keeps it behind a follow-up, a rush and a pressing question', () => {
       for (const [first, extra] of [[sos('f', { attackId: 'x' }), {}], [sos('f', { rush: true }), {}], [{ id: 'f', priority: 'normal', pressing: true }, {}]]) {
         const att = make();
