@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createSwoopRules, SCENE_GAP_S, SWOOP_GAP_S } from './swoop-rules.js';
+import { createSwoopRules, BIG_SOONER, SCENE_GAP_S, SWOOP_GAP_S } from './swoop-rules.js';
 
 const game = (id = 1) => { const r = createSwoopRules(); r.setGame(id); return r; };
 
@@ -15,6 +15,17 @@ describe('which moments get a swoop', () => {
     }
     r.setGame(2);
     for (const kind of ['printer_jam', 'launch']) expect(r.want(kind)).toBe(true);
+  });
+
+  it('films people back from a big training soon after a later launch, but not after the first', () => {
+    const r = game();
+    r.played('launch_again');
+    r.tick(BIG_SOONER.launch_again);
+    expect(r.want('training')).toBe(false);
+    expect(r.want('training', BIG_SOONER)).toBe(true);
+    r.played('launch');
+    r.tick(BIG_SOONER.launch_again);
+    expect(r.why('training', BIG_SOONER)).toBe('soon after launch');
   });
 
   it('films every office move', () => {
