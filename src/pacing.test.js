@@ -955,6 +955,15 @@ describe('emergencies spaced out, and what follows a card', () => {
     }
   });
 
+  it('spaces emergencies from emergencyGap in place of the fast gap where one is set', () => {
+    for (const [speed, wait] of [[1, 100], [2, 200]]) {
+      const att = createAttention({ gap: 90, gapFast: 150, emergencyGap: 200, emergencyGapShare: 0.5, watchWindow: 1e9 });
+      expect(until(att, [sos('a')], { speed })).toEqual([1, 'a']);
+      card(att);
+      expect(until(att, [sos('b')], { speed })).toEqual([wait, 'b']);
+    }
+  });
+
   it('opens the second card of one attack 5 s after the first closes, past the gap and the quiet', () => {
     const att = opened(sos('a', { attackId: 'x' }), { speed: 2 });
     expect(until(att, [sos('b', { attackId: 'x', priority: 'normal' })], { speed: 2 })).toEqual([5, 'b']);
