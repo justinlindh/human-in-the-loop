@@ -1903,6 +1903,7 @@ No new fields. A question that comes up by chance is a card when its best and wo
 **New in `state`**
 - `state.asksSeen: [string]`: the kinds of question that have opened for this player (`askPresented` went out), each once: the event's id, `mail:<template>` for a letter written from a template, `chat:<template>` for a staff chat. One that ran out, or that the office settled, isn't in it. It's also kept with the switch off, where nothing reads it. A save without it loads with `[]`.
 - `state.flags.lastSmallAskWeek`: the last week a `low` ask was presented. Only the bots use it.
+- `state.flags.lastCalmAskWeek`: the last week a question that wasn't an emergency was presented, with `B.bigQuestions.enabled` on (#3459). Only the bots use it.
 - `state.flags.lastDrawWeek`: the last week a new everyday question opened.
 
 **A question the player has never seen** (everything but emergencies)
