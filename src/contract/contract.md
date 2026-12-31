@@ -89,7 +89,7 @@ Project = {
 Product = {
   id, name, category, angle, model, modelVersion, version /*1,2,...*/, size,
   stats: { features, polish, reliability, novelty }, score /*0..10*/,
-  reviewBase,    // noise-free review base (1..10) of the last version shipped; an update moves score by the change in it; a save without it, and an acquired product, start it at score. With `B.falling.enabled` on, a score that a good crew kept from falling keeps the base it was earned with
+  reviewBase,    // noise-free review base (1..10) of the last version shipped; an update moves score by the change in it; a save without it, and an acquired product, start it at score. With `B.falling.enabled` on, a score kept from falling keeps the base it was earned with
   reviews: [{ outlet, score, quote }],
   customers, mrr, hype /*0..100*/, novelty /*0..10*/, health /*0..100*/, baseHealth, uptime /*0..1*/,
   launchedWeek, copyAtWeek, copied, wrapperHit, ownerId /*or null, see "Product owners"*/, migrationDueWeek /*or null*/, killed,
@@ -643,9 +643,10 @@ suggestUpdateCrew(state, productId) -> { staffIds /*ticked when the window opens
 - **Some reasons no update helps with** (upkeep, bugs, support, migration, trust, compliance). In `fallingInfo`, `stat` is null then and `fix` is the fix `productCauses` offers. In `updatePreview`, `stat` is null only when the product has no cause an update puts right.
 - **Who builds an update decides how much it brings.** The crew's skill in `stat`, weighted by the work each of them put in, sets the freshness the product gets back. An update soon after the last release brings only part of it, and `soon` says for how long.
 - **`updatePreview` works for every product,** with or without the mark, and with nobody picked. It never promises a number of customers; `outlook` is the only forecast.
-- **The suggested crew is safe, and often not the best.** `staffIds` holds only people who can be spared: nobody from a project or another job, and nobody maintenance would miss. When it's empty, nobody is ticked. UI names everybody in `better` with what they are on, and one tap adds them. The window and the test players both use this export, so they can't drift apart. Anything that isn't an update keeps today's suggestion.
+- **An update never lowers a product's score,** whoever builds it. A poor crew still costs their time and brings little freshness.
+- **The suggested crew is good at what the update needs, and can hold up a new product.** `staffIds` holds only people with `B.falling.suggest.good` or more in it: first those who can be spared, then, while there are fewer than two, the best from new products, at most one from each. When it's empty, nobody is ticked and UI says to wait until somebody good is free. Starting it with the agents alone stays possible. For everybody ticked from a new product, UI names that product and how much later it ships. UI names everybody in `better` with what they are on, and one tap adds them. The window and the test players both use this export, so they can't drift apart. Anything that isn't an update keeps today's suggestion.
 - **UI never hides a cost.** `outlook` and every line of `worse` stand above the button and change as people are picked, with the same two exceptions as for big trainings.
-- **Products without an update for two years lose extra customers,** marked or not. That is part of the cause `age`, whose `detail` names the years.
+- **Products without an update for a year and a half lose extra customers,** marked or not. That is part of the cause `age`, whose `detail` names the time: "a year and a half" up to two years, then the years.
 - **A small product that is dying gets no mark.** Its page shows the loss.
 - **`productTurned` is a good moment, and rare.** It is sent at most once for each update. A product that only stops losing customers sends nothing.
 - **Older saves:** `falling` loads as null and `recent` as empty, so the mark needs a few weeks of figures first. `fadeFrom` keeps old products from collapsing on the day the switch comes on. An update already under way takes the reason of that week, and only the work from then on counts for its crew.
