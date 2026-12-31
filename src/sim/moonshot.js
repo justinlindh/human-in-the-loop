@@ -6,6 +6,7 @@ import { money, raiseDecision } from './events.js';
 import { cardWaiting } from './asks.js';
 import { runway } from './needs.js';
 import { categoryPrice, paceOn } from './pace.js';
+import { bigOn, held } from './big-questions.js';
 import { fallingFields } from './fade.js';
 import { liveProducts, noteRelease } from './projects.js';
 import { announceLaunch } from './launch-note.js';
@@ -17,7 +18,10 @@ import { emitChat } from './chat.js';
 import { EVENTS } from '../data/events.js';
 import { MOONSHOT_NAMES } from '../data/forsale.js';
 
-const addFame = (state, n) => { state.fame = clamp((state.fame ?? 0) + n, 0, 100); };
+// Whether every check-in asks the player and the lab waits for the answer.
+const waits = () => paceOn() || bigOn();
+
+const addFame =(state, n) => { state.fame = clamp((state.fame ?? 0) + n, 0, 100); };
 
 const newLab = (state) => ({ name: MOONSHOT_NAMES[state.seed % MOONSHOT_NAMES.length], active: true, since: state.week, weekly: moonshotWeekly(state), checkins: 0, outcome: null });
 
@@ -27,7 +31,7 @@ export function moonshotEffect(ctx, step) {
   const { state, rng } = ctx;
   const m = state.flags.moonshot;
   if (step === 'start') {
-    state.flags.moonshot = { ...newLab(state), ...(paceOn() ? { spent: 0 } : {}) };
+    state.flags.moonshot = { ...newLab(state), ...(waits() ? { spent: 0 } : {}) };
   } else if (!m) {
     return;
   } else if (step === 'continue') {
@@ -112,7 +116,7 @@ const lastStretch = (m) => m.checkins + 1 >= B.moonshotCheckins;
 const spentOn = (state, m) => m.spent ?? m.weekly * (state.week - m.since);
 
 // Check-ins every moonshotCheckinWeeks while the lab is funded; the unveiling after the last one. While the
-// unveiling waits for the player (`unveiling`), the lab costs nothing. Under B.pace every check-in waits like that.
+// unveiling waits for the player (`unveiling`), the lab costs nothing. Under B.pace or B.bigQuestions every check-in waits like that.
 export function moonshotSystem(ctx) {
   const { state } = ctx;
   const m = state.flags.moonshot;
@@ -120,14 +124,14 @@ export function moonshotSystem(ctx) {
   const due = dueWeek(m);
   if (state.week < due) {
     // The economy takes this week's share later in the same tick.
-    if (paceOn()) m.spent = spentOn(state, m) + m.weekly;
+    if (waits()) m.spent = spentOn(state, m) + m.weekly;
     return;
   }
-  if (lastStretch(m) || paceOn()) {
-    if (paceOn()) m.spent = spentOn(state, m);
+  if (lastStretch(m) || waits()) {
+    if (waits()) m.spent = spentOn(state, m);
     m.unveiling = true;
     const card = lastStretch(m) ? 'moonshot_result' : 'moonshot_checkin';
-    if (!cardWaiting(state, card)) raiseDecision(ctx, card, null, { queue: true });
+    if (!cardWaiting(state, card) && !held(state, EVENTS[card])) raiseDecision(ctx, card, null, { queue: true });
     return;
   }
   if (m.raisedFor === due) return;
@@ -163,7 +167,11 @@ const wordsFor = (state, lab) => ({ spent: lab.spent > 0 ? money(lab.spent) : 'n
   bank: state.cash > 0 ? `You have ${money(state.cash)} in the bank.` : 'You have nothing in the bank.' });
 
 function runningLab(state, eventId) {
-  if (!paceOn()) return undefined;
+  if (!paceOn()) {
+    const m = state.flags.moonshot;
+    if (!bigOn() || !m?.unveiling || eventId !== 'moonshot_checkin') return undefined;
+    return { fill: wordsFor(state, figures(state, m, false)), words: EVENTS[eventId].paceWords };
+  }
   const lab = moonshotStatus(state);
   if (!lab) return null;
   const fill = { ...wordsFor(state, lab), next: lab.next === 'unveiling' ? 'The unveiling' : 'The next check-in', wait: inWeeks((lab.nextWeek ?? state.week) - state.week) };

@@ -4,7 +4,9 @@ import { attentionSizes, createGame, dispatch } from '../../src/sim/index.js';
 import { getSystems, makeCtx } from '../../src/sim/registry.js';
 import { bigOf, held, kindOf } from '../../src/sim/big-questions.js';
 import { headAsk, mustAsk, opensEarly } from '../../src/sim/asks.js';
-import { cardChance, eventsSystem, fireEvent, raiseDecision } from '../../src/sim/events.js';
+import { cardChance, eventsSystem, fireEvent, money, raiseDecision } from '../../src/sim/events.js';
+import { weeklyCosts } from '../../src/sim/economy.js';
+import { moonshotEffect } from '../../src/sim/moonshot.js';
 import { processScheduled } from '../../src/sim/effects.js';
 import { EVENTS } from '../../src/data/events.js';
 import { MAIL_TEMPLATES } from '../../src/data/mail.js';
@@ -314,6 +316,193 @@ describe('companies for sale', () => {
     s.market.forSale = [];
     expect(present(s).opened).toBe(false);
     expect(s.bigAsked).toEqual({});
+  });
+});
+
+describe('letters that are big questions', () => {
+  // One turn of the inbox with this letter the only one there is to send.
+  function letter(s, id) {
+    s.flags.replyAllNext = 1e9;
+    s.stats.launches = 1;
+    for (const t of MAIL_TEMPLATES) if (t.id !== id) s.flags[`mcd_${t.id}`] = 1e9;
+    const { letterChance, actionChance } = B.mail;
+    Object.assign(B.mail, { letterChance: 1, actionChance: 1 });
+    try { return run(s, 'mail'); } finally { Object.assign(B.mail, { letterChance, actionChance }); }
+  }
+  const CARD = 'mail:partnership_offer';
+
+  it('a partnership offer waits as a question, and opens as a card with the letter\'s words and sender', () => {
+    const s = company();
+    letter(s, 'partnership_offer');
+    expect(waiting(s)).toEqual([CARD]);
+    expect(s.asks[0]).toMatchObject({ kind: 'decision', big: 'chance', expiresWeek: null });
+    expect(s.flags.mcd_partnership_offer).toBe(s.week + B.mail.templateCooldown);
+    present(s);
+    const d = s.pendingDecision;
+    const t = MAIL_TEMPLATES.find((x) => x.id === 'partnership_offer');
+    expect(t.from).toContainEqual({ name: d.from.name, org: d.from.org });
+    expect(d.from.staffId).toBe(null);
+    expect(d).toMatchObject({ eventId: CARD, subjectId: s.products[0].id, big: 'chance' });
+    expect(d.text).toContain(s.products[0].name);
+    expect(`${d.title} ${d.text}`).not.toMatch(/[{}]/);
+    expect(d.choices.map((c) => c.label)).toEqual(t.options.map((o) => o.label));
+    expect(s.mail ?? []).toEqual([]);
+  });
+
+  it.each([0, 1])('answer %i of it works', (choice) => {
+    const s = company();
+    letter(s, 'partnership_offer');
+    present(s);
+    const { hype } = s.products[0];
+    expect(dispatch(s, { type: 'resolveDecision', choice }).ok).toBe(true);
+    expect(s.pendingDecision).toBe(null);
+    expect(s.products[0].hype > hype).toBe(choice === 0);
+    expect(s.modifiers.some((m) => m.source === CARD)).toBe(choice === 0);
+  });
+
+  it('rests like any other, and a full line only puts it off', () => {
+    const s = company();
+    letter(s, 'partnership_offer');
+    present(s);
+    answer(s);
+    delete s.flags.mcd_partnership_offer;
+    s.week += Q.rests - 1;
+    letter(s, 'partnership_offer');
+    expect(waiting(s)).toEqual([]);
+    expect(s.flags.mcd_partnership_offer).toBe(s.week + B.mail.templateCooldown);
+    delete s.flags.mcd_partnership_offer;
+    s.week++;
+    raise(s, 'enterprise_rfp', s.products[0].id); raise(s, 'rebrand', s.staff[0].id); raise(s, 'alumni_referral');
+    letter(s, 'partnership_offer');
+    expect(waiting(s)).not.toContain(CARD);
+    expect(s.flags.mcd_partnership_offer).toBe(undefined);
+    s.asks.pop();
+    letter(s, 'partnership_offer');
+    expect(waiting(s)).toContain(CARD);
+  });
+
+  it('goes away when the product it is about has gone', () => {
+    const s = company();
+    letter(s, 'partnership_offer');
+    s.products[0].killed = true;
+    present(s);
+    expect(s.pendingDecision).toBe(null);
+    expect(s.asks).toEqual([]);
+  });
+
+  it('a recruiter\'s letter is the question about them, for somebody it can be asked about', () => {
+    const s = company();
+    s.staff = s.staff.filter((p) => p.founder);
+    const who = addStaff(s, 'engineer', 'senior');
+    letter(s, 'recruiter_poach');
+    expect(s.asks.map((a) => a.ref)).toMatchObject([{ eventId: 'poached_by_bigco', subjectId: who.id }]);
+    expect(s.mail ?? []).toEqual([]);
+    // The same person is never asked about twice.
+    Object.assign(s, { asks: [], week: s.week + 200 });
+    delete s.flags.mcd_recruiter_poach;
+    letter(s, 'recruiter_poach');
+    expect(s.asks).toEqual([]);
+    expect(s.flags.mcd_recruiter_poach).toBe(s.week + B.mail.templateCooldown);
+  });
+
+  it('and nothing at all for a mid-level person', () => {
+    const s = company();
+    s.staff = s.staff.filter((p) => p.founder);
+    addStaff(s, 'engineer', 'mid');
+    letter(s, 'recruiter_poach');
+    expect(s.asks).toEqual([]);
+    expect(s.mail ?? []).toEqual([]);
+  });
+
+  it('a card says who wrote it, and nobody when nobody did', () => {
+    const s = company();
+    s.flags.alumni = [{ name: 'Mira Okafor', week: 200 }];
+    raise(s, 'alumni_referral');
+    present(s);
+    expect(s.pendingDecision.from).toEqual({ name: 'Mira', org: null, staffId: null });
+    const c = company();
+    raise(c, 'enterprise_rfp', c.products[0].id);
+    present(c);
+    expect(c.pendingDecision.from).toBe(null);
+  });
+
+  it('with the switch off both arrive as letters, and no card names a sender', () => {
+    switches(false);
+    for (const id of ['partnership_offer', 'recruiter_poach']) {
+      const s = company();
+      letter(s, id);
+      expect(s.asks.map((a) => a.ref.template)).toEqual([id]);
+      present(s);
+      expect(s.mail.map((m) => m.kind)).toEqual([id]);
+    }
+    const s = company();
+    raise(s, 'enterprise_rfp', s.products[0].id);
+    present(s);
+    expect('from' in s.pendingDecision).toBe(false);
+  });
+});
+
+describe('the moonshot\'s check-ins', () => {
+  const HALF = B.moonshotCheckinWeeks;
+  function lab() {
+    const s = company();
+    s.cash = 5e6;
+    moonshotEffect(makeCtx(s), 'start');
+    return s;
+  }
+  const weeks = (s, n) => { for (let i = 0; i < n; i++) { run(s, 'moonshot'); s.week++; } };
+
+  it('every one asks and waits, costs nothing meanwhile, and the lab still gets to its unveiling', () => {
+    const s = lab();
+    const { weekly } = s.flags.moonshot;
+    for (let i = 1; i < B.moonshotCheckins; i++) {
+      weeks(s, HALF + 1);
+      expect(waiting(s)).toEqual(['moonshot_checkin']);
+      expect(weeklyCosts(s).moonshot).toBe(0);
+      const { spent } = s.flags.moonshot;
+      expect(spent).toBe(weekly * HALF * i);
+      weeks(s, 40);
+      expect(waiting(s)).toEqual(['moonshot_checkin']);
+      expect(s.flags.moonshot.spent).toBe(spent);
+      present(s);
+      dispatch(s, { type: 'resolveDecision', choice: 0 });
+      expect(s.flags.moonshot).toMatchObject({ checkins: i, unveiling: false, nextWeek: s.week + HALF });
+      expect(weeklyCosts(s).moonshot).toBe(weekly);
+    }
+    weeks(s, HALF + 1);
+    expect(waiting(s)).toEqual(['moonshot_result']);
+  });
+
+  it('the card says what it has cost and what half a year more costs', () => {
+    const s = lab();
+    const { weekly } = s.flags.moonshot;
+    weeks(s, HALF + 1);
+    present(s);
+    const d = s.pendingDecision;
+    expect(d.text).toContain(`It has cost ${money(weekly * HALF)} so far.`);
+    expect(d.text).toContain('The lab waits for your answer');
+    expect(d.choices[0].hint).toContain(`${money(weekly * HALF)} in all`);
+    expect('moonshot' in d).toBe(false);
+  });
+
+  it('stands still while three others wait, and asks when there is room', () => {
+    const s = lab();
+    raise(s, 'enterprise_rfp', s.products[0].id); raise(s, 'rebrand', s.staff[0].id); raise(s, 'alumni_referral');
+    weeks(s, HALF + 5);
+    expect(waiting(s)).not.toContain('moonshot_checkin');
+    expect(weeklyCosts(s).moonshot).toBe(0);
+    s.asks.pop();
+    weeks(s, 1);
+    expect(waiting(s)).toContain('moonshot_checkin');
+  });
+
+  it('with the switch off only the first asks', () => {
+    switches(false);
+    const s = lab();
+    expect('spent' in s.flags.moonshot).toBe(false);
+    weeks(s, HALF + 1);
+    expect(s.flags.moonshot.unveiling).toBeFalsy();
+    expect(weeklyCosts(s).moonshot).toBe(s.flags.moonshot.weekly);
   });
 });
 

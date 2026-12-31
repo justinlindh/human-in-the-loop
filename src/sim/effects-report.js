@@ -1,6 +1,7 @@
 // The effects report (docs/effects/): how each game element and choice changes the game, rendered from
 // src/data and balance.js. Pure: renderEffects() returns { fileName: markdown } and touches nothing.
 import { B } from './balance.js';
+import { bigOn } from './big-questions.js';
 import { EVENTS } from '../data/events.js';
 import { POLICIES } from '../data/policies.js';
 import { ITEMS } from '../data/items.js';
@@ -151,8 +152,9 @@ function policiesFile() {
 
 function decisionsFile() {
   const parts = [`${HEADER}# Decisions\n\nEvery event, in the order of src/data/events.js. "Weight" is its share of the weekly random roll; events with no weight are raised by a rule (a calendar date, a follow-up, a threshold).`];
-  for (const ev of list(EVENTS)) {
-    const meta = [ev.kind, ev.weight ? `weight ${ev.weight}` : 'raised by a rule', ev.cooldownWeeks ? `cooldown ${ev.cooldownWeeks} weeks` : null,
+  // A letter's card only comes up while big questions are on.
+  for (const ev of list(EVENTS).filter((e) => !e.letter || bigOn())) {
+    const meta =[ev.kind, ev.weight ? `weight ${ev.weight}` : 'raised by a rule', ev.cooldownWeeks ? `cooldown ${ev.cooldownWeeks} weeks` : null,
       ev.subject ? `about ${SUBJECT_LABELS[ev.subject] ?? ev.subject}` : null, ev.yak ? 'arrives as a Yak prompt' : null, ev.stage ? `staged: ${ev.stage.prop}` : null].filter(Boolean).join(' · ');
     const when = ev.when ? String(ev.when).replace(/\s+/g, ' ') : '';
     const rule = when && !/^\(\) => true$/.test(when) ? `\n\nWhen: \`${when.replace(/`/g, "'")}\`` : '';

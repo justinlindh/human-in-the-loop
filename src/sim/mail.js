@@ -5,8 +5,8 @@ import { applyEffects, checkCondition, requireReason } from './effects.js';
 import { emitChat } from './chat.js';
 import { eraAllowsText, eraLines, currentEra } from './eras.js';
 import { liveProducts } from './projects.js';
-import { decisionVars, fillText } from './events.js';
-import { bigOn } from './big-questions.js';
+import { decisionVars, fillText, fireEvent, raiseDecision, resolveSubjects } from './events.js';
+import { bigOf, bigOn, held } from './big-questions.js';
 import { scaleFor } from './question-prices.js';
 import { firstAskMissed, noteFirstAskSeen } from './first-asks.js';
 import { grantBlocker } from './props.js';
@@ -161,12 +161,40 @@ function optionsFor(state, t, mc) {
   return t.options.map((o) => ({ label: fill(state, o.label, mc) ?? o.label, hint: fill(state, o.hint, mc) ?? o.hint, available: true, reason: null }));
 }
 
-function actionable(ctx) {
+// A letter that is a big question comes as a card instead: its own, or for a recruiter the one about the person they
+// want. With the line full it may come up again next week; otherwise its cooldown starts, asked or not.
+function askInstead(ctx, t, mc) {
+  const { state } = ctx;
+  const why = held(state, t);
+  if (why === 'full') return;
+  state.flags[`mcd_${t.id}`] = state.week + B.mail.templateCooldown;
+  if (why) return;
+  const card = EVENTS[`mail:${t.id}`];
+  if (card) {
+    raiseDecision(ctx, card.id, mc.productId);
+    return;
+  }
+  const poached = EVENTS.poached_by_bigco;
+  if (resolveSubjects(state, poached).some((p) => p.id === mc.staffId)) fireEvent(ctx, poached, mc.staffId);
+}
+
+// The words and the sender of the letter a card stands for (its event's `letter`); null when it no longer fits.
+export function letterWords(ctx, ev, productId) {
+  const made = compose(side(ctx, 4), TEMPLATES[ev.letter], { productId, staffId: null, model: null });
+  return made && { from: { ...made.from, staffId: null }, title: made.subject, text: made.body };
+}
+
+// outer: the game's own stream, for a question that is no letter.
+function actionable(ctx, outer) {
   const { state } = ctx;
   const fits = MAIL_TEMPLATES.filter((t) => (state.flags[`mcd_${t.id}`] ?? -1) <= state.week && (t.letter || !B.pacing.letterMail))
     .map((t) => ({ t, mc: contextFor(ctx, t) })).filter((x) => x.mc);
   if (!fits.length) return;
   const { t, mc } = pick(ctx.rng, fits);
+  if (bigOf(t)) {
+    askInstead(outer, t, mc);
+    return;
+  }
   if (askQueueOn()) {
     state.flags[`mcd_${t.id}`] = state.week + B.mail.templateCooldown;
     queueTemplateLetter(ctx, t.id, mc, !!t.emergency);
@@ -371,7 +399,7 @@ export function mailSystem(outer) {
   if (state.flags.replyAll) (letters ? growYakStorm : growReplyAll)(ctx);
   else if (state.week >= (state.flags.replyAllNext ?? 0) && (letters || mailSlotFree(state)) && chance(ctx.rng, B.mail.replyAllChance)) (letters ? startYakStorm : startReplyAll)(ctx);
   if (!letters && chance(ctx.rng, B.mail.ambientChance)) ambient(ctx);
-  if (mailSlotFree(state) && chance(ctx.rng, letters ? B.mail.letterChance : B.mail.actionChance)) actionable(ctx);
+  if (mailSlotFree(state) && chance(ctx.rng, letters ? B.mail.letterChance : B.mail.actionChance)) actionable(ctx, outer);
 }
 
 // The reply-all storm as a Yak gag: one toast for the ambient layer, the opening line, then a line or two a

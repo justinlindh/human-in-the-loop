@@ -21,7 +21,8 @@ import { incumbentFor } from '../data/incumbents.js';
 import { emitChat } from './chat.js';
 import { eraOnlyAllowsText, eraAtLeast, currentEra, eraIndex } from './eras.js';
 import { openEventPrompt, promptSlotFree } from './prompts.js';
-import { deliversAsMail, mailSlotFree, openEventMail, mailEventNotice } from './mail.js';
+import { deliversAsMail, letterWords, mailSlotFree, openEventMail, mailEventNotice } from './mail.js';
+import { EVENT_MAIL } from '../data/mail.js';
 import { preinternetChoiceReason } from './boxed.js';
 import { askQueueOn, queueDecision, queuePrompt, queueEventLetter, defaultChoiceOf, isEmergency, mustAsk } from './asks.js';
 import { sensibleValue, founderCall, playedQuietly, takesOffJob, costsMoney, letsGo, LEAST_BAD } from './value.js';
@@ -196,6 +197,8 @@ export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, a
   const details = detailsOf(state, eventId, subjectId);
   if (details === null) return false;
   if (details?.subjectId !== undefined) subjectId = details.subjectId;
+  const letter = ev.letter ? letterWords(ctx, ev, subjectId) : undefined;
+  if (letter === null) return false;
   if (spaced) state.flags.lastDecisionWeek = state.week;
   if (ev.marks) state.flags[ev.marks] = state.week;
   const vars = own ?? decisionVars(state, ctx.rng, subjectId);
@@ -214,16 +217,19 @@ export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, a
   }
   const fill = (t) => fillText(state, ctx.rng, t, subjectId, vars);
   const costs = bigOn() ? choiceEffects(state, { eventId, subjectId, vars }).map((parts) => costOf(state, parts)) : null;
+  // Who a big question comes from, when somebody wrote it.
+  const writer = big && EVENT_MAIL[eventId]?.from;
+  const from = letter?.from ?? (writer ? { name: fill(writer.name), org: writer.org, staffId: null } : null);
   state.pendingDecision = {
     eventId, subjectId, vars, size: size === 'company' ? 'company' : 'ordinary',
-    title: fill(details?.words?.title ?? ev.title),
-    text: fill(details?.words?.text ?? text ?? ev.text),
+    title: letter?.title ?? fill(details?.words?.title ?? ev.title),
+    text: letter?.text ?? fill(details?.words?.text ?? text ?? ev.text),
     choices: answersOf(state, ev, subjectId, vars).map((c, i) => {
       const why = details?.blocked?.[c.effects?.renew ?? c.effects?.letOut] ?? choiceBlocker(state, c, subjectId, priceScale);
       return { label: fill(c.label), hint: fill(details?.words?.hints?.[i] ?? c.hint), available: !why, reason: why, agree: agree[i], ...(costs ? { cost: costs[i] } : {}) };
     }),
     stage: ev.stage ? { ...ev.stage, ...stageTile(state, ev.stage.anchor, subjectId) } : null,
-    ...(bigOn() ? { big, priceScale } : {}),
+    ...(bigOn() ? { big, priceScale, from } : {}),
     ...details?.fields,
   };
   noteBigAsked(state, ev, raisedWeek);

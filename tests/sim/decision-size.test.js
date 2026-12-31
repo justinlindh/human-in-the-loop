@@ -128,7 +128,7 @@ describe('how big a decision is', () => {
       Object.assign(s, { officeStage, week: 60 });
       for (const cash of [-5000, 50000, 200000, 1e6, 5e8]) {
         s.cash = cash;
-        for (const ev of Object.values(EVENTS)) if (ev.choices && !ev.id.startsWith('ai_interview') && size(s, ev.id, s.staff[0].id) === 'small') small.add(ev.id);
+        for (const ev of Object.values(EVENTS)) if (ev.choices && !ev.letter && !ev.id.startsWith('ai_interview') && size(s, ev.id, s.staff[0].id) === 'small') small.add(ev.id);
       }
     }
     expect([...small].sort()).toEqual(['agent_invoice', 'ai_skeptic_speech', 'app_store_rejection', 'cloud_bill', 'dotcom_sock_pivot', 'family_checkin',
