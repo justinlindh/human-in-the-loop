@@ -29,7 +29,7 @@ import { ITEMS } from '../data/items.js';
 import { ROLES } from '../data/roles.js';
 import { SQUAD_NAMES } from '../data/squads.js';
 import { batchQuote, patchQuote } from './boxed.js';
-import { askQueueOn, botGapOver, headAsk, expirable } from './asks.js';
+import { askQueueOn, botOpens, headAsk, expirable } from './asks.js';
 import { next, sideRng } from './rng.js';
 import { needsSignals } from './needs.js';
 import { CAUSE_JOBS, productCauses } from './causes.js';
@@ -669,7 +669,7 @@ function runRobot(s) {
 
 // With the ask queue on, a bot plays the attention clock's part: asks other than emergencies that waited
 // B.attention.botExpiryWeeks expire (with askExpiry on), an emergency or a rush ask is presented at once, and anything else
-// once B.attention.botGapWeeks have passed since the last one. With nothing waiting for
+// once B.attention.botGapWeeks have passed since the last one (botOpens, in asks.js). With nothing waiting for
 // B.attention.botDroughtWeeks since the last ask, it sets the drought flag the clock's drought action would.
 export function botAsks(s, { onEvents = null } = {}) {
   if (!askQueueOn()) return;
@@ -684,7 +684,7 @@ export function botAsks(s, { onEvents = null } = {}) {
     }
     const head = headAsk(s);
     if (!head || (head.kind === 'decision' && s.pendingDecision)) return;
-    if (head.priority === 'emergency' || head.rush || botGapOver(s)) dispatch(s, { type: 'presentAsk', askId: head.id });
+    if (botOpens(s, head)) dispatch(s, { type: 'presentAsk', askId: head.id });
   } finally { sink = prev; }
 }
 

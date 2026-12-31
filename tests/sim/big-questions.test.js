@@ -299,10 +299,10 @@ describe('while it waits', () => {
     it('goes ahead of a waiting emergency when the gap is over, the oldest first, then the emergency', () => {
       const s = company();
       const product = s.products[0].id;
-      s.flags.lastAskWeek = 300 - Q.attention.botGapWeeks + 1;
+      s.flags.lastAskWeek = s.flags.lastCalmAskWeek = 300 - Q.attention.botGapWeeks + 1;
       s.asks = [attack(), attack('supply_chain'), ask('pivot_pitch', 272), ask('rebrand', 271), ask('enterprise_rfp', 290, { ref: { eventId: 'enterprise_rfp', subjectId: product } })];
       expect(headAsk(s).ref.eventId).toBe('ransomware');
-      s.flags.lastAskWeek -= 1;
+      s.flags.lastCalmAskWeek -= 1;
       expect(headAsk(s).ref.eventId).toBe('rebrand');
       expect(shown(s)).toEqual(['rebrand']);
       expect(shown(s)).toEqual(['ransomware']);
@@ -311,6 +311,14 @@ describe('while it waits', () => {
       s.week += Q.attention.botGapWeeks;
       s.asks.push(attack());
       expect(shown(s)).toEqual(['pivot_pitch']);
+    });
+
+    it('still comes round for the test players while there is an emergency every week', () => {
+      const s = company();
+      s.asks = [ask('rebrand', 271), ask('pivot_pitch', 272)];
+      const seen = [];
+      for (let i = 0; i <= Q.attention.botGapWeeks; i++) { s.asks.push(attack()); seen.push(...shown(s)); s.week += 1; }
+      expect(seen).toEqual(['rebrand', ...Array(Q.attention.botGapWeeks - 1).fill('ransomware'), 'pivot_pitch']);
     });
 
     it('never ahead of the same attack\'s next card, a rush question, or one a launch waits for', () => {

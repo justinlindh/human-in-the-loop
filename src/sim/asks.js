@@ -191,17 +191,24 @@ export function dropStale(ctx) {
 
 registerSystem('asks', dropStale, 9);
 
-// The bots' gap between two questions, whatever kind the last one was.
-export const botGapOver = (state) => state.week - (state.flags.lastAskWeek ?? -Infinity) >= attentionSizes().botGapWeeks;
+const botGapSince = (state, week) => state.week - (week ?? -Infinity) >= attentionSizes().botGapWeeks;
 
-// A card from the attack last shown goes first, then a rush card, then one whose turn it is (askTurn), then emergencies
-// and the rest by askRank; oldest first within each. A launch that waits for its question holds the turns back.
+// Whether the bots open this one now because it has waited long enough (askTurn). The clock leaves room for it between two
+// emergencies. Bots open emergencies without a gap, so theirs counts from the last question that wasn't one. A launch
+// that waits for its question holds it back.
+const botTurnFor = (state, ask) => askTurn(state, ask) && botGapSince(state, state.flags.lastCalmAskWeek)
+  && !(state.projects ?? []).some((p) => awaitsFirstTest(state, p));
+
+// Whether the bots open this one now. The gap counts from the last question of any kind.
+export const botOpens = (state, ask) => ask.priority === 'emergency' || !!ask.rush || botGapSince(state, state.flags.lastAskWeek) || botTurnFor(state, ask);
+
+// A card from the attack last shown goes first, then a rush card, then one whose turn it is, then emergencies and the
+// rest by askRank; oldest first within each.
 export function headAsk(state) {
   const asks = state.asks ?? [];
   const last = state.flags.lastAskAttackId ?? null;
   const smallDue = state.week - (state.flags.lastSmallAskWeek ?? 0) >= B.pace.attention.botSmallTurnWeeks;
-  const turns = bigOn() && botGapOver(state) && !(state.projects ?? []).some((p) => awaitsFirstTest(state, p));
-  const follow = (a) => (last !== null && a.attackId === last ? 0 : a.rush ? 1 : turns && askTurn(state, a) ? 2 : 3);
+  const follow = (a) => (last !== null && a.attackId === last ? 0 : a.rush ? 1 : botTurnFor(state, a) ? 2 : 3);
   // Those whose turn it is go by age alone.
   const rank = (a) => (follow(a) === 2 ? 0 : askRank(state, a, smallDue) ?? (a.priority === 'emergency' ? 0 : usualRank(a)));
   return asks.length ? [...asks].sort((a, b) => follow(a) - follow(b) || rank(a) - rank(b) || a.week - b.week || seqOf(a) - seqOf(b))[0] : null;
@@ -259,6 +266,7 @@ registerAction('presentAsk', (ctx, { askId } = {}) => {
   removeAsk(state, ask.id);
   state.flags.lastAskWeek = state.week;
   if (paceOn() && ask.priority === 'low') state.flags.lastSmallAskWeek = state.week;
+  if (bigOn() && ask.priority !== 'emergency') state.flags.lastCalmAskWeek = state.week;
   const mailSeq = state.flags.mailSeq ?? 0;
   const promptSeq = state.flags.promptSeq ?? 0;
   const draw = isDraw(state, ask);
