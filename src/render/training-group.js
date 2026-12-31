@@ -5,8 +5,9 @@
 // take something out of their bag (training-prizes.js) and show it in turn while their numbers count, and
 // at the end every cap goes up at once.
 
-import { lensHalf } from './swoop.js';
+import { lensHalf, offLine } from './swoop.js';
 import { GROUP_MEDIUM } from './training-beats.js';
+import { RISE, TURNS, WAY_IN, bestShot, openView, pillarsInShot } from './training-spot.js';
 
 const { sin, cos, hypot, abs, SQRT2 } = Math;
 const ROOM_M = 0.27;                        // what somebody standing there needs around them
@@ -16,11 +17,9 @@ const BAG = { across: 0.33,ahead: 0.06, room: 0.12 };   // where their bag stand
 // the upper part of the picture: the card is under them.
 // narrow: how close it ends in a window taller than it is wide, where the card is as wide as the picture.
 export const FILM = { from: 3.9, to: 3.6, narrow: 3.05, y: 1.12, look: 0.44, fov: 38 };
-const WAY_IN = [1.5, 5, 14];                // metres back along the camera's way in that are checked
 const LINE_M = 0.5;                         // others keep this far from the lines the camera looks along
 const APART_M = 0.6;                        // and from everyone in the group
 const PILLAR_M = 1.2;                   // from above, a pillar this far to the side of somebody is clear of them and their bag
-const TURNS = [0, 0.4, -0.4, 0.8, -0.8];    // radians the group may face away from the player's view
 const OVER_M = 20;                          // how far toward the overhead camera the view has to be free
 const TRIES = 60;                           // places the camera is tried at before a worse way in will do
 const TURN_S = 0.9, STEP_S = 0.16;          // how long somebody has the floor, and how long the hop forward takes first
@@ -31,17 +30,11 @@ const AHEAD_M = 0.35, HEAD_M = 0.22;      // how far that goes, and what a head 
 const ROW_M = 2.4, BACK_M = 0.2;            // that width, and how far back every other one stands
 const formation = (n, film) => Array.from({ length: n }, (_, i) => [(i - (n - 1) / 2) * (ROW_M / (film ? n : 4)), i % 2 ? -BACK_M : 0]);   // metres to the right (of the picture) and forward
 
-// How far a point is from the stretch of floor between two others.
-export function offLine(o, a, b) {
-  const dx = b.x - a.x, dz = b.z - a.z, k = Math.max(0, Math.min(1, ((o.x - a.x) * dx + (o.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
-  return hypot(o.x - a.x - dx * k, o.z - a.z - dz * k);
-}
-
 // Open floor for n people (one to four), nearest `near`, or null. sees(p, q): nothing stands between two points.
-//   film    the camera comes in close: it has to see everyone from there. Otherwise from above.
+//   film    the camera comes in close: it has to see everyone from there, with no pillar in the picture. Otherwise from above.
 //   others  where everybody else stands, or is heading
 //   -> { x, z, yaw, d, rt, slots: [{ x, z }], lens }, slots left to right in the picture
-export function lineUp({ n, office, yaw, near, others = [], sees = null, film = false }) {
+export function lineUp({ n, office, yaw, near, others = [], sees = null, film = false, aspect = 16 / 9 }) {
   const { L } = office.current, nav = office.nav(), found = [];
   const seats = [...(office.placed?.values() ?? [])].map((e) => e.desk?.seat).filter(Boolean);
   const shape = formation(n, film);
@@ -55,8 +48,8 @@ export function lineUp({ n, office, yaw, near, others = [], sees = null, film = 
       if (slots.some((s) => { const b = at(s, BAG.across, BAG.ahead); return nav.isBlocked(b.x, b.z, BAG.room); })) continue;
       const lens = at(q, 0, FILM.from);
       if (others.some((o) => slots.some((s) => hypot(o.x - s.x, o.z - s.z) < APART_M || (film && offLine(o, lens, s) < LINE_M)))) continue;
-      // Better with nobody, and no pillar, near the lens at the edge of the picture either: it would fill a corner of it.
-      const close = film ? [...others, ...(office.current.columns ?? [])].filter((o) => { const u = o.x - lens.x, v = o.z - lens.z, deep = -(u * d[0] + v * d[1]); return deep > -0.3 && deep < FILM.from - 0.8 && abs(u * rt[0] + v * rt[1]) < 0.4 + 0.62 * deep; }).length : 0;
+      // Better with nobody near the lens at the edge of the picture either: they would fill a corner of it.
+      const close = film ? others.filter((o) => { const u = o.x - lens.x, v = o.z - lens.z, deep = -(u * d[0] + v * d[1]); return deep > -0.3 && deep < FILM.from - 0.8 && abs(u * rt[0] + v * rt[1]) < 0.4 + 0.62 * deep; }).length : 0;
       // From above, a pillar in front of them turns see-through, but it still lies over them.
       const pillars = film ? 0 : (office.current.columns ?? []).filter((c) => slots.some((s) => {
         const u = c.x - s.x, v = c.z - s.z, deep = u * d[0] + v * d[1];
@@ -73,16 +66,11 @@ export function lineUp({ n, office, yaw, near, others = [], sees = null, film = 
     const x = s.x + rt[0] * w, z = s.z + rt[1] * w;
     return sees([x, y, z], [x + sin(yaw) * OVER_M, y + OVER_M / SQRT2, z + cos(yaw) * OVER_M]);
   })));
-  const wayIn = ({ x, z, d }) => WAY_IN.every((m) => sees([x, 0.8, z], [x + d[0] * (FILM.from + m), FILM.y + m * 0.7, z + d[1] * (FILM.from + m)]));
+  const wayIn = ({ x, z, d }) => WAY_IN.every((m) => sees([x, 0.8, z], [x + d[0] * (FILM.from + m), FILM.y + m * RISE, z + d[1] * (FILM.from + m)]));
   if (!film) return found.slice(0, TRIES * 3).find(above) ?? null;
-  let first = null, tried = 0;
-  for (const q of found) {
-    if (!close(q)) continue;
-    if (wayIn(q)) return q;
-    first ??= q;
-    if (++tried > TRIES) break;
-  }
-  return first;
+  const picture = { y: FILM.y, look: FILM.look, fov: FILM.fov, aspect }, shot = (q) => pillarsInShot(office.current.columns, q, picture);
+  const clear = (q) => close(q) && [FILM.from, FILM.to].every((k) => openView(sees, q, k, picture));
+  return bestShot([found], { shot, at: [FILM.from, FILM.to], clear, wayIn, tries: TRIES });
 }
 
 // People from left to right in the picture, so nobody crosses in front of another on the way to their place.

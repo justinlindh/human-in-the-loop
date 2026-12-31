@@ -5,7 +5,7 @@ import { mat } from './materials.js';
 // What someone takes to a course and brings back: a small travel bag, held or set down, and the
 // graduate's cap they come home in. For a workshop, a book to read at the desk.
 
-const { PI } = Math;
+const { PI, hypot, max } = Math;
 
 let bagModel = null, capModel = null, bookModel = null, stackModel = null;   // built once; every copy shares their geometry
 
@@ -91,9 +91,10 @@ function buildBag() {
   return hold;
 }
 
+const BAND = { top: 0.155, foot: 0.175, h: 0.1 };   // the cap's band: how wide it is above and below, and how high
 function buildCap() {
   const g = new THREE.Group();
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.175, 0.1, 20), mat('fabric_navy'));
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(BAND.top, BAND.foot, BAND.h, 20), mat('fabric_navy'));
   const board = new THREE.Mesh(roundedBox(0.46, 0.026, 0.46, 0.012, 2), mat('fabric_navy'));
   board.position.y = 0.06;
   board.rotation.y = PI / 4;
@@ -117,17 +118,52 @@ export function bagLowest(bag) {
   return m[13] - m[5] * BAG_DOWN - Math.max(reach(BAG_BODY), reach(BAG_BAND));
 }
 
-// The cap, sized to the head and hair (or hat) under it, already on: cap.rest is its height there.
+// How the cap sits on a head: straight, and a little crooked once it has been thrown and has come down.
+export const CAP_ON = [-0.07, 0, 0], CAP_LANDED = [-0.07, 0.25, 0.12];
+const CAP_BACK = -0.01, SUNK = 0.015;       // where it sits on the head, and how far its middle is below the top of the hair
+const WIDER = [1, 1.1, 1.2, 1.3];           // how wide its band may be made for the hair
+const TAIL = { reach: -0.32, root: -0.2 };   // hair that reaches this far back is a tail: it hangs out behind the cap from here
+
+// How far, in metres, hair at `points` (in the head's own space) comes out through the side of the cap's band,
+// for a cap `k` times as wide as it is made, its band `wide` times that, `rest` up the head.
+function hairOut(points, { k, wide, rest, turn }) {
+  const back = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...turn)).invert(), v = new THREE.Vector3();
+  let out = 0;
+  for (const p of points) {
+    v.set(p.x, p.y - rest, p.z - CAP_BACK).applyMatrix4(back);
+    if (v.y < -BAND.h / 2 || v.y > BAND.h / 2) continue;
+    out = max(out, hypot(v.x, v.z) - k * wide * (BAND.top + (BAND.foot - BAND.top) * (0.5 - v.y / BAND.h)));
+  }
+  return out;
+}
+
+// The cap, sized to the head and hair (or hat) under it, already on: cap.rest is its height there. Hair that
+// is wide at the top gets a wider band.
 export function putOnCap(char) {
-  const box = new THREE.Box3(), part = new THREE.Box3(), inv = new THREE.Matrix4(), to = new THREE.Matrix4();
+  const box = new THREE.Box3(), inv = new THREE.Matrix4(), to = new THREE.Matrix4(), points = [];
   char.root.updateMatrixWorld(true);
   inv.copy(char.head.matrixWorld).invert();
-  char.head.traverse((o) => { if (o.isMesh && o.visible) box.union(part.setFromBufferAttribute(o.geometry.attributes.position).applyMatrix4(to.multiplyMatrices(inv, o.matrixWorld))); });
-  const cap = (capModel ??= buildCap()).clone(), k = Math.min(0.46, box.max.x - box.min.x) / 0.4;
+  char.head.traverse((o) => {
+    if (!o.isMesh || !o.visible) return;
+    const { position } = o.geometry.attributes;
+    to.multiplyMatrices(inv, o.matrixWorld);
+    for (let i = 0; i < position.count; i++) points.push(new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(to));
+  });
+  box.setFromPoints(points);
+  const cap = (capModel ??= buildCap()).clone(), k = Math.min(0.46, box.max.x - box.min.x) / 0.4, low = box.max.y - SUNK;
+  let near = points.filter((p) => p.y > low - 0.12);
+  if (near.some((p) => p.z < TAIL.reach)) near = near.filter((p) => p.z > TAIL.root);
+  let best = null;
+  for (const wide of WIDER) {
+    const out = max(...[CAP_ON, CAP_LANDED].map((turn) => hairOut(near, { k, wide, rest: low, turn })));
+    const cost = max(0, out - 0.004) * 10 + (wide - 1) * 0.1;
+    if (!best || cost < best.cost) best = { wide, cost };
+  }
   cap.scale.set(k, 1, k);
-  cap.rest = box.max.y - 0.015;
-  cap.position.set(0, cap.rest, -0.01);
-  cap.rotation.x = -0.07;
+  cap.children[0].scale.set(best.wide, 1, best.wide);
+  cap.rest = low;
+  cap.position.set(0, cap.rest, CAP_BACK);
+  cap.rotation.set(...CAP_ON);
   char.head.add(cap);
   return cap;
 }

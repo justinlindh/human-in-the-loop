@@ -47,13 +47,14 @@ import { BIG_TRAININGS } from '../data/big-trainings.js';
 import { WEEK_SECONDS } from '../pacing.js';
 import { pathGap } from './guest.js';
 import { pathLength } from './layout.js';
-import { askSwoop } from './swoop.js';
+import { askSwoop, offLine } from './swoop.js';
 import { BIG_SOONER } from './swoop-rules.js';
 import { swoopsOn } from './swoops.js';
 import { CARD_GAP_S, MEDIUM, groupBeats, inOrder, mustSee, news, pickLeads, sceneBeats, sceneSize } from './training-beats.js';
-import { FILM, extrasOf, filmGroup, groupKeys, hopAhead, leftToRight, lineUp, offLine, rowWidth, seeGroup } from './training-group.js';
+import { FILM, extrasOf, filmGroup, groupKeys, hopAhead, leftToRight, lineUp, rowWidth, seeGroup } from './training-group.js';
 import { prize } from './training-prizes.js';
-import { bagLowest, openBook, putOnCap, travelBag, turnPages } from './training-props.js';
+import { CAP_LANDED, CAP_ON, bagLowest, openBook, putOnCap, travelBag, turnPages } from './training-props.js';
+import { EYE_Y, LENS, LOOK_Y, PUSH, SIDE_M, soloSpot } from './training-spot.js';
 
 const { sin, cos, hypot, atan2 } = Math;
 const WAVE_S = 1.4;                         // the goodbye itself, between setting the bag down and lifting it
@@ -63,14 +64,10 @@ const BAG_AT = { across: 0.33, ahead: 0.06, up: 0.3 };   // where it stands besi
 const FLOOR_Y = 0.016;                      // where it stands: on top of a desk's mat, if there is one
 const lifted = new Vector3();
 const inHand = new Matrix4(), undo = new Matrix4(), turned = new Quaternion(), tilt = new Euler(), scaled = new Vector3();
-const PUSH = { from: 2.85, to: 2.25 };       // metres from the camera to them, before and after the pause
 const ASIDE = 0.54;                         // they stand this far left of the middle; the card has the right
-const WAY_IN = [1.5, 5, 14];                // metres back along the camera's way in that are checked
-const LENS = 38;
 const TOSS_V = 2.75, TOSS_G = 6.4;          // the cap goes up and comes down
 const HURRY_S = 9;                          // away for less than this many seconds of real time: no wave, straight out
 const OUTSIDE_S = 0.7;                      // out of the door, before they are back
-const ASIDE_M = 0.85;                       // people keep this far from the line the camera looks along
 const WIDE = 0.62;                          // half the picture's width, per metre from the camera
 const BEHIND_M = 1.7;                       // and nobody walks in this close behind them
 const WAVE_FRONT_M = 2.2, WAVE_SIDE_M = 0.6;   // walkers wait outside this strip, toward the camera from someone waving goodbye
@@ -416,31 +413,10 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   const keeps = (p) => atDesk(p) || waiting.some((w) => about(w).includes(p.id));
   function covers(id, week) { const c = covered.get(id); return !!c?.card && c.week === week; }
 
-  // Open floor near them that the camera sees them on, with room for a colleague either side.
+  // Where they stand for the close camera.
   function pickSpot(r) {
-    const nav = office.nav(), L = office.current.L, yaw = getYaw(), d = [sin(yaw), cos(yaw)], rt = [cos(yaw), -sin(yaw)];
-    const sees = askSwoop('sight');
-    if (!sees) return null;
-    const home = r.goal ?? r.pos, side = aside();
-    const at = (x, z, fwd, right) => ({ x: x + d[0] * fwd + rt[0] * right, z: z + d[1] * fwd + rt[1] * right });
-    // Where everyone else stands, or is heading: nobody ends up between the camera and them.
-    const others = [...recs.values()].filter((o) => o !== r && !o.hidden).map((o) => (o.path.length ? o.temp?.goal ?? o.goal : null) ?? o.pos);
-    const free = [];
-    for (let x = -L.W / 2 + 0.8; x < L.W / 2 - 0.8; x += 0.4) for (let z = -L.D / 2 + 0.8; z < L.D / 2 - 0.8; z += 0.4) {
-      if (nav.isBlocked(x, z, 0.4)) continue;
-      const mates = [at(x, z, -0.8, -0.92), at(x, z, -0.74, 0.7)];
-      if (mates.some((m) => nav.isBlocked(m.x, m.z, 0.28))) continue;
-      const lens = at(x, z, PUSH.from + 0.3, side);
-      if (others.some((o) => offLine(o, lens, { x, z }) < ASIDE_M || mates.some((m) => hypot(o.x - m.x, o.z - m.z) < 0.45))) continue;
-      free.push({ x, z, mates, cost: 0.7 * hypot(x - home.x, z - home.z) + hypot(x - r.pos.x, z - r.pos.z) });
-    }
-    const clear = (q) => [PUSH.from, PUSH.to].map((k) => at(q.x, q.z, k, side))
-      .every((c) => sees([q.x, 0.75, q.z], [c.x, 0.85, c.z], 0.3) && sees([q.mates[0].x, 0.8, q.mates[0].z], [c.x, 0.85, c.z]));
-    // And best nothing crosses the picture while the camera is on its way down from the overhead view.
-    const wayIn = (q) => { const c = at(q.x, q.z, PUSH.from, side); return WAY_IN.every((m) => sees([q.x, 0.75, q.z], [c.x + d[0] * m, 0.85 + m * 0.7, c.z + d[1] * m])); };
-    const near = free.sort((a, b) => a.cost - b.cost).slice(0, 80).filter(clear);
-    const spot = near.find(wayIn) ?? near[0];
-    return spot ? { ...spot, yaw, d, rt } : null;
+    const sees = askSwoop('sight'), others = [...recs.values()].filter((o) => o !== r && !o.hidden).map(heading);
+    return sees && soloSpot({ office, yaw: getYaw(), pos: r.pos, home: r.goal ?? r.pos, others, sees, side: aside(), aspect: aspect() });
   }
   // Whether a point of floor is in the picture: from the camera to a little behind the three of them.
   function inShot(p, { lens, cast, spot: { d, rt } }) {
@@ -521,7 +497,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     if (run?.size !== 'full' || !run.lens || r === run.r || run.mates.includes(r)) return false;
     if (inShot(to, run) && !inShot(r.pos, run)) return true;
     const now = offLine(r.pos, run.lens, run.spot), then = offLine(to, run.lens, run.spot);
-    return now > ASIDE_M * 0.7 && then < ASIDE_M && then < now;
+    return now > SIDE_M * 0.7 && then < SIDE_M && then < now;
   }
   // Whether someone holds their tongue: a small card is up beside them, and a bubble would cover it.
   const hushes = (r) => run?.size === 'medium' && hypot(r.pos.x - run.r.pos.x, r.pos.z - run.r.pos.z) < HUSH_M;
@@ -590,7 +566,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     for (const c of late ? cast.filter((x) => taken(x.r)) : []) cast.splice(cast.indexOf(c), 1);
     if (!cast.length) return false;
     const here = cast.map((c) => c.r), sees = askSwoop('sight'), n = cast.length, ask = { n, office, yaw: getYaw(), near: inside(), others: elsewhere(here), sees };
-    const film = size === 'full' ? lineUp({ ...ask, film: true }) : null, spot = film ?? lineUp(ask);
+    const film = size === 'full' ? lineUp({ ...ask, film: true, aspect: aspect() }) : null, spot = film ?? lineUp(ask);
     asked = { camera: camera(w, { plan: true }), size, spot: !!film };
     const s = { ...w, r: here[0], cast, mates: here.slice(1), since: w.t, t: 0, waited: 0, phase: 'gather', size: film ? 'full' : 'medium', spot: spot ?? { ...inside(), yaw: getYaw() }, extras: extrasOf(w.people) };
     if (film) Object.assign(s, { lens: film.lens, beats: groupBeats(w.people.length, s.extras.length) });
@@ -626,10 +602,10 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
 
   function film(s) {
     const { x, z, d, rt } = s.spot, b = s.beats, side = aside(), low = side ? 0 : 0.42;
-    const at = (k, y) => [x + d[0] * k + rt[0] * side, y - low, z + d[1] * k + rt[1] * side], look = [x + rt[0] * side, 0.72 - low, z + rt[1] * side];
+    const at = (k, y) => [x + d[0] * k + rt[0] * side, y - low, z + d[1] * k + rt[1] * side], look = [x + rt[0] * side, LOOK_Y - low, z + rt[1] * side];
     return camera(s, { keys: [
       { t: 0, overhead: true },
-      { t: Math.min(1.1, b.hush), pos: at(PUSH.from, 0.98), look, fov: LENS },
+      { t: Math.min(1.1, b.hush), pos: at(PUSH.from, EYE_Y), look, fov: LENS },
       { t: Math.max(1.12, b.hush + 0.02), pos: at(PUSH.from - 0.03, 0.97), look, fov: LENS },
       { t: b.stats[0], pos: at(PUSH.to, 0.88), look, fov: LENS },
       { t: b.close, pos: at(PUSH.to - 0.08, 0.86), look, fov: LENS },
@@ -725,7 +701,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     p.toss += dt;
     const { cap } = p, y = TOSS_V * p.toss - (TOSS_G * p.toss * p.toss) / 2, down = p.toss > 0.1 && y <= 0;
     cap.position.y = cap.rest + Math.max(0, y);
-    cap.rotation.set(-0.07, down ? 0.25 : p.toss * 7.3, down ? 0.12 : 0);
+    cap.rotation.set(...(down ? CAP_LANDED : [CAP_ON[0], p.toss * 7.3, 0]));
     if (down) p.toss = null;
   }
   // The bags in this scene: of everybody who is just back.
