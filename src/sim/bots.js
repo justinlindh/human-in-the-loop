@@ -108,9 +108,13 @@ function startNew(s, size, model, right = 0) {
 let squadsWork = false;
 const mine = (s, people) => (squadsWork ? people.filter((p) => !squadOf(s, p.id)) : people);
 
-// Starts an update. With squads that place their own members, the bot still picks its crew.
+// True while allHumans plays the balanced turn: that sets the dials, but allHumans puts them back to 0 when the turn ends.
+let humansOnly = false;
+const agentsBuild = (s) => !humansOnly && s.automation.engineering.level > 0;
+
+// Starts an update. With squads that place their own members, the bot still picks its crew, unless agents build it.
 function startUpdate(s, productId) {
-  const ids = squadsWork ? suggestedCrew(s, s.products.find((p) => p.id === productId)) : [];
+  const ids = squadsWork && !agentsBuild(s) ? suggestedCrew(s, s.products.find((p) => p.id === productId)) : [];
   const res = dispatch(s, { type: 'startProject', kind: 'update', productId });
   if (res.ok) for (const staffId of ids) dispatch(s, { type: 'assign', staffId, assignment: { type: 'project', targetId: res.projectId } });
 }
@@ -341,12 +345,11 @@ function careTeam(s) {
 const crewOf = (s, j) => s.staff.filter((p) => p.assignment.type === 'project' && p.assignment.targetId === j.id);
 // Engineering automation works on new products, updates, and migrations even with nobody assigned.
 const AUTOMATED_KINDS = new Set(['new', 'update', 'migration']);
-let humansOnly = false;
 // Whether the bots update products by their own rule this turn, or handleUpdates does it for them.
 let ownUpdates = true;
 // Projects whose crew the bot leaves as it is.
 const openProjects = (s) => s.projects.filter((j) => !isPicked(s, j.id));
-const stalled = (s, j) => !crewOf(s, j).length && !(!humansOnly && s.automation.engineering.level > 0 && AUTOMATED_KINDS.has(j.kind));
+const stalled = (s, j) => !crewOf(s, j).length && !(agentsBuild(s) && AUTOMATED_KINDS.has(j.kind));
 
 // Starts updates only when no stalled project is already waiting, and cancels optional projects that have
 // sat stalled (nobody on them and no automation) for botCancelUnstaffedWeeks. Under B.pace the office suggests the
@@ -363,7 +366,7 @@ function maintainProducts(s) {
   // A squad's member with a usual job only waits to be placed.
   const placed = (p) => squadsWork && squadOf(s, p.id) && defaultAssignment(p).type !== 'idle';
   const free = () => builders(s).some((p) => p.assignment.type === 'idle' && !placed(p));
-  const automated = !humansOnly && s.automation.engineering.level > 0;
+  const automated = agentsBuild(s);
   for (const p of liveProducts(s)) {
     const busy = s.projects.some((j) => j.productId === p.id);
     if (p.migrationDueWeek !== null && !busy) dispatch(s, { type: 'startProject', kind: 'migration', productId: p.id });
