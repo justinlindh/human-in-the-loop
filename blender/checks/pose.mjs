@@ -129,9 +129,9 @@ const OPTS = {
   warm: Number(opt('warm', 1)), side: Number(opt('side', 1)) < 0 ? -1 : 1, yawToCamera: Number(opt('yaw-to-camera', 0)), view: Number(opt('view', 0)), fps: 30, rig: opt('rig', 'on') !== 'off',
 };
 const EVERY = Number(opt('every', 6));
-// --matrix on the engine spreads its cells over --jobs processes (default a quarter of the cores), each
+// --matrix on the engine spreads its cells over --jobs processes (default half the cores, 8 at most), each
 // playing every n-th cell (--slice k/n, internal) and handing its cells back over IPC.
-const JOBS = Number(opt('jobs', Math.max(1, availableParallelism() >> 2)));
+const JOBS = Number(opt('jobs', Math.max(1, Math.min(8, availableParallelism() >> 1))));
 const SLICE = opt('slice') ? opt('slice').split('/').map(Number) : null;
 if (!(Number.isInteger(JOBS) && JOBS >= 1)) { console.error(`pose: --jobs wants a whole number of at least 1 (got ${opt('jobs')})`); process.exit(2); }
 

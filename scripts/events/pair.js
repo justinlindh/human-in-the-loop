@@ -145,7 +145,7 @@ if (!isMainThread) {
   if (argv.includes('--screen')) await screenThenRun(argv, opt);
   const seeds = Number(opt('seeds', 300));
   const fields = opt('fields', '');
-  const jobs = Number(opt('jobs', Math.max(1, Math.floor(availableParallelism() / 8))));
+  const jobs = Number(opt('jobs', Math.max(1, Math.min(4, availableParallelism() >> 2))));
   const timeoutMs = Number(opt('timeout', 3600)) * 1000;
   const bootRoot = resolve(HERE, '..', '..');
   // Everything that can be refused is checked before the temporary directory or the base worktree

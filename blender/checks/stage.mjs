@@ -1061,8 +1061,8 @@ if (before) { console.log(`stage: inputs unchanged since ${before}, skipped`); p
 const TRACK_LOADS = !!hash && !BROWSER;
 const loadedByHosts = new Set();
 const LOAD_LOG_HOOK = new URL('../../scripts/studio/load-log.mjs', import.meta.url).href;
-// Browsers default to 6; engine processes to a quarter of the cores.
-const JOBS = Math.max(1, Number(args.find((a) => a.startsWith('--jobs='))?.slice(7)) || (BROWSER ? 6 : availableParallelism() >> 2));
+// Browsers default to 6; engine processes to half the cores this run may use, eight at most.
+const JOBS = Math.max(1, Number(args.find((a) => a.startsWith('--jobs='))?.slice(7)) || (BROWSER ? 6 : Math.min(8, availableParallelism() >> 1)));
 const H = BROWSER ? await startHarness({ browsers: JOBS }) : null;
 const wanted = Object.entries(SPECS).filter(([k]) => !ONLY || ONLY.some((o) => picks(o, k, SPECS[k])));
 const byMoment = new Map();
