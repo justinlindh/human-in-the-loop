@@ -243,6 +243,10 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     const sized = new ResizeObserver(fold);
     for (const el of [root, question.el, builds.el]) sized.observe(el);
   }
+  // An open panel moves the column without resizing anything: a class on the layer, then the column's own top.
+  const moved = new MutationObserver(fold);
+  moved.observe(layer, { attributes: true, attributeFilter: ['class'] });
+  moved.observe(builds.el, { attributes: true, attributeFilter: ['style'] });
   let lastS = null;
 
   // A Yak question is answered in the chat, which opens for it and closes once nothing waits.

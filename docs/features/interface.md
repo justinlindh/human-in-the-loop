@@ -65,7 +65,7 @@ The screens are described first, one heading per screen or part.
 - A card takes only a press that began on it: a finger or a button already down when a card opens under it answers nothing and lights nothing.
 - A question that follows an incident (`incident_postmortem`, and the ones about unchecked agents) says first what happened ("back up" and how long it took only where something went down, "No outage for" it where nothing did, "was shut down" for a product shut down while broken, and "incident is over" for one that is down or that an old save kept without saying), and what it cost in cash, brand and customers. A question that waited keeps its own incident's figures, even if that product has had another since (in both interfaces).
 - What a choice does to people is said as what they think of it: the team, or the person asking, likes it, loves it, doesn't like it or hates it. No choice names Meaning in its own words; the table of figures does, once Meaning is on show.
-- A choice that leaves something to chance reads "may fall" or "hard to say". Where its hint already gives the odds and names what is at stake, those labels are left out; a risk the hint does not name keeps its own.
+- A choice that leaves something to chance reads "may fall" or "hard to say". Where its hint already gives the odds and names what is at stake, those labels are left out; a risk the hint does not name keeps its own. The wide card for a big question keeps them all, since its rows would otherwise read as if nothing were at risk.
 
 ## Small questions
 
