@@ -964,6 +964,90 @@ describe('emergencies spaced out, and what follows a card', () => {
     }
   });
 
+  describe('a question given its turn', () => {
+    const turns = (a) => !!a.turn;
+    const make = (over = {}) => createAttention({ gap: 60, gapFast: 100, emergencyGap: 150, emergencyGapShare: 0.5, watchWindow: 1e9, askTurn: turns, ...over });
+    const q = (id) => ({ id, priority: 'normal', turn: true });
+    // Opens 'a', then answers each ask as it opens: every ask's id with the seconds it took.
+    const row = (att, waiting, speed) => {
+      expect(until(att, [sos('a')], { speed })).toEqual([1, 'a']);
+      card(att);
+      let asks = waiting;
+      const got = [];
+      while (asks.length) {
+        const [secs, id] = until(att, asks, { speed });
+        got.push([secs, id]);
+        asks = asks.filter((a) => a.id !== id);
+        card(att);
+      }
+      return got;
+    };
+    const waiting = [sos('b'), sos('c'), q('q')];
+
+    it('opens it ahead of waiting emergencies once the normal gap is over', () => {
+      expect(row(make(), waiting, 1)).toEqual([[60, 'q'], [45, 'b'], [75, 'c']]);
+      expect(row(make(), waiting, 2)).toEqual([[100, 'q'], [50, 'b'], [150, 'c']]);
+    });
+
+    it('leaves it behind them without askTurn, or while that is false', () => {
+      for (const askTurn of [undefined, () => false]) {
+        expect(row(make({ askTurn }), waiting, 1)).toEqual([[75, 'b'], [75, 'c'], [60, 'q']]);
+        expect(row(make({ askTurn }), waiting, 2)).toEqual([[150, 'b'], [150, 'c'], [100, 'q']]);
+      }
+    });
+
+    it('lets an emergency lead again until the gap after it is over', () => {
+      expect(row(make(), [sos('b'), sos('c'), q('q'), q('r')], 1).map(([, id]) => id)).toEqual(['q', 'b', 'r', 'c']);
+    });
+
+    it('opens it ahead of a newer question with a higher place, with no emergency waiting', () => {
+      const att = make({ rank: (a) => (a.turn ? 1 : 0.5) });
+      expect(until(att, [sos('a')])).toEqual([1, 'a']);
+      card(att);
+      const n = { id: 'n', priority: 'normal' };
+      expect(until(att, [q('q'), n])).toEqual([60, 'q']);
+      card(att);
+      expect(until(att, [n])).toEqual([60, 'n']);
+    });
+
+    it('opens it ahead of one that may open early above 1x', () => {
+      const att = make({ needsAnswer: (a) => !!a.early, opensEarly: (a) => !!a.early });
+      expect(until(att, [sos('a')], { speed: 2 })).toEqual([1, 'a']);
+      card(att);
+      expect(until(att, [q('q'), { id: 'm', priority: 'normal', early: true }], { speed: 2 })).toEqual([100, 'q']);
+    });
+
+    it('waits for the normal gap without the time owed to questions that opened early', () => {
+      const att = make({ needsAnswer: (a) => !!a.early, opensEarly: (a) => !!a.early });
+      const early = (id) => ({ id, priority: 'normal', early: true });
+      // Two open early at 2x, 40 s each inside the gap, then another emergency.
+      for (const x of [sos('a'), early('m'), early('n'), sos('e')]) {
+        expect(until(att, [x], { speed: 2 })[1]).toBe(x.id);
+        card(att);
+      }
+      expect(until(att, [sos('b'), sos('c'), q('q')], { speed: 2 })).toEqual([100, 'q']);
+      card(att);
+      // The next everyday question still owes it.
+      expect(until(att, [{ id: 'z', priority: 'normal' }], { speed: 2 })).toEqual([180, 'z']);
+    });
+
+    it('keeps it behind a follow-up, a rush and a pressing question', () => {
+      for (const [first, extra] of [[sos('f', { attackId: 'x' }), {}], [sos('f', { rush: true }), {}], [{ id: 'f', priority: 'normal', pressing: true }, {}]]) {
+        const att = make();
+        expect(until(att, [sos('a', { attackId: 'x', ...extra })])).toEqual([1, 'a']);
+        card(att);
+        expect(until(att, [q('q'), first])[1]).toBe('f');
+      }
+    });
+
+    it('does not hold an emergency back while a letter is open', () => {
+      const att = make();
+      until(att, [sos('a')]);
+      card(att);
+      expect(until(att, [sos('b'), q('q')], { askOpen: true })).toEqual([75, 'b']);
+    });
+  });
+
   it('opens the second card of one attack 5 s after the first closes, past the gap and the quiet', () => {
     const att = opened(sos('a', { attackId: 'x' }), { speed: 2 });
     expect(until(att, [sos('b', { attackId: 'x', priority: 'normal' })], { speed: 2 })).toEqual([5, 'b']);
