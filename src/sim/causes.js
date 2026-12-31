@@ -143,7 +143,8 @@ function measured(state, product, revenue = steadyRevenue, minShare = B.causes.m
   const released = Math.max(p.novelty, p.releaseFreshness ?? 0);
   const fades = fadeSteps(state, p) > 0;
   if (fades || released - p.novelty >= (pace ? B.pace.renewal.offerLost : B.causes.staleLoss)) {
-    add('age', 'It feels old', fades ? `No update for ${Math.floor(weeksOld(state, p) / 52)} years` : 'An update makes it feel newer', update,
+    const years = Math.floor(weeksOld(state, p) / 52);
+    add('age', 'It feels old', fades ? `No update for ${years < 2 ? 'a year and a half' : `${years} years`}` : 'An update makes it feel newer', update,
       better({ novelty: pace ? released : Math.min(released, p.novelty + B.updateFreshness), renewed: true }));
   }
   const { clones } = state.market.categories[p.category];

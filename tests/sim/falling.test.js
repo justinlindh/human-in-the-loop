@@ -301,14 +301,35 @@ describe('what an update brings', () => {
     expect(shipped([95], { since: 60, novelty: 6 }).p.novelty).toBe(10);
   });
 
-  it('from half a good crew up the score never falls, below that it can', () => {
-    const weak = (x) => shipped([x], { score: 9.4, reviewBase: 9.4, stats: { features: 5, polish: 5, reliability: 5, novelty: 5 } });
-    const good = weak(78), bad = weak(70);
-    expect(good.p.score).toBeGreaterThanOrEqual(9.4);
-    expect(good.p.score).toBeLessThan(9.6);
-    expect(good.p.score).toBeCloseTo(good.p.reviews.reduce((n, r) => n + r.score, 0) / good.p.reviews.length, 1);
-    expect(bad.p.score).toBeLessThan(9.4);
-    expect(bad.p.reviewBase).toBeLessThan(9.4);
+  describe('the score', () => {
+    const weak = (skills, level = 0) => {
+      const { s, p } = company({ novelty: 0, score: 9.4, reviewBase: 9.4, stats: { features: 5, polish: 5, reliability: 5, novelty: 5 } });
+      const j = start(s, p);
+      Object.assign(j.fix, { reason: 'age', stat: 'polish' });
+      s.automation.engineering.level = level;
+      puton(s, j, ...skills.map((x) => builder(s, { polish: x })));
+      j.progress = j.pointsNeeded - 0.01;
+      build(s);
+      expect(p.version).toBe(2);
+      return p;
+    };
+
+    it('never falls, whoever builds the update, and agents alone keep it too', () => {
+      for (const p of [weak([78]), weak([70]), weak([5]), weak([], 1)]) {
+        expect(p.score).toBeGreaterThanOrEqual(9.4);
+        expect(p.score).toBeLessThan(9.6);
+        expect(p.score).toBeCloseTo(p.reviews.reduce((n, r) => n + r.score, 0) / p.reviews.length, 1);
+        expect(p.reviewBase).toBe(9.4);
+      }
+    });
+
+    it('keepsScore sets how right a crew has to be for that', () => {
+      F.keepsScore = 0.5;
+      const good = weak([78]), bad = weak([70]);
+      expect(good.score).toBeGreaterThanOrEqual(9.4);
+      expect(bad.score).toBeLessThan(9.4);
+      expect(bad.reviewBase).toBeLessThan(9.4);
+    });
   });
 
   it('a 10 stays a 10 with a good crew, whatever each outlet makes of it', () => {
@@ -321,7 +342,7 @@ describe('what an update brings', () => {
     const { s, p } = shipped([95], { score: 7, reviewBase: 7.2, scoreParts: parts });
     expect([p.score, p.reviewBase, p.scoreParts]).toEqual([7, 7.2, parts]);
     s.staff = [];
-    // Built with 1.5 points of work for each point it needed, by nobody whose skill could keep the score.
+    // Built with 1.5 points of work for each point it needed, which earns more than the last version did.
     const j = start(s, p);
     for (const st of ['features', 'polish', 'reliability']) j.stats[st] = 0.5 * j.pointsNeeded;
     j.progress = j.pointsNeeded;
@@ -380,8 +401,8 @@ describe('old products', () => {
     return loss - churnRate(s, p, salesForce(s));
   };
 
-  it('lose 0.25% more a week from 2 years on, and 0.25% more every 26 weeks up to 1%', () => {
-    expect([103, 104, 129, 130, 156, 182, 290].map((w) => +extra(w).toFixed(6))).toEqual([0, 0.0025, 0.0025, 0.005, 0.0075, 0.01, 0.01]);
+  it('lose 0.4% more a week from a year and a half on, and 0.4% more every 26 weeks up to 1.6%', () => {
+    expect([77, 78, 103, 104, 130, 156, 290].map((w) => +extra(w).toFixed(6))).toEqual([0, 0.004, 0.004, 0.008, 0.012, 0.016, 0.016]);
   });
 
   it('boxes sell 10% less, and 10% more every 26 weeks up to 40%', () => {
@@ -389,7 +410,13 @@ describe('old products', () => {
     const p = boxed(s, sales(1000, 1000));
     const at = (w) => { s.flags.releasedWeek[p.id] = s.week - w; return boxDemand(s, p, 1000, 0.1); };
     const today = at(0);
-    expect([103, 104, 130, 182, 290].map((w) => +(at(w) / today).toFixed(6))).toEqual([1, 0.9, 0.8, 0.6, 0.6]);
+    expect([77, 78, 104, 156, 290].map((w) => +(at(w) / today).toFixed(6))).toEqual([1, 0.9, 0.8, 0.6, 0.6]);
+  });
+
+  it('age says how long it has been: a year and a half, then whole years', () => {
+    const { s, p } = company({ since: 60, recent: [4000, 4000, 4000, 4000, 4000] });
+    const says = (w) => { s.flags.releasedWeek[p.id] = s.week - w; return productCauses(s, p.id).find((c) => c.key === 'age').detail; };
+    expect([77, 78, 103, 104, 155, 156].map(says)).toEqual(['An update makes it feel newer', ...Array(2).fill('No update for a year and a half'), ...Array(2).fill('No update for 2 years'), 'No update for 3 years']);
   });
 
   it('it is part of age, which names the years, and the week ahead counts it', () => {
@@ -408,10 +435,10 @@ describe('old products', () => {
   it('a product with no release of its own counts from its launch or purchase', () => {
     const { s, p } = company();
     delete s.flags.releasedWeek[p.id];
-    p.launchedWeek = s.week - 104;
+    p.launchedWeek = s.week - 78;
     const loss = churnRate(s, p, salesForce(s));
-    p.launchedWeek = s.week - 103;
-    expect(loss - churnRate(s, p, salesForce(s))).toBeCloseTo(0.0025, 9);
+    p.launchedWeek = s.week - 77;
+    expect(loss - churnRate(s, p, salesForce(s))).toBeCloseTo(0.004, 9);
   });
 });
 
@@ -468,7 +495,7 @@ describe('updatePreview', () => {
 });
 
 describe('saves', () => {
-  it('an older one starts without marks, and its old products count as a year old', () => {
+  it('an older one starts without marks, and its old products get a year before they fade', () => {
     F.enabled = false;
     const { s, p } = company({ since: 280 });
     delete p.falling;
@@ -484,7 +511,7 @@ describe('saves', () => {
     x.week += 51;
     expect(churn()).toBeCloseTo(now, 12);
     x.week += 1;
-    expect(churn() - now).toBeCloseTo(0.0025, 9);
+    expect(churn() - now).toBeCloseTo(F.fade.churn, 9);
   });
 
   it('one that had the rules keeps its marks and gets no fadeFrom', () => {

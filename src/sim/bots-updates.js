@@ -10,9 +10,9 @@ import { responding } from './responders.js';
 import { defaultAssignment } from './staff.js';
 import { builds, here, shortWithout, suggestUpdateCrew } from './update-crew.js';
 
-// usual: each mark gets what the game offers for it, an update with the crew it suggests. well: only an update that
-// pays, by the two best at what it needs. badly: an update for every mark, by the two worst. never: no update at all.
-// always: one more every week.
+// usual: each mark gets what the game offers for it, an update with the crew it suggests, and waits while it suggests
+// nobody. well: only an update that pays, by the two best at what it needs. badly: an update for every mark, by the two
+// worst. never: no update at all. always: one more every week.
 export const UPDATE_STYLES = ['usual', 'well', 'badly', 'never', 'always'];
 
 // Whether the bots' own rule from before the marks decides about updates.
@@ -146,6 +146,7 @@ export function handleUpdates(s, name, style, dispatch) {
     if (!ask.stat && !ask.update && style !== 'badly') { otherFix(s, p, ask.reason, dispatch); continue; }
     if (style === 'never' || style === 'always' || answered(s, p)) continue;
     const ids = crewFor(s, p, style, newFix(s, p).stat);
+    if (style === 'usual' && !ids.length) continue;
     if (style === 'well' && fallingOn() && updatePreview(s, p.id, ids).outlook === 'little') continue;
     startUpdate(s, p, ids, dispatch);
   }
