@@ -610,6 +610,45 @@ describe('low Meaning, with care on', () => {
     expect(waited).toBeGreaterThan(30);
   }, 60000);
 
+  // A coasting senior who is free, in a company with no other work for them.
+  function stuck(level, seed) {
+    const s = company();
+    const boss = lead(s, level), a = person(s, { seniority: 'senior', mood: 'coasting', meaning: 30 });
+    const q = squad(s, [boss, a], boss);
+    s.seed = seed;
+    return { s, boss, a, q };
+  }
+
+  it('is one wait and then a try every week for somebody with no other work', () => {
+    const took = [];
+    for (let i = 0; i < 100; i++) {
+      const { s, a } = stuck(8, i);
+      let n = 0;
+      while (n < 156 && a.assignment.type === 'idle') { system(s); n++; }
+      took.push(n);
+    }
+    took.sort((x, y) => x - y);
+    expect(took[0]).toBeLessThan(5);
+    expect(took[50]).toBeLessThan(12);
+    expect(took[90]).toBeLessThan(24);
+    expect(took[99]).toBeLessThan(52);
+  }, 60000);
+
+  it('somebody with no other work counts as without work, not as waiting, until there is some', () => {
+    for (let i = 0; i < 10; i++) {
+      const { s, boss, a, q } = stuck(8, i);
+      boss.mood = 'away';
+      const events = weeks(s, 6);
+      expect(of(events, 'squadMemberWaiting')).toEqual([]);
+      expect(q.waiting).toEqual([]);
+      expect(leadInfo(s, q.id)).toMatchObject({ waiting: [], tired: [], noWork: { since: 301, staffIds: [a.id] } });
+      start(s);
+      system(s);
+      expect(leadInfo(s, q.id)).toMatchObject({ waiting: [{ staffId: a.id, weeks: 0 }], noWork: null });
+      expect(of(weeks(s, 5), 'squadMemberWaiting')).toHaveLength(1);
+    }
+  });
+
   it('goes back to work above 60 Meaning, and only if the lead gave the hard problem', () => {
     const { s, a } = low();
     system(s);

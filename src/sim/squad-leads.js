@@ -138,11 +138,16 @@ function leadWeek(ctx, sq, mem) {
   const members = membersOf(state, sq).filter((p) => reachable(state, p));
   for (const p of [...members.filter(idle), ...members.filter((x) => !idle(x))]) {
     if (!idle(p) && (p.placedBy === 'player' || !canSpare(state, p, view))) continue;
-    const places = low(p) && chance(dice(state, 'care', p), good) ? [HARD] : placesFor(state, p, view);
-    if (!places.length) { dry ||= idle(p); continue; }
+    const others = placesFor(state, p, view), none = !others.length;
+    if (none && !low(p)) { dry ||= idle(p); continue; }
     let plan = mem.plans[p.id];
     if (plan?.idle !== idle(p)) plan = newPlan(state, p, good);
-    if (!present || state.week < plan.until) { plans[p.id] = plan; continue; }
+    // Weeks without other work don't count as waiting for the player, but the lead's own wait goes on.
+    if (plan.none && !none) Object.assign(plan, { since: Math.max(plan.since, onScreen(state)), told: false });
+    plan.none = none;
+    const early = !present || state.week < plan.until;
+    const places = !early && low(p) && chance(dice(state, 'care', p), good) ? [HARD] : others;
+    if (early || !places.length) { dry ||= none && idle(p); plans[p.id] = plan; continue; }
     const job = choose(state, p, places, good);
     if (same(job, p.assignment)) continue;
     p.assignment = { ...job };
@@ -153,7 +158,7 @@ function leadWeek(ctx, sq, mem) {
   }
   mem.plans = plans;
   mem.drySince = dry ? mem.drySince ?? onScreen(state) : null;
-  sq.waiting = Object.entries(plans).filter(([, x]) => x.idle && onScreen(state) >= x.since).map(([staffId, x]) => ({ staffId, since: x.since }));
+  sq.waiting = Object.entries(plans).filter(([, x]) => x.idle && !x.none && onScreen(state) >= x.since).map(([staffId, x]) => ({ staffId, since: x.since }));
   for (const { staffId, since } of sq.waiting) {
     if (plans[staffId].told || onScreen(state) - since < L.tellWeeks) continue;
     plans[staffId].told = true;
