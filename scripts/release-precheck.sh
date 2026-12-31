@@ -119,7 +119,8 @@ CI_SKIP_SWEEP=1 source "$list"
 declare -a parts wrapped=() names=()
 eval "parts=($render_parts)"
 for p in "${parts[@]}"; do names+=("${p%%=*}"); wrapped+=("$(part "${p%%=*}" "${p#*=}")"); done
-HITL_GL=gpu run nice -n 5 bash scripts/with-render-lock.sh --gpu --timeout $limit \
+# The parts open several browsers each, so they need far more of the card than the lock's default floor.
+HITL_GL=gpu HITL_GPU_MIN_MB="${HITL_GPU_MIN_MB:-3000}" run nice -n 5 bash scripts/with-render-lock.sh --gpu --timeout $limit \
   bash scripts/lib/run-parallel.sh "${wrapped[@]}" >"$logs/render.log" 2>&1
 rc=$?
 if [ $rc = 75 ]; then

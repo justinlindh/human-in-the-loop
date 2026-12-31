@@ -642,6 +642,8 @@ uuid_check() {
 # after another: those open many browsers each, and running them all at once exhausts the GPU's
 # WebGL contexts (Chromium then blocks WebGL for the page).
 browser_t0=$(now)
+# A step with many browsers needs far more of the card than the render lock's default floor.
+export HITL_GPU_MIN_MB="${HITL_GPU_MIN_MB:-3000}"
 # CI_TIER=tests (ci-pr sets it for a change only tests read, scripts/ci-tests-only-paths) leaves out the
 # render, browser and perf checks; the main guard (CI_FULL=1) always runs them.
 #
@@ -672,7 +674,7 @@ render_gate() { # <command...>
   fi
   "$@"
 }
-pstep golden render_gate render_step golden gpu "node blender/checks/golden.mjs"
+HITL_GPU_MIN_MB=800 pstep golden render_gate render_step golden gpu "node blender/checks/golden.mjs"
 game_step lifecycle browser bash "$SELF/with-render-lock.sh" --gpu bash "$SELF/nice10.sh" npm run lifecycle -- --quality low --no-shots
 game_step soak browser bash "$SELF/with-render-lock.sh" --gpu bash "$SELF/nice10.sh" npm run soak
 step render-checks render_gate render_step render-checks gpu "bash '$SELF/lib/run-parallel.sh' $render_parts"
