@@ -1341,6 +1341,8 @@ questionPrice(state, amount) -> dollars   // amount times priceScale, rounded to
 **Prices**
 - **The scale is fixed when the card opens.** Whatever the same answer pays or brings later uses it too, so it is saved with the scheduled entry and with a follow-up question.
 - **Fixed amounts in a question the player gets are scaled,** what they pay and what they receive. Not scaled: the investor's offer, the bridge loan, the incubator, founding money, every price that grows by its own rule, small questions and the shop. The AI Summit costs the larger of today's price and `B.summitCost` times the scale, without the era's factor.
+- **An exception covers the whole question,** every answer in it, and its `priceScale` is 1. `outage_unfixable`, `bridge_loan`, `family_checkin` and `pre_cd_rom` aren't scaled either. Whether an answer can be afforded is checked against the scaled price.
+- **Product income** here is subscriptions plus box sales after the retailer's share and refunds, never below 0, as a monthly average over the last 13 weeks, or over the weeks a younger company has. `priceScale` and `cost.incomeWeeks` both use it.
 - **No text names a fixed amount in a scaled question.** Texts and hints hold placeholders, and sim fills them in before the card opens.
 - **UI shows `cost` on the choice:** the amount, and about how many weeks of income that is. It works out neither.
 - **`choiceEffects` shows the scaled amounts.** Where a choice depends on something the player can see, the hint names it, such as how old the newest product is. Odds stay in words, as for every gamble.
