@@ -55,6 +55,7 @@ it.each(Object.keys(fixtures))('round trips an existing %s save with open replie
     p.trainedWeek ??= null;
     p.training ??= null;
     p.menteeId ??= null;
+    Object.assign(p, { learned: { toward: 0, year: {} }, bigTrainedWeek: null, conferenceWeek: null });
     delete p.stamina;
     delete p.speed;
     delete p.knowledge;
@@ -63,6 +64,11 @@ it.each(Object.keys(fixtures))('round trips an existing %s save with open replie
   original.flags.sizeEaseWeek = original.week;
   original.training ??= { sinceBreakthrough: 0, lastBreakthroughWeek: null, lastIdeaWeek: null, landed: {} };
   original.comboIdeas ??= {};
+  // It has no trainings on offer yet, and nobody learns at work until the player says so.
+  expect(s.learning).toEqual({ level: 'none', changedWeek: null });
+  original.learning = { level: 'none', changedWeek: null };
+  expect(s.bigTraining).toEqual({ offers: [], until: null, used: false, current: null });
+  original.bigTraining = { offers: [], until: null, used: false, current: null };
   // Nothing in an old save says when its products last shipped, and these companies have none.
   expect(s.flags.releasedWeek).toEqual({});
   original.flags.releasedWeek ??= {};

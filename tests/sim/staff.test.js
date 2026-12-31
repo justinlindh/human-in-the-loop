@@ -5,7 +5,7 @@ import { makeCtx } from '../../src/sim/registry.js';
 import { B } from '../../src/sim/balance.js';
 import { TRAINING } from '../../src/data/training.js';
 import { ASSIGNMENT_TYPES } from '../../src/contract/events.js';
-import { game, addStaff, expectFail, advance } from './helpers.js';
+import { game, addStaff, expectFail, advance, oldTraining } from './helpers.js';
 
 const ROLES = ['engineer', 'designer', 'marketer', 'support', 'security', 'sales'];
 const upkeep = (s, n = 1) => { for (let i = 0; i < n; i++) { staffUpkeep(makeCtx(s)); s.week++; } };
@@ -165,6 +165,8 @@ describe('assign', () => {
 });
 
 describe('train', () => {
+  oldTraining();
+
   it('costs cash at once, and the xp comes when it lands', () => {
     const s = game();
     const p = s.staff[0];

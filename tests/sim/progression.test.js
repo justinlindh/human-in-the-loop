@@ -19,7 +19,7 @@ import { PATHS } from '../../src/data/paths.js';
 import { ROLES } from '../../src/data/roles.js';
 import { TRAINING } from '../../src/data/training.js';
 import { OFFICE_STAGES } from '../../src/data/office.js';
-import { game, addStaff, addProduct, expectFail, withoutGrind, withItem, placeAction, passOfficeGates } from './helpers.js';
+import { game, addStaff, addProduct, expectFail, withoutGrind, withItem, placeAction, passOfficeGates, oldTraining } from './helpers.js';
 
 const once = (s, sys) => { const c = makeCtx(s); sys(c); return c.events; };
 const walkFinite = (v, p = 's') => {
@@ -349,7 +349,9 @@ describe('meaning is never solved', () => {
   });
 });
 
-describe('training programs', () => {
+describe('the old training programs', () => {
+  oldTraining();
+
   it('someone trained off a project returns to it', () => {
     const s = game();
     s.cash = 1e6;

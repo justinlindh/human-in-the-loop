@@ -5,7 +5,7 @@ import { staffUpkeep } from '../../src/sim/staff.js';
 import { progressRecords } from '../../src/sim/progression.js';
 import { growthDigest } from '../../src/sim/chat.js';
 import { B } from '../../src/sim/balance.js';
-import { game, addStaff, addDesks } from './helpers.js';
+import { game, addStaff, addDesks, oldTraining } from './helpers.js';
 
 // One week of staff upkeep for a company where the given people are about to level up.
 function upkeep(s) {
@@ -54,13 +54,17 @@ describe('issue #549: growth events', () => {
     expect(ctx.events.find((e) => e.type === 'traitEarned')).toEqual({ type: 'traitEarned', staffId: p.id, traitId: 'natural_mentor', source: 'record' });
   });
 
-  it('a workshop emits skillTrained with the real gain, capped at 100', () => {
-    const s = game(4);
-    s.cash = 1e6;
-    const p = addStaff(s, 'engineer', 'mid');
-    p.skills.polish = 99;
-    dispatch(s, { type: 'train', staffId: p.id, program: 'workshop', focus: 'polish' });
-    expect(upkeep(s).events.find((e) => e.type === 'skillTrained')).toEqual({ type: 'skillTrained', staffId: p.id, skill: 'polish', gain: 1 });
+  describe('with the old programs', () => {
+    oldTraining();
+
+    it('a workshop emits skillTrained with the real gain, capped at 100', () => {
+      const s = game(4);
+      s.cash = 1e6;
+      const p = addStaff(s, 'engineer', 'mid');
+      p.skills.polish = 99;
+      dispatch(s, { type: 'train', staffId: p.id, program: 'workshop', focus: 'polish' });
+      expect(upkeep(s).events.find((e) => e.type === 'skillTrained')).toEqual({ type: 'skillTrained', staffId: p.id, skill: 'polish', gain: 1 });
+    });
   });
 
   it('three or more level-ups in a week post a team growth line in #wins without touching the random stream', () => {

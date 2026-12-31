@@ -6,7 +6,7 @@ import { defaultAssignment, staffUpkeep } from '../../src/sim/staff.js';
 import { vacationSystem } from '../../src/sim/strain.js';
 import { TRAINING } from '../../src/data/training.js';
 import { loadGame, saveGame } from '../../src/save/save.js';
-import { game, addStaff } from './helpers.js';
+import { game, addStaff, oldTraining } from './helpers.js';
 
 const job = (type, targetId = null) => ({ type, targetId });
 const upkeep = (s) => { staffUpkeep(makeCtx(s)); s.week++; };
@@ -48,13 +48,7 @@ describe('people come back from time off to the job they had (#2666)', () => {
     });
   }
 
-  it('after a vacation, a conference, a course and weeks off from an event too', () => {
-    const ways = {
-      vacation: (s, p) => { s.flags.vacationDue = Object.fromEntries(s.staff.map((x) => [x.id, x === p ? s.week : 1e6])); vacationSystem(makeCtx(s)); },
-      conference: (s, p) => dispatch(s, { type: 'train', staffId: p.id, program: 'conference' }),
-      course: (s, p) => dispatch(s, { type: 'train', staffId: p.id, program: 'course' }),
-      event: (s, p) => applyEffects(makeCtx(s), { awayWeeks: 2 }, p.id),
-    };
+  const backFrom = (ways) => {
     for (const [name, leave] of Object.entries(ways)) {
       const { s, p } = company();
       p.assignment = job('oversight');
@@ -65,20 +59,36 @@ describe('people come back from time off to the job they had (#2666)', () => {
       untilBack(s, p);
       expect(p.assignment, name).toEqual(job('oversight'));
     }
-  });
+  };
 
-  it('time off booked during a workshop gives back the job they had when it began', () => {
-    const { s, p } = company();
-    p.assignment = job('support');
-    dispatch(s, { type: 'train', staffId: p.id, program: 'workshop', focus: 'polish' });
-    timeOff(s, p);
-    expect(jobAfterLeave(s, p)).toBeNull();
-    p.assignment = job('oversight');
-    upkeep(s);
-    startBooked(s);
-    expect(p.mood).toBe('away');
-    untilBack(s, p);
-    expect(p.assignment).toEqual(job('oversight'));
+  it('after a vacation, a conference and weeks off from an event too', () => backFrom({
+    vacation: (s, p) => { s.flags.vacationDue = Object.fromEntries(s.staff.map((x) => [x.id, x === p ? s.week : 1e6])); vacationSystem(makeCtx(s)); },
+    // Only somebody low on Meaning can go.
+    conference: (s, p) => { p.meaning = 30; dispatch(s, { type: 'conference', staffId: p.id }); },
+    event: (s, p) => applyEffects(makeCtx(s), { awayWeeks: 2 }, p.id),
+  }));
+
+  describe('with the old programs', () => {
+    oldTraining();
+
+    it('after a conference and a course', () => backFrom({
+      conference: (s, p) => dispatch(s, { type: 'train', staffId: p.id, program: 'conference' }),
+      course: (s, p) => dispatch(s, { type: 'train', staffId: p.id, program: 'course' }),
+    }));
+
+    it('time off booked during a workshop gives back the job they had when it began', () => {
+      const { s, p } = company();
+      p.assignment = job('support');
+      dispatch(s, { type: 'train', staffId: p.id, program: 'workshop', focus: 'polish' });
+      timeOff(s, p);
+      expect(jobAfterLeave(s, p)).toBeNull();
+      p.assignment = job('oversight');
+      upkeep(s);
+      startBooked(s);
+      expect(p.mood).toBe('away');
+      untilBack(s, p);
+      expect(p.assignment).toEqual(job('oversight'));
+    });
   });
 
   it('the Sabbatical Program still brings them back to their usual job', () => {

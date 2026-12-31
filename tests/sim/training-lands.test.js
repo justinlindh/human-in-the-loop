@@ -12,8 +12,9 @@ import { CATEGORIES } from '../../src/data/categories.js';
 import { comboFit } from '../../src/data/combos.js';
 import { ROLES } from '../../src/data/roles.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
-import { game, addStaff } from './helpers.js';
+import { game, addStaff, oldTraining } from './helpers.js';
 
+oldTraining();
 const T = B.training;
 let keep;
 beforeEach(() => { keep = structuredClone(T); T.breakthrough = 0; T.breakthroughSure = Infinity; T.idea = { conference: 0, course: 0 }; });
