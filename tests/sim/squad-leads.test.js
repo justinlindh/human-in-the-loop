@@ -118,17 +118,17 @@ describe('how good a lead is', () => {
     expect(all.map((x) => x.word)).toEqual(['weak', 'weak', 'weak', 'weak', 'okay', 'okay', 'okay', 'good', 'good', 'good']);
   });
 
-  it('costs them 5% of their own work for each other member, away or not', () => {
+  it('costs them 2.5% of their own work for each other member, away or not', () => {
     const s = company();
     const boss = lead(s), others = [person(s), person(s), person(s), person(s, { mood: 'away', assignment: job('sabbatical'), sabbaticalWeeksLeft: 9 })];
     const alone = outputMult(s, boss), mate = outputMult(s, others[0]);
     const q = squad(s, [boss, ...others]);
-    expect(leadPreview(s, q.id, boss.id).ownWork).toBeCloseTo(0.8);
+    expect(leadPreview(s, q.id, boss.id).ownWork).toBeCloseTo(0.9);
     expect(outputMult(s, boss)).toBe(alone);
     dispatch(s, { type: 'setSquadLead', squadId: q.id, staffId: boss.id });
-    expect(outputMult(s, boss)).toBeCloseTo(alone * 0.8, 10);
+    expect(outputMult(s, boss)).toBeCloseTo(alone * 0.9, 10);
     expect(outputMult(s, others[0])).toBe(mate);
-    expect(leadInfo(s, q.id)).toMatchObject({ staffId: boss.id, good: 1, word: 'good', ownWork: 0.8 });
+    expect(leadInfo(s, q.id)).toMatchObject({ staffId: boss.id, good: 1, word: 'good', ownWork: 0.9 });
   });
 
   it('shows before the choice what gets worse, and changes nothing', () => {
@@ -164,26 +164,36 @@ describe('what the lead hands out', () => {
     expect(JSON.stringify(s.rng)).toBe(rng);
   });
 
-  it('in this order: a project nobody is on, cover that is short, a new product short of people, the usual job', () => {
+  it('in this order for an engineer: a project nobody is on, maintenance, a new product short of people, support, the usual job', () => {
     const s = company({ products: true });
     const boss = lead(s), a = person(s), helper = person(s);
     squad(s, [boss, a], boss);
-    expect(rightJob(s, a)).toEqual(job('support'));
-    person(s, { assignment: job('support'), level: 20 }, 'support');
+    expect(shortOf(supportLoad(s).have, supportLoad(s).need)).toBeGreaterThan(0.05);
     expect(rightJob(s, a)).toEqual(job('maintenance'));
     for (let i = 0; i < 3; i++) person(s, { assignment: job('maintenance'), level: 20 });
     expect(shortOf(planWork(s).maintenance, maintenanceNeed(s))).toBe(0);
+    expect(rightJob(s, a)).toEqual(job('support'));
     const big = fresh(s, 'large');
     on(big, helper);
     expect(rightJob(s, a)).toEqual(job('project', big.id));
     s.products[0].customers = 60000;
     for (const p of s.staff) if (p.assignment.type === 'maintenance') p.assignment = job('sales');
     expect(shortOf(planWork(s).maintenance, maintenanceNeed(s))).toBeGreaterThan(0.05);
-    expect(rightJob(s, a)).toEqual(job('support'));
-    for (let i = 0; i < 40; i++) s.staff.push({ ...s.staff.find((p) => p.role === 'support'), id: `helper${i}` });
     expect(rightJob(s, a)).toEqual(job('maintenance'));
     const alone = start(s);
     expect(rightJob(s, a)).toEqual(job('project', alone.id));
+  });
+
+  it('designers and founders put new products before support too, and nobody else changes', () => {
+    const s = company({ products: true });
+    s.products[0].customers = 60000;
+    for (let i = 0; i < 9; i++) person(s, { assignment: job('maintenance'), level: 20 });
+    const boss = lead(s), drawer = person(s, {}, 'designer'), founder = person(s, { founder: true }, 'support'), helper = person(s, {}, 'support');
+    squad(s, [boss, drawer, founder, helper], boss);
+    const j = fresh(s, 'large');
+    on(j, person(s));
+    expect(shortOf(supportLoad(s).have, supportLoad(s).need)).toBeGreaterThan(0.05);
+    expect([drawer, founder, helper].map((p) => rightJob(s, p))).toEqual([job('project', j.id), job('project', j.id), job('support')]);
   });
 
   it('new products are filled up to their size, everything else to two, and an update or a craft project to one', () => {
@@ -307,11 +317,26 @@ describe('what the lead hands out', () => {
     const j = fresh(s, 'small');
     on(j, helper);
     expect(rightJob(s, a)).toEqual(job('project', j.id));
-    s.products[0].customers = 60000;
-    expect(rightJob(s, a)).toEqual(job('support'));
-    s.products[0].customers = 10;
     on(j, helper, boss);
     expect(rightJob(s, a)).toEqual(job('security'));
+    s.products[0].customers = 60000;
+    for (let i = 0; i < 9; i++) person(s, { assignment: job('maintenance'), level: 20 });
+    expect(rightJob(s, a)).toEqual(job('support'));
+  });
+
+  it('takes a builder off support for a project even while it is short, unless it is their usual job', () => {
+    const s = guarded();
+    s.products[0].customers = 60000;
+    for (let i = 0; i < 9; i++) person(s, { assignment: job('maintenance'), level: 20 });
+    const boss = lead(s), a = person(s, { assignment: job('support') }), usual = person(s, { assignment: job('support'), founder: true }, 'support');
+    squad(s, [boss, a, usual], boss);
+    weeks(s, 3);
+    expect(jobs(a, usual)).toEqual(['support', 'support']);
+    const j = start(s);
+    weeks(s, 3);
+    expect(shortOf(supportLoad(s).have, supportLoad(s).need)).toBeGreaterThan(0.05);
+    expect(a.assignment).toEqual(job('project', j.id));
+    expect(usual.assignment).toEqual(job('support'));
   });
 
   it('takes somebody off security for a project even while it is short, unless it is their usual job', () => {
@@ -370,12 +395,15 @@ describe('waiting', () => {
     return { most: Math.max(...out), least: Math.min(...out), mean: out.reduce((x, y) => x + y, 0) / n };
   };
 
-  it('takes up to 8 weeks x (1 - how good), drawn each time', () => {
-    const rio = waits(8), ryan = waits(12);
-    expect(rio).toMatchObject({ least: 0, most: 6 });
-    expect(rio.mean).toBeGreaterThan(2.7);
-    expect(rio.mean).toBeLessThan(3.5);
-    expect(ryan).toMatchObject({ least: 0, most: 4 });
+  it('takes up to 14 weeks x (1 - how good) squared, drawn each time', () => {
+    const novice = waits(5), rio = waits(8), ryan = waits(12);
+    expect(novice).toMatchObject({ least: 0, most: 14 });
+    expect(novice.mean).toBeGreaterThan(6.2);
+    expect(novice.mean).toBeLessThan(7.8);
+    expect(rio).toMatchObject({ least: 0, most: 8 });
+    expect(rio.mean).toBeGreaterThan(3.6);
+    expect(rio.mean).toBeLessThan(4.7);
+    expect(ryan).toMatchObject({ least: 0, most: 3 });
     expect(waits(18, 40).most).toBe(0);
   }, 60000);
 
@@ -482,6 +510,169 @@ describe('waiting', () => {
     weeks(s, 9);
     expect(jobs(a, b)).toEqual(['maintenance', 'maintenance']);
     expect(q.waiting).toEqual([]);
+  });
+});
+
+describe('low Meaning, with care on', () => {
+  beforeEach(() => { L.care.enabled = true; });
+  const hard = job('hardProblem');
+  // Somebody who coasts on maintenance that somebody else covers, in a squad with nothing else to do.
+  function low(level = 18, over = {}) {
+    const s = guarded();
+    s.products[0].customers = 10;
+    const boss = lead(s, level), a = person(s, { seniority: 'senior', mood: 'coasting', meaning: 30, assignment: job('maintenance'), ...over });
+    return { s, boss, a, q: squad(s, [boss, a], boss) };
+  }
+
+  it('is off until the owner says yes, and then changes nothing', () => {
+    expect(keep.care).toEqual({ enabled: false, until: 60 });
+    L.care.enabled = false;
+    const { s, a } = low();
+    weeks(s, 6);
+    expect(a.assignment.type).not.toBe('hardProblem');
+    Object.assign(a, { assignment: { ...hard }, placedBy: 'lead', mood: 'ok', meaning: 90 });
+    weeks(s, 6);
+    expect(a.assignment).toEqual(hard);
+  });
+
+  it('the best lead gives somebody who coasts a hard problem, whatever job they have, and says so like any move', () => {
+    for (const type of ['idle', 'maintenance', 'security', 'sales']) {
+      const { s, a, q } = low(18, { assignment: job(type) });
+      const events = system(s);
+      expect(a.assignment, type).toEqual(hard);
+      expect(a.placedBy).toBe('lead');
+      expect(of(events, 'leadGaveWork')).toEqual([{ type: 'leadGaveWork', squadId: q.id, staffId: a.id, assignment: hard }]);
+      expect(q.moves.at(-1)).toEqual({ week: 300, staffId: a.id, assignment: hard });
+    }
+  });
+
+  it('works for people who do not build too', () => {
+    const s = guarded();
+    const boss = lead(s), a = person(s, { seniority: 'senior', mood: 'coasting', meaning: 30, assignment: job('support') }, 'support');
+    squad(s, [boss, a], boss);
+    system(s);
+    expect(a.assignment).toEqual(hard);
+  });
+
+  it('is also for somebody the lead has no other work for', () => {
+    const s = company();
+    const boss = lead(s), a = person(s, { seniority: 'senior', mood: 'coasting', meaning: 30 });
+    squad(s, [boss, a], boss);
+    expect(rightJob(s, a)).toBeNull();
+    system(s);
+    expect(a.assignment).toEqual(hard);
+  });
+
+  it('is for seniors only, as for the player, and everybody else gets the usual work', () => {
+    for (const seniority of ['junior', 'mid']) {
+      const kept = low(18, { seniority });
+      weeks(kept.s, 6);
+      expect(kept.a.assignment, seniority).toEqual(job('maintenance'));
+      expectFail(expect, dispatch, kept.s, { type: 'assign', staffId: kept.a.id, assignment: hard }, 'Hard problems need a senior');
+      const free = low(18, { seniority, assignment: job('idle') });
+      const usual = rightJob(free.s, free.a);
+      system(free.s);
+      expect(free.a.assignment, seniority).toEqual(usual);
+    }
+  });
+
+  it('leaves alone who is on a project, was placed by the player, or is well', () => {
+    const { s, a } = low();
+    const j = start(s);
+    on(j, a);
+    weeks(s, 4);
+    expect(a.assignment).toEqual(job('project', j.id));
+    for (const over of [{ placedBy: 'player' }, { mood: 'ok', meaning: 36 }]) {
+      const x = low();
+      Object.assign(x.a, over);
+      weeks(x.s, 4);
+      expect(x.a.assignment.type).toBe('maintenance');
+    }
+  });
+
+  it('comes after the wait, with a chance of how good the lead is, and otherwise they try again', () => {
+    L.waitWeeks = 0;
+    let first = 0, later = 0;
+    for (let i = 0; i < 300; i++) {
+      const { s, a } = low(12);
+      s.seed = i;
+      system(s);
+      if (a.assignment.type === 'hardProblem') { first++; continue; }
+      weeks(s, 12);
+      if (a.assignment.type === 'hardProblem') later++;
+    }
+    expect(first / 300).toBeGreaterThan(0.45);
+    expect(first / 300).toBeLessThan(0.63);
+    expect(later / (300 - first)).toBeGreaterThan(0.95);
+    Object.assign(L, { waitWeeks: 14 });
+    let waited = 0;
+    for (let i = 0; i < 40; i++) { const { s, a } = low(8); s.seed = i; system(s); if (a.assignment.type !== 'hardProblem') waited++; }
+    expect(waited).toBeGreaterThan(30);
+  }, 60000);
+
+  // A coasting senior who is free, in a company with no other work for them.
+  function stuck(level, seed) {
+    const s = company();
+    const boss = lead(s, level), a = person(s, { seniority: 'senior', mood: 'coasting', meaning: 30 });
+    const q = squad(s, [boss, a], boss);
+    s.seed = seed;
+    return { s, boss, a, q };
+  }
+
+  it('is one wait and then a try every week for somebody with no other work', () => {
+    const took = [];
+    for (let i = 0; i < 100; i++) {
+      const { s, a } = stuck(8, i);
+      let n = 0;
+      while (n < 156 && a.assignment.type === 'idle') { system(s); n++; }
+      took.push(n);
+    }
+    took.sort((x, y) => x - y);
+    expect(took[0]).toBeLessThan(5);
+    expect(took[50]).toBeLessThan(12);
+    expect(took[90]).toBeLessThan(24);
+    expect(took[99]).toBeLessThan(52);
+  }, 60000);
+
+  it('somebody with no other work counts as without work, not as waiting, until there is some', () => {
+    for (let i = 0; i < 10; i++) {
+      const { s, boss, a, q } = stuck(8, i);
+      boss.mood = 'away';
+      const events = weeks(s, 6);
+      expect(of(events, 'squadMemberWaiting')).toEqual([]);
+      expect(q.waiting).toEqual([]);
+      expect(leadInfo(s, q.id)).toMatchObject({ waiting: [], tired: [], noWork: { since: 301, staffIds: [a.id] } });
+      start(s);
+      system(s);
+      expect(leadInfo(s, q.id)).toMatchObject({ waiting: [{ staffId: a.id, weeks: 0 }], noWork: null });
+      expect(of(weeks(s, 5), 'squadMemberWaiting')).toHaveLength(1);
+    }
+  });
+
+  it('goes back to work above 60 Meaning, and only if the lead gave the hard problem', () => {
+    const { s, a } = low();
+    system(s);
+    Object.assign(a, { mood: 'ok', meaning: 60 });
+    weeks(s, 3);
+    expect(a.assignment).toEqual(hard);
+    a.meaning = 61;
+    weeks(s, 2);
+    expect(a.assignment.type).not.toBe('hardProblem');
+    for (const placedBy of [null, 'player']) {
+      Object.assign(a, { assignment: { ...hard }, placedBy, meaning: 90 });
+      weeks(s, 3);
+      expect(a.assignment).toEqual(hard);
+    }
+  });
+
+  it('nobody has to have a job to go back to, and that is not a squad without work', () => {
+    const s = company();
+    const boss = lead(s), a = person(s, { assignment: { ...hard }, placedBy: 'lead', meaning: 90, seniority: 'senior' });
+    const q = squad(s, [boss, a], boss);
+    a.placedBy = 'lead';
+    weeks(s, 6);
+    expect(a.assignment).toEqual(hard);
+    expect(s.flags.squadLeads[q.id].drySince).toBeNull();
   });
 });
 
