@@ -34,7 +34,7 @@ The screens are described first, one heading per screen or part.
 
 ## Work in progress
 
-- Every project in the works has a row under the speed keys with its name, a bead meter and roughly how many weeks are left, the reason when nobody is moving it, and a glow near the end. Internal tools and migrations are marked "Internal tool" and "Migration". When there is not room for all, new products and updates come first, and "+N" or "and N more" counts the rest. A launch says "Shipped!"; other work says what it gave ("Done: products wear out 20% slower when maintenance is short"), and pressing that opens Internal tools or the product. Pressing a running one opens it; pointing at it rings its people in the office. With a panel open on a desktop the rows move beside it, below the top bar. A phone shows one slim line. On a phone on its side, news still being held takes that line's room until it has been read. Where the screen is under 370px high, ordinary chat lines stay behind the chat's key while something is being built.
+- Every project in the works has a row under the speed keys with its name, a bead meter and roughly how many weeks are left, the reason when nobody is moving it, and a glow near the end. Internal tools and migrations are marked "Internal tool" and "Migration". When there is not room for all, new products and updates come first, and "+N" or "and N more" counts the rest. A launch says "Shipped!"; other work says what it gave ("Done: products wear out 20% slower when maintenance is short"), and pressing that opens Internal tools or the product. Pressing a running one opens it; pointing at it rings its people in the office. With a panel open on a desktop the rows move beside it, below the top bar. A row that a tall question card would cover steps out of sight until the question is answered. A phone shows one slim line. On a phone on its side, news still being held takes that line's room until it has been read. Where the screen is under 370px high, ordinary chat lines stay behind the chat's key while something is being built.
 
 ## Launch notes
 
@@ -65,6 +65,7 @@ The screens are described first, one heading per screen or part.
 - A card takes only a press that began on it: a finger or a button already down when a card opens under it answers nothing and lights nothing.
 - A question that follows an incident (`incident_postmortem`, and the ones about unchecked agents) says first what happened ("back up" and how long it took only where something went down, "No outage for" it where nothing did, "was shut down" for a product shut down while broken, and "incident is over" for one that is down or that an old save kept without saying), and what it cost in cash, brand and customers. A question that waited keeps its own incident's figures, even if that product has had another since (in both interfaces).
 - What a choice does to people is said as what they think of it: the team, or the person asking, likes it, loves it, doesn't like it or hates it. No choice names Meaning in its own words; the table of figures does, once Meaning is on show.
+- A choice that leaves something to chance reads "may fall" or "hard to say". Where its hint already gives the odds and names what is at stake, those labels are left out; a risk the hint does not name keeps its own.
 
 ## Small questions
 

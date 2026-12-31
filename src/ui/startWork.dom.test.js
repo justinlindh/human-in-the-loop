@@ -104,7 +104,7 @@ it('says what the shortage does to the products by the time the work ships', () 
   const note = (weeks) => maintenanceNote(s, new Set(['a']), weeks);
   expect(note(1)).toContain('wear out a little meanwhile.');
   expect(note(null)).toContain('wear out fast meanwhile.');
-  expect(note(1000)).toMatch(/If nobody takes over, Inboxly will be broken .+ a week by then\.$/);
+  expect(note(1000)).toMatch(/If nobody takes over, Inboxly will be broken .+ a week by the time this ships\.$/);
   s.products[0].health = 30;
   expect(note(1000)).toContain('wear out fast meanwhile.');
 });

@@ -5,7 +5,7 @@ import './band.css';
 import './drawer.css';
 import './builds.css';
 import './people.css';
-import { createBuilds, crewOf } from './builds.js';
+import { createBuilds, crewOf, foldUnder } from './builds.js';
 import { createLaunchNote } from './launchNote.js';
 import { createUnlockNote } from './unlockNote.js';
 import { pickedIn } from '../panels/newPictures.js';
@@ -236,8 +236,13 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
 
   // What is being built. Pointing at one, or focusing it, rings the people on it in the office.
   let watched = null;
-  const builds = createBuilds({ open: (projectId) => open('build', { projectId }), openProduct: (id) => ui.productPage?.open(id), openTools: () => open('build', { tab: 'research' }), watch: (id) => { if (id !== watched) { watched = id; officeSig = ''; } } });
+  const builds = createBuilds({ open: (projectId) => open('build', { projectId }), openProduct: (id) => ui.productPage?.open(id), openTools: () => open('build', { tab: 'research' }), watch: (id) => { if (id !== watched) { watched = id; officeSig = ''; } }, laid: () => fold() });
   root.append(builds.el);
+  const fold = () => foldUnder(builds.el, question.el);
+  if (typeof ResizeObserver !== 'undefined') {
+    const sized = new ResizeObserver(fold);
+    for (const el of [root, question.el, builds.el]) sized.observe(el);
+  }
   let lastS = null;
 
   // A Yak question is answered in the chat, which opens for it and closes once nothing waits.
