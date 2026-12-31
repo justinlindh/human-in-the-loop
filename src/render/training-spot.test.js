@@ -59,6 +59,13 @@ describe('where the close camera finds people who are back from a training', () 
     }
   });
 
+  it('has no shelf right under it as it arrives', () => {
+    const r = room({ shelves: [[-4, -3], [0, 0], [4, 3], [-4, 3], [4, -3]].map(([x, z]) => ({ x, z, w: 1.6, d: 0.4, h: 2.1 })) });
+    for (const n of [1, 2, 4]) for (const q of eachPlace(r, n).filter(Boolean)) for (const up of [0.4, 1, 1.5]) {
+      expect((n === 1 ? solo : group)(r, q, n === 1 ? PUSH.from : FILM.from, up)).toBeLessThan(0.1);
+    }
+  });
+
   it('faces the player when a place like that is free, and turns away only when none is', () => {
     const open = room({});
     for (const q of eachPlace(open, 1)) expect(VIEWS).toContain(q.yaw);

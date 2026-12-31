@@ -596,6 +596,11 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
       const q = spot.mates[i], turn = atan2(spot.x - q.x, spot.z - q.z) - spot.yaw;
       m.temp = { anim: 'idle', t: 1e6, goal: { x: q.x, z: q.z, yaw: spot.yaw + atan2(sin(turn), cos(turn)) / 2 }, moment: 'training', stage: { beat: 'gather', role: 'colleague', target: r.char.root } };
       walkTo(m, m.temp.goal);
+      // Round the graduate, the bag at their side and the other colleague's place, not through them.
+      const { d, rt } = spot, bag = { x: spot.x + rt[0] * BAG_AT.across + d[0] * BAG_AT.ahead, z: spot.z + rt[1] * BAG_AT.across + d[1] * BAG_AT.ahead };
+      const avoid = [spot, bag, spot.mates[1 - i]].map((p) => ({ x: p.x, z: p.z, r: ROUND_M }));
+      const way = m.path.length && office.nav().path(m.pos, q, 0.35, { soft: true, avoid });
+      if (way?.length >= 2) m.path = [...way.slice(1, -1), m.path.at(-1)];
     });
     momentCam?.hold('training', () => r.pos, { zoom: 2.4 });
   }
