@@ -5,7 +5,7 @@ import { staffUpkeep } from '../../src/sim/staff.js';
 import { progressRecords, recordGrowth } from '../../src/sim/progression.js';
 import { saveGame, loadGame } from '../../src/save/save.js';
 import { B } from '../../src/sim/balance.js';
-import { game, addStaff, addDesks } from './helpers.js';
+import { game, addStaff, addDesks, oldTraining } from './helpers.js';
 
 describe('issue #604: each person keeps a growth history', () => {
   it('founders and hires start with an empty history', () => {
@@ -24,15 +24,24 @@ describe('issue #604: each person keeps a growth history', () => {
     expect(p.growth).toContainEqual({ week: s.week, kind: 'promoted', detail: { seniority: 'mid' } });
   });
 
-  it('training and an earned trait are recorded, the training with its program', () => {
+  describe('with the old programs', () => {
+    oldTraining();
+
+    it('training is recorded with its program', () => {
+      const s = game(3);
+      s.cash = 1e6;
+      const p = addStaff(s, 'engineer', 'senior');
+      p.skills.polish = 50;
+      dispatch(s, { type: 'train', staffId: p.id, program: 'workshop', focus: 'polish' });
+      staffUpkeep(makeCtx(s));
+      expect(p.growth.at(-1)).toEqual({ week: s.week, kind: 'trained', detail: { program: 'workshop', stats: [{ key: 'polish', from: 50, to: p.skills.polish }], breakthrough: null, idea: null } });
+      expect(p.skills.polish).toBeGreaterThan(50);
+    });
+  });
+
+  it('an earned trait is recorded', () => {
     const s = game(3);
-    s.cash = 1e6;
     const p = addStaff(s, 'engineer', 'senior');
-    p.skills.polish = 50;
-    dispatch(s, { type: 'train', staffId: p.id, program: 'workshop', focus: 'polish' });
-    staffUpkeep(makeCtx(s));
-    expect(p.growth.at(-1)).toEqual({ week: s.week, kind: 'trained', detail: { program: 'workshop', stats: [{ key: 'polish', from: 50, to: p.skills.polish }], breakthrough: null, idea: null } });
-    expect(p.skills.polish).toBeGreaterThan(50);
     p.traits = [];
     p.record.mentorWeeks = 100;
     progressRecords(makeCtx(s), p);

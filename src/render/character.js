@@ -38,7 +38,7 @@ export const SLAP_AT = 0.5;
 
 const ANIMS = ['idle', 'typing', 'walk', 'run', 'slumped', 'burnout', 'celebrate', 'sip', 'cupsip', 'eat', 'recoil', 'peer', 'shoulder', 'swing', 'sigh', 'fan', 'despair', 'readpaper', 'readpapersit', 'slump', 'fanfrantic', 'carryhold', 'shoulderwalk', 'batswing', 'hide', 'flinch', 'pointscreen', 'wave', 'carry',
   'lie', 'sit', 'sprawl', 'play', 'paddle', 'browse', 'water', 'groan', 'playsit', 'read', 'study', 'nap', 'tired', 'desknap', 'point', 'press', 'whisper', 'shake', 'facepalm', 'facepalmsit', 'pet', 'fidget', 'dilemma',
-  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'push', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare', 'reachbag', 'studyup', 'showplate', 'putplate', 'holdcheck', 'holdcheckwalk', 'bouncecheck', 'headshake', 'gotit', 'shrug', 'nodsit', 'fridgepull', 'fridgepush', 'fridgestare', 'fridgetake', 'suspect', 'cower', 'hoistl', 'hoistr', 'holddip', 'boost', 'bring', 'clapoff', 'lookoutl', 'lookoutr'];
+  'dance_polka', 'dance_robot', 'dance_bossa', 'dance_lofi', 'dance_bob', 'dance_stiff', 'growthpump', 'growthpumpsit', 'growthclap', 'growthclapsit', 'rackfix', 'slap', 'deal', 'dealsit', 'push', 'pushsit', 'hurlspin', 'hurlthrow', 'tapsit', 'tapsitl', 'tablesit', 'gamesit', 'gamestare', 'reachbag', 'studyup', 'showplate', 'putplate', 'holdcheck', 'holdcheckwalk', 'bouncecheck', 'headshake', 'gotit', 'shrug', 'nodsit', 'fridgepull', 'fridgepush', 'fridgestare', 'fridgetake', 'suspect', 'cower', 'hoistl', 'hoistr', 'holddip', 'boost', 'bring', 'clapoff', 'lookoutl', 'lookoutr', 'prizehold', 'prizeup', 'prizecheer'];
 // Dances always play their authored clips (rig on or off); the procedural pose is a stand-in bounce
 // for the moment before the rig model has loaded.
 const ALWAYS_CLIP = /^dance_/;
@@ -1503,6 +1503,34 @@ export function createCharacter(appearance = {}, roleColor = PALETTE.role_engine
         tgt.armLX = tgt.armRX = -0.75;
         tgt.armLZ = 0.16; tgt.armRZ = -0.16;
         break;
+      // Something brought home (training-prizes.js), held low in both hands; and held out in front of the
+      // chest for everyone to see, with a hop. It stays under the chin, and nobody's face is behind it.
+      case 'prizehold':
+        tgt.armLX = tgt.armRX = -0.85;
+        tgt.armLZ = 0.22; tgt.armRZ = -0.22;
+        tgt.headX = -0.05;
+        tgt.headZ = s(t * 1.7 + phase) * 0.05;
+        tgt.bodyY = s(t * 2.2 + phase) * 0.006;
+        break;
+      case 'prizeup': {
+        const hop = Math.max(0, s(animT * 9)) * Math.max(0, 1 - animT / 1.1);
+        tgt.armLX = tgt.armRX = -1.4;
+        tgt.armLZ = 0.16; tgt.armRZ = -0.16;
+        tgt.headX = -0.16; tgt.headZ = s(animT * 4.5) * 0.08;
+        tgt.bodyY = hop * 0.1;
+        tgt.squash = 1 + hop * 0.05;
+        break;
+      }
+      // Everybody cheering at once: it stays in front of them, and the other arm throws the cap.
+      case 'prizecheer': {
+        const j = Math.max(0, s(t * 7));
+        tgt.armRX = -0.85; tgt.armRZ = -0.22;
+        tgt.armLZ = -2.6 + s(t * 14) * 0.15;
+        tgt.bodyY = j * 0.14;
+        tgt.squash = j > 0.02 ? 1 + j * 0.05 : 0.93;
+        tgt.headX = -0.15;
+        break;
+      }
       // Bending down to a bag on the floor beside them, to set it down or take it.
       case 'reachbag':
         [tgt.bodyY, tgt.legL, tgt.lean, tgt.twist, tgt.armRX, tgt.armRZ, tgt.armLZ, tgt.headX] = REACH_BAG;

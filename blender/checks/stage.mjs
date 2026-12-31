@@ -204,6 +204,32 @@ const SPECS = {
     share('watching', 'face within 75 deg of the person back', (x) => x.targetAngle <= 75, 0.8),
     share('filmFace', 'face within 70 deg of the close camera', (x) => (x.film?.faceCam ?? 180) <= 70, 0.8),
   ] },
+  // Four people off to a big training together, and back from it in one scene.
+  'training.group_leave': { moment: 'training', scenario: 'big_training_leave', beat: 'leave', role: 'goer', rules: [
+    share('waving', 'they wave', (x) => x.anim === 'wave', 0.45),
+    share('facingCamera', 'face within 55 deg of the camera', (x) => x.faceCam <= 55, 0.8),
+    visibleRule, noFade,
+  ] },
+  'training.group': { moment: 'training', scenario: 'big_training', beat: 'reveal', role: 'returner', rules: [
+    // The camera takes its first second to come down.
+    share('filmVisible', 'body >= 70% unblocked from the close camera', (x) => (x.film?.visible ?? 0) >= 0.7, 0.85),
+    share('filmFace', 'face within 45 deg of the close camera', (x) => (x.film?.faceCam ?? 180) <= 45, 0.8),
+    share('framed', 'nearly all of them in the picture', (x) => (x.film?.framed ?? 0) >= 0.9, 0.85),
+    share('holding', 'they hold what they brought back, or hold it up', (x) => x.anim === 'prizehold' || x.anim === 'prizeup', 0.85),
+    share('raised', 'each has a turn to hold it up', (x) => x.anim === 'prizeup', 0.08),
+  ] },
+  'training.group_cheer': { moment: 'training', scenario: 'big_training', beat: 'cheer', role: 'returner', rules: [
+    ...FILMED,
+    share('cheering', 'they all cheer', (x) => x.anim === 'prizecheer', 0.9),
+    share('delighted', 'a delighted face', (x) => x.face === 'delighted', 0.8),
+    share('filmFace', 'face within 35 deg of the close camera', (x) => (x.film?.faceCam ?? 180) <= 35, 0.8),
+  ] },
+  'training.group_above': { moment: 'training', scenario: 'big_training_above', beat: 'small', role: 'returner', rules: [
+    share('facingCamera', 'face within 55 deg of the camera', (x) => x.faceCam <= 55, 0.8),
+    share('cheering', 'they cheer, all at once', (x) => x.anim === 'prizecheer', 0.3),
+    share('cheerful', 'a delighted face', (x) => x.face === 'delighted', 0.8),
+    visibleRule, noFade,
+  ] },
   'launch.press': launchPress('launch'),
   'launch.cheer': launchCheer('launch', 0.35),
   'launch.coworker': { moment: 'launch', scenario: 'launch', beat: 'cheer', role: 'coworker', rules: [
@@ -849,6 +875,11 @@ const SCENARIOS = {
   // The end of a workshop: up from the desk and a cheer.
   training_workshop: { moment: 'training', query: 'mock=floor', patch: {}, seconds: 14, setup: "(await import('/src/render/checks.js')).setupWorkshop(R, S)" },
   training_full: { moment: 'training', query: 'mock=floor', patch: {}, seconds: 30, setup: "(await import('/src/render/checks.js')).setupTraining(R, S, { full: true })" },
+  // Four people off to a big training, and back from it: with the camera in close, and from above.
+  big_training_leave: { moment: 'training', query: 'mock=floor', patch: {}, seconds: 14, steps: [{ at: 0,
+    js: "(await import('/src/render/checks.js')).sendGroup(R, S, S.staff.filter((p) => !p.founder && R.isSeated(p.id)).slice(0, 4).map((p) => p.id), 'reliability_camp')" }] },
+  big_training: { moment: 'training', query: 'mock=floor', patch: {}, seconds: 24, setup: "(await import('/src/render/checks.js')).setupGroup(R, S)" },
+  big_training_above: { moment: 'training', query: 'mock=floor', patch: {}, seconds: 18, setup: "(await import('/src/render/checks.js')).setupGroup(R, S, { full: false })" },
   // A new product goes out, with the camera in close: the company's first, and a later one's short scene.
   launch: { query: 'mock=floor', patch: {}, seconds: 7, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupLaunch(R, S, { first: true })" },
   launch_again: { moment: 'launch', query: 'mock=floor', patch: {}, seconds: 4, setup: "window.__advance(120); (await import('/src/render/checks.js')).setupLaunch(R, S)" },

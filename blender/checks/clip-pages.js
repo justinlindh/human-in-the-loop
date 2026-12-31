@@ -119,6 +119,11 @@ export const trainingPage = async () => {
   return C.runTrainingChecks(window.__hitlRender, window.__HITL.state);
 };
 
+export const bigTrainingPage = async () => {
+  const C = await import('/src/render/checks.js');
+  return C.runGroupChecks(window.__hitlRender, window.__HITL.state);
+};
+
 export const launchPage = async () => {
   const C = await import('/src/render/checks.js');
   return C.runLaunchChecks(window.__hitlRender, window.__HITL.state);
@@ -249,6 +254,8 @@ export const OWN_PAGES = {
   celebrations: { mock: 'floor', rig: false, fn: celebrationsPage },
   respond: { mock: 'floor', rig: false, fn: respondPage },
   training: { mock: 'floor', rig: true, fn: trainingPage },
+  big_training: { mock: 'floor', rig: true, fn: bigTrainingPage },
+  'big_training-hq': { mock: 'hq', rig: false, fn: bigTrainingPage, prefix: 'hq:' },
   fridge: { mock: 'floor', rig: true, fn: fridgePage },
   launch: { mock: 'floor', rig: true, fn: launchPage },
   million: { mock: 'floor', rig: true, fn: millionPage },

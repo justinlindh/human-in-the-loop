@@ -6,7 +6,7 @@ import { POLICIES } from '../data/policies.js';
 import { ITEMS } from '../data/items.js';
 import { ROLES } from '../data/roles.js';
 import { TRAITS } from '../data/traits.js';
-import { TRAINING } from '../data/training.js';
+import { BIG_TRAININGS } from '../data/big-trainings.js';
 import { PATHS } from '../data/paths.js';
 import { CATEGORIES } from '../data/categories.js';
 import { ANGLES } from '../data/angles.js';
@@ -21,6 +21,8 @@ import { POLICY_EFFECTS, ITEM_RULES, ITEM_EFFECT_LABELS, CONDITION_LABELS, TRAIT
 const { MODIFIER_KEYS } = MODS;
 const VACATION_PUSHES = MODS.VACATION_PUSHES ?? {};
 const HEADER = '<!-- Generated from src/data and src/sim/balance.js by `npm run effects`. Do not edit by hand. -->\n\n';
+const SKILL_NAMES = { features: 'Building', polish: 'Craft', reliability: 'Rigor', novelty: 'Ideas' };
+const LEARNING_NAMES = { none: 'None', little: 'A little', regular: 'Regular', lot: 'A lot' };
 const list = (d) => (Array.isArray(d) ? d : Object.values(d));
 const money = (n) => `${n < 0 ? '-' : ''}$${Math.abs(Math.round(n)).toLocaleString('en-US')}`;
 const signed = (n) => (n > 0 ? `+${n}` : `${n}`);
@@ -200,16 +202,25 @@ function peopleFile() {
     ? `present senior engineer: new Web 2.0 web-project work x${B.web2.whispererWorkMult} instead of x${B.web2.workMult}; earned after ${B.web2.legacyLaunches} contributed compatible launches, with a free trait slot`
     : modText(t.mods), t.era ?? 'any']));
   const T = B.training;
-  const training = table(['Program', 'Cost', 'Gains', 'Away'], list(TRAINING).map((t) => [t.name, money(t.cost),
-    [`XP +${t.xp}`, t.id === 'workshop' ? `chosen skill +1 to +${T.rolls.length}` : `${t.id === 'course' ? 'the two skills the role uses most' : 'main skill and one other the role uses'} +0 to +${T.rolls.length - 1} each`,
-      T.meaning[t.id] && `meaning +${T.meaning[t.id].join(' to +')}`, t.brand && `brand +${t.brand}`,
-      T.idea[t.id] && `${Math.round(T.idea[t.id] * 100)}% product idea`].filter(Boolean).join(', '), t.awayWeeks ? `${t.awayWeeks} weeks` : '-']));
-  const trainingRules = `- One training per person every ${B.trainingGapWeeks} weeks, whichever program. Everything lands on the return, or the next week for a workshop.
-- A return from a conference or course is a breakthrough ${Math.round(T.breakthrough * 100)}% of the time, at most once every ${T.breakthroughGapWeeks} weeks in the company, and for certain by the ${T.breakthroughSure}th without one: a trait half the time, otherwise +${T.breakthroughSkill} on one skill.
-- At most one product idea every ${T.ideaGapWeeks} weeks in the company.`;
+  const G = B.bigTraining;
+  const range = ([least, most]) => `+${least} to +${most}`;
+  const training = table(['Training', 'Who', 'Cost each', 'Gains each', 'For everybody', 'Away'], list(BIG_TRAININGS).map((info) => {
+    const t = G.trainings[info.id];
+    const skill = info.skill ? SKILL_NAMES[info.skill] : info.roleSkills > 1 ? `the ${info.roleSkills} skills the role uses most` : 'the skill the role uses most';
+    return [info.name, `${t.people > 1 ? `up to ${t.people} people` : 'one person'}${t.fromStaff ? `, from ${t.fromStaff} people in the company` : ''}`, money(t.cost),
+      [`${skill} ${range(t.skill)}`, t.meaning && `meaning ${range(t.meaning)}`, t.breakthrough && 'a breakthrough', t.idea && `${Math.round(t.idea * 100)}% product idea`].filter(Boolean).join(', '),
+      [t.brand && `brand +${t.brand}`, t.groupIdea && `${Math.round(t.groupIdea * 100)}% product idea`].filter(Boolean).join(', ') || '-', `${t.weeks} weeks`];
+  }));
+  const trainingRules = `- Trainings open at ${G.opensAt} people. Up to ${G.offers} are on offer, changing every ${G.offerWeeks} weeks, and one of them can be started. One in ${G.oneIn} people can go at once, and the same person again after ${G.againWeeks} weeks.
+- Everybody comes back together, with the XP they would have earned at work.
+- A return is a breakthrough ${Math.round(T.breakthrough * 100)}% of the time, at most once every ${T.breakthroughGapWeeks} weeks in the company, and for certain by the ${T.breakthroughSure}th without one: a trait half the time, otherwise +${T.breakthroughSkill} on one skill. The breakthrough a training promises always comes.
+- At most one product idea every ${T.ideaGapWeeks} weeks in the company.
+- A conference costs ${money(G.conference.cost)} and ${G.conference.weeks} week away, and gives meaning ${range(G.conference.meaning)}. It is for somebody under ${G.conference.below} meaning, once every ${G.conference.gapWeeks} weeks.`;
+  const learning = table(['Learning at work', 'Share of everybody\'s work', 'A year of it'], Object.entries(G.learning).map(([id, l]) => [LEARNING_NAMES[id],
+    l.time ? `${+(l.time * 100).toFixed(2)}%` : '-', l.time ? `+${l.skillAYear} on the skill their job uses, XP +${l.xpAYear}` : '-']));
   const paths = table(['Path', 'Role', 'Effects'], list(PATHS).map((p) => [p.name, ROLES[p.role]?.name ?? p.role, modText(p.mods)]));
   const pushes = Object.keys(VACATION_PUSHES).join(', ');
-  return `${HEADER}# People\n\n## Roles\n\n${roles}\n\n## Seniority\n\n${pay}\n\n## Traits\n\n${traits}\n\n## Training\n\n${training}\n\n${trainingRules}\n\n## Career paths\n\n${paths}\n\n## Energy and vacations\n\n- A normal week at work costs ${B.strainWork} energy and gives ${B.strainRecoverWorking} back. A week idle gives ${B.strainRecoverRest}, and a week away ${B.strainRecoverAway}.\n- Output is full down to ${100 - B.strainOutputFrom} energy, then falls evenly, by ${Math.round(B.strainOutputPenalty * 100)}% at 0. At ${100 - B.strainBurnout} energy someone burns out.\n- Everyone takes ${B.vacationWeeks} ${B.vacationWeeks === 1 ? 'week' : 'weeks'} of vacation a year, with at most ${Math.round(B.vacationMaxShare * 100)}% of the team away at once.\n- An outage, Crunch Mode${pushes ? ` or a push (${pushes})` : ''} postpones a vacation by ${B.vacationPostponeWeeks} weeks and costs ${B.vacationPostponeStrain} energy, at most ${B.vacationMaxPostpones} times in a row.\n`;
+  return `${HEADER}# People\n\n## Roles\n\n${roles}\n\n## Seniority\n\n${pay}\n\n## Traits\n\n${traits}\n\n## Training\n\n${training}\n\n${trainingRules}\n\n${learning}\n\nOne setting for the whole company, which can change every ${G.learningGapWeeks} weeks.\n\n## Career paths\n\n${paths}\n\n## Energy and vacations\n\n- A normal week at work costs ${B.strainWork} energy and gives ${B.strainRecoverWorking} back. A week idle gives ${B.strainRecoverRest}, and a week away ${B.strainRecoverAway}.\n- Output is full down to ${100 - B.strainOutputFrom} energy, then falls evenly, by ${Math.round(B.strainOutputPenalty * 100)}% at 0. At ${100 - B.strainBurnout} energy someone burns out.\n- Everyone takes ${B.vacationWeeks} ${B.vacationWeeks === 1 ? 'week' : 'weeks'} of vacation a year, with at most ${Math.round(B.vacationMaxShare * 100)}% of the team away at once.\n- An outage, Crunch Mode${pushes ? ` or a push (${pushes})` : ''} postpones a vacation by ${B.vacationPostponeWeeks} weeks and costs ${B.vacationPostponeStrain} energy, at most ${B.vacationMaxPostpones} times in a row.\n`;
 }
 
 function productsFile() {

@@ -3741,6 +3741,128 @@ export function setupTraining(R, S, { full = false, maxFrames = 1200 } = {}) {
   return p.id;
 }
 
+// Several people off to a big training together, and back from it six weeks later (training-group.js).
+// Whoever is last on the list has the most to tell.
+export function sendGroup(R, S, ids, trainingId) {
+  for (const id of ids) {
+    const p = S.staff.find((x) => x.id === id);
+    p.training = { program: trainingId, startWeek: S.week, landsWeek: S.week + 6, focus: null };
+    p.mood = 'away';
+  }
+}
+export function landGroup(R, S, ids, trainingId, { idea = false } = {}) {
+  S.week += 6;
+  R.handleEvents(ids.map((id, i) => {
+    const p = S.staff.find((x) => x.id === id);
+    p.training = null;
+    p.mood = 'ok';
+    p.bigTrainedWeek = S.week;
+    return { type: 'trainingLanded', staffId: id, ...TRAINED, program: trainingId, group: trainingId, stats: [{ key: 'polish', from: 50, to: 60 + i }], idea: idea && i === ids.length - 1 ? { category: 'crm', angle: 'simple' } : null };
+  }), S);
+}
+// People settled at their desks, for a group.
+const groupOf = (R, S, n) => S.staff.filter((p) => !p.founder && R.isSeated(p.id)).slice(0, n).map((p) => p.id);
+// The return for the staging probe: with the camera moving in (`full`), or seen from above. Returns their
+// ids, or null when they never got out of the door.
+export function setupGroup(R, S, { n = 4, trainingId = 'design_school', full = true, maxFrames = 1200 } = {}) {
+  const ids = groupOf(R, S, n);
+  if (ids.length < n) return null;
+  sendGroup(R, S, ids, trainingId);
+  let f = 0;
+  while (f++ < maxFrames && ids.some((id) => !R.walkOf(id)?.hidden)) window.__advance(1);
+  if (f > maxFrames) return null;
+  dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: false, swoops: full } }));
+  landGroup(R, S, ids, trainingId);
+  return ids;
+}
+
+// Groups of every size off to a big training and back, one for each of the six, with the view turned
+// between them. On the whole way nobody walks into another of the group or stands in furniture; what they
+// hold up stays out of every head and body; and the close camera sees all of them until the caps go up.
+export async function runGroupChecks(R, S, { dt = 1 / 30 } = {}) {
+  const results = [], pc = (v) => +(100 * v).toFixed(2), isHead = (o) => o.userData.part === 'head';
+  const frame = () => { window.__tick(dt * 1000); R.sync(S); R.render(dt, { draw: false }); };
+  for (let i = 0; i < 240; i++) frame();
+  R.perks.hold = true;
+  const CASES = [[4, 'shipping_school', true], [4, 'design_school', true], [3, 'reliability_camp', true], [4, 'idea_lab', false], [1, 'masterclass', true], [2, 'grand_tour', true]];
+  for (const [k, [n, trainingId, full]] of CASES.entries()) {
+    const ids = groupOf(R, S, n), all = furnitureOf(R);
+    dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: full } }));
+    const out = { inside: 0, who: null, prizeIn: 0, prizeHead: 0, prizeWho: null, seen: 1, held: 0, waved: new Set(), sizes: new Set(), near: Infinity, nearAt: null };
+    let phase = 'leave', f = 0;
+    const watch = () => {
+      const run = R.training.debug, on = ids.filter((id) => R.moments.staging(id)?.moment === 'training' && !R.walkOf(id).hidden);
+      f++;
+      if (run) out.sizes.add(run.size);
+      for (const id of on) if (R.walkOf(id).anim === 'wave') out.waved.add(id);
+      for (const [i, a] of on.entries()) for (const b of on.slice(i + 1)) {
+        // Where they are drawn, which is beside each other when their ways are the same.
+        const p = charOf(R.scene, a).position, q = charOf(R.scene, b).position, d = Math.hypot(p.x - q.x, p.z - q.z);
+        // Two who sit side by side get up side by side.
+        if (d < out.near && !nearSeat(a) && !nearSeat(b)) { out.near = d; out.nearAt = `${a} and ${b}, ${phase} ${(f * dt).toFixed(1)} s`; }
+      }
+      if (f % 4) return;
+      for (const id of on) {
+        const me = charOf(R.scene, id);
+        if (!nearSeat(id)) {
+          const v = bodyInside(me, all, false);
+          if (v > out.inside) { out.inside = v; out.who = `${id} ${phase}, ${R.walkOf(id).anim} at ${actorAt(R, id).pos} in ${[...R.office.placed.values()].filter((e) => bodyInside(me, meshes(e.obj), false) > 0).map((e) => e.itemId).join(', ')}`; }
+        }
+        const prize = me.getObjectByName('prize') ?? null;
+        if (!prize) continue;
+        out.held++;
+        const pts = vertices(prize, 3);
+        for (const o of on) {
+          const them = charOf(R.scene, o), head = insideCount(pts, meshes(them).filter(isHead)) / pts.length;
+          if (head > out.prizeHead) { out.prizeHead = head; out.prizeWho = `${id}'s in ${o}'s head, ${R.walkOf(id).anim} ${run?.t}`; }
+          const body = o === id ? 0 : bodyInside(them, meshes(prize), false);
+          if (body > out.prizeIn) { out.prizeIn = body; out.prizeBody = `${id}'s in ${o}, ${R.walkOf(id).anim} ${run?.phase} ${run?.t}`; }
+        }
+      }
+      // While the numbers count, every face is free for the close camera: both eyes and the mouth, clear of
+      // everything anybody holds and of everybody else.
+      const turns = run?.beats?.turns ?? run?.beats?.stats;
+      if (run?.size === 'full' && run.phase === 'scene' && run.t > turns[0] && run.t < run.beats.close) for (const id of ids) {
+        const p = R.probe(id), eyes = new THREE.Vector3(...p.eyes), side = new THREE.Vector3(p.forward[2], 0, -p.forward[0]).normalize(), from = R.swoop.camera.getWorldPosition(new THREE.Vector3());
+        const before = ids.flatMap((o) => (o === id ? meshes(charOf(R.scene, o).getObjectByName('prize') ?? new THREE.Group()) : meshes(charOf(R.scene, o))));
+        for (const [w, h] of [[-0.1, 0], [0.1, 0], [0, -0.13]]) {
+          const way = eyes.clone().addScaledVector(side, w).add(new THREE.Vector3(0, h, 0)).sub(from), ray = new THREE.Raycaster(from, way.clone().normalize(), 0, way.length() - 0.05);
+          out.faces = (out.faces ?? 0) + 1;
+          if (ray.intersectObjects(before, false).length) { out.hid = (out.hid ?? 0) + 1; out.hidWho ??= `${id}'s ${h ? 'mouth' : 'eye'} at ${run.t} s`; }
+        }
+      }
+      if (run?.size === 'full' && run.phase === 'scene' && run.t > 1.2 && run.t < run.beats.means) for (const id of run.cast) {
+        const film = R.probe(id).film;
+        // One person throws the cap at the last number, out of the top of the picture.
+        if (film && run.t < (run.beats.stats?.at(-1) ?? Infinity) && film.framed < (out.framed ?? 1)) { out.framed = film.framed; out.cutOff = `${id} at ${run.t} s`; }
+        if (film && film.visible < out.seen) { out.seen = film.visible; out.hiddenBy = `${id} behind ${film.occluder}`; }
+      }
+    };
+    const nearSeat = (id) => { const e = R.office.placed.get(R.perks.peek(id)?.seat), at = R.walkOf(id)?.at; return !!e?.desk && Math.hypot(e.desk.seat.x - at.x, e.desk.seat.z - at.z) < 1; };
+    sendGroup(R, S, ids, trainingId);
+    let i = 0;
+    for (; i < 1200 && ids.some((id) => !R.walkOf(id)?.hidden); i++) { frame(); watch(); }
+    const left = i < 1200;
+    phase = 'back';
+    f = 0;
+    landGroup(R, S, ids, trainingId, { idea: k % 2 === 0 });
+    let played = false;
+    for (i = 0; i < 2400 && !(played && !R.training.debug && ids.every((id) => !R.walkOf(id)?.path.length && !R.walkOf(id).hidden)); i++) { frame(); watch(); played ||= !!R.training.debug; }
+    results.push({
+      name: `moment:big_training:${trainingId}-${n}${full ? '' : '-above'}`,
+      pass: ids.length === n && left && out.waved.size === n && played && [...out.sizes].join() === (full ? 'full' : 'medium') && out.held > 0
+        && (n === 1 || out.near >= 0.45) && out.inside < 0.01 && out.prizeHead === 0 && out.prizeIn < 0.02 && (!full || (out.faces > 0 && !out.hid)) && out.seen >= 0.6 &&(out.framed ?? 1) >= 0.85,
+      people: ids.length, left, waved: out.waved.size, sizes: [...out.sizes], asked: R.training.asked, held: out.held,
+      nearest: Number.isFinite(out.near) ? +out.near.toFixed(2) : null, nearestAt: out.nearAt, insidePct: pc(out.inside), who: out.who,
+      prizeInHeadPct: pc(out.prizeHead), prizeInBodyPct: pc(out.prizeIn), prizeWho: out.prizeWho, prizeBody: out.prizeBody ?? null, faceHiddenPct: pc((out.hid ?? 0) / Math.max(1, out.faces ?? 0)), faceHidden: out.hidWho ?? null, seen: out.seen, hiddenBy: out.hiddenBy ?? null, framed: out.framed ?? null, cutOff: out.cutOff ?? null,
+    });
+    for (let q = 0; q < 65 / dt; q++) frame();
+    R.rotateView(1);
+    for (let q = 0; q < 60; q++) frame();
+  }
+  return results;
+}
+
 // Someone settled at a desk starts a workshop there, and finishes it.
 export function startWorkshop(R, S, id) {
   S.staff.find((x) => x.id === id).training = { program: 'workshop', startWeek: S.week, landsWeek: S.week + 1, focus: null };
