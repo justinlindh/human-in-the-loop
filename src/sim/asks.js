@@ -10,7 +10,8 @@ import { DANGER, LAPSING, MEMORABLE } from '../data/pace-asks.js';
 import { openEventPrompt, openQueuedStaffPrompt } from './prompts.js';
 import { openEventMail, sendTemplate } from './mail.js';
 import { applyEffects } from './effects.js';
-import { paceOn } from './pace.js';
+import { attentionSizes, paceOn } from './pace.js';
+import { awaitsFirstTest } from './first-test.js';
 import { bigOf, bigOn, bigRank } from './big-questions.js';
 import { bestDeal } from './acquire.js';
 
@@ -55,11 +56,23 @@ const FIRST_OFFERS = new Set(['vc_offer', 'mission_statement']);
 const RESULTS = new Set(['four_day_week_review', 'moonshot_result']);
 const FIRST_PLANS = new Set(['moonshot_pitch']);
 
-// Where a question stands in the line under B.pace, lowest first; null for an emergency and with B.pace off, which
-// keep the usual order. The first rule that fits decides. smallDue: it is a small question's turn. The attention clock
-// and the bots both use it.
+// The line without B.pace: what needs an answer, the big ones, dated ones, normal and low.
+function usualRank(ask) {
+  const ev = EVENTS[ask.ref.eventId];
+  return bigOf(ev) ? bigRank(ev) : needsAnswer(ask) ? 0.5 : isDated(ask) ? 0.75 : RANK[ask.priority];
+}
+
+// Whether a question that needs an answer has waited so long that it goes ahead of waiting emergencies, once the
+// usual gap since the last question is over.
+export const askTurn = (state, ask) => bigOn() && ask.priority !== 'emergency' && needsAnswer(ask)
+  && state.week - ask.week >= B.bigQuestions.turnAfter;
+
+// Where a question stands in the line, lowest first: by the rules of B.pace, else as usual with the big questions in
+// their place. Null for an emergency and with both off. The first rule that fits decides. smallDue: it is a small
+// question's turn. The attention clock and the bots both use it.
 export function askRank(state, ask, smallDue) {
-  if (!paceOn() || ask.priority === 'emergency') return null;
+  if (ask.priority === 'emergency') return null;
+  if (!paceOn()) return bigOn() ? usualRank(ask) : null;
   const { turns } = B.pace;
   const id = askKey(ask);
   const ev = EVENTS[ask.ref.eventId];
@@ -178,14 +191,19 @@ export function dropStale(ctx) {
 
 registerSystem('asks', dropStale, 9);
 
-// A card from the attack last shown goes first, then a rush card, then emergencies, the ones that need an answer,
-// the big ones, dated ones, normal and low; oldest first within each. Under B.pace askRank orders all but the first three.
+// The bots' gap between two questions, whatever kind the last one was.
+export const botGapOver = (state) => state.week - (state.flags.lastAskWeek ?? -Infinity) >= attentionSizes().botGapWeeks;
+
+// A card from the attack last shown goes first, then a rush card, then one whose turn it is (askTurn), then emergencies
+// and the rest by askRank; oldest first within each. A launch that waits for its question holds the turns back.
 export function headAsk(state) {
   const asks = state.asks ?? [];
   const last = state.flags.lastAskAttackId ?? null;
   const smallDue = state.week - (state.flags.lastSmallAskWeek ?? 0) >= B.pace.attention.botSmallTurnWeeks;
-  const follow = (a) => (last !== null && a.attackId === last ? 0 : a.rush ? 1 : 2);
-  const rank = (a) => askRank(state, a, smallDue) ?? (a.priority === 'emergency' ? 0 : bigOf(EVENTS[a.ref.eventId]) ? bigRank(EVENTS[a.ref.eventId]) : needsAnswer(a) ? 0.5 : isDated(a) ? 0.75 : RANK[a.priority]);
+  const turns = bigOn() && botGapOver(state) && !(state.projects ?? []).some((p) => awaitsFirstTest(state, p));
+  const follow = (a) => (last !== null && a.attackId === last ? 0 : a.rush ? 1 : turns && askTurn(state, a) ? 2 : 3);
+  // Those whose turn it is go by age alone.
+  const rank = (a) => (follow(a) === 2 ? 0 : askRank(state, a, smallDue) ?? (a.priority === 'emergency' ? 0 : usualRank(a)));
   return asks.length ? [...asks].sort((a, b) => follow(a) - follow(b) || rank(a) - rank(b) || a.week - b.week || seqOf(a) - seqOf(b))[0] : null;
 }
 
@@ -193,6 +211,25 @@ const removeAsk = (state, id) => { state.asks = state.asks.filter((a) => a.id !=
 
 // Whether what a question is about has left the company or been shut down since.
 const subjectGone = (state, id) => !!id && ![state.staff, state.candidates, state.products.filter((p) => !p.killed)].some((list) => (list ?? []).some((x) => x.id === id));
+
+// Keeps an open big question true after an action. It closes, with nothing chosen, when the person, the product or the
+// listing it names has gone. An offer for a company says why when that company is out of reach.
+export function checkOpenCard(state) {
+  const d = state.pendingDecision;
+  if (!d?.big) return;
+  const deal = d.eventId === 'deals_open' ? d.vars?.deal : null;
+  if (subjectGone(state, d.subjectId) || (deal && !(state.market.forSale ?? []).some((c) => c.name === deal))) {
+    state.pendingDecision = null;
+    return;
+  }
+  if (!deal) return;
+  const choices = d.choices.map((c, i) => {
+    const reason = choiceBlocker(state, EVENTS[d.eventId].choices[i], d.subjectId, d.vars);
+    return reason === c.reason ? c : { ...c, available: !reason, reason };
+  });
+  // The page draws a card again when it is a new object.
+  if (choices.some((c, i) => c !== d.choices[i])) state.pendingDecision = { ...d, choices };
+}
 
 function open(ctx, ask) {
   const { state } = ctx;

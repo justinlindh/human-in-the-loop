@@ -21,7 +21,7 @@ export { learningPreview } from './learning.js';
 export { conferenceReason } from './conference.js';
 export { careerPaths } from './progression.js';
 export { jobAfterLeave, personKnowHow } from './staff.js';
-export { opensEarly, isDated, unseen, askRank } from './asks.js';
+export { opensEarly, isDated, unseen, askRank, askTurn } from './asks.js';
 export { awaitsFirstTest } from './first-test.js';
 export { attentionSizes } from './pace.js';
 export { renewalOutlook, renewalPreview } from './renewal.js';

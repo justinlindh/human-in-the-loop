@@ -156,7 +156,7 @@ function decisionsFile() {
   const parts = [`${HEADER}# Decisions\n\nEvery event, in the order of src/data/events.js. "Weight" is its share of the weekly random roll; events with no weight are raised by a rule (a calendar date, a follow-up, a threshold).`];
   // A letter's card only comes up while big questions are on.
   for (const ev of list(EVENTS).filter((e) => !e.letter || bigOn())) {
-    const meta =[ev.kind, ev.weight ? `weight ${ev.weight}` : 'raised by a rule', ev.cooldownWeeks ? `cooldown ${ev.cooldownWeeks} weeks` : null,
+    const meta = [ev.kind, ev.weight ? `weight ${ev.weight}` : 'raised by a rule', ev.cooldownWeeks ? `cooldown ${ev.cooldownWeeks} weeks` : null,
       ev.subject ? `about ${SUBJECT_LABELS[ev.subject] ?? ev.subject}` : null, ev.yak ? 'arrives as a Yak prompt' : null, ev.stage ? `staged: ${ev.stage.prop}` : null].filter(Boolean).join(' · ');
     const when = ev.when ? String(ev.when).replace(/\s+/g, ' ') : '';
     const rule = when && !/^\(\) => true$/.test(when) ? `\n\nWhen: \`${when.replace(/`/g, "'")}\`` : '';

@@ -3,7 +3,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { attentionSizes, createGame, dispatch } from '../../src/sim/index.js';
 import { getSystems, makeCtx } from '../../src/sim/registry.js';
 import { bigOf, held, kindOf } from '../../src/sim/big-questions.js';
-import { headAsk, mustAsk, opensEarly } from '../../src/sim/asks.js';
+import { askRank, askTurn, headAsk, mustAsk, opensEarly } from '../../src/sim/asks.js';
+import { botAsks } from '../../src/sim/bots.js';
 import { cardChance, eventsSystem, fireEvent, money, raiseDecision } from '../../src/sim/events.js';
 import { weeklyCosts } from '../../src/sim/economy.js';
 import { moonshotEffect } from '../../src/sim/moonshot.js';
@@ -230,6 +231,9 @@ describe('no more than three wait at a time', () => {
   });
 });
 
+let askSeq = 0;
+const ask = (eventId, week, over = {}) => ({ id: `ask${++askSeq}`, kind: 'decision', priority: 'normal', week, expiresWeek: null, defaultChoice: 0, ref: { eventId, subjectId: null }, attackId: null, rush: false, ...over });
+
 describe('while it waits', () => {
   it('never runs out, is never pushed out, and waits for the normal gap', () => {
     const s = company();
@@ -246,7 +250,7 @@ describe('while it waits', () => {
 
   it('the line: what must be answered, then sales, SaaSCon and the Summit, then the other big ones, then the rest', () => {
     const s = company();
-    const push = (eventId, week, over = {}) => s.asks.push({ id: `ask${s.asks.length + 1}`, kind: 'decision', priority: 'normal', week, expiresWeek: null, defaultChoice: 0, ref: { eventId, subjectId: null }, attackId: null, rush: false, ...over });
+    const push = (...args) => s.asks.push(ask(...args));
     push('coffee_wanted', 280, { expiresWeek: 400 });
     push('rebrand', 281);
     push('enterprise_rfp', 282);
@@ -258,6 +262,80 @@ describe('while it waits', () => {
     const order = [];
     while (s.asks.length) { const a = headAsk(s); order.push(a.ref.eventId); s.asks = s.asks.filter((x) => x !== a); }
     expect(order).toEqual(['ransomware', must.id, 'conference_expo', 'deals_open', 'rebrand', 'enterprise_rfp', 'coffee_wanted']);
+  });
+
+  it('askRank gives the page the same line, and nothing for an emergency or with the switch off', () => {
+    const s = company();
+    const must = Object.values(EVENTS).find((e) => e.noExpire && !e.big);
+    const dated = Object.values(EVENTS).find((e) => e.dated && !e.big && !e.waits && !e.noExpire);
+    const line = [must.id, 'deals_open', 'rebrand', dated.id, 'coffee_wanted'].map((id) => ask(id, 295, { expiresWeek: [dated.id, 'coffee_wanted'].includes(id) ? 400 : null }));
+    line.push(ask('coffee_wanted', 295, { priority: 'low', expiresWeek: 400 }));
+    const ranks = line.map((a) => askRank(s, a, false));
+    expect(ranks.every(Number.isFinite)).toBe(true);
+    expect(ranks).toEqual([...new Set(ranks)].sort((a, b) => a - b));
+    expect(askRank(s, ask('ransomware', 200, { priority: 'emergency' }), false)).toBe(null);
+    switches(false);
+    expect(line.map((a) => askRank(s, a, false))).toEqual(line.map(() => null));
+  });
+
+  describe('a turn after 26 weeks', () => {
+    const attack = (id = 'ransomware', over = {}) => ask(id, 299, { priority: 'emergency', ...over });
+    // The bots' turn: a week goes by, and they open what is due.
+    const shown = (s) => { s.pendingDecision = null; const had = s.asks; botAsks(s); s.pendingDecision = null; return had.filter((a) => !s.asks.includes(a)).map((a) => a.ref.eventId); };
+
+    it('askTurn: only a question that needs an answer, once it has waited that long', () => {
+      const s = company();
+      const at = (id, waited, over) => askTurn(s, ask(id, 300 - waited, over));
+      const must = Object.values(EVENTS).find((e) => e.noExpire && !e.big);
+      expect(Q.turnAfter).toBe(26);
+      expect([at('rebrand', 25), at('rebrand', 26), at('rebrand', 90)]).toEqual([false, true, true]);
+      expect(at(must.id, 26)).toBe(true);
+      expect(at('coffee_wanted', 90, { expiresWeek: 400 })).toBe(false);
+      expect(at('ransomware', 90, { priority: 'emergency' })).toBe(false);
+      switches(false);
+      expect(at(must.id, 90)).toBe(false);
+    });
+
+    it('goes ahead of a waiting emergency when the gap is over, the oldest first, then the emergency', () => {
+      const s = company();
+      const product = s.products[0].id;
+      s.flags.lastAskWeek = 300 - Q.attention.botGapWeeks + 1;
+      s.asks = [attack(), attack('supply_chain'), ask('pivot_pitch', 272), ask('rebrand', 271), ask('enterprise_rfp', 290, { ref: { eventId: 'enterprise_rfp', subjectId: product } })];
+      expect(headAsk(s).ref.eventId).toBe('ransomware');
+      s.flags.lastAskWeek -= 1;
+      expect(headAsk(s).ref.eventId).toBe('rebrand');
+      expect(shown(s)).toEqual(['rebrand']);
+      expect(shown(s)).toEqual(['ransomware']);
+      expect(shown(s)).toEqual(['supply_chain']);
+      expect(shown(s)).toEqual([]);
+      s.week += Q.attention.botGapWeeks;
+      s.asks.push(attack());
+      expect(shown(s)).toEqual(['pivot_pitch']);
+    });
+
+    it('never ahead of the same attack\'s next card, a rush question, or one a launch waits for', () => {
+      const s = company();
+      s.flags.lastAskWeek = 200;
+      const old = ask('rebrand', 200);
+      s.flags.lastAskAttackId = 'inc9';
+      s.asks = [old, attack('ransomware', { attackId: 'inc9' })];
+      expect(headAsk(s).ref.eventId).toBe('ransomware');
+      s.asks = [old, ask('coffee_wanted', 299, { rush: true })];
+      expect(headAsk(s).ref.eventId).toBe('coffee_wanted');
+      const test = ask('first_user_test', 299);
+      s.asks = [old, test];
+      expect(headAsk(s)).toBe(old);
+      s.projects = [{ id: 'j1', progress: 10, pointsNeeded: 10, userTest: { problem: 'signup', fixed: null } }];
+      expect(headAsk(s)).toBe(test);
+    });
+
+    it('is not there with the switch off', () => {
+      const s = company();
+      s.flags.lastAskWeek = 200;
+      s.asks = [ask('rebrand', 200), attack()];
+      switches(false);
+      expect(headAsk(s).ref.eventId).toBe('ransomware');
+    });
   });
 
   it('goes away unseen when the person has left, and starts no rest', () => {
@@ -358,6 +436,14 @@ describe('letters that are big questions', () => {
     expect(s.pendingDecision).toBe(null);
     expect(s.products[0].hype > hype).toBe(choice === 0);
     expect(s.modifiers.some((m) => m.source === CARD)).toBe(choice === 0);
+  });
+
+  it('its card closes when the product is retired', () => {
+    const s = company();
+    letter(s, 'partnership_offer');
+    present(s);
+    expect(dispatch(s, { type: 'killProduct', productId: s.products[0].id }).ok).toBe(true);
+    expect(s.pendingDecision).toBe(null);
   });
 
   it('rests like any other, and a full line only puts it off', () => {

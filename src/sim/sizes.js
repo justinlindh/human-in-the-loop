@@ -24,7 +24,7 @@ function companyEffects(fx, depth = 0) {
 export const companyChoices = (d) => EVENTS[d.eventId].choices.map((c) => companyEffects(c.effects));
 
 // The certain cash amounts each choice moves, now or later. One that can't be picked moves none.
-const cashAmounts = (state, d) => choiceEffects(state, d).map((parts, i) => (choiceBlocker(state, EVENTS[d.eventId].choices[i], d.subjectId, d.vars?.priceScale) ? []
+const cashAmounts = (state, d) => choiceEffects(state, d).map((parts, i) => (choiceBlocker(state, EVENTS[d.eventId].choices[i], d.subjectId, d.vars) ? []
   : parts.filter((x) => x.key === 'cash' && x.amount).map((x) => x.amount)));
 const shareOfCash = (state, share) => Math.max(0, state.cash) * share;
 

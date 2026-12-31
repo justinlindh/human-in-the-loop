@@ -1390,7 +1390,7 @@ const LETTER_CARDS = MAIL_TEMPLATES.filter((t) => OUTCOMES[t.id]).map((t) => ({
   ...BIG_LETTERS[t.id], bigKind: t.id,
 }));
 
-export const EVENTS = Object.fromEntries([...list, ...LETTER_CARDS,...OFFICE_NODS, ...SV_NODS, ...DOTCOM_EVENTS, ...WEB2_EVENTS, ...Y2K_EVENTS, ...PREINTERNET_EVENTS, ...AI_INTERVIEW_EVENTS]
+export const EVENTS = Object.fromEntries([...list, ...LETTER_CARDS, ...OFFICE_NODS, ...SV_NODS, ...DOTCOM_EVENTS, ...WEB2_EVENTS, ...Y2K_EVENTS, ...PREINTERNET_EVENTS, ...AI_INTERVIEW_EVENTS]
   .map((e) => [e.id, Object.assign(e, FIRST_ASKS[e.id] && { firstAsk: FIRST_ASKS[e.id] }, DATED_ASKS.includes(e.id) && { dated: true }, BIG_EVENTS[e.id])]));
 
 export const INCIDENT_EVENT = {
