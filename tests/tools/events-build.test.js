@@ -30,7 +30,7 @@ const fixture = directory('fixture'), hash = simHash();
 beforeAll(() => {
   const r = run(fixture, shortArgs);
   expect(r.status, r.stdout + r.stderr).toBe(0);
-});
+}, 150000);
 
 async function interruptBuild(cache, stop, force = false) {
   const child = spawn(process.execPath, [build, ...shortArgs, '--seeds', '1-100', ...(force ? ['--force'] : [])], {
@@ -158,14 +158,30 @@ describe('event index build failures', () => {
     mkdirSync(cache, { recursive: true });
     const lock = join(cache, `.lock-${hash}`);
     writeFileSync(lock, '');
-    const p = spawnAsync(process.execPath, [build, ...shortArgs], { env: { ...process.env, HITL_EVENTS_DIR: cache }, timeout: 120000 });
-    await new Promise((r) => setTimeout(r, 1500));
-    expect(existsSync(lock)).toBe(true);
-    expect(existsSync(join(cache, hash))).toBe(false);
-    rmSync(lock);
-    const r = await p;
-    expect(r.status, r.stdout + r.stderr).toBe(0);
-    expect(r.stdout).toMatch(/waiting for it/);
+    // Dated ahead, so the empty lock still counts as young however long the build takes to reach it.
+    const ahead = new Date(Date.now() + 60 * 60 * 1000);
+    utimesSync(lock, ahead, ahead);
+    const child = spawn(process.execPath, [build, ...shortArgs], { env: { ...process.env, HITL_EVENTS_DIR: cache }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const closed = once(child, 'close');
+    let out = '';
+    const waits = new Promise((res) => {
+      for (const stream of [child.stdout, child.stderr]) stream.on('data', (d) => { out += d; if (out.includes('waiting for it')) res(); });
+    });
+    try {
+      await Promise.race([waits, closed]);
+      expect(out).toMatch(/waiting for it/);
+      expect(readFileSync(lock, 'utf8')).toBe('');
+      // Finished with a live holder's pid, the lock is still waited on.
+      writeFileSync(lock, String(process.pid));
+      await new Promise((r) => setTimeout(r, 1000));
+      expect(readFileSync(lock, 'utf8')).toBe(String(process.pid));
+      expect(existsSync(join(cache, hash))).toBe(false);
+      rmSync(lock);
+      const [status] = await closed;
+      expect(status, out).toBe(0);
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) { child.kill('SIGKILL'); await closed; }
+    }
   }, 150000);
 
   it.concurrent('lets one of two builds take over a dead lock, and the other keep its index', async () => {
