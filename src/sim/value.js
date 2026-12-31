@@ -89,11 +89,11 @@ export const playedQuietly = (c) => c.quietEffects ?? c.effects;
 // Whether a choice is the founder's to make: what it does with no card is structural, or it grants an item.
 export const founderCall = (s, c, subjectId = null, rule = ruleFor(s)) => !!c.grant || structural(s, playedQuietly(c), subjectId, 0, rule);
 
-// Rough value of an effects object for a careful player.
-export function sensibleValue(s, fx, depth = 0) {
+// Rough value of an effects object for a careful player. unit: how much money is worth one point.
+export function sensibleValue(s, fx, depth = 0, unit = Math.max(20000, s.cash * 0.15)) {
   if (!fx || depth > 3) return 0;
   let v = 0;
-  v += (fx.cash ?? 0) / Math.max(20000, s.cash * 0.15);
+  v += (fx.cash ?? 0) / unit;
   // A careful player never spends money they do not have.
   if (fx.cash < 0 && s.cash + fx.cash < 0) v -= 20;
   v += (fx.brand ?? 0) * 0.8 + (fx.teamMeaning ?? 0) * 0.6 + (fx.meaning ?? 0) * 0.15 + (fx.ik ?? 0) * 0.3;
@@ -110,9 +110,10 @@ export function sensibleValue(s, fx, depth = 0) {
   if (fx.clearOutage) v += 4;
   if (fx.postmortem) v += B.postmortemDebt * 0.3 + B.postmortemXp * 0.02 - (s.policies.blameless ? 0 : B.postmortemMeaning * 0.15);
   if (fx.pivot) v -= 2;
-  if (fx.cond) v += 0.5 * (sensibleValue(s, fx.cond.then, depth + 1) + sensibleValue(s, fx.cond.else, depth + 1));
-  if (fx.gamble) v += fx.gamble.p * sensibleValue(s, fx.gamble.effects, depth + 1) + (1 - fx.gamble.p) * sensibleValue(s, fx.gamble.else, depth + 1);
-  for (const l of fx.later ?? []) v += 0.8 * sensibleValue(s, l.effects, depth + 1);
+  const inner = (x) => sensibleValue(s, x, depth + 1, unit);
+  if (fx.cond) v += 0.5 * (inner(fx.cond.then) + inner(fx.cond.else));
+  if (fx.gamble) v += fx.gamble.p * inner(fx.gamble.effects) + (1 - fx.gamble.p) * inner(fx.gamble.else);
+  for (const l of fx.later ?? []) v += 0.8 * inner(l.effects);
   for (const m of [fx.modifier].flat().filter(Boolean)) {
     const good = ['output', 'meaningRecovery', 'hype', 'brandPerWeek', 'acquisition', 'boxDemand', 'xp', 'oversight'].includes(m.key);
     v += (good ? 1 : -1) * m.value * Math.min(m.weeks, 26) * 0.15;

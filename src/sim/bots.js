@@ -44,10 +44,12 @@ import { paceOn, attentionSizes, categoryPrice } from './pace.js';
 import { TRAINING_STYLES, trainPeople } from './bots-training.js';
 import { UPDATE_STYLES, handleUpdates, isPicked, suggestedCrew, updatesAsToday } from './bots-updates.js';
 import { LEAD_STYLES, gatherSquads, runSquads, squadsPlace } from './bots-leads.js';
+import { QUESTION_STYLES, answerBig } from './bots-questions.js';
+import { bigOn } from './big-questions.js';
 import { squadOf } from './squads.js';
 
 // The parts of its play that every bot can be told, each with its choices; the first is what it does anyway.
-export const PLAY = { training: Object.keys(TRAINING_STYLES), updates: UPDATE_STYLES, leads: LEAD_STYLES };
+export const PLAY = { training: Object.keys(TRAINING_STYLES), updates: UPDATE_STYLES, leads: LEAD_STYLES, questions: QUESTION_STYLES };
 
 // Where the events of the bots' own dispatches go while botTurn or botDecide runs (null: dropped).
 let sink = null;
@@ -147,7 +149,7 @@ function pickDecision(s, scorer, d = s.pendingDecision) {
 
 export { sensibleValue };
 
-function balancedChooser(s, d, fx) {
+function balancedChooser(s, d, fx, i, worthOf = sensibleValue) {
   if (d.eventId === 'acquisition_offer') {
     const { yearIndex } = dateOf(s.week);
     const hist = s.history;
@@ -169,7 +171,7 @@ function balancedChooser(s, d, fx) {
   if (d.eventId === 'moonshot_checkin') return (fx.moonshot === 'continue') === (s.cash > weekly * 26 * B.botMoonshotCushion) ? 10 : 0;
   if (d.eventId === 'moonshot_result') return fx.moonshot === 'resolve' ? 10 : 0;
   if (d.eventId === 'last_bet') return fx.lastBet === (s.cash > B.botDialCash ? 'foundation' : 'keys') ? 10 : 0;
-  return sensibleValue(s, fx);
+  return worthOf(s, fx);
 }
 
 // balanced and sensible keep the four-day week at its review only while someone is coasting or burnt out.
@@ -694,13 +696,18 @@ function aboutRenewal(s) {
   return d.release ? at('letOut', 'release') : d.renewal ? at('renew', 'all') : null;
 }
 
-export function botDecide(name, s, { onEvents = null } = {}) {
+// options.questions: how it answers the big questions (see botTurn). onEvents also gets a `botAnswered` event for each one
+// that isn't answered in its usual way: the choice, and the best and the worst of those that were open.
+export function botDecide(name, s, { onEvents = null, questions = 'usual' } = {}) {
   const prev = sink;
   sink = onEvents;
   let bridges = 0;
   try {
     for (let guard = 0; s.pendingDecision && guard < 5; guard++) {
-      const pickIdx = aboutRenewal(s) ?? pickDecision(s, CHOOSERS[name]);
+      const renewal = aboutRenewal(s);
+      const big = renewal === null ? answerBig(s, questions, balancedChooser) : null;
+      const pickIdx = renewal ?? big?.choice ?? pickDecision(s, CHOOSERS[name]);
+      if (big) sink?.([{ type: 'botAnswered', ...big }], { type: 'resolveDecision', choice: pickIdx });
       if (s.pendingDecision.eventId === 'bridge_loan' && pickIdx === 0) bridges++;
       const res = dispatch(s, { type: 'resolveDecision', choice: pickIdx });
       if (!res.ok) for (let c = 0; c < 4 && s.pendingDecision; c++) dispatch(s, { type: 'resolveDecision', choice: c });
@@ -753,8 +760,9 @@ function answerMail(name, s) {
 
 // options.training: how much it trains its people, 'none' | 'little' | 'lot' (bots-training.js). options.updates: how it
 // handles updates, 'usual' | 'well' | 'badly' | 'never' | 'always' (bots-updates.js). options.leads: who leads its squads,
-// 'hand' | 'good' | 'weak' | 'watched' | 'nobody' | 'mixed' (bots-leads.js).
-export function botTurn(name, s, { onEvents = null, training = 'none', updates = 'usual', leads = 'hand', ...options } = {}) {
+// 'hand' | 'good' | 'weak' | 'watched' | 'nobody' | 'mixed' (bots-leads.js). options.questions: how it answers the big
+// questions, 'usual' | 'well' | 'office' | 'badly' (bots-questions.js).
+export function botTurn(name, s, { onEvents = null, training = 'none', updates = 'usual', leads = 'hand', questions = 'usual', ...options } = {}) {
   const prev = sink;
   sink = onEvents;
   ownUpdates = updatesAsToday(updates);
@@ -763,8 +771,9 @@ export function botTurn(name, s, { onEvents = null, training = 'none', updates =
     furnish(s);
     if (name !== 'recklessHumans') decorate(s);
     if (NOC_BOTS.has(name)) runNoc(s);
-    // The week the NOC choice opens, a bot sets who watches as it would have answered the card.
-    if (s.ops.noc === 'humans' && s.flags.nocBetAsked === s.week - 1) {
+    // The week the NOC choice opens, a bot sets who watches as it would have answered the card. One that is told how to
+    // answer big questions waits for that card.
+    if ((questions === 'usual' || !bigOn()) && s.ops.noc === 'humans' && s.flags.nocBetAsked === s.week - 1) {
       const { choices } = EVENTS.noc_bet;
       const mode = choices[pickDecision(s, CHOOSERS[name], { eventId: 'noc_bet', choices })].effects.nocMode;
       if (mode !== 'humans') dispatch(s, { type: 'setNocMode', mode });
@@ -822,11 +831,11 @@ export function runBot(name, seed, maxWeeks = null, { onWeek, onEvents = null, s
   }
   while (!s.gameOver && s.week < maxWeeks) {
     botAsks(s, { onEvents });
-    crises += botDecide(name, s, { onEvents });
+    crises += botDecide(name, s, { onEvents, questions: options.questions });
     if (s.gameOver) break;
     botTurn(name, s, { ...options, onEvents });
     // The first product brings the funding card, which holds the week until it is answered.
-    if (s.pendingDecision?.eventId === 'founding_funding') botDecide(name, s, { onEvents });
+    if (s.pendingDecision?.eventId === 'founding_funding') botDecide(name, s, { onEvents, questions: options.questions });
     const era = s.era.id;
     const events = tick(s);
     if (s.era.id !== era) eras[s.era.id] = { week: s.week, cash: s.cash, staff: s.staff.length, mrr: totalMrr(s) };

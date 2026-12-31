@@ -570,6 +570,15 @@ export function tellUnseen(ctx, ev, subjectId, vars) {
   if (ev.quietLine) emitChat(ctx, { ...ev.quietLine, from: '@officebot', text: fillText(ctx.state, ctx.rng, ev.quietLine.text, subjectId, vars) });
 }
 
+// The choice the office takes by itself, for an event that doesn't pick at random; `repeat` when it was seen before on
+// this person. Null when it may take none.
+export function officeAnswer(state, ev, subjectId = null, repeat = false, open = officeChoices(state, ev, subjectId)) {
+  if (!open.length) return null;
+  const safeDefault = ev.quiet === 'notice' || !founderCall(state, ev.choices[defaultChoiceOf(ev)] ?? {}, subjectId);
+  const preferred = (ev.quiet || repeat) && safeDefault ? defaultChoiceOf(ev) : carefulChoice(state, ev, open, subjectId);
+  return withoutPaying(state, ev, open.includes(preferred) ? preferred : open[0], subjectId);
+}
+
 // A quiet event resolves itself, applied as a resolved card would apply it, with one Yak line saying what
 // happened. A gag or a postmortem (`quiet` in its data) and a repeat on the same person take the ask default,
 // unless that default is a founder's call; a notice always takes it; `quiet: 'pick'` takes a choice of its own;
@@ -582,10 +591,8 @@ function resolveQuietly(ctx, ev, subjectId, own = null) {
   const repeat = seenOn(state, ev.id, subjectId);
   noteSubject(state, ev.id, subjectId);
   const notice = ev.quiet === 'notice';
-  const safeDefault = notice || !founderCall(state, ev.choices[defaultChoiceOf(ev)] ?? {}, subjectId);
-  const preferred = ev.quiet === 'pick' && !repeat ? pick(ctx.rng, open)
-    : (ev.quiet || repeat) && safeDefault ? defaultChoiceOf(ev) : carefulChoice(state, ev, open, subjectId);
-  const choice = withoutPaying(state, ev, open.includes(preferred) ? preferred : open[0], subjectId);
+  const choice = ev.quiet === 'pick' && !repeat ? withoutPaying(state, ev, pick(ctx.rng, open), subjectId)
+    : officeAnswer(state, ev, subjectId, repeat, open);
   const c = ev.choices[choice];
   if (ev.marks) state.flags[ev.marks] = state.week;
   const vars = own ?? decisionVars(state, ctx.rng, subjectId);
