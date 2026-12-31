@@ -1,6 +1,7 @@
 // The calmer pace of the whole game: what the rules behind B.pace.enabled change in sums other systems make.
 import { B } from './balance.js';
 import { clamp } from './util.js';
+import { bigOn } from './big-questions.js';
 import { CATEGORIES } from '../data/categories.js';
 
 export const paceOn = () => B.pace.enabled;
@@ -18,7 +19,7 @@ export function exitBar(startEra) {
 export const onCallQuarter = () => (paceOn() ? B.pace.onCallQuarter : B.y2k.onCallQuarter);
 
 // The attention clock's settings as this game plays them.
-export const attentionSizes = () => (paceOn() ? { ...B.attention, ...B.pace.attention } : { ...B.attention });
+export const attentionSizes = () => ({ ...B.attention, ...(paceOn() ? B.pace.attention : bigOn() ? B.bigQuestions.attention : {}) });
 
 // The maintenance a product with this many customers needs a week.
 export const upkeepOf = (customers) => (paceOn() ? B.maintenancePerProduct * B.pace.upkeep.product + customers * B.maintenancePerCustomer * B.pace.upkeep.customer

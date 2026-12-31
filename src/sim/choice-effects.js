@@ -8,7 +8,9 @@ import { makeCtx } from './registry.js';
 import { weeklyCosts } from './economy.js';
 import { STATS } from './staff.js';
 import { equityKept, fundingKept } from './endgame.js';
-import { applyEffects, checkCondition, freeMentor } from './effects.js';
+import { applyEffects, brandOver, checkCondition, freeMentor } from './effects.js';
+import { answersOf } from './big-answers.js';
+import { scaled } from './question-prices.js';
 import { firstTestDone } from './first-test.js';
 import { moonshotStatus } from './moonshot.js';
 import { promptChoices } from './prompts.js';
@@ -60,7 +62,7 @@ export const MEASURED = {
 const scoreKept = (state) => equityKept(state) * fundingKept(state);
 // Measured effects whose result is drawn at random or kept from the player (whether a candidate is an AI): only
 // the cash they cost and who joins is certain, and the rest shows as a gamble.
-const RANDOM = { moonshot: ['resolve'], lastBet: ['moonshot'], aiInterview: ['hire', 'reject'], priceHike: null, vendorOutage: null };
+const RANDOM = { moonshot: ['resolve'], lastBet: ['moonshot'], aiInterview: ['hire', 'reject'], priceHike: null, vendorOutage: null, counterOffer: null, recruiterBack: null };
 const isRandom = (k, v) => k in RANDOM && (RANDOM[k] === null || RANDOM[k].includes(v));
 // Jokes and bookkeeping, with nothing to show beyond the hint.
 export const SILENT = ['chat', 'musicNight', 'robot', 'ownerFlag', 'deskPromise', 'gpuShortageWeeks'];
@@ -223,7 +225,7 @@ function partsOf(cur, fx, subjectId, source, vars, inWeeks = 0, depth = 0) {
 
   if (fx.cash) {
     if (!inWeeks) apply({ cash: fx.cash });
-    put('cash', 'Cash', 'company', { amount: fx.cash, unit: 'cash' });
+    put('cash', 'Cash', 'company', { amount: scaled(fx.cash, vars?.priceScale), unit: 'cash' });
   }
   for (const [key, k] of Object.entries(POINTS)) {
     if (!fx[key]) continue;
@@ -232,9 +234,12 @@ function partsOf(cur, fx, subjectId, source, vars, inWeeks = 0, depth = 0) {
     if (inWeeks) { put(key, k.label, k.who, { amount: fx[key] * sign, unit: 'points', goodWhen: k.goodWhen, vague: vague(key) }); continue; }
     if (k.who === 'company') {
       const was = cur.s[k.field ?? key] ?? 0;
+      const over = key === 'brand' && vars?.big ? brandOver(cur.s, fx.brand) : 0;
       apply({ [key]: fx[key] });
       const amount = round(((cur.s[k.field ?? key] ?? 0) - was) * sign);
       put(key, k.label, 'company', { amount, unit: 'points', goodWhen: k.goodWhen, ...(amount ? {} : { direction: wanted }) });
+      const live = cur.s.products.filter((p) => !p.killed).map((p) => p.id);
+      if (over && live.length) out.push(part('customers', 'Customers', { amount: over * B.bigQuestions.brandCustomers * 100, unit: 'pct', who: 'product', whoIds: live }));
       continue;
     }
     const t = touches(on, k.who);
@@ -276,7 +281,7 @@ function partsOf(cur, fx, subjectId, source, vars, inWeeks = 0, depth = 0) {
 
   const coded = Object.fromEntries(Object.entries(fx).filter(([k, v]) => v && (k in MEASURED || k in RANDOM)));
   if (Object.keys(coded).length) out.push(...measure(cur, coded, subjectId, source, vars, inWeeks));
-  if (fx.cond) out.push(...partsOf(cur, checkCondition(cur.s, fx.cond.test, subjectId) ? fx.cond.then : fx.cond.else, subjectId, source, vars, inWeeks, depth + 1));
+  if (fx.cond) out.push(...partsOf(cur, checkCondition(cur.s, fx.cond.test, subjectId, vars?.priceScale) ? fx.cond.then : fx.cond.else, subjectId, source, vars, inWeeks, depth + 1));
   for (const l of fx.later ?? []) out.push(...partsOf(cur, l.effects, subjectId, source, vars, inWeeks + l.inWeeks, depth + 1));
   if (fx.followUp && !fx.followUp.maybe) out.push(part('followUp', 'Comes back', { inWeeks: inWeeks + fx.followUp.inWeeks }));
   // A gamble keeps its odds and outcomes to itself, except that it says when it could cost one of DANGERS.
@@ -292,6 +297,7 @@ function partsOf(cur, fx, subjectId, source, vars, inWeeks = 0, depth = 0) {
     risks.set('cash', part('cash', 'Cash', risk));
     risks.set('resign', part('resign', 'Leaves the company', { ...risk, who: 'people', whoIds: [subjectId] }));
   }
+  if (fx.counterOffer) risks.set('resign', part('resign', 'Leaves the company', { direction: 'down', good: false, vague: true, inWeeks: inWeeks + 1, who: 'people', whoIds: on.person }));
   out.push(...risks.values());
   if (fx.gamble || Object.entries(fx).some(([k, v]) => v && isRandom(k, v))) out.push(part('surprise', 'The rest', { vague: true, inWeeks }));
   return out.filter(Boolean);
@@ -301,7 +307,8 @@ function partsOf(cur, fx, subjectId, source, vars, inWeeks = 0, depth = 0) {
 // name and the placeholder values its effects may read.
 function choicesOf(state, source) {
   if (source?.eventId) {
-    return (EVENTS[source.eventId]?.choices ?? []).map((c) => ({ choice: c, on: [[c.effects, source.subjectId ?? null]], source: source.eventId, vars: source.vars ?? null }));
+    const ev = EVENTS[source.eventId];
+    return (ev?.choices ? answersOf(state, ev, source.subjectId ?? null, source.vars) : []).map((c) => ({ choice: c, on: [[c.effects, source.subjectId ?? null]], source: source.eventId, vars: source.vars ?? null }));
   }
   return (state.chatPrompts ?? []).some((p) => p.id === source?.id) ? promptChoices(state, source) : mailChoices(state, source);
 }

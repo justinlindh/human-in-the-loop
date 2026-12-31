@@ -4,7 +4,7 @@ import { preinternetEffect } from './boxed.js';
 import { addFinishedCandidate, watchOutcome } from './ai-interviews.js';
 import { applyCompatibility } from './web2.js';
 import { answerFirstTest } from './first-test.js';
-import { chance, pick } from './rng.js';
+import { chance, int, pick } from './rng.js';
 import { clamp, newId, marketYear, shortText } from './util.js';
 import { sunsetProduct } from './products.js';
 import { findStaff, tryAssign, letGo, resignFrom, makeCandidate, staffMods, goAway, mentorProblem } from './staff.js';
@@ -23,6 +23,7 @@ import { cuttable, consultantRating } from '../data/office-nods.js';
 import { emitChat } from './chat.js';
 import { bumpDebt } from './debt.js';
 import { raiseDecision, ransomFor, summitCost, cardChance } from './events.js';
+import { scaled, scaledEffects } from './question-prices.js';
 import { backupRestored } from './packs.js';
 import { scheduledLabel } from './needs.js';
 import { agentSpend, rivalMergePrice } from './economy.js';
@@ -49,6 +50,9 @@ import { buyItemBlocker, upgradeItemBlocker, ownedCopy, buyItemNow, upgradeItemN
 
 export { modifierBonus } from './modifiers.js';
 
+// The points of a brand gain that go over 100.
+export const brandOver = (state, gain) => Math.max(0, state.brand + gain - 100);
+
 const newestLive = (state) => liveProducts(state).at(-1) ?? null;
 
 export function freeMentor(state, junior) {
@@ -61,7 +65,8 @@ export function freeMentor(state, junior) {
 }
 
 // Named conditions used by `cond` effects and by a choice's `requires`.
-export function checkCondition(state, id, subjectId) {
+// scale: that of the question's prices.
+export function checkCondition(state, id, subjectId, scale = 1) {
   const product = findProduct(state, subjectId);
   const person = findStaff(state, subjectId);
   switch (id) {
@@ -76,7 +81,7 @@ export function checkCondition(state, id, subjectId) {
     case 'sabbaticalPolicy': return !!state.policies.sabbatical;
     case 'stage1': return state.officeStage >= 1;
     case 'affordConsultants': return state.cash >= B.consultantCost;
-    case 'affordY2kConsultant': return state.cash >= B.y2k.consultantRate * B.y2k.consultantMultiplier;
+    case 'affordY2kConsultant': return state.cash >= scaled(B.y2k.consultantRate * B.y2k.consultantMultiplier, scale);
     case 'noCraftRunning': return !state.projects.some((j) => j.kind === 'craft');
     case 'canBuyEspresso': return !buyItemBlocker(state, 'espresso');
     case 'canUpgradeEspresso': return !upgradeItemBlocker(state, ownedCopy(state, 'espresso'));
@@ -136,7 +141,8 @@ function pivot(ctx) {
 export function applyEffects(ctx, fx, subjectId = null, source = null, vars = null) {
   const { state } = ctx;
   if (!fx) return;
-  if (fx.dotcom) dotcomEffect(ctx, fx.dotcom);
+  const scale = vars?.priceScale ?? 1;
+  if (fx.dotcom) dotcomEffect(ctx, fx.dotcom, scale);
   if (fx.preinternet) preinternetEffect(ctx, fx.preinternet, subjectId);
   if (fx.userTest) answerFirstTest(state, fx.userTest);
   if (fx.aiInterview === 'finish') addFinishedCandidate(state);
@@ -146,8 +152,13 @@ export function applyEffects(ctx, fx, subjectId = null, source = null, vars = nu
   const product = subjectProduct && !subjectProduct.killed ? subjectProduct : newestLive(state);
   if (fx.legacyPolish && subjectProduct?.legacyCompatible && !subjectProduct.killed) subjectProduct.stats.polish += fx.legacyPolish;
 
-  if (fx.cash) state.cash += fx.cash;
-  if (fx.brand) state.brand = clamp(state.brand + fx.brand, 0, 100);
+  if (fx.cash) state.cash += scaled(fx.cash, scale);
+  const payBefore = person?.salary;
+  if (fx.brand) {
+    const extra = vars?.big ? brandOver(state, fx.brand) : 0;
+    state.brand = clamp(state.brand + fx.brand, 0, 100);
+    if (extra) for (const p of liveProducts(state)) p.customers = Math.round(p.customers * (1 + extra * B.bigQuestions.brandCustomers));
+  }
   if (fx.debt) bumpDebt(state, fx.debt);
   if (fx.ik) state.institutionalKnowledge = clamp(state.institutionalKnowledge + fx.ik, 0, 100);
   if (fx.hype && product) product.hype = clamp(product.hype + fx.hype, 0, 100);
@@ -238,12 +249,21 @@ export function applyEffects(ctx, fx, subjectId = null, source = null, vars = nu
     state.modifiers.push({ id: newId(state, 'mod'), key: m.key, value: m.value, label: m.label, untilWeek: state.week + m.weeks, source });
   }
   for (const l of fx.later ?? []) {
-    state.scheduled.push({ id: newId(state, 'sch'), week: state.week + l.inWeeks, kind: 'effects', payload: { effects: l.effects, subjectId, source, ...(l.note ? { note: l.note } : {}) } });
+    state.scheduled.push({ id: newId(state, 'sch'), week: state.week + l.inWeeks, kind: 'effects', payload: { effects: scaledEffects(l.effects, scale), subjectId, source, ...(l.note ? { note: l.note } : {}), ...(vars?.big ? { big: true } : {}) } });
+  }
+  if (fx.counterOffer && person && chance(ctx.rng, B.bigQuestions.counter.leaves)) {
+    const { weeks, match } = B.bigQuestions.counter;
+    state.scheduled.push({ id: newId(state, 'sch'), week: state.week + int(ctx.rng, 1, weeks), kind: 'effects', payload: { effects: { recruiterBack: Math.round(payBefore * match) }, subjectId, source } });
+  }
+  // recruiterBack: the pay that keeps them.
+  if (fx.recruiterBack && person && person.salary < fx.recruiterBack) {
+    applyEffects(ctx, { chat: { from: '@officebot', important: true, text: 'The recruiter called {first} again, and the small raise wasn\'t enough. {first} is leaving.' }, resign: 'poached' }, subjectId, source);
   }
   if (fx.followUp) {
-    state.scheduled.push({ id: newId(state, 'sch'), week: state.week + fx.followUp.inWeeks, kind: 'event', payload: { eventId: fx.followUp.eventId, subjectId } });
+    const priceScale = fx.followUp.priceScale ?? vars?.priceScale;
+    state.scheduled.push({ id: newId(state, 'sch'), week: state.week + fx.followUp.inWeeks, kind: 'event', payload: { eventId: fx.followUp.eventId, subjectId, ...(priceScale ? { priceScale } : {}) } });
   }
-  if (fx.cond) applyEffects(ctx, checkCondition(state, fx.cond.test, subjectId) ? fx.cond.then : fx.cond.else, subjectId, source, vars);
+  if (fx.cond) applyEffects(ctx, checkCondition(state, fx.cond.test, subjectId, scale) ? fx.cond.then : fx.cond.else, subjectId, source, vars);
   if (fx.gamble) applyEffects(ctx, chance(ctx.rng, fx.gamble.p) ? fx.gamble.effects : fx.gamble.else, subjectId, source, vars);
   if (fx.resign && person && !person.founder) {
     resignFrom(state, person);
@@ -274,7 +294,7 @@ export function applyEffects(ctx, fx, subjectId = null, source = null, vars = nu
     state.flags.summitSkipWeek = state.week;
   } else if (fx.summit) {
     state.flags.summitDeclines = 0;
-    state.cash -= summitCost(state, fx.summit);
+    state.cash -= summitCost(state, fx.summit, scale);
   }
   if (fx.workPolicy) state.workPolicy = fx.workPolicy;
   if (fx.nocMode) Object.assign(state.ops, { noc: fx.nocMode, nocSince: state.week });
@@ -335,7 +355,7 @@ export function processScheduled(ctx) {
   for (const x of due) {
     if (x.kind === 'effects') {
       state.scheduled = state.scheduled.filter((y) => y !== x);
-      applyEffects(ctx, x.payload.effects, x.payload.subjectId, x.payload.source);
+      applyEffects(ctx, x.payload.effects, x.payload.subjectId, x.payload.source, x.payload.big ? { big: true } : null);
       const cash = x.payload.effects?.cash;
       if (cash) {
         const amount = `${cash < 0 ? '-' : '+'}$${Math.abs(Math.round(cash)).toLocaleString('en-US')}`;
@@ -345,7 +365,7 @@ export function processScheduled(ctx) {
       state.scheduled = state.scheduled.filter((y) => y !== x);
       const ev = EVENTS[x.payload.eventId];
       const quiet = !!x.payload.quiet && !chance(ctx.rng, cardChance(state, ev));
-      raiseDecision(ctx, x.payload.eventId, x.payload.subjectId, { queue: true, quiet });
+      raiseDecision(ctx, x.payload.eventId, x.payload.subjectId, { queue: true, quiet, priceScale: x.payload.priceScale });
     }
   }
 }

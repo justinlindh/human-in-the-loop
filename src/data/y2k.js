@@ -10,7 +10,7 @@ export const Y2K_EVENTS = [{
   choices: [
     { label: 'I’ll take the pager', hint: 'Founder on call. No cost or work penalty.', effects: { dotcom: 'y2k_founder' }, outcome: 'The founder volunteers. The team promises to bring the cheapest champagne with a cork.' },
     { label: 'Share the watch', hint: 'Team on call. No cost or work penalty.', effects: { dotcom: 'y2k_team' }, outcome: 'Everyone takes a turn watching the same green light. A very small rota is laminated.' },
-    { label: 'Book Clive at triple rate', hint: `$${fee.toLocaleString('en-US')}. No extra protection; it is a very confident checklist.`, requires: 'affordY2kConsultant',
+    { label: 'Book Clive at triple rate', hint: `{$${fee}|$${fee.toLocaleString('en-US')}}. No extra protection; it is a very confident checklist.`, requires: 'affordY2kConsultant',
       effects: { dotcom: 'y2k_consultant' }, outcome: 'Clive invoices at triple his usual rate. The invoice is certified millennium-ready.' },
   ],
 }];

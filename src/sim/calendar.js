@@ -9,6 +9,8 @@ import { emitChat } from './chat.js';
 import { eraAtLeast } from './eras.js';
 import { ANGLES } from '../data/angles.js';
 import { incumbentFor } from '../data/incumbents.js';
+import { EVENTS } from '../data/events.js';
+import { held } from './big-questions.js';
 
 // The newer Saasies: Best AI Feature (from the ChatGBT moment), Best Place to Work, and Most Trusted
 // (from Consolidation). Each is judged on this year, and each pays out in its own currency: hype for the
@@ -87,6 +89,7 @@ function summit(ctx) {
     state.flags.summitDeclines = 0;
   }
   const n = state.flags.summitCount ?? 0;
+  if (held(state, EVENTS[SUMMITS[n % SUMMITS.length]])) return;
   state.flags.summitCount = n + 1;
   raiseDecision(ctx, SUMMITS[n % SUMMITS.length], null, { queue: true });
 }
@@ -99,7 +102,7 @@ export function annualSystem(ctx) {
   if (week === 1) state.flags.yearStart = { resignations: state.stats.resignations, breaches: state.stats.breaches, incidents: state.stats.incidents };
   // An era kit does not give a newly founded company a product to demonstrate.
   const invited = !state.founding?.startEra || state.stats.launches > 0;
-  if (week === 40 && invited) raiseDecision(ctx, 'conference_expo', null, { queue: true });
+  if (week === 40 && invited && !held(state, EVENTS.conference_expo)) raiseDecision(ctx, 'conference_expo', null, { queue: true });
   if (week === B.aiSummitWeek && invited && eraAtLeast(state, 'chatgbt')) summit(ctx);
   // The hearing: once, when regulators start looking at AI companies.
   if (state.flags.hearingWeek === undefined && state.week >= B.hearingFromWeek && eraAtLeast(state, 'agents')

@@ -1,4 +1,5 @@
 import { B } from '../sim/balance.js';
+import { BIG_LETTERS } from './big-questions.js';
 // The inbox: letters from outside the company. Text placeholders: {company}, {companySlug} (for addresses), {companyTypo} (the name as an AI
 // writer misspells it), {product}, {rival}, {rivalFounder}, {staff} (the person a mail is about), {model} (a
 // released model vendor).
@@ -118,7 +119,7 @@ export const MAIL_TEMPLATES = [
       { label: 'Pass for now', hint: 'Nothing happens', effects: {}, reply: 'Thanks! Not right now, but keep in touch.' },
     ],
     ignored: { effects: {} } },
-];
+].map((t) => Object.assign(t, BIG_LETTERS[t.id]));
 
 // Senders for events delivered as mail. ignore: the choice that applies when nobody answers, the event's mildest
 // (no cost, no item or pet); events without choices arrive as read-only notices. `letter: true` (here and on a
