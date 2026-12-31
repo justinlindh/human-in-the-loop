@@ -17,15 +17,15 @@ import { isUnlocked } from '../../sim/unlocks.js';
 import { POLICIES } from '../../data/policies.js';
 import { trainOffer, trainReason } from '../../sim/training.js';
 import { careerPaths, conferenceReason } from '../../sim/index.js';
-import { bigTrainingOn } from '../../sim/learning.js';
-import { trainingView, trainingShown } from './training.js';
+import { bigTrainingOn, opensReason } from '../../sim/learning.js';
+import { trainingView, trainingShown, trainingLocked } from './training.js';
 import { picker, personOption } from '../picker.js';
 import { createWire } from '../hud/beads.js';
 import { peopleList, groupsOf } from './peopleList.js';
 import { compareView } from './compare.js';
 import { personPage } from './personPage.js';
 import { lockLine } from '../hud/model.js';
-import { lockedRow } from '../locked.js';
+import { lockedRow, lockedKey } from '../locked.js';
 import { recordStats, hasRecord } from '../record.js';
 import { meaningShown, strainOf, agentsHere } from '../v2content.js';
 
@@ -131,7 +131,11 @@ export function staffPanel(ctx, arg) {
   let sinceFor = null, sinceList = [];
 
   // Squads unlocks later, so it goes last and Hire keeps its place.
-  const t = tabs([{ id: 'team', icon: 'menu.staff', label: 'Team' }, { id: 'hire', icon: 'hire', label: 'Hire' }, { id: 'squads', icon: 'team', label: 'Squads' }, { id: 'training', icon: 'training', label: 'Training' }], tab,(id) => { tab = id; detailId = null; landing = null; comparing = false; t.set(id); render(); });
+  const t = tabs([{ id: 'team', icon: 'menu.staff', label: 'Team' }, { id: 'hire', icon: 'hire', label: 'Hire' }, { id: 'squads', icon: 'team', label: 'Squads' }, { id: 'training', icon: 'training', label: 'Training' }], tab,(id) => { tab = id; detailId = null; landing = null; comparing = false; t.set(id); shut(); render(); });
+  // The Training tab before the company is big enough for it.
+  const trLock = lockedKey('tab', 'Training', opensReason());
+  t.el.append(trLock.btn);
+  const shut = () => { if (!trLock.note.hidden) trLock.btn.click(); };
   const host = h('div');
 
   const detail = liveView(
@@ -170,6 +174,7 @@ export function staffPanel(ctx, arg) {
     host.replaceChildren(v.el);
     // The person page takes the panel, with its own way back.
     t.el.hidden = v === detail || v === compare;
+    if (t.el.hidden) shut();
     v.update(ctx.getState(), true);
     // A new page starts at its top; the team list, where it was left.
     if (body) body.scrollTop = v === team() ? listAt : 0;
@@ -309,7 +314,8 @@ export function staffPanel(ctx, arg) {
       // With big trainings, the conference is the one thing left for a single person, and only for somebody low on
       // Meaning.
       const C = B.bigTraining.conference;
-      if (!away && meaningShown(s) && p.meaning < C.below) {
+      if (trainingLocked(s)) acts.append(h('div.act.lockcard', null, h('b', null, icon('training'), ' Training'), lockedRow(opensReason())));
+      if (!away &&meaningShown(s) && p.meaning < C.below) {
         const why = conferenceReason(s, p.id);
         acts.append(h('div.act.confact', null, h('b', null, icon('training'), ' Conference'),
           h('span.small.muted', { text: `${C.weeks === 1 ? 'A week' : `${C.weeks} weeks`} away. +${C.meaning[0]} to +${C.meaning[1]} Meaning. ${fmtMoney(C.cost)}.` }),
@@ -391,6 +397,7 @@ export function staffPanel(ctx, arg) {
   return {
     el: host,
     tabs: t.el,
+    tabsNote: trLock.note,
     // Left and right walk the team while a person's page is open.
     onKey(e) {
       if (tab !== 'team' || !detailId || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return false;
@@ -406,6 +413,9 @@ export function staffPanel(ctx, arg) {
       if (tab === 'squads' && !sqOn) { tab = 'team'; t.set('team'); render(); }
       const trOn = trainingShown(s);
       if (trOn !== trShown) { trShown = trOn; t.setHidden('training', !trOn); }
+      const locked = trainingLocked(s);
+      trLock.btn.style.display = locked ? '' : 'none';
+      if (!locked) shut();
       if (tab === 'training' && !trOn) { tab = 'team'; t.set('team'); render(); }
       current().update(s);
     },
