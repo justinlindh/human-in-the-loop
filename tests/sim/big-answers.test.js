@@ -5,10 +5,11 @@ import { makeCtx } from '../../src/sim/registry.js';
 import { answersOf } from '../../src/sim/big-answers.js';
 import { applyEffects, processScheduled } from '../../src/sim/effects.js';
 import { raiseDecision, resolveSubjects } from '../../src/sim/events.js';
+import { checkOpenCard } from '../../src/sim/asks.js';
 import { EVENTS, EFFECT_KEYS } from '../../src/data/events.js';
 import { BIG_ANSWERS } from '../../src/data/big-questions.js';
 import { B } from '../../src/sim/balance.js';
-import { game, addStaff, addProduct, addDesks, pinPacing } from './helpers.js';
+import { game, addStaff, addProduct, addDesks, expectFail, pinPacing } from './helpers.js';
 
 const Q = B.bigQuestions;
 let keep;
@@ -219,6 +220,105 @@ describe('the biggest customer', () => {
     expect(parts(s, 1, 'customers')).toEqual([expect.objectContaining({ vague: true })]);
     answer(s, 1);
     expect(p.customers).toBe(850);
+  });
+});
+
+describe('a card whose subject goes while it is open', () => {
+  const listing = (id, name) => ({ id, name, categoryId: 'crm', price: 50000, arr: 60000, staff: 0, expiresWeek: 400 });
+  const closed = (s, id, on, action) => {
+    open(s, id, on);
+    const cash = s.cash;
+    const r = dispatch(s, action);
+    expect(r.ok, `${id}: ${r.reason}`).toBe(true);
+    expect(r.events.some((e) => ['decisionResolved', 'askExpired'].includes(e.type)), id).toBe(false);
+    expect(s.pendingDecision, id).toBe(null);
+    return cash - s.cash;
+  };
+
+  it('closes with no answer when the product is retired', () => {
+    for (const id of ['big_customer_threat', 'enterprise_rfp', 'alumni_competitor']) {
+      const { s, p } = company();
+      const other = addProduct(s, { name: 'Other', model: null, customers: 800, mrr: 40000, launchedWeek: 200 });
+      expect(closed(s, id, p.id, { type: 'killProduct', productId: p.id }), id).toBe(0);
+      expect(other.customers, id).toBe(800);
+    }
+  });
+
+  it('closes when the person is let go, and its kind rests as after an answer', () => {
+    for (const id of ['poached_by_bigco', 'pay_equity_question']) {
+      const { s } = company();
+      const who = addStaff(s, 'engineer', 'senior');
+      closed(s, id, who.id, { type: 'fire', staffId: who.id });
+      expect(s.bigAsked[id], id).toBe(300);
+    }
+  });
+
+  it('closes when the company it offers has been bought another way', () => {
+    const { s } = company();
+    s.market.forSale = [listing('a', 'Acme Sync'), listing('b', 'Bettermint')];
+    const { vars } = open(s, 'deals_open');
+    const named = s.market.forSale.find((c) => c.name === vars.deal);
+    expect(dispatch(s, { type: 'acquire', targetId: named.id }).ok).toBe(true);
+    expect(s.pendingDecision).toBe(null);
+    expect(s.market.forSale).toHaveLength(1);
+  });
+
+  it('offers only for the company it names, and says why that one is out of reach', () => {
+    const offerFor = (dear) => {
+      const { s } = company();
+      s.market.forSale = [{ ...listing('a', 'Acme Sync'), price: 60000, arr: 200000, ...dear }, listing('b', 'Bettermint')];
+      expect(open(s, 'deals_open').vars.deal).toBe('Acme Sync');
+      expect(s.pendingDecision.choices[0]).toMatchObject({ available: true, reason: null });
+      return s;
+    };
+    const poor = offerFor();
+    const card = poor.pendingDecision;
+    poor.cash = 55000;
+    // The refusal holds even before the card has caught up with the cash.
+    expectFail(expect, dispatch, poor, { type: 'resolveDecision', choice: 0 }, 'Not enough cash');
+    checkOpenCard(poor);
+    expect(poor.pendingDecision).not.toBe(card);
+    expect(poor.pendingDecision.choices[0]).toMatchObject({ available: false, reason: 'Not enough cash' });
+    expect(poor.pendingDecision.choices[1]).toEqual(card.choices[1]);
+    expect(poor.market.forSale).toHaveLength(2);
+    const same = poor.pendingDecision;
+    checkOpenCard(poor);
+    expect(poor.pendingDecision).toBe(same);
+    poor.cash = 1e6;
+    checkOpenCard(poor);
+    expect(poor.pendingDecision.choices[0]).toMatchObject({ available: true, reason: null });
+
+    const full = offerFor({ staff: 3 });
+    full.office.placed = full.office.placed.filter((x) => x.itemId !== 'desk');
+    addDesks(full, full.staff.length + 1);
+    expectFail(expect, dispatch, full, { type: 'resolveDecision', choice: 0 }, 'No desks for their team');
+
+    const bought = offerFor();
+    // A better deal that comes up meanwhile is not what the card is about.
+    bought.market.forSale.push({ ...listing('c', 'Cloudmint'), arr: 900000 });
+    answer(bought, 0);
+    expect(bought.market.forSale.map((c) => c.name)).toEqual(['Bettermint', 'Cloudmint']);  });
+
+  it('stays when something else goes', () => {
+    const { s, p } = company();
+    const other = addProduct(s, { model: null, customers: 800, mrr: 40000 });
+    const [who, leaves] = [addStaff(s, 'engineer', 'senior'), addStaff(s, 'engineer', 'senior')];
+    open(s, 'big_customer_threat', p.id);
+    expect(dispatch(s, { type: 'killProduct', productId: other.id }).ok).toBe(true);
+    expect(dispatch(s, { type: 'fire', staffId: leaves.id }).ok).toBe(true);
+    expect(s.pendingDecision?.eventId).toBe('big_customer_threat');
+    s.pendingDecision = null;
+    open(s, 'poached_by_bigco', who.id);
+    expect(dispatch(s, { type: 'killProduct', productId: p.id }).ok).toBe(true);
+    expect(s.pendingDecision?.eventId).toBe('poached_by_bigco');
+  });
+
+  it('stays as today with the switch off', () => {
+    switches(false);
+    const { s, p } = company();
+    raiseDecision(makeCtx(s), 'big_customer_threat', p.id, { asked: true });
+    expect(dispatch(s, { type: 'killProduct', productId: p.id }).ok).toBe(true);
+    expect(s.pendingDecision?.eventId).toBe('big_customer_threat');
   });
 });
 

@@ -170,6 +170,12 @@ flock "$tmp/gpu-low.lock" sleep 30 & bg=$!
 sleep 0.3
 HITL_GPU_MIN_MB=5 short echo ran >/dev/null; expect 'only one job at a time goes ahead on a short card' "$?" 75
 stop_holder
+# A job that can run one browser at a time goes ahead below its floor, and is told to.
+told=(bash -c 'echo ${HITL_GPU_SHORT:-no}')
+out="$(HITL_GPU_MIN_MB=20 HITL_GPU_SERIAL_MB=5 short "${told[@]}")"; expect 'a job with a serial floor goes ahead below its own' "$out" 1
+HITL_GPU_MIN_MB=30 HITL_GPU_SERIAL_MB=20 short echo ran >/dev/null; expect 'and not below the serial floor' "$?" 75
+out="$(HITL_GPU_SHORT=1 HITL_GPU_MIN_MB=5 HITL_GPU_SERIAL_MB=2 short "${told[@]}")"; expect 'a job with its own floor free is not told the card is short' "$out" no
+out="$(HITL_GPU_SHORT=1 PATH="$tmp/bin:$PATH" HITL_GPU_FREE_MB=0 bash "$W" --gpu "${told[@]}" 2>/dev/null)"; expect 'nor is an inherited word passed on' "$out" no
 
 # Slots past the base ones open only while the card has spare memory (two slots, one of them base here).
 flock "$G1" sleep 30 & bg=$!

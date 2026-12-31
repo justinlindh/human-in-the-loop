@@ -96,7 +96,7 @@ export function fastRaycast(R) {
 
 // Runs the cases `jobs` at a time, each in its own process; results in case order. A case whose process
 // crashes before it replies runs once more, and says so (crash-retry.mjs).
-export async function runCases(cases, { jobs = Math.max(1, availableParallelism() >> 3), start = () => fork(self, ['--case'], { serialization: 'advanced', stdio: ['ignore', 'ignore', 'pipe', 'ipc'] }), warn = (line) => console.error(line) } = {}) {
+export async function runCases(cases, { jobs = Math.max(1, Math.min(4, availableParallelism() >> 2)), start = () => fork(self, ['--case'], { serialization: 'advanced', stdio: ['ignore', 'ignore', 'pipe', 'ipc'] }), warn = (line) => console.error(line) } = {}) {
   const results = new Array(cases.length);
   const running = new Set();
   const stop = (sig) => () => { for (const p of running) p.kill('SIGTERM'); process.exit(128 + (sig === 'SIGINT' ? 2 : sig === 'SIGHUP' ? 1 : 15)); };

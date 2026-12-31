@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The checks to run by hand on a commit before cutting a release of it, in a checkout of their own:
 # smoke, feature-media --check, toolkit --check, watched-media.test.sh, the trailer beats and the
-# draw-count budget (perf-budget) at once, then the parts of the release's render-checks step under its 600 s limit. Prints one line per part, and warns when a
+# draw-count budget (perf-budget) at once, then the parts of the release's render-checks step under its 1200 s limit. Prints one line per part, and warns when a
 # render part takes more than half of that limit. It tags, publishes, deploys and posts nothing.
 # Usage: scripts/release-precheck.sh [<sha>]   (default: origin/main, fetched)
 # Exit 0 every part passed, 1 a part failed, 2 nothing could be judged, 128+signal when interrupted.
@@ -22,7 +22,7 @@ if [ -z "$rev" ]; then
   rev=origin/main
 fi
 sha="$(git -C "$repo" rev-parse --verify -q "$rev^{commit}")" || die "no commit $rev here"
-limit=600
+limit=1200
 
 logs="${HITL_PRECHECK_DIR:-$HOME/.cache/hitl-ci/precheck}/$sha"
 mkdir -p "$logs" "$HOME/.cache/hitl-ci/tmp" || die "cannot write $logs"
@@ -120,7 +120,8 @@ declare -a parts wrapped=() names=()
 eval "parts=($render_parts)"
 for p in "${parts[@]}"; do names+=("${p%%=*}"); wrapped+=("$(part "${p%%=*}" "${p#*=}")"); done
 # The parts open several browsers each, so they need far more of the card than the lock's default floor.
-HITL_GL=gpu HITL_GPU_MIN_MB="${HITL_GPU_MIN_MB:-3000}" run nice -n 5 bash scripts/with-render-lock.sh --gpu --timeout $limit \
+# On less they run one at a time.
+HITL_GL=gpu HITL_GPU_MIN_MB="${HITL_GPU_MIN_MB:-3000}" HITL_GPU_SERIAL_MB="${HITL_GPU_SERIAL_MB:-${render_serial_mb:-}}" run nice -n 5 bash scripts/with-render-lock.sh --gpu --timeout $limit \
   bash scripts/lib/run-parallel.sh "${wrapped[@]}" >"$logs/render.log" 2>&1
 rc=$?
 if [ $rc = 75 ]; then

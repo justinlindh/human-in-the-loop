@@ -2,6 +2,8 @@
 # The parts of the `render-checks` step, as `render_parts`: quoted name=command words for
 # scripts/lib/run-parallel.sh. Sourced by scripts/ci-local.sh and scripts/release-precheck.sh from
 # inside the tree under test.
+# The least free graphics memory (MiB) the parts run on one at a time, each with one browser open.
+render_serial_mb=800
 render_parts="'clip=node blender/checks/clip.mjs --plain --split' 'clip-rig=node blender/checks/clip.mjs --rig --split' 'standup=node blender/checks/standup.mjs'"
 # loop: staged decision moments play through the real game loop while the game is frozen.
 [ -f blender/checks/loop.mjs ] && render_parts+=" 'loop=node blender/checks/loop.mjs'"

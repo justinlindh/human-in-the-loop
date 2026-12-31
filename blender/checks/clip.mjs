@@ -12,7 +12,7 @@
 //                                         these; exits 1 if none does. A narrowed pass is not recorded
 //                                         in the cache, so a full run stays the gate.
 //   node blender/checks/clip.mjs --browser   every group in harness pages instead of on the engine
-//   node blender/checks/clip.mjs --jobs=4    engine groups at once (default an eighth of the cores)
+//   node blender/checks/clip.mjs --jobs=4    engine groups at once (default a quarter of the cores, 4 at most)
 //
 // Seated desk poses in every mood, head bounds, and resting perk poses (couch, beanbag, nap pod,
 // arcade stool, library armchair), and pair games (foosball) ready to start and playable on the floor
