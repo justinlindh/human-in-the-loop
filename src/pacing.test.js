@@ -1000,6 +1000,23 @@ describe('emergencies spaced out, and what follows a card', () => {
       expect(row(make(), [sos('b'), sos('c'), q('q'), q('r')], 1).map(([, id]) => id)).toEqual(['q', 'b', 'r', 'c']);
     });
 
+    it('opens it ahead of a newer question with a higher place, with no emergency waiting', () => {
+      const att = make({ rank: (a) => (a.turn ? 1 : 0.5) });
+      expect(until(att, [sos('a')])).toEqual([1, 'a']);
+      card(att);
+      const n = { id: 'n', priority: 'normal' };
+      expect(until(att, [q('q'), n])).toEqual([60, 'q']);
+      card(att);
+      expect(until(att, [n])).toEqual([60, 'n']);
+    });
+
+    it('opens it ahead of one that may open early above 1x', () => {
+      const att = make({ needsAnswer: (a) => !!a.early, opensEarly: (a) => !!a.early });
+      expect(until(att, [sos('a')], { speed: 2 })).toEqual([1, 'a']);
+      card(att);
+      expect(until(att, [q('q'), { id: 'm', priority: 'normal', early: true }], { speed: 2 })).toEqual([100, 'q']);
+    });
+
     it('waits for the normal gap without the time owed to questions that opened early', () => {
       const att = make({ needsAnswer: (a) => !!a.early, opensEarly: (a) => !!a.early });
       const early = (id) => ({ id, priority: 'normal', early: true });
