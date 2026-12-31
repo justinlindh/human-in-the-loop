@@ -133,10 +133,11 @@ export function createCameraRig(canvas) {
     settleInset();
   }
 
-  function clampGoal() {
+  function clampGoal(p = goal) {
     const pad = 1.5;
-    goal.x = THREE.MathUtils.clamp(goal.x, bounds.min.x - pad, bounds.max.x + pad);
-    goal.z = THREE.MathUtils.clamp(goal.z, bounds.min.z - pad, bounds.max.z + pad);
+    p.x = THREE.MathUtils.clamp(p.x, bounds.min.x - pad, bounds.max.x + pad);
+    p.z = THREE.MathUtils.clamp(p.z, bounds.min.z - pad, bounds.max.z + pad);
+    return p;
   }
 
   function worldPerPx() {
@@ -275,6 +276,13 @@ export function createCameraRig(canvas) {
     const wpp = fitHeight / z / viewH;
     return { x: p.x - Math.cos(yaw) * dx * wpp, y: p.y + dy * wpp / Math.cos(PITCH), z: p.z + Math.sin(yaw) * dx * wpp };
   }
+  // The picture once the view has come to rest on a look point at a zoom: what is in its middle, and the
+  // metres from there to its top edge.
+  function restAt(look, z) {
+    const at = clampGoal(new THREE.Vector3(look.x, look.y, look.z)), { w, h, home, wpp } = windowAt(z), dir = viewDir(yawGoal, new THREE.Vector3());
+    const right = new THREE.Vector3().crossVectors(WORLD_UP, dir).normalize(), up = new THREE.Vector3().crossVectors(dir, right);
+    return { mid: at.addScaledVector(right, (w / 2 - home.x) * wpp).addScaledVector(up, (home.y - h / 2) * wpp), half: (h * wpp) / 2 };
+  }
   // A closer look at a point: never wider than the view is now, and close enough for a metre to be
   // metrePx or more. On a small window that can be closer than a player can go.
   function closeUp(point, zoomTo, metrePx) {
@@ -348,7 +356,7 @@ export function createCameraRig(canvas) {
   }
 
   return {
-    camera, target, setBounds, setInset, resize, update, shake, focus, closeUp, shows, jump, dispose, rotate, lock, windowAt, lookFor,
+    camera, target, setBounds, setInset, resize, update, shake, focus, closeUp, shows, jump, dispose, rotate, lock, windowAt, lookFor, restAt,
     panels: (but) => panelsOver(canvas, but),
     get yaw() { return yaw; },
     // Which of the four views the camera is turning to, 0 to 3 (0 is the starting view).

@@ -45,6 +45,8 @@ const FLY_TOP = 5;           // metres up: over everything in an office
 const LENS_R = 0.09;         // metres round the lens that must be clear as it flies: nearer, a thing fills the picture
 const LENS = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]];   // its middle and round it, in shares of that
 const BEND = 0.015;         // metres a stretch of the way may bend and count as straight
+// Whether something close fills the picture: lines this many metres long through it, and how many of them may be stopped.
+const NEAR = { m: 2.5, across: [-0.9, -0.55, -0.2, 0.2, 0.55, 0.9], up: [-0.8, -0.3, 0.3, 0.8], most: 4 };
 const LEAVES = 1;            // metres from the middle of a plant, or of anything but a desk, to the lens
 const GLARE = 1.5;           // metres: another desk's screen this near the lens is a block of light in the picture
 const IN_VIEW = 0.85;        // radians off the middle: the edge of the picture, and half a screen more
@@ -223,14 +225,20 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     const { targets: every, drawn } = getOffice().sightBlockers({ shell: !near, pillars, plates: true }), all = without ? every.filter((o) => o !== without) : every;
     // The signs on people's desks are one mesh, wherever the desks are.
     const targets = near ? all.filter((o) => o.name === 'nameplates' || Math.hypot(o.position.x - near.x, o.position.z - near.z) < ROUND) : all;
-    const ray = new THREE.Raycaster(), from = new THREE.Vector3(), way = new THREE.Vector3(), meets = solidTester(targets, drawn);
-    return (p, q, extra = 0, rough = false) => {
-      from.set(...p);
-      way.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
-      ray.far = way.length() + extra;
-      ray.set(from, way.normalize());
-      return !meets(ray, rough);
+    const ray = new THREE.Raycaster(), from = new THREE.Vector3(), way = new THREE.Vector3();
+    const asks = (meets) => {
+      const clear = (p, q, extra = 0, rough = false) => {
+        from.set(...p);
+        way.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
+        ray.far = way.length() + extra;
+        ray.set(from, way.normalize());
+        return !meets(ray, rough);
+      };
+      // For many questions that stay within `m` metres of a point (solidTester).
+      clear.around = (p, m) => asks(meets.around(from.set(...p), m));
+      return clear;
     };
+    return asks(solidTester(targets, drawn));
   }
   // fly(keys, from, to): the camera touches nothing on that stretch of a shot, in seconds (all of it by
   // default). clear() is a sight(); floor as swoop.play has it. The way is taken as the few straight
@@ -269,6 +277,29 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
         return clear(p, q);
       }));
     };
+  }
+  // The same for a shot that comes in low between furniture: on the way nothing right before the lens fills
+  // much of the picture either, not for a single frame.
+  function openFlight(clear) {
+    const flies = flight(clear);
+    const open = ({ x, y, z, lens, pos }) => {
+      if (pos[1] > FLY_TOP) return true;
+      const dx = x - pos[0], dy = y - pos[1], dz = z - pos[2], l = Math.hypot(dx, dy, dz), flat = Math.hypot(dx, dz) || 1, wide = lens * swoop.camera.aspect;
+      const f = [dx / l, dy / l, dz / l], r = [-dz / flat, 0, dx / flat], u = [-f[1] * (dx / flat), flat / l, -f[1] * (dz / flat)];
+      const by = clear.around(pos, NEAR.m * Math.hypot(1, wide, lens));
+      let shut = 0;
+      for (const v of NEAR.up) for (const w of NEAR.across) {
+        const way = f.map((c, j) => c + r[j] * w * wide + u[j] * v * lens);
+        // As far as the floor, when that is nearer.
+        const far = Math.min(NEAR.m, way[1] < 0 ? (pos[1] - 0.1) / -way[1] : Infinity);
+        if (!by(pos, pos.map((c, j) => c + way[j] * far)) && ++shut > NEAR.most) return false;
+      }
+      return true;
+    };
+    return (keys, from = 0, to = keys.at(-1).t) => flies(keys, from, to) && stretches(keys, from, to).every(([a, b]) => {
+      const n = Math.max(1, Math.ceil((b - a) * 60));
+      return swoop.along(keys, Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n)).every(open);
+    });
   }
   // The shot film(fly) finds that touches nothing; failing that, one that only passes through pillars,
   // which clear away for it (office.js fadeColumns); failing that, whatever stops at a clear spot. Which
@@ -325,15 +356,16 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // camera is free, the last seconds of 1999 whether it may come seconds later, and with `ended` they say
   // it is over. The last seconds of 1999 have everybody lined up for the camera, which comes however lately
   // the player turned the view. 'sight' is for finding a spot the camera will see (`without`: past that
-  // piece of furniture), and 'filming' is whether some other moment has the camera. The closing scene of an
+  // piece of furniture), 'flight' for whether a stretch of a scene's own `keys` is clear (`sees`: by a 'sight' it already has), and 'filming' is whether some other moment has the camera. The closing scene of an
   // ambition (`id`) asks with `plan` whether it may be filmed at all, and with a `layout` too, how well that one
   // can be: { well, keys }, well from 1 to 3.5, the best, or null for not at all; `strict` asks for a way that
   // doesn't pass through a pillar either. `at` is where the piece stands: { group, x, z, yaw }. It hands the
   // keys back when it starts, and they are flown if the way is still clear.
   // For the first of the worst incidents it is { who }: which of `stars` it films. 'why' is what keeps the
   // camera from a shot `of` a kind before any place is tried, or null. `sooner` is the rules' (swoop-rules.js).
-  setSwoopAsk((kind, { id, c, bat, watchers = [], hits = [], seat, screen, head, facing, heads = [], marks = [], thing = null, stars = [], clock, rotY, row, plan = false, strict = false, keys: given, ended = false, at = null, yaw = 0, flip = 1, layout, without = null, of = null, sooner = null } = {}) => {
+  setSwoopAsk((kind, { id, c, bat, watchers = [], hits = [], seat, screen, head, facing, heads = [], marks = [], thing = null, stars = [], clock, rotY, row, plan = false, strict = false, keys: given, ended = false, at = null, yaw = 0, flip = 1, layout, without = null, of = null, sooner = null, sees = null } = {}) => {
     if (kind === 'sight') return sight(null, true, without);
+    if (kind === 'flight') return openFlight(sees ?? sight());
     if (kind === 'filming') return swoop.active && swoop.kind !== 'training';
     if (kind === 'why') return taken(...HOW(of)) ?? rules.why(of, sooner);
     const own = kind === 'training' || kind === 'growth_scene';

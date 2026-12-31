@@ -7,7 +7,7 @@
 
 import { lensHalf, offLine } from './swoop.js';
 import { GROUP_MEDIUM } from './training-beats.js';
-import { LAST_M, RISE, TURNS, WAY_IN, bestShot, openView, pillarsInShot } from './training-spot.js';
+import { LAST_M, RISE, TURNS, WAY_IN, allAtOnce, around, openView, pillarsInShot, shotSteps } from './training-spot.js';
 
 const { sin, cos, hypot, abs, SQRT2 } = Math;
 const ROOM_M = 0.27;                        // what somebody standing there needs around them
@@ -33,15 +33,18 @@ const formation = (n, film) => Array.from({ length: n }, (_, i) => [(i - (n - 1)
 // Open floor for n people (one to four), nearest `near`, or null. sees(p, q): nothing stands between two points.
 //   film    the camera comes in close: it has to see everyone from there, with no pillar in the picture. Otherwise from above.
 //   others  where everybody else stands, or is heading
+//   flies(q)  whether the camera's path to a place and back is clear
 //   -> { x, z, yaw, d, rt, slots: [{ x, z }], lens }, slots left to right in the picture
-export function lineUp({ n, office, yaw, near, others = [], sees = null, film = false, aspect = 16 / 9 }) {
+// lineUpSteps is the same search in small steps, for one that takes several frames (training-spot.js inSlices).
+export const lineUp = (ask) => allAtOnce(lineUpSteps(ask));
+export function* lineUpSteps({ n, office, yaw, near, others = [], sees = null, flies, film = false, aspect = 16 / 9 }) {
   const { L } = office.current, nav = office.nav(), found = [];
   const seats = [...(office.placed?.values() ?? [])].map((e) => e.desk?.seat).filter(Boolean);
   const shape = formation(n, film);
   for (const turn of film ? TURNS : [0]) {
     const a = yaw + turn, d = [sin(a), cos(a)], rt = [cos(a), -sin(a)];
     const at = (q, right, fwd) => ({ x: q.x + rt[0] * right + d[0] * fwd, z: q.z + rt[1] * right + d[1] * fwd });
-    for (let x = -L.W / 2 + 0.6; x <= L.W / 2 - 0.6; x += 0.4) for (let z = -L.D / 2 + 0.6; z <= L.D / 2 - 0.6; z += 0.4) {
+    for (let x = -L.W / 2 + 0.6; x <= L.W / 2 - 0.6; x += 0.4, yield) for (let z = -L.D / 2 + 0.6; z <= L.D / 2 - 0.6; z += 0.4) {
       const q = { x, z }, slots = shape.map(([r, f]) => at(q, r, f));
       if (slots.some((s) => nav.isBlocked(s.x, s.z, ROOM_M) || seats.some((o) => hypot(o.x - s.x, o.z - s.z) < SEAT_M))) continue;
       if (slots.some((s) => { const f = at(s, 0, AHEAD_M); return nav.isBlocked(f.x, f.z, HEAD_M); })) continue;
@@ -60,18 +63,24 @@ export function lineUp({ n, office, yaw, near, others = [], sees = null, film = 
   }
   found.sort((p, q) => p.cost - q.cost);
   if (!sees) return found[0] ?? null;
-  const close = ({ x, z, d, slots }) => [FILM.from, FILM.to].every((k) => slots.every((s) => [0.45, 0.85].every((y) => sees([s.x, y, s.z], [x + d[0] * k, FILM.y, z + d[1] * k], y > 0.5 ? 0.3 : 0))));
+  const close = ({ x, z, d, slots }) => {
+    const by = around(sees, [x, FILM.y, z], FILM.from + 0.5);
+    return [FILM.from, FILM.to].every((k) => slots.every((s) => [0.45, 0.85].every((y) => by([s.x, y, s.z], [x + d[0] * k, FILM.y, z + d[1] * k], y > 0.5 ? 0.3 : 0))));
+  };
   // From above, all of each of them from side to side.
   const above = ({ slots, rt }) => slots.every((s) => [-0.24, 0, 0.24].every((w) => [0.3, 0.85].every((y) => {
     const x = s.x + rt[0] * w, z = s.z + rt[1] * w;
     return sees([x, y, z], [x + sin(yaw) * OVER_M, y + OVER_M / SQRT2, z + cos(yaw) * OVER_M]);
   })));
-  if (!film) return found.slice(0, TRIES * 3).find(above) ?? null;
+  if (!film) {
+    for (const q of found.slice(0, TRIES * 3)) { if (above(q)) return q; yield; }
+    return null;
+  }
   const picture = { y: FILM.y, look: FILM.look, fov: FILM.fov, aspect, past: BACK_M + 0.4 }, shot = (q) => pillarsInShot(office.current.columns, q, picture);
   const clear = (q) => close(q) && [FILM.from, FILM.to].every((k) => openView(sees, q, k, picture));
   const wayIn = (q) => WAY_IN.every((m) => sees([q.x, 0.8, q.z], [q.x + q.d[0] * (FILM.from + m), FILM.y + m * RISE, q.z + q.d[1] * (FILM.from + m)]))
     && LAST_M.every((m) => openView(sees, q, FILM.from + m, { ...picture, y: FILM.y + m * RISE }));
-  return bestShot([found], { shot, at: [FILM.from, FILM.to], clear, wayIn, tries: TRIES });
+  return yield* shotSteps([found], { shot, at: [FILM.from, FILM.to], clear, wayIn, flies, tries: TRIES });
 }
 
 // People from left to right in the picture, so nobody crosses in front of another on the way to their place.

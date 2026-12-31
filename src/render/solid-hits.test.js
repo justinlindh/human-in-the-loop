@@ -27,6 +27,22 @@ it('answers the same for many rays, and lets a caller look past some', () => {
   }
 });
 
+it('answers the same for rays near a point when it is only asked about what is around it', () => {
+  const g = group(...Array.from({ length: 60 }, (_, i) => { const m = box(0); m.position.set(Math.sin(i * 5) * 6, Math.cos(i * 3) * 2, Math.sin(i * 2) * 6); return m; })), meets = solidTester(g);
+  let seen = 0;
+  for (let k = 0; k < 20; k++) {
+    const p = new THREE.Vector3(Math.sin(k) * 5, 0, Math.cos(k * 3) * 5), near = meets.around(p, 2);
+    for (let i = 0; i < 60; i++) {
+      const r = new THREE.Raycaster(p, new THREE.Vector3(Math.sin(i * 3), Math.cos(i * 5), Math.sin(i * 11)).normalize(), 0, 2);
+      seen += meets(r);
+      expect(near(r)).toBe(meets(r));
+    }
+  }
+  expect(seen).toBeGreaterThan(100);
+  // And it has nothing else to look at.
+  expect(meets.around(new THREE.Vector3(0, 40, 0), 2)(along())).toBe(false);
+});
+
 it('answers as three.js does for big models, turned, stretched, one-sided, unlisted or in parts', () => {
   const flat = (g) => g.toNonIndexed(), knot = () => new THREE.TorusKnotGeometry(0.8, 0.25, 90, 12);
   const { FrontSide, BackSide, DoubleSide } = THREE, two = new THREE.BoxGeometry(1, 1, 1, 6, 6, 6);

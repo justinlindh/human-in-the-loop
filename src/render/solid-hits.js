@@ -67,16 +67,22 @@ export function solidTester(objects, counts = () => true) {
   // Beside the stretch between the ray's two ends altogether, as nearly all of them are for a short one.
   const beside = ({ min, max }, a, b) => (a.x < min.x && b.x < min.x) || (a.x > max.x && b.x > max.x)
     || (a.z < min.z && b.z < min.z) || (a.z > max.z && b.z > max.z) || (a.y < min.y && b.y < min.y) || (a.y > max.y && b.y > max.y);
-  return (ray, rough = false) => solids.some((solid, i) => {
-    const { mesh, box, small } = solid;
-    if (!i && Number.isFinite(ray.far)) ray.ray.at(ray.far, far);
-    if (Number.isFinite(ray.far) && beside(box, ray.ray.origin, far)) return false;
-    if (!box.containsPoint(ray.ray.origin) && !(ray.ray.intersectBox(box, at) && at.distanceTo(ray.ray.origin) <= ray.far)) return false;
-    if (rough && small) return true;
-    if (!mesh.layers.test(ray.layers)) return false;
-    if (plain(mesh)) return meetsPlain(mesh, solid.inverse ??= mesh.matrixWorld.clone().invert(), ray);
-    hits.length = 0;
-    mesh.raycast(ray, hits);
-    return hits.length > 0;
-  });
+  const tester = (some) => {
+    const meets = (ray, rough = false) => some.some((solid, i) => {
+      const { mesh, box, small } = solid;
+      if (!i && Number.isFinite(ray.far)) ray.ray.at(ray.far, far);
+      if (Number.isFinite(ray.far) && beside(box, ray.ray.origin, far)) return false;
+      if (!box.containsPoint(ray.ray.origin) && !(ray.ray.intersectBox(box, at) && at.distanceTo(ray.ray.origin) <= ray.far)) return false;
+      if (rough && small) return true;
+      if (!mesh.layers.test(ray.layers)) return false;
+      if (plain(mesh)) return meetsPlain(mesh, solid.inverse ??= mesh.matrixWorld.clone().invert(), ray);
+      hits.length = 0;
+      mesh.raycast(ray, hits);
+      return hits.length > 0;
+    });
+    // The same answers for rays that stay within `m` metres of a point, much sooner when there are many of them.
+    meets.around = (p, m) => tester(some.filter(({ box }) => box.distanceToPoint(p) <= m));
+    return meets;
+  };
+  return tester(solids);
 }
