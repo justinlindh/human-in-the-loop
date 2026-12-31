@@ -154,6 +154,23 @@ expect 'a software run does not wait for GPU memory' "$out" ran
 out="$(HITL_GPU_FREE_MB=50 PATH="/usr/bin:/bin" RENDER_LOCK_WAIT=2 bash "$W" --gpu echo ran 2>/dev/null)"
 expect 'without nvidia-smi the check is skipped' "$out" ran
 
+# A card that stays short: engine-only checks never wait, and others go ahead one at a time or say why not.
+echo 990 >"$tmp/used"
+short() { PATH="$tmp/bin:$PATH" HITL_GPU_FREE_MB=50 HITL_GPU_VRAM_WAIT=1 VRAM_POLL=1 RENDER_LOCK_WAIT=4 bash "$W" --gpu "$@" 2>"$tmp/o"; }
+for c in 'blender/checks/sweep.mjs --no-screen' 'blender/checks/stage.mjs --only=letter'; do
+  out="$(HITL_GPU_VRAM_WAIT=60 RENDER_LOCK_WAIT=2 short echo $c)"; expect "does not wait for memory: $c" "$out" "$c"
+done
+for c in 'blender/checks/sweep.mjs --gpu' 'blender/checks/sweep.mjs --no-screen --browser' 'blender/checks/stage.mjs --browser' 'blender/checks/stage.mjs ; node scripts/snap.js'; do
+  HITL_GPU_MIN_MB=20 short echo "$c" >/dev/null; expect "waits for memory: $c" "$?" 75
+done
+out="$(HITL_GPU_MIN_MB=5 short echo ran)"; expect 'a job goes ahead on what is free after the patience' "$out" ran
+HITL_GPU_MIN_MB=20 short echo ran >/dev/null; expect 'too little for a render exits 75' "$?" 75
+grep -q 'held by other programs' "$tmp/o" || { echo "FAIL it should say why it did not run: $(cat "$tmp/o")"; fails=$((fails + 1)); }
+flock "$tmp/gpu-low.lock" sleep 30 & bg=$!
+sleep 0.3
+HITL_GPU_MIN_MB=5 short echo ran >/dev/null; expect 'only one job at a time goes ahead on a short card' "$?" 75
+stop_holder
+
 # Slots past the base ones open only while the card has spare memory (two slots, one of them base here).
 flock "$G1" sleep 30 & bg=$!
 sleep 0.3

@@ -22,7 +22,10 @@
 #                             has HITL_GPU_FREE_MB of free memory (default 3000; 0 turns this wait off,
 #                             not the rule for the extra slots, and it is skipped when the memory can't be
 #                             read): a job that holds most of the card (a model run) leaves browsers
-#                             without a WebGL context, so they wait for it.
+#                             without a WebGL context, so they wait for it. After HITL_GPU_VRAM_WAIT seconds
+#                             (180) of that, one small job at a time goes ahead if HITL_GPU_MIN_MB (800) is
+#                             free; with less, and no team job holding a slot, it exits 75 and says so.
+#                             Engine-only checks (stage.mjs, and sweep.mjs --no-screen) never wait for memory.
 #                             A job that needs more than its share of the card (a model run) claims
 #                             weight: `--gpu --slots <n>` takes n slots at once and `--gpu --exclusive`
 #                             all of them, so it waits for the running jobs to finish and the small ones
@@ -162,19 +165,66 @@ starting() {
   done
   echo "$k"
 }
+# Whether one of the team's own jobs holds a slot, and so may give memory back when it ends.
+team_holds_slot() {
+  local lock
+  for lock in "${gpu_locks[@]}"; do flock -n "$lock" true || return 0; done
+  return 1
+}
+PATIENCE="${HITL_GPU_VRAM_WAIT:-180}"
+MIN_MB="${HITL_GPU_MIN_MB:-800}"
 [ "$exclusive" = 1 ] && weight="$SLOTS"
 [ "$weight" -gt "$SLOTS" ] && weight="$SLOTS"
-t0=$SECONDS; t0r=$EPOCHREALTIME; said=0; queued=0; vram_wait=0; gate_held=""
+# Whether the command is an engine-only check, which opens no browser. Only a single plain call counts.
+draws_nothing() {
+  local w=" $* "
+  w="${w//$'\n'/;}"
+  case "$w" in *";"*|*"&"*|*"|"*) return 1 ;; esac
+  case "$w" in *" --browser "*|*" --screen-only "*) return 1 ;; esac
+  case "$w" in
+    *blender/checks/stage.mjs" "*) return 0 ;;
+    *blender/checks/sweep.mjs" "*) case "$w" in *" --no-screen "*) return 0 ;; esac ;;
+  esac
+  return 1
+}
+if [ "$weight" = 1 ] && draws_nothing "$@"; then FREE_MB=0; fi
+t0=$SECONDS; t0r=$EPOCHREALTIME; said=0; queued=0; vram_wait=0; gate_held=""; short_since=""; low=0
 while :; do
   # Read on every look, so a change to the machine's file reaches jobs already waiting.
   SPARE_MB="${HITL_GPU_SPARE_MB:-$(cat "$DIR/gpu-spare-mb" 2>/dev/null)}"
   [[ "$SPARE_MB" =~ ^[0-9]+$ ]] || SPARE_MB="$SPARE_DEFAULT"
   free=""; { [ "$FREE_MB" -gt 0 ] || [ "$SPARE_MB" -gt 0 ]; } 2>/dev/null && free="$(vram_free_mb)"
+  need="$FREE_MB"
   if [ -n "$free" ] && [ "$free" -lt "$FREE_MB" ]; then
     [ $said = 1 ] || { echo "with-render-lock: waiting for $FREE_MB MiB of free GPU memory (${free} MiB free)" >&2; said=1; vram_wait=1; }
-    [ $((SECONDS - t0)) -lt "$WAIT" ] || { t0=$t0r; log_wait timed_out=1 vram_wait=1; echo "with-render-lock: GPU memory still under $FREE_MB MiB free after ${WAIT}s" >&2; exit 75; }
-    sleep "${VRAM_POLL:-5}"
-    continue
+    [ -n "$short_since" ] || short_since=$SECONDS
+    # After the patience runs out, one small job at a time goes ahead on whatever holds a browser.
+    go=0
+    if [ "$weight" = 1 ] && [ $((SECONDS - short_since)) -ge "$PATIENCE" ]; then
+      if [ "$free" -ge "$MIN_MB" ]; then
+        if [ "$low" = 1 ]; then go=1
+        else
+          exec 5>"$DIR/gpu-low.lock"
+          if flock -n 5; then
+            low=1; go=1
+            echo "with-render-lock: only ${free} MiB of GPU memory free after ${PATIENCE}s; going ahead, one job at a time" >&2
+          else exec 5>&-; fi
+        fi
+      elif ! team_holds_slot; then
+        t0=$t0r; log_wait timed_out=1 vram_wait=1
+        echo "with-render-lock: only ${free} MiB of GPU memory free after ${PATIENCE}s, held by other programs; a render needs $MIN_MB MiB, so this was not run" >&2
+        exit 75
+      fi
+    fi
+    if [ "$go" = 1 ]; then need="$MIN_MB"
+    else
+      [ $((SECONDS - t0)) -lt "$WAIT" ] || { t0=$t0r; log_wait timed_out=1 vram_wait=1; echo "with-render-lock: GPU memory still under $FREE_MB MiB free after ${WAIT}s" >&2; exit 75; }
+      sleep "${VRAM_POLL:-5}"
+      continue
+    fi
+  else
+    short_since=""
+    [ "$low" = 0 ] || { exec 5>&-; low=0; }
   fi
   if [ "$weight" -gt 1 ]; then
     # A weighted run closes the gate to new small runs, then collects its slots as the running ones end.
@@ -209,14 +259,14 @@ while :; do
         # Slots past the base ones are for a card with room: another tool's model can hold most of it.
         # A card whose memory can't be read counts as full.
         [ "$n" -lt "$BASE_SLOTS" ] || [ "$SPARE_MB" = 0 ] || { [ -n "$room" ] && [ "$room" -ge "$SPARE_MB" ]; } || break
-        [ "$FREE_MB" = 0 ] || [ -z "$room" ] || [ "$room" -ge "$FREE_MB" ] || break
+        [ "$need" = 0 ] || [ -z "$room" ] || [ "$room" -ge "$need" ] || break
         lock="${gpu_locks[$n]}"
         exec 8>"$lock"
         if flock -n 8; then
           stamp "$n"
           exec 6>&- 7>&-
           slot="${lock##*-}"; echo "with-render-lock: waited $((SECONDS - t0))s for GPU render slot ${slot%.lock}" >&2
-          t0=$t0r; log_wait slot="${slot%.lock}" vram_wait="$vram_wait"
+          t0=$t0r; log_wait slot="${slot%.lock}" vram_wait="$vram_wait" low_memory="$low"
           export HITL_RENDER_LOCK_HELD=$$
           start "$@"
         fi
