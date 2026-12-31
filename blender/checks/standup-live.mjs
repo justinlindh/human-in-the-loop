@@ -151,7 +151,11 @@ else if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.me
   // --foreground keeps the capture in this process group, so a caller's own time limit or interrupt reaches it.
   const { holdRenderLock } = await import('../../scripts/lib/gl.js');
   holdRenderLock(process.argv.includes('--software') ? 'software' : 'gpu');
-  const codes = await Promise.all(Array.from({ length: GROUPS }, (_, group) => playGroup(group)));
+  // Each run has a browser of its own: on a card short of memory (HITL_GPU_SHORT, from the render lock)
+  // they play one after another.
+  const codes = [];
+  if (process.env.HITL_GPU_SHORT === '1') for (let group = 0; group < GROUPS; group++) codes.push(await playGroup(group));
+  else codes.push(...await Promise.all(Array.from({ length: GROUPS }, (_, group) => playGroup(group))));
   process.exitCode = codes.find(code => code !== 0) ?? 0;
 }
 

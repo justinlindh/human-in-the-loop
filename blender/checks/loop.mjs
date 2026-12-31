@@ -37,7 +37,13 @@ import { runCases } from './loop-run.mjs';
 import { graphBase, graphPassedAt, recordGraphPass, requestedFiles } from './cache.mjs';
 
 const argv = process.argv.slice(2);
-const opt = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : d; };
+// --k value or --k=value.
+const opt = (k, d) => {
+  const joined = argv.find((a) => a.startsWith(`--${k}=`));
+  if (joined !== undefined) return joined.slice(k.length + 3);
+  const i = argv.indexOf(`--${k}`);
+  return i >= 0 ? argv[i + 1] : d;
+};
 const queries = opt('moments', 'first_user_test; open_plan_office --seed 3; hearing_summons --seed 1; party:coffee_machine_broke').split(';').map((q) => q.trim()).filter(Boolean);
 const seconds = Number(opt('seconds', 30));
 const MOVE_M = 0.3;
@@ -52,7 +58,8 @@ async function scannedTarget(where) {
   const [row] = JSON.parse(r.stdout || '[]');
   return row ? { file: row.snapshotFile, row } : null;
 }
-const jobs = Number(opt('jobs', 4));
+// The render lock sets HITL_GPU_SHORT=1 when the card only has room for one browser.
+const jobs = Number(opt('jobs', process.env.HITL_GPU_SHORT === '1' ? 1 : 4));
 if (!Number.isInteger(jobs) || jobs < 1) { console.error(`loop: --jobs wants a whole number of at least 1, not ${opt('jobs')}`); process.exit(2); }
 
 import { SHIM, waitForBoot } from './loop-page.mjs';
@@ -60,7 +67,7 @@ import { SHIM, waitForBoot } from './loop-page.mjs';
 // A clean pass is recorded with every file its pages requested and its own import graph; a rerun with
 // the same flags and sim (the indexed snapshots come from it) skips while all of those are unchanged.
 // --jobs only spreads the work, so it is left out of the key.
-const keyArgs = argv.filter((a, i) => a !== '--jobs' && argv[i - 1] !== '--jobs').join(' ');
+const keyArgs = argv.filter((a, i) => a !== '--jobs' && !a.startsWith('--jobs=') && argv[i - 1] !== '--jobs').join(' ');
 const cacheKey = graphBase('loop', `${keyArgs}\nsim ${simHash()}`);
 const passedAt = graphPassedAt('loop', cacheKey);
 if (passedAt) {
