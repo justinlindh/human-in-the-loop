@@ -7,7 +7,7 @@
 // Each value is one pose.mjs run (its own process, since a param is applied as modules load) that
 // plays the whole matrix. A repeated --sweep multiplies into a grid of value combinations: the run count
 // is printed first, and a grid over --max-runs (default 64) is refused. --jobs N runs that many values at
-// once (default: a quarter of the cores, at least 1).
+// once (default: half the cores the run may use, 8 at most, at least 1).
 import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { readFileSync, rmSync } from 'node:fs';
@@ -18,7 +18,7 @@ import { parseAxis, cartesian } from './param-sweep.js';
 import { PRESETS, guideOf, margin, rowLabel, tally, worstOf } from './pose-matrix.js';
 
 export const DEFAULT_MAX_RUNS = 64;
-export const defaultJobs = () => Math.max(1, availableParallelism() >> 2);
+export const defaultJobs = () => Math.max(1, Math.min(8, availableParallelism() >> 1));
 
 // The flags a matrix sweep owns, so the per-value runs don't see them.
 const OWN = new Set(['--sweep', '--json', '--jobs', '--max-runs']);

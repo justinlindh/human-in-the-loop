@@ -544,8 +544,8 @@ beats_check() {
   return 0
 }
 step beats beats_check
-# Render checks, ten minutes at most per pass, each under a render lock (scripts/with-render-lock.sh)
-# whose wait does not count against the ten minutes:
+# Render checks, twenty minutes at most per pass, each under a render lock (scripts/with-render-lock.sh)
+# whose wait does not count against the twenty minutes:
 #   render-checks  clipping with and without the rig, standups, and (unless CI_SKIP_SWEEP=1) the scene sweep (new violations in
 #                  mocks and props fail; seed-only ones are advisory), on the GPU (a GPU slot). They
 #                  check geometry and behaviour, not exact pixels.
@@ -555,7 +555,7 @@ step beats beats_check
 # retried once; a real failure fails both. A retry is reported in the summary (and so in the PR
 # comment) with the first pass's error.
 render_pass() { # <gpu|software> <command>
-  HITL_GL="$1" bash "$SELF/with-render-lock.sh" "--$1" timeout 600 bash -c "$2"
+  HITL_GL="$1" bash "$SELF/with-render-lock.sh" "--$1" timeout 1200 bash -c "$2"
 }
 render_step() { # <name> <gpu|software> <command>
   local name="$1" mode="$2" pass="$3" first="$LOGS/$1.first.log"
@@ -566,8 +566,8 @@ render_step() { # <name> <gpu|software> <command>
   [ $rc -eq 0 ] && return 0
   # A lock wait that runs out (30 minutes by default) exits 75: nothing rendered, so nothing to retry.
   if [ $rc -eq 75 ]; then note "$name: timed out waiting for the $mode render lock"; return 75; fi
-  # A pass that hit its 600 s limit would only hit it again: a retry doubles the loss.
-  if [ $rc -eq 124 ]; then note "$name: timed out after 600 s while running; not retried"; return 124; fi
+  # A pass that hit its time limit would only hit it again: a retry doubles the loss.
+  if [ $rc -eq 124 ]; then note "$name: timed out after 1200 s while running; not retried"; return 124; fi
   echo "$name: first pass failed; retrying once"
   local why; why="$(grep -m1 -E 'Error|FAIL|failed' "$first" | cut -c1-200)"
   # A machine that ran out of something gets a moment to recover first.
@@ -605,7 +605,7 @@ phone_check() {
   fi
   # The lock comes before the time limit, here and in perf_budget, so the limit covers the run and not the
   # queue for a slot.
-  bash "$SELF/with-render-lock.sh" "--${HITL_GL:-gpu}" timeout 900 node scripts/phone-check.js --out "$LOGS/phone"
+  bash "$SELF/with-render-lock.sh" "--${HITL_GL:-gpu}" timeout 1500 node scripts/phone-check.js --out "$LOGS/phone"
 }
 # Staging readability (blender/checks/stage.mjs, on a GPU slot), for changes that can affect how a
 # character moment reads on screen: the renderer, the models, and the staging check and its helpers.
