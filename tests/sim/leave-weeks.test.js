@@ -6,7 +6,7 @@ import { B } from '../../src/sim/balance.js';
 import { TRAINING } from '../../src/data/training.js';
 import { PERIOD_VACATIONS } from '../../src/data/period-content.js';
 import { VACATION_POSTS } from '../../src/sim/strain.js';
-import { game, addStaff } from './helpers.js';
+import { game, addStaff, oldTraining } from './helpers.js';
 
 // One week of everything that touches Energy, mood and time away, in the order tick() runs it. settle(ctx) runs where
 // the office answers a question by itself.
@@ -31,7 +31,9 @@ const ok = (r) => expect(r.ok, r.reason).toBe(true);
 const byHand = {
   timeOff: (s, p) => ok(dispatch(s, { type: 'timeOff', staffId: p.id })),
   sabbatical: (s, p) => ok(dispatch(s, { type: 'assign', staffId: p.id, assignment: { type: 'sabbatical', targetId: null } })),
-  conference: (s, p) => ok(dispatch(s, { type: 'train', staffId: p.id, program: 'conference' })),
+  // Only somebody low on Meaning can go.
+  conference: (s, p) => { p.meaning = 30; ok(dispatch(s, { type: 'conference', staffId: p.id })); },
+  oldConference: (s, p) => ok(dispatch(s, { type: 'train', staffId: p.id, program: 'conference' })),
   course: (s, p) => ok(dispatch(s, { type: 'train', staffId: p.id, program: 'course' })),
   question: (s, p) => applyEffects(makeCtx(s), { awayWeeks: 2 }, p.id),
 };
@@ -51,22 +53,28 @@ function spell(s, p, settle) {
 }
 
 describe('time away misses as many weeks of work as it says (#2856)', () => {
-  const lengths = { timeOff: B.timeOffWeeks, sabbatical: B.sabbaticalWeeks, conference: TRAINING.conference.awayWeeks, course: TRAINING.course.awayWeeks, question: 2 };
   const alone = (kind) => { const { s, p } = company(); byHand[kind](s, p); return spell(s, p); };
+  const sentByHand = (lengths) => {
+    for (const [kind, weeks] of Object.entries(lengths)) {
+      it(`${kind}, sent by hand`, () => expect(alone(kind)).toMatchObject({ shown: weeks, missed: weeks }));
+    }
+  };
+  sentByHand({ timeOff: B.timeOffWeeks, sabbatical: B.sabbaticalWeeks, conference: TRAINING.conference.awayWeeks, question: 2 });
 
-  for (const [kind, weeks] of Object.entries(lengths)) {
-    it(`${kind}, sent by hand`, () => expect(alone(kind)).toMatchObject({ shown: weeks, missed: weeks }));
-  }
+  describe('with the old programs', () => {
+    oldTraining();
+    sentByHand({ oldConference: TRAINING.conference.awayWeeks, course: TRAINING.course.awayWeeks });
 
-  for (const kind of ['timeOff', 'sabbatical', 'question']) {
-    it(`${kind}, booked behind a workshop, with the same rest`, () => {
-      const { s, p } = company();
-      inWorkshop(s, p);
-      byHand[kind](s, p);
-      expect(p.mood).not.toBe('away');
-      expect(spell(s, p)).toEqual(alone(kind));
-    });
-  }
+    for (const kind of ['timeOff', 'sabbatical', 'question']) {
+      it(`${kind}, booked behind a workshop, with the same rest`, () => {
+        const { s, p } = company();
+        inWorkshop(s, p);
+        byHand[kind](s, p);
+        expect(p.mood).not.toBe('away');
+        expect(spell(s, p)).toEqual(alone(kind));
+      });
+    }
+  });
 
   it('a question the office settles during the week, with the same rest', () => {
     const { s, p } = company();
@@ -88,6 +96,7 @@ describe('time away misses as many weeks of work as it says (#2856)', () => {
 });
 
 describe('time off that is booked comes first (#2856)', () => {
+  oldTraining();
   // The workshop has landed, and the booked leave starts this week.
   const landed = (over) => {
     const { s, p } = company(over);

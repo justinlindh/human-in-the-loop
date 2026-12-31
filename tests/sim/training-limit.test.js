@@ -4,8 +4,9 @@ import { saveGame, loadGame } from '../../src/save/save.js';
 import { advice } from '../../src/sim/advisors.js';
 import { B } from '../../src/sim/balance.js';
 import { TRAINING } from '../../src/data/training.js';
-import { game, addStaff } from './helpers.js';
+import { game, addStaff, oldTraining } from './helpers.js';
 
+oldTraining();
 const rich = (seed) => { const s = game(seed); s.cash = 1e6; return s; };
 const train = (s, p, program = 'workshop') => dispatch(s, { type: 'train', staffId: p.id, program, focus: 'polish' });
 

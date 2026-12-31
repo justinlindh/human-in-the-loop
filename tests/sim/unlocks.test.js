@@ -6,13 +6,16 @@ import { levelUp } from '../../src/sim/staff.js';
 import { calendarStart } from '../../src/sim/vendors.js';
 import { rogueRisk } from '../../src/sim/incidents.js';
 import { competition } from '../../src/sim/products.js';
-import { UNLOCKS, UNLOCK_KEYS } from '../../src/data/unlocks.js';
+import { ASIDE_UNLOCKS, UNLOCKS, UNLOCK_KEYS } from '../../src/data/unlocks.js';
 import { POLICIES } from '../../src/data/policies.js';
 import { B } from '../../src/sim/balance.js';
 import { classicGame, addStaff, addProduct, expectFail, advance, addDesks } from './helpers.js';
 
 const unlocksOf = (events) => events.filter((e) => e.type === 'unlock').map((e) => e.key);
 const check = (s) => { const c = makeCtx(s); checkUnlocks(c); return c.events; };
+// Those with a card, which wait their turn. The rest open beside them with a note.
+const ASIDE = ASIDE_UNLOCKS.map((u) => u.key);
+const cards = (events) => unlocksOf(events).filter((k) => !ASIDE.includes(k));
 
 describe('unlock data', () => {
   it('covers the contract keys with a reason and an explainer each', () => {
@@ -87,7 +90,7 @@ describe('triggers', () => {
     for (let i = 0; i < 2; i++) addStaff(s, 'engineer', 'mid');
     const res = dispatch(s, { type: 'hire', candidateId: s.candidates[0].id });
     expect(res.ok).toBe(true);
-    expect(unlocksOf(res.events)).toEqual(['standups']);
+    expect(cards(res.events)).toEqual(['standups']);
     expect(s.unlocks['policy.daily_standups']).toBe(0);
     expect(dispatch(s, { type: 'setPolicy', id: 'daily_standups', on: true }).ok).toBe(true);
   });
@@ -103,7 +106,7 @@ describe('triggers', () => {
     const seen = [];
     for (let w = 0; w < 80; w++) {
       s.week = w;
-      for (const k of unlocksOf(check(s))) seen.push([k, w]);
+      for (const k of cards(check(s))) seen.push([k, w]);
     }
     expect(seen.length).toBeGreaterThanOrEqual(6);
     for (let i = 1; i < seen.length; i++) expect(seen[i][1] - seen[i - 1][1]).toBeGreaterThanOrEqual(B.unlockGapWeeks);
@@ -165,7 +168,7 @@ describe('triggers', () => {
       keys.push(...unlocksOf(tick(s)));
       s.cash = Math.max(s.cash, 1e7);
     }
-    const allowed = new Set([...UNLOCK_KEYS, ...Object.keys(POLICIES).map((id) => `policy.${id}`)]);
+    const allowed = new Set([...UNLOCK_KEYS, ...ASIDE, ...Object.keys(POLICIES).map((id) => `policy.${id}`)]);
     for (const k of keys) expect(allowed.has(k), k).toBe(true);
     expect(new Set(keys).size).toBe(keys.length);
     expect(keys, keys.join()).toEqual(expect.arrayContaining(['standups', 'models', 'automation']));

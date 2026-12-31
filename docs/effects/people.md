@@ -53,15 +53,29 @@
 
 ## Training
 
-| Program | Cost | Gains | Away |
-|---|---|---|---|
-| Workshop | $2,000 | XP +30, chosen skill +1 to +5 | - |
-| Conference | $8,000 | XP +80, main skill and one other the role uses +0 to +4 each, meaning +7 to +13, brand +0.5, 15% product idea | 1 weeks |
-| Course | $5,000 | XP +60, the two skills the role uses most +0 to +4 each, 10% product idea | 2 weeks |
+| Training | Who | Cost each | Gains each | For everybody | Away |
+|---|---|---|---|---|---|
+| Shipping school | up to 4 people | $10,000 | Building +10 to +14, 10% product idea | - | 6 weeks |
+| Design school | up to 4 people | $10,000 | Craft +10 to +14, 10% product idea | - | 6 weeks |
+| Reliability camp | up to 4 people | $10,000 | Rigor +10 to +14, 10% product idea | - | 6 weeks |
+| Idea lab | up to 4 people | $10,000 | Ideas +10 to +14, 10% product idea | - | 6 weeks |
+| Masterclass | one person, from 10 people in the company | $30,000 | the 2 skills the role uses most +10 to +14, a breakthrough, 10% product idea | - | 10 weeks |
+| Grand tour | up to 4 people, from 10 people in the company | $12,000 | the skill the role uses most +3 to +5, meaning +10 to +16 | brand +2, 50% product idea | 4 weeks |
 
-- One training per person every 26 weeks, whichever program. Everything lands on the return, or the next week for a workshop.
-- A return from a conference or course is a breakthrough 8% of the time, at most once every 52 weeks in the company, and for certain by the 15th without one: a trait half the time, otherwise +8 on one skill.
+- Trainings open at 5 people. Up to 3 are on offer, changing every 26 weeks, and one of them can be started. One in 3 people can go at once, and the same person again after 52 weeks.
+- Everybody comes back together, with the XP they would have earned at work.
+- A return is a breakthrough 8% of the time, at most once every 52 weeks in the company, and for certain by the 15th without one: a trait half the time, otherwise +8 on one skill. The breakthrough a training promises always comes.
 - At most one product idea every 26 weeks in the company.
+- A conference costs $8,000 and 1 week away, and gives meaning +7 to +13. It is for somebody under 50 meaning, once every 26 weeks.
+
+| Learning at work | Share of everybody's work | A year of it |
+|---|---|---|
+| None | - | - |
+| A little | 1.25% | +1 on the skill their job uses, XP +60 |
+| Regular | 2.5% | +2 on the skill their job uses, XP +90 |
+| A lot | 3.75% | +3 on the skill their job uses, XP +120 |
+
+One setting for the whole company, which can change every 13 weeks.
 
 ## Career paths
 
