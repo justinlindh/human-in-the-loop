@@ -10,6 +10,9 @@ function play() {
   const at = (p) => import(${JSON.stringify(`file://${ROOT}/`)} + p);
   const { createRuntime } = await at('scripts/studio/runtime.mjs');
   const transform = (file, src) => (file.endsWith('/render/sync.js') ? src.replace('const recs = new Map();', 'const recs = globalThis.__recs = new Map();') : src);
+  // A course is only on offer without the big trainings; an older save can still have somebody on one.
+  const { B } = await at('src/sim/balance.js');
+  B.bigTraining.enabled = false;
   const { createGame, dispatch, tick } = await at('src/sim/index.js');
   const S = createGame({ seed: 7 });
   S.cash = 1e6;

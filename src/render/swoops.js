@@ -331,11 +331,11 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
   // doesn't pass through a pillar either. `at` is where the piece stands: { group, x, z, yaw }. It hands the
   // keys back when it starts, and they are flown if the way is still clear.
   // For the first of the worst incidents it is { who }: which of `stars` it films. 'why' is what keeps the
-  // camera from a shot `of` a kind before any place is tried, or null.
-  setSwoopAsk((kind, { id, c, bat, watchers = [], hits = [], seat, screen, head, facing, heads = [], marks = [], thing = null, stars = [], clock, rotY, row, plan = false, strict = false, keys: given, ended = false, at = null, yaw = 0, flip = 1, layout, without = null, of = null } = {}) => {
+  // camera from a shot `of` a kind before any place is tried, or null. `sooner` is the rules' (swoop-rules.js).
+  setSwoopAsk((kind, { id, c, bat, watchers = [], hits = [], seat, screen, head, facing, heads = [], marks = [], thing = null, stars = [], clock, rotY, row, plan = false, strict = false, keys: given, ended = false, at = null, yaw = 0, flip = 1, layout, without = null, of = null, sooner = null } = {}) => {
     if (kind === 'sight') return sight(null, true, without);
     if (kind === 'filming') return swoop.active && swoop.kind !== 'training';
-    if (kind === 'why') return taken(...HOW(of)) ?? rules.why(of);
+    if (kind === 'why') return taken(...HOW(of)) ?? rules.why(of, sooner);
     const own = kind === 'training' || kind === 'growth_scene';
     if (own && ended) return swoop.kind === kind ? swoop.cancel() : false;
     if (kind === 'ambition') {
@@ -362,7 +362,7 @@ export function createSwoops({ rig, getOffice, getStaff, getSurroundings, busy =
     }
     if (kind === 'y2k' && plan) return swoopsOn() && rules.want(kind);
     if (!free(...HOW(kind))) return null;
-    if (own) return rules.want(kind) ? plan || swoop.play(kind, given) || null : null;
+    if (own) return rules.want(kind, sooner) ? plan || swoop.play(kind, given) || null : null;
     if (kind === 'launch' || kind === 'launch_again') {
       if (!rules.want(kind)) return null;
       const clear = sight(), shot = kind === 'launch' ? launchShot : againShot;

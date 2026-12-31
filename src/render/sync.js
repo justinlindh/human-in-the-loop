@@ -928,6 +928,7 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
           if (s.training && s.mood === 'away') training.leaving(r, was, () => { if (r.goal === g) walkTo(r, g, false, was); });
           else walkTo(r, g, false, was);
         } else if (!g.hidden && r.hidden) {
+          if (training.comesIn(r, state.week, backFrom)) continue;
           const d = cur.zones.door;
           r.pos.set(d.x, 0, d.z);
           r.hidden = false;
@@ -1207,6 +1208,9 @@ export function createStaffSync({ office, parent, labels, fx, loose = null, rig,
   function ambient(d) {
     if (!d || !lastState) return false;
     if (d.topic === 'replyall') return replyAll();
+    // People back from a big training are told of by the one scene about all of them (training.js).
+    const from = d.topic === 'back' ? recs.get(d.subjectId)?.staff.bigTrainedWeek : null;
+    if (from != null && from === lastState.week) return true;
     if (showAmbient(d)) return true;
     const company = d.subjectKind === 'company' || !d.subjectId;
     if (!company && !ambientCarriers(d, lastState).some((id) => present(recs.get(id)))) return false;

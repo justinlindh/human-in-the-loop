@@ -1,9 +1,10 @@
 // Which big moments get a swoop (swoop.js). Each plays in full in every game.
 //
-// createSwoopRules() -> { setGame(id), tick(dt), want(kind), why(kind), played(kind), scene(staged) }
+// createSwoopRules() -> { setGame(id), tick(dt), want(kind, sooner), why(kind, sooner), played(kind), scene(staged) }
 //   setGame  the game being played, by its seed.
 //   tick     seconds of play: the limits count play, not time spent in menus.
-//   want     false: the ordinary zoom plays instead. why: what says no, or null.
+//   want     false: the ordinary zoom plays instead. why: what says no, or null. sooner: { kind: seconds }, for
+//            a shot that may follow these sooner than the others of its kind (BIG_SOONER).
 //   scene    something big is on, filmed or not (a staged moment, an incident): called for as long as it
 //            lasts. staged: its spotlight's kind, for a scene the clock waits for, not an incident that people
 //            just deal with.
@@ -13,6 +14,9 @@
 
 export const SWOOP_GAP_S = 600;   // at least this much play between two swoops
 export const SCENE_GAP_S = 60;    // and between a swoop and a training scene, either way round
+// People back from a big training (training.js), twice a year at most: a later launch's few seconds don't
+// hold them at the door for longer than this.
+export const BIG_SOONER = { launch_again: 12 };
 export const SWOOP_KINDS = {
   // Each new office is a new place, so every move swoops, whatever played just before.
   office_move: { everyTime: true, unlimited: true },
@@ -63,16 +67,16 @@ export function createSwoopRules() {
     stagedAt.clear();
   }
   const sinceStaged = (kind) => t - Math.max(-Infinity, ...[...stagedAt].map(([k, at]) => (k === kind ? -Infinity : at)));
-  function why(kind) {
+  function why(kind, sooner = null) {
     const rule = SWOOP_KINDS[kind];
     if (!rule) return 'no such swoop';
     if (!rule.everyTime && seen.has(kind)) return 'had it';
     if (!rule.unlimited && t - last < SWOOP_GAP_S) return `soon after ${lastKind}`;
     if (t - lastScene < (rule.quiet ?? 0) || sinceStaged(kind) < (rule.staged ?? 0)) return 'soon after a scene';
-    const [k] = Object.entries(rule.after ?? {}).find(([other, gap]) => t - (seen.get(other) ?? -Infinity) < gap) ?? [];
+    const [k] = Object.entries(rule.after ?? {}).find(([other, gap]) => t - (seen.get(other) ?? -Infinity) < (sooner?.[other] ?? gap)) ?? [];
     return k ? `soon after ${k}` : null;
   }
-  const want = (kind) => !why(kind);
+  const want = (kind, sooner) => !why(kind, sooner);
   function played(kind) {
     if (!SWOOP_KINDS[kind]?.uncounted) { last = t; lastKind = kind; }
     seen.set(kind, t);
