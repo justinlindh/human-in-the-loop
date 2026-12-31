@@ -84,7 +84,7 @@ export function createQuestion({ root, choose, onPreview, resolutionFor = () => 
   function build(s, d) {
     const parts = sim.choiceEffects?.(s, d) ?? [];
     const here = new Set(s.staff.map((p) => p.id));
-    views = d.choices.map((c, i) => choiceView(parts[i] ?? [], here, meaningShown(s)));
+    views = d.choices.map((c, i) => choiceView(parts[i] ?? [], here, meaningShown(s), d.size === 'company' ? '' : d.choices[i].hint));
     previewing = -1;
     const asker = s.staff.find((p) => p.id === d.subjectId) ?? s.staff.find((p) => p.founder) ?? null;
     const now = totals(s, null).now;
@@ -186,6 +186,7 @@ export function createQuestion({ root, choose, onPreview, resolutionFor = () => 
   const ctxState = () => latest;
 
   return {
+    el,
     update(s, d) {
       latest = s;
       const res = d ? resolutionFor(d, s) : null;
