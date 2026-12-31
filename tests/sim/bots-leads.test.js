@@ -5,6 +5,8 @@ import { dispatch } from '../../src/sim/index.js';
 import { LEAD_STYLES, pickLead } from '../../src/sim/bots-leads.js';
 import { leadWord } from '../../src/sim/squad-leads.js';
 import { leadGood } from '../../src/sim/squads.js';
+import { automationCap } from '../../src/sim/automation.js';
+import { isUnlocked } from '../../src/sim/unlocks.js';
 import { B } from '../../src/sim/balance.js';
 
 const L = B.squadLeads;
@@ -23,7 +25,7 @@ function play(leads, enabled, { seed = 3, weeks = 420, bot = 'balanced', startEr
 const count = (x, type) => x.events.filter((e) => e.type === type).length;
 // One turn in a company where one squad member of that role has nothing to do and every product needs an update: how
 // many people are on each update afterwards.
-function updateCrews(start, style, role, automated = 0) {
+function updateCrews(start, style, role, { bot = 'allHumans', automated = 0 } = {}) {
   const s = structuredClone(start);
   s.projects = [];
   for (const p of s.staff) if (p.mood !== 'away') Object.assign(p, { mood: 'ok', strain: 0, assignment: { type: 'maintenance', targetId: null }, placedBy: null });
@@ -35,7 +37,7 @@ function updateCrews(start, style, role, automated = 0) {
   s.cash = 1e6;
   s.automation.engineering.level = automated;
   Object.assign(one, { role, assignment: { type: 'idle', targetId: null } });
-  botTurn('allHumans', s, { leads: style });
+  botTurn(bot, s, { leads: style });
   return s.projects.filter((j) => j.kind === 'update').map((j) => s.staff.filter((p) => p.assignment.targetId === j.id).length);
 }
 
@@ -100,10 +102,22 @@ describe('with leads', () => {
   it.each(['good', 'nobody'])('puts a crew on an update only while engineering is not automated (%s)', (style) => {
     const start = play(style, true, { bot: 'allHumans', weeks: 150 }).s;
     for (const q of start.squads) q.posting = { type: 'idle', targetId: null };
-    const [byHand, byAgents] = [0, 1].map((level) => updateCrews(start, style, 'designer', level));
+    const byHand = updateCrews(start, style, 'designer');
+    const byAgents = updateCrews(start, style, 'designer', { bot: 'balanced', automated: 1 });
     expect(Math.max(...byHand)).toBeGreaterThan(0);
     expect(byAgents.length).toBeGreaterThan(0);
     expect(Math.max(...byAgents)).toBe(0);
+  }, 60000);
+
+  it.each(['good', 'nobody'])('the all-human player puts a crew on its updates once automation has opened too (%s)', (style) => {
+    // How many people are on each update in the first week it is seen, from the week automation opens.
+    const crews = {};
+    play(style, true, { bot: 'allHumans', weeks: 700, onWeek: (s) => {
+      if (!isUnlocked(s, 'automation') || !automationCap(s, 'engineering') || !s.squads.length) return;
+      for (const j of s.projects) if (j.kind === 'update') crews[j.id] ??= s.staff.filter((p) => p.assignment.targetId === j.id).length;
+    } });
+    expect(Object.keys(crews).length).toBeGreaterThan(10);
+    expect(Object.entries(crews).filter(([, n]) => n === 0)).toEqual([]);
   }, 60000);
 
   it('nobody leads: the squads get whole projects and work as they do today', () => {
