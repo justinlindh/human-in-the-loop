@@ -47,30 +47,28 @@ import { BIG_TRAININGS } from '../data/big-trainings.js';
 import { WEEK_SECONDS } from '../pacing.js';
 import { pathGap } from './guest.js';
 import { pathLength } from './layout.js';
-import { askSwoop } from './swoop.js';
+import { askSwoop, offLine } from './swoop.js';
 import { BIG_SOONER } from './swoop-rules.js';
 import { swoopsOn } from './swoops.js';
 import { CARD_GAP_S, MEDIUM, groupBeats, inOrder, mustSee, news, pickLeads, sceneBeats, sceneSize } from './training-beats.js';
-import { FILM, extrasOf, filmGroup, groupKeys, hopAhead, leftToRight, lineUp, offLine, rowWidth, seeGroup } from './training-group.js';
+import { FILM, extrasOf, filmGroup, groupKeys, hopAhead, leftToRight, lineUp, lineUpSteps, rowWidth, seeGroup } from './training-group.js';
 import { prize } from './training-prizes.js';
-import { bagLowest, openBook, putOnCap, travelBag, turnPages } from './training-props.js';
+import { CAP_LANDED, CAP_ON, bagLowest, openBook, putOnCap, travelBag, turnPages } from './training-props.js';
+import { PUSH, SIDE_M, cutWay, inSlices, soloKeys, soloSteps } from './training-spot.js';
 
 const { sin, cos, hypot, atan2 } = Math;
-const WAVE_S = 1.4;                         // the goodbye itself, between setting the bag down and lifting it
+const OVER = { solo: 2.4, film: 2, above: 2.4 };   // how close the overhead view comes to where they gather
+const WAVE_S = 1.4;                        // the goodbye itself, between setting the bag down and lifting it
 const REACH_S = 0.28, SLIDE_S = 0.2;        // bending down to the bag, and from there to its place or their hand
 const RISE_S = 0.2;                         // upright again with it before they go
 const BAG_AT = { across: 0.33, ahead: 0.06, up: 0.3 };   // where it stands beside them
 const FLOOR_Y = 0.016;                      // where it stands: on top of a desk's mat, if there is one
 const lifted = new Vector3();
 const inHand = new Matrix4(), undo = new Matrix4(), turned = new Quaternion(), tilt = new Euler(), scaled = new Vector3();
-const PUSH = { from: 2.85, to: 2.25 };       // metres from the camera to them, before and after the pause
 const ASIDE = 0.54;                         // they stand this far left of the middle; the card has the right
-const WAY_IN = [1.5, 5, 14];                // metres back along the camera's way in that are checked
-const LENS = 38;
 const TOSS_V = 2.75, TOSS_G = 6.4;          // the cap goes up and comes down
 const HURRY_S = 9;                          // away for less than this many seconds of real time: no wave, straight out
 const OUTSIDE_S = 0.7;                      // out of the door, before they are back
-const ASIDE_M = 0.85;                       // people keep this far from the line the camera looks along
 const WIDE = 0.62;                          // half the picture's width, per metre from the camera
 const BEHIND_M = 1.7;                       // and nobody walks in this close behind them
 const WAVE_FRONT_M = 2.2, WAVE_SIDE_M = 0.6;   // walkers wait outside this strip, toward the camera from someone waving goodbye
@@ -354,6 +352,8 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   function letIn(dt) {
     for (const [id, r] of arriving) if (recs.get(id) !== r || !r.hidden || r.goal?.hidden) arriving.delete(id);
     if (!arriving.size || (doorT -= dt) > 0) return;
+    // Who goes first depends on where their places are.
+    if (search?.w.people?.some((e) => arriving.has(e.staffId))) { doorT = 0; return; }
     // The camera is on something else for a moment: they aren't back until it can see them come in.
     if (waiting.some((w) => w.group && w.t < DOOR_S && sizeOf(w) === 'wait' && about(w).some((id) => arriving.has(id)))) { doorT = 0; return; }
     const { door } = office.current.zones;
@@ -416,31 +416,42 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
   const keeps = (p) => atDesk(p) || waiting.some((w) => about(w).includes(p.id));
   function covers(id, week) { const c = covered.get(id); return !!c?.card && c.week === week; }
 
-  // Open floor near them that the camera sees them on, with room for a colleague either side.
-  function pickSpot(r) {
-    const nav = office.nav(), L = office.current.L, yaw = getYaw(), d = [sin(yaw), cos(yaw)], rt = [cos(yaw), -sin(yaw)];
+  // The search for a place takes several frames, so that none of them is late. seek() says { done, value } of
+  // the one for this landing: steps() begins it, again when the view or the size of the scene has changed since
+  // or somebody else is in it.
+  let search = null;
+  function seek(w, people, size, steps) {
+    const key = [people.map((r) => r.id).join(), size, Math.round(getYaw() * 20), aspect().toFixed(2)].join(' ');
+    if (search?.w !== w || search.key !== key || search.office !== office.current) search = { w, key, office: office.current, go: inSlices(steps()) };
+    search.asked = true;
+    return search.go();
+  }
+  const copied = ({ x, z }) => ({ x, z });
+  // Where they stand for the close camera, in steps.
+  function* pickSpot(r) {
+    const pos = copied(r.pos), home = copied(r.goal ?? r.pos), others = [...recs.values()].filter((o) => o !== r && !o.hidden).map(heading).map(copied);
     const sees = askSwoop('sight');
     if (!sees) return null;
-    const home = r.goal ?? r.pos, side = aside();
-    const at = (x, z, fwd, right) => ({ x: x + d[0] * fwd + rt[0] * right, z: z + d[1] * fwd + rt[1] * right });
-    // Where everyone else stands, or is heading: nobody ends up between the camera and them.
-    const others = [...recs.values()].filter((o) => o !== r && !o.hidden).map((o) => (o.path.length ? o.temp?.goal ?? o.goal : null) ?? o.pos);
-    const free = [];
-    for (let x = -L.W / 2 + 0.8; x < L.W / 2 - 0.8; x += 0.4) for (let z = -L.D / 2 + 0.8; z < L.D / 2 - 0.8; z += 0.4) {
-      if (nav.isBlocked(x, z, 0.4)) continue;
-      const mates = [at(x, z, -0.8, -0.92), at(x, z, -0.74, 0.7)];
-      if (mates.some((m) => nav.isBlocked(m.x, m.z, 0.28))) continue;
-      const lens = at(x, z, PUSH.from + 0.3, side);
-      if (others.some((o) => offLine(o, lens, { x, z }) < ASIDE_M || mates.some((m) => hypot(o.x - m.x, o.z - m.z) < 0.45))) continue;
-      free.push({ x, z, mates, cost: 0.7 * hypot(x - home.x, z - home.z) + hypot(x - r.pos.x, z - r.pos.z) });
-    }
-    const clear = (q) => [PUSH.from, PUSH.to].map((k) => at(q.x, q.z, k, side))
-      .every((c) => sees([q.x, 0.75, q.z], [c.x, 0.85, c.z], 0.3) && sees([q.mates[0].x, 0.8, q.mates[0].z], [c.x, 0.85, c.z]));
-    // And best nothing crosses the picture while the camera is on its way down from the overhead view.
-    const wayIn = (q) => { const c = at(q.x, q.z, PUSH.from, side); return WAY_IN.every((m) => sees([q.x, 0.75, q.z], [c.x + d[0] * m, 0.85 + m * 0.7, c.z + d[1] * m])); };
-    const near = free.sort((a, b) => a.cost - b.cost).slice(0, 80).filter(clear);
-    const spot = near.find(wayIn) ?? near[0];
-    return spot ? { ...spot, yaw, d, rt } : null;
+    yield;
+    return yield* soloSteps({ office, yaw: getYaw(), pos, home, others, sees, flies: wayFor((q) => soloKeys(q, sceneBeats({ rows: 3 }), aside()), OVER.solo, sees), side: aside(), aspect: aspect() });
+  }
+  // The same for a group, or where the overhead view sees them when the camera can't come in: { film, spot }.
+  function* pickPlaces(w, here, close) {
+    const ask = { n: here.length, office, yaw: getYaw(), near: copied(inside()), others: elsewhere(here).map(copied), sees: askSwoop('sight') };
+    yield;
+    const flies = wayFor((q) => groupKeys(q, groupBeats(w.people.length), aspect() < 1), OVER.film, ask.sees);
+    const film = close ? yield* lineUpSteps({ ...ask, flies, film: true, aspect: aspect() }) : null;
+    return { film, spot: film ?? (yield* lineUpSteps(ask)) };
+  }
+  // Whether the camera's way to a place, and back overhead from it, is clear: keysOf(place) is its shot, and
+  // `zoom` how close the overhead view comes to the place while they gather there (momentCam.hold).
+  function wayFor(keysOf, zoom, sees) {
+    const flies = askSwoop('flight', { sees });
+    return (q) => {
+      if (!flies) return true;
+      const rest = momentCam?.rests?.(q, { zoom }), keys = keysOf(q).map((k) => (k.overhead && rest ? { ...k, rest } : k));
+      return flies(keys, 0, keys[1].t) && flies(keys, keys.at(-2).t);
+    };
   }
   // Whether a point of floor is in the picture: from the camera to a little behind the three of them.
   function inShot(p, { lens, cast, spot: { d, rt } }) {
@@ -521,7 +532,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     if (run?.size !== 'full' || !run.lens || r === run.r || run.mates.includes(r)) return false;
     if (inShot(to, run) && !inShot(r.pos, run)) return true;
     const now = offLine(r.pos, run.lens, run.spot), then = offLine(to, run.lens, run.spot);
-    return now > ASIDE_M * 0.7 && then < ASIDE_M && then < now;
+    return now > SIDE_M * 0.7 && then < SIDE_M && then < now;
   }
   // Whether someone holds their tongue: a small card is up beside them, and a bubble would cover it.
   const hushes = (r) => run?.size === 'medium' && hypot(r.pos.x - run.r.pos.x, r.pos.z - run.r.pos.z) < HUSH_M;
@@ -557,7 +568,9 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     const size = sizeOf(w);
     if (size === 'wait' && w.t < LAST_CALL_S) return false;
     if (size === 'medium' && !news(w.lead) && !w.cut && sinceCard < CARD_GAP_S) return false;
-    const spot = size === 'full' ? pickSpot(r) : null;
+    const found = size === 'full' ? seek(w, [r], size, () => pickSpot(r)) : { done: true };
+    if (!found.done) return false;
+    const spot = found.value ?? null;
     asked = { camera: camera(w, { plan: true }), size, spot: !!spot };
     const s = { ...w, r, since: w.t, t: 0, waited: 0, phase: 'gather', size: spot ? 'full' : 'medium', mates: [] };
     s.spot = spot ?? { ...near(r), yaw: getYaw() };
@@ -589,8 +602,9 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     if (size === 'wait' && !late) return false;
     for (const c of late ? cast.filter((x) => taken(x.r)) : []) cast.splice(cast.indexOf(c), 1);
     if (!cast.length) return false;
-    const here = cast.map((c) => c.r), sees = askSwoop('sight'), n = cast.length, ask = { n, office, yaw: getYaw(), near: inside(), others: elsewhere(here), sees };
-    const film = size === 'full' ? lineUp({ ...ask, film: true }) : null, spot = film ?? lineUp(ask);
+    const here = cast.map((c) => c.r), n = cast.length, found = seek(w, here, size, () => pickPlaces(w, here, size === 'full'));
+    if (!found.done) return false;
+    const { film, spot } = found.value;
     asked = { camera: camera(w, { plan: true }), size, spot: !!film };
     const s = { ...w, r: here[0], cast, mates: here.slice(1), since: w.t, t: 0, waited: 0, phase: 'gather', size: film ? 'full' : 'medium', spot: spot ?? { ...inside(), yaw: getYaw() }, extras: extrasOf(w.people) };
     if (film) Object.assign(s, { lens: film.lens, beats: groupBeats(w.people.length, s.extras.length) });
@@ -604,7 +618,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
       if (p.parked) { p.parked = false; pickUp(p); }
       walkTo(c.r, c.r.temp.goal);
     });
-    momentCam?.hold('training', () => s.spot, { zoom: film ? 2 : 2.4 });
+    momentCam?.hold('training', () => s.spot, { zoom: film ? OVER.film : OVER.above });
     run = s;
     sound(s, 'greeting');
     return true;
@@ -620,21 +634,17 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
       const q = spot.mates[i], turn = atan2(spot.x - q.x, spot.z - q.z) - spot.yaw;
       m.temp = { anim: 'idle', t: 1e6, goal: { x: q.x, z: q.z, yaw: spot.yaw + atan2(sin(turn), cos(turn)) / 2 }, moment: 'training', stage: { beat: 'gather', role: 'colleague', target: r.char.root } };
       walkTo(m, m.temp.goal);
+      // Round the graduate, the bag at their side and the other colleague's place, not through them.
+      const { d, rt } = spot, bag = { x: spot.x + rt[0] * BAG_AT.across + d[0] * BAG_AT.ahead, z: spot.z + rt[1] * BAG_AT.across + d[1] * BAG_AT.ahead };
+      const avoid = [spot, bag, spot.mates[1 - i]].map((p) => ({ x: p.x, z: p.z, r: ROUND_M }));
+      const way = m.path.length && office.nav().path(m.pos, q, 0.35, { soft: true, avoid });
+      if (way?.length >= 2) m.path = [...way.slice(1, -1), m.path.at(-1)];
     });
-    momentCam?.hold('training', () => r.pos, { zoom: 2.4 });
+    momentCam?.hold('training', () => r.pos, { zoom: OVER.solo });
   }
 
   function film(s) {
-    const { x, z, d, rt } = s.spot, b = s.beats, side = aside(), low = side ? 0 : 0.42;
-    const at = (k, y) => [x + d[0] * k + rt[0] * side, y - low, z + d[1] * k + rt[1] * side], look = [x + rt[0] * side, 0.72 - low, z + rt[1] * side];
-    return camera(s, { keys: [
-      { t: 0, overhead: true },
-      { t: Math.min(1.1, b.hush), pos: at(PUSH.from, 0.98), look, fov: LENS },
-      { t: Math.max(1.12, b.hush + 0.02), pos: at(PUSH.from - 0.03, 0.97), look, fov: LENS },
-      { t: b.stats[0], pos: at(PUSH.to, 0.88), look, fov: LENS },
-      { t: b.close, pos: at(PUSH.to - 0.08, 0.86), look, fov: LENS },
-      { t: b.end, overhead: true },
-    ] });
+    return camera(s, { keys: cutWay(soloKeys(s.spot, s.beats, aside()), askSwoop('flight')) });
   }
 
   const once = (s, key, at, fn) => { if (!s[`did_${key}`] && s.t >= at) { s[`did_${key}`] = true; fn(); } };
@@ -725,7 +735,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     p.toss += dt;
     const { cap } = p, y = TOSS_V * p.toss - (TOSS_G * p.toss * p.toss) / 2, down = p.toss > 0.1 && y <= 0;
     cap.position.y = cap.rest + Math.max(0, y);
-    cap.rotation.set(-0.07, down ? 0.25 : p.toss * 7.3, down ? 0.12 : 0);
+    cap.rotation.set(...(down ? CAP_LANDED : [CAP_ON[0], p.toss * 7.3, 0]));
     if (down) p.toss = null;
   }
   // The bags in this scene: of everybody who is just back.
@@ -807,7 +817,7 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
       if (s.cast?.some((c) => c.r.hidden || c.r.path.length) && !late) return;
       if (r.path.length && !late) return;
       if (s.size === 'full' && s.cast) {
-        if (late || !camera(s, { keys: groupKeys(s.spot, s.beats, aspect() < 1) })) s.size = 'medium';
+        if (late || !camera(s, { keys: cutWay(groupKeys(s.spot, s.beats, aspect() < 1), askSwoop('flight')) })) s.size = 'medium';
       } else if (s.size === 'full') {
         if (s.mates.some((m) => m.path.length) && s.waited < GATHER_S / 2 && !late) return;
         // The player may have opened something while they walked over.
@@ -839,14 +849,20 @@ export function createTraining({ recs, office, walkTo, parent, spotlights = null
     if (run) step(run, dt);
     sinceCard += dt;
     for (const w of waiting) w.t += dt;
+    if (search) search.asked = false;
     if (!run && waiting.length && !filming()) {
       const queue = [...waiting].sort((a, b) => weight(b) - weight(a)), next = queue[0];
       // Nobody else's card waits for a breakthrough that only waits for the camera. Otherwise a workshop's
       // alone needn't wait for the biggest news, except when that is about to walk in.
       const others = sizeOf(next) === 'wait' ? queue.filter((w) => !must(w) || w.desk)
         : must(next) && next.t < COMING_S ? [] : queue.filter((w) => w.desk).slice(0, 1);
-      for (const w of new Set([next, ...others])) if (show(w)) { waiting.splice(waiting.indexOf(w), 1); break; }
+      for (const w of new Set([next, ...others])) {
+        if (show(w)) { waiting.splice(waiting.indexOf(w), 1); break; }
+        // It has its turn, and is only still looking for its place.
+        if (search?.asked) break;
+      }
     }
+    if (run || !search?.asked) search = null;
     letIn(dt);
     for (const r of recs.values()) study(r, dt);
     for (const [id, b] of books) if (recs.get(id) !== b.r) books.delete(id);

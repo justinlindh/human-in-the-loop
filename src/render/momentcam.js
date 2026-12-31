@@ -4,7 +4,7 @@
 // whenever the player has steered the camera recently, lets go for good once they steer during the
 // moment, and does nothing with the player's "Moment camera" setting off (hitl:cameraSettings).
 //
-// createMomentCamera(rig) -> { hold(key, target, { zoom }), release(key), giveBack(), update(dt), enabled }
+// createMomentCamera(rig) -> { hold(key, target, { zoom }), release(key), giveBack(), update(dt), rests(point, { zoom }), enabled }
 //   target: a { x, z } point, an Object3D, or a function returning either. A point's own zoom goes before the hold's.
 //           Its upright { x, y, z, across, see } is the shot for a window taller than it is wide: such a window fits the whole
 //           office by its width, so the same zoom shows everything far smaller there. across is the metres from side to side
@@ -103,6 +103,17 @@ export function createMomentCamera(rig) {
     return rig.lookFor(p, held.shot.x - home.x, held.shot.y - home.y, zoom);
   }
 
+  // How close a hold's zoom comes: no wider than the player had it, and no closer than they could go.
+  const closeness = (set, widest) => Math.max(Math.min(set * (rig.officeScale ?? 1), rig.zoomMax ?? set), widest);
+  // The view a hold on a point would come to rest on, as rig.restAt() has it, for planning a shot that starts
+  // from there. Null when the camera would stay where it is.
+  function rests(p, { zoom = 1.8 } = {}) {
+    if (!rig?.restAt || !enabled || now() - rig.lastInput < HANDS_OFF_MS) return null;
+    const z = closeness(zoom, (held?.from ?? back)?.zoom ?? rig.zoomGoal), { w, h, home, wpp } = rig.windowAt(z);
+    const c = clearShot({ w, h, home, size: { w: ROOM.w / wpp, h: ROOM.h / wpp }, panels: rig.panels() });
+    return rig.restAt(rig.lookFor({ x: p.x, y: 0.6, z: p.z }, c.x - home.x, c.y - home.y, z), z);
+  }
+
   // Where box `i` of an upright shot goes at `zoom`, as px off home for the shot's own point.
   function tryBox(p, i, zoom, panels, now = null) {
     const { w, h, home, wpp } = rig.windowAt(zoom), b = p.see[i], ox = b.dx / wpp, oy = -b.dy / wpp;
@@ -146,7 +157,7 @@ export function createMomentCamera(rig) {
       const all = (p.upright || p.wide) && rig.windowAt?.(1), tall = !!all && all.w < all.h, shot = all && (tall ? p.upright : p.wide);
       if (held.tall !== tall) { held.tall = tall; held.close = null; }   // the window was turned: framed anew
       if (shot) { framed(shot, dt); return; }
-      const set = p.zoom ?? held.zoom, zoom = Math.max(Math.min(set * (rig.officeScale ?? 1), rig.zoomMax ?? set), held.from.zoom);
+      const zoom = closeness(p.zoom ?? held.zoom, held.from.zoom);
       step(aimed({ x: p.x, y: 0.6, z: p.z }, zoom, dt), zoom, dt);
       return;
     }
@@ -161,5 +172,5 @@ export function createMomentCamera(rig) {
     }
   }
 
-  return { hold, release, giveBack, update, get held() { return held?.key ?? null; }, get enabled() { return enabled; } };
+  return { hold, release, giveBack, update, rests, get held() { return held?.key ?? null; }, get enabled() { return enabled; } };
 }

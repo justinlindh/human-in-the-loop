@@ -10,7 +10,8 @@ import { ROCKET_SHOT as ROCKET, HEART_SHOT as HEART, HEART_SPOTS, TRUST_SHOT as 
 //   { play(kind, keys, { beats, floor, settle }), step(dt), cancel(), home(seconds), hold(on), camera, active, kind, t, settled, held }
 //   keys: [{ t, pos: [x, y, z], look: [x, y, z], fov }], seconds from the start; `overhead: true` in
 //     place of a position is the player's own view. The first and last keys are overhead. `cut: true`: the
-//     camera jumps to this key, and stands at the one before until then.
+//     camera jumps to this key, and stands at the one before until then. An overhead key's `rest` is the view
+//     it will have come to by then (camera.js restAt), for asking about a shot ahead of time.
 //   beats: [{ t, amp }], when the camera is knocked (a blow, a landing).
 //   floor: the lowest the camera may go: pulling back while it looks up would sink it.
 //   onEnd(kind, skipped): it ended, by itself or because the player pressed something.
@@ -145,10 +146,10 @@ export function createSwoop({ rig, onEnd = () => {}, onSettle = () => {} }) {
     if (k.overhead) {
       const c = rig.camera;
       c.getWorldDirection(dir).negate();
-      look = c.position.clone().addScaledVector(dir, -60);
+      look = k.rest ? k.rest.mid : c.position.clone().addScaledVector(dir, -60);
       lens = half(LONG);
       yaw = atan2(dir.x, dir.z); pitch = Math.asin(dir.y);
-      dist = (c.top - c.bottom) / 2 / c.zoom / lens;
+      dist = (k.rest ? k.rest.half : (c.top - c.bottom) / 2 / c.zoom) / lens;
     } else {
       // A key with its own view for each shape of window is taken as it is.
       const own = k.view?.(camera.aspect), { pos, look: to, fov } = own ?? k;

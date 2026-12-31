@@ -7,6 +7,7 @@ import { createCharacter, ANIMS, WORLD_ANIMS } from './character.js';
 import { EXPRESSIONS } from './face.js';
 import { EMOTES } from './emotes.js';
 import { wardrobeEra, WARDROBE_MODELS, TEE_PRINTS } from './wardrobe.js';
+import { putOnCap } from './training-props.js';
 import { ROLE_COLORS } from './palette.js';
 import { roundedBox, roundedCylinder, pill, lathe, blob, mesh, mergeStatic } from './prims.js';
 
@@ -335,7 +336,8 @@ export function buildCastBoard(group) {
 }
 
 // A crowd to tell apart: real people, passed in rather than picked. Rows of `row`, facing the camera.
-// Query: looks (JSON: [[name, role, appearance, voice?], ...], as a game's staff have them), turn, anim, row.
+// Query: looks (JSON: [[name, role, appearance, voice?], ...], as a game's staff have them), turn, anim, row,
+// capped (everybody wears the graduation cap).
 export function buildCrowdBoard(group) {
   const qp = new URLSearchParams(location.search);
   const people = JSON.parse(qp.get('looks') ?? '[]');
@@ -353,6 +355,7 @@ export function buildCrowdBoard(group) {
     c.root.position.set((n % per - (per - 1) / 2) * dx, 0.04, (Math.floor(n / per) - (rows - 1) / 2) * dz);
     c.root.rotation.y = THREE.MathUtils.degToRad(Number(qp.get('turn') ?? 0));
     if (qp.get('anim')) c.setAnim(qp.get('anim'));
+    if (qp.has('capped')) putOnCap(c);
     board.add(c.root);
     chars.push(c);
   }));
