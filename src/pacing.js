@@ -393,6 +393,7 @@ export function createPacer({ weekSeconds = WEEK_SECONDS } = {}) {
 // `cfg.unseen(ask)` is true for one that must not run out because the player has never seen its kind.
 // `cfg.rank(ask, smallDue)` puts the asks in an order of the sim's own, lowest first; null keeps the order above.
 // `smallDue` is true once `cfg.smallTurn` play seconds have passed since the last `low` ask opened, or since reset().
+// `cfg.askTurn(ask)` is true for a question that has waited long enough to go ahead of waiting emergencies.
 export const ATTENTION_DEFAULTS = {
   gap: 90,            // least play seconds between one ask opening and the next
   quiet: 45,          // least play seconds after any modal or beat closes before an ask opens
@@ -576,28 +577,38 @@ export function createAttention(cfg = {}) {
       const big = (a) => speed > 1 && must(a) && !!c.opensEarly?.(a);
       const smallDue = c.smallTurn != null && t - lastSmall >= c.smallTurn;
       const rank = (a) => (big(a) ? 0.4 : c.rank?.(a, smallDue) ?? (must(a) ? 0.6 : dated(a) ? 0.8 : RANK[a.priority] ?? 1));
+      // The oldest question whose turn has come, taken in the sim's order before the ranking.
+      const due = live.find((a) => a.priority !== 'emergency' && c.askTurn?.(a));
       const head = live.sort((a, b) => rank(a) - rank(b))[0];
-      if (!head || !settled(head)) return out;
+      if (!head) return out;
+      // Above 1x the gap is gapFast, so the player is not asked as often per play second as the economy runs.
+      const fast = speed > 1 ? c.gapFast ?? c.gap : c.gap;
+      const since = t - lastAsk;
+      const gapOver = () => since >= fast + (speed > 1 ? owed : 0);
+      // The end of a window stays clear when it has had no watching stretch yet, except after a
+      // drought: that long with nothing to answer has been watching enough, whatever beats broke it.
+      const dry = !!drought && unasked >= c.drought;
+      const keptClear = () => !dry && !watched && t - windowStart >= c.watchWindow - c.watchStretch && stretch() < c.watchStretch;
+      // A question in its turn goes ahead of waiting emergencies once the gap is over. It restarts the gap,
+      // so emergencies lead again until that has passed.
+      if (due && head.priority === 'emergency' && !askOpen && settled(due) && gapOver() && !keptClear()) {
+        owed = 0;
+        return present(due);
+      }
+      if (!settled(head)) return out;
       if (head.priority === 'emergency') {
         // An emergency on the heels of another waits, still first in line: its share of the fast gap at
         // 1x, all of it at 2x and faster. emergencyGap, where set, stands in for the fast gap here.
         if (t - lastEmergency < (speed > 1 ? 1 : c.emergencyGapShare ?? 0) * (c.emergencyGap ?? c.gapFast ?? c.gap)) return out;
       } else {
         if (askOpen) return out;
-        // Above 1x the gap is gapFast, so the player is not asked as often per play second as the economy runs.
         // A big ask opens after the 1x gap, and the next everyday one waits that much longer.
-        const fast = speed > 1 ? c.gapFast ?? c.gap : c.gap;
-        const since = t - lastAsk;
         if (big(head)) {
           if (since < c.gap) return out;
           owed = Math.min(c.bigWaitCap, owed + Math.max(0, fast - since));
           return present(head);
         }
-        if (since < fast + (speed > 1 ? owed : 0)) return out;
-        // The end of a window stays clear when it has had no watching stretch yet, except after a
-        // drought: that long with nothing to answer has been watching enough, whatever beats broke it.
-        const dry = !!drought && unasked >= c.drought;
-        if (!dry && !watched && t - windowStart >= c.watchWindow - c.watchStretch && stretch() < c.watchStretch) return out;
+        if (!gapOver() || keptClear()) return out;
         owed = 0;
       }
       return present(head);
