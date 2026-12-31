@@ -9,7 +9,7 @@ export const fallingFields = () => (fallingOn() ? { falling: null, recent: [] } 
 export const fixField = () => (fallingOn() ? { fix: null } : {});
 
 // Weeks since a product's last launch or update, or since it was bought. In a save from before these rules, nothing
-// counts as older than a year in the week they came on.
+// counts as older than half a year in the week they came on.
 export function weeksOld(state, p) {
   const released = state.flags.releasedWeek?.[p.id] ?? p.launchedWeek ?? 0;
   return state.week - Math.max(released, (state.flags.fadeFrom ?? -Infinity) - B.falling.savedAge);

@@ -32,12 +32,12 @@ describe('who is ticked', () => {
     expect(crew()).toEqual({ staffIds: ['a', 'b', 'c'], better: [] });
   });
 
-  it('with fewer than two of those, the next best up to two', () => {
+  it('nobody under 75, not even to fill up', () => {
     const { s, add, crew } = company();
-    add('good', 80, 'idle'); add('low', 30, 'idle'); add('next', 60, 'idle');
-    expect(crew().staffIds).toEqual(['good', 'next']);
+    add('good', 75, 'idle'); add('next', 74, 'idle');
+    expect(crew().staffIds).toEqual(['good']);
     s.staff = s.staff.filter((x) => x.id !== 'good');
-    expect(crew().staffIds).toEqual(['next', 'low']);
+    expect(crew()).toEqual({ staffIds: [], better: [{ staffId: 'next', value: 74, assignment: job('idle') }] });
   });
 
   it('nobody who leaves maintenance short, and an empty crew when that is everybody', () => {
@@ -48,19 +48,17 @@ describe('who is ticked', () => {
     need(s, p, 1);
     expect(crew().staffIds).toEqual([]);
     expect(crew().better.map((x) => x.staffId)).toEqual(['a', 'b']);
-    add('idle', 20, 'idle');
-    expect(crew().staffIds).toEqual(['idle']);
   });
 
-  it('nobody on a project or another job, burnt out, away, on an outage, or who builds nothing', () => {
+  it('nobody on another project or job, burnt out, away, on an outage, or who builds nothing', () => {
     const { s, p, add, project, crew } = company();
-    add('busy', 99, 'project', { assignment: job('project', project('j', 'new')) });
+    add('busy', 99, 'project', { assignment: job('project', project('j', 'migration', p.id)) });
     add('checks', 98, 'oversight');
     add('burnt', 97, 'idle', { mood: 'burnout' });
     add('away', 96, 'idle', { mood: 'away' });
     add('fixer', 95, 'idle');
     add('seller', 94, 'idle', { role: 'sales' });
-    add('free', 30, 'idle');
+    add('free', 80, 'idle');
     s.outage = { productId: p.id, kind: 'bug', severity: 2, weeks: 0, responderIds: ['fixer'] };
     expect(crew().staffIds).toEqual(['free']);
     expect(crew().better).toEqual([
@@ -74,8 +72,40 @@ describe('who is ticked', () => {
     add('featured', 95, 'idle');
     add('even', 80, 'idle', { skills: { features: 80, polish: 80, reliability: 80, novelty: 80 } });
     add('busy', 90, 'oversight', { skills: { features: 90, polish: 90, reliability: 90, novelty: 90 } });
-    expect(crew().staffIds).toEqual(['even', 'featured']);
+    expect(crew().staffIds).toEqual(['even']);
     expect(crew().better).toEqual([{ staffId: 'busy', value: 90, assignment: job('oversight') }]);
+  });
+});
+
+describe('who comes off a new product', () => {
+  const on = (id) => ({ assignment: job('project', id) });
+
+  it('the best ones with 75 or more, until there are two in all, and at most one from each product', () => {
+    const { s, add, project, crew } = company();
+    project('one', 'new'); project('two', 'new'); project('three', 'new');
+    add('a', 99, 'project', on('one')); add('b', 98, 'project', on('one'));
+    add('c', 90, 'project', on('two')); add('d', 85, 'project', on('three'));
+    expect(crew()).toEqual({ staffIds: ['a', 'c'], better: [] });
+    add('spare', 76, 'idle');
+    expect(crew().staffIds).toEqual(['spare', 'a']);
+    add('spare 2', 75, 'idle');
+    expect(crew()).toEqual({ staffIds: ['spare', 'spare 2'], better: [['a', 99, 'one'], ['b', 98, 'one'], ['c', 90, 'two']].map(([staffId, value, id]) => ({ staffId, value, assignment: job('project', id) })) });
+    s.staff = s.staff.filter((x) => x.id === 'a' || x.id === 'b');
+    expect(crew().staffIds).toEqual(['a']);
+  });
+
+  it('nobody under 75, who can not work now, or who is on anything but a new product', () => {
+    const { s, p, add, project, crew } = company();
+    for (const id of ['n1', 'n2', 'n3', 'n4']) project(id, 'new');
+    project('up', 'update', 'other'); project('mig', 'migration', 'other');
+    add('low', 74, 'project', on('n1'));
+    add('burnt', 95, 'project', { ...on('n2'), mood: 'burnout' });
+    add('away', 95, 'project', { ...on('n3'), mood: 'away' });
+    add('fixer', 95, 'project', on('n4'));
+    add('updater', 95, 'project', on('up'));
+    add('mover', 95, 'project', on('mig'));
+    s.outage = { productId: p.id, kind: 'bug', severity: 2, weeks: 0, responderIds: ['fixer'] };
+    expect(crew().staffIds).toEqual([]);
   });
 });
 
@@ -107,25 +137,31 @@ describe('the function', () => {
 });
 
 describe('the player who updates as usual', () => {
-  it('takes that crew, and with nobody to spare waits, or leaves it to the agents', () => {
+  it('takes that crew, and with nobody suggested asks again the next week', () => {
     const { s, p, add } = company();
     add('a', 95, 'maintenance');
     need(s, p, 1);
     const turn = () => handleUpdates(s, 'balanced', 'usual', dispatch);
     turn();
-    expect(s.projects).toEqual([]);
     add('b', 60, 'idle');
-    expect(suggestedCrew(s, p)).toEqual(['b']);
+    turn();
+    expect(s.projects).toEqual([]);
+    add('c', 80, 'idle');
+    expect(suggestedCrew(s, p)).toEqual(['c']);
     turn();
     expect(s.projects.map((j) => j.kind)).toEqual(['update']);
-    expect(s.staff.map((x) => x.assignment.type)).toEqual(['maintenance', 'project']);
+    expect(s.staff.map((x) => x.assignment.type)).toEqual(['maintenance', 'idle', 'project']);
+  });
 
-    const other = company();
-    other.add('a', 95, 'maintenance');
-    need(other.s, other.p, 1);
-    other.s.automation.engineering.level = 1;
-    other.s.staff[0].assignment = job('oversight');
-    handleUpdates(other.s, 'balanced', 'usual', dispatch);
-    expect([other.s.projects.length, other.s.staff[0].assignment.type]).toEqual([1, 'oversight']);
+  it('waits even when the company has agents, unlike the one who updates all the time', () => {
+    const started = (style) => {
+      const { s, add } = company();
+      add('a', 95, 'oversight');
+      s.automation.engineering.level = 1;
+      handleUpdates(s, 'balanced', style, dispatch);
+      return [s.projects.length, s.staff[0].assignment.type];
+    };
+    expect(started('usual')).toEqual([0, 'oversight']);
+    expect(started('always')).toEqual([1, 'oversight']);
   });
 });

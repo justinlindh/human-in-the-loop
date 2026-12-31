@@ -250,18 +250,19 @@ export const B = {
     // An update gives back `base` freshness, and up to `crew` more by how right its crew is: 0 at an average skill of
     // skill[0], 1 at skill[1]. Sooner than fullAfter weeks after the last release only that share of it.
     freshness: { base: 2, crew: 6 }, skill: [60, 95], fullAfter: 26,
-    // From this much of a right crew up the new version never scores under the last.
-    keepsScore: 0.5,
+    // From this much of a right crew up the new version never scores under the last; 0 is every crew.
+    keepsScore: 0,
     // The freshness an update must give back for updatePreview to call it more than a little.
     outlook: { some: 3.5, good: 5 },
-    // Who the game suggests for an update: up to `most` with `good` or more in the skill it needs, or the best others to
-    // make up `least`, as long as maintenance stays at most `short` short. better: how many better ones it names.
+    // Who the game suggests for an update, all with `good` or more in the skill it needs: up to `most` who can be spared,
+    // as long as maintenance stays at most `short` short. Under `least`, the best on new products make up the number.
+    // better: how many better ones it names.
     suggest: { good: 75, most: 3, least: 2, better: 3, short: 0.05 },
     // From `from` weeks after the last release, a step every `every` weeks. An online product loses `churn` more of its
     // customers a week per step, a boxed one `sales` of its sales.
-    fade: { from: 104, every: 26, churn: 0.0025, churnMost: 0.01, sales: 0.1, salesMost: 0.4 },
+    fade: { from: 78, every: 26, churn: 0.004, churnMost: 0.016, sales: 0.1, salesMost: 0.4 },
     // The most weeks since its last release a product counts in a save from before these rules.
-    savedAge: 52,
+    savedAge: 26,
   },
   // A squad's lead hands out work (#3458). While enabled is false nothing here reaches a game.
   squadLeads: {

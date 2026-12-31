@@ -1,5 +1,5 @@
-// Who the game suggests for an update while B.falling is on: people who are good at what the update needs and whom
-// maintenance can spare. Pure, and draws no game randomness.
+// Who the game suggests for an update while B.falling is on: people who are good at what the update needs, first those
+// who can be spared and then some who are building new products. Pure, and draws no game randomness.
 import { B } from './balance.js';
 import { sum } from './util.js';
 import { newFix } from './falling.js';
@@ -18,8 +18,8 @@ export function shortWithout(state, ids) {
   return shortOf(planWork({ ...state, staff }).maintenance, maintenanceNeed(state));
 }
 
-// staffIds: who is ticked when the window opens, the best first; empty when nobody can be spared. better: the best people
-// who beat all of them at it, and what they do now. Null when switched off or without the product.
+// staffIds: who is ticked when the window opens, those who can be spared first; empty when nobody good is free. better:
+// the best people who beat all of them at it, and what they do now. Null when switched off or without the product.
 export function suggestUpdateCrew(state, productId) {
   const product = state.products.find((p) => p.id === productId);
   if (!fallingOn() || !product || product.killed) return null;
@@ -28,16 +28,24 @@ export function suggestUpdateCrew(state, productId) {
   const { stat } = running?.fix ?? newFix(state, product);
   const value = (p) => (stat ? p.skills[stat] : sum(STATS.map((k) => p.skills[k])) / STATS.length);
   const able = state.staff.filter((p) => here(p) && builds(p) && p.mood !== 'burnout' && !responding(state, p.id)).sort((a, b) => value(b) - value(a));
+  const projectOf = (p) => (p.assignment.type === 'project' ? state.projects.find((j) => j.id === p.assignment.targetId) : null);
 
   const picked = [];
   const spare = (p) => p.assignment.type === 'idle' || (p.assignment.type === defaultAssignment(p).type
     && (p.assignment.type !== 'maintenance' || shortWithout(state, [...picked, p.id]) <= short));
-  const pick = (upTo, fits) => { for (const p of able) if (picked.length < upTo && !picked.includes(p.id) && fits(p) && spare(p)) picked.push(p.id); };
-  pick(most, (p) => value(p) >= good);
-  pick(least, () => true);
+  const right = able.filter((p) => value(p) >= good);
+  for (const p of right) if (picked.length < most && spare(p)) picked.push(p.id);
+  // One at most from each new product, so none of them loses its whole team at once.
+  const from = new Set();
+  for (const p of right) {
+    const j = projectOf(p);
+    if (picked.length >= least || j?.kind !== 'new' || from.has(j.id)) continue;
+    from.add(j.id);
+    picked.push(p.id);
+  }
 
   const best = Math.max(-Infinity, ...able.filter((p) => picked.includes(p.id)).map(value));
-  const updating = (p) => p.assignment.type === 'project' && state.projects.some((j) => j.id === p.assignment.targetId && j.kind === 'update');
+  const updating = (p) => projectOf(p)?.kind === 'update';
   return {
     staffIds: picked,
     better: able.filter((p) => value(p) > best && !updating(p)).slice(0, better).map((p) => ({ staffId: p.id, value: value(p), assignment: { ...p.assignment } })),
