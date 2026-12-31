@@ -4,7 +4,7 @@ import { B } from './balance.js';
 import { isUnlocked } from './unlocks.js';
 import { SQUAD_NAMES } from '../data/squads.js';
 import { isPicked } from './bots-updates.js';
-import { leadInfo, rightJob } from './squad-leads.js';
+import { leadInfo, leftToAgents, rightJob } from './squad-leads.js';
 import { leadGood, leadsOn, squadOf } from './squads.js';
 
 // hand: no squads of its own. good, weak: squads led by the highest level, or by the lowest that isn't a junior.
@@ -68,9 +68,9 @@ function placeWaiting(s, dispatch) {
   }
 }
 
-// Every project nobody is on gets a squad that has none, new products first.
+// Every project nobody is on gets a squad that has none, new products first. Updates are left to the agents, if any.
 function postSquads(s, dispatch) {
-  const alone = s.projects.filter((j) => !isPicked(s, j.id) && !s.staff.some((p) => p.assignment.type === 'project' && p.assignment.targetId === j.id));
+  const alone = s.projects.filter((j) => !isPicked(s, j.id) && !leftToAgents(s, j) && !s.staff.some((p) => p.assignment.type === 'project' && p.assignment.targetId === j.id));
   for (const j of alone.sort((a, b) => (b.kind === 'new') - (a.kind === 'new'))) {
     for (const q of s.squads) {
       if (q.posting.type === 'project' && s.projects.some((x) => x.id === q.posting.targetId)) continue;
