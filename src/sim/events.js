@@ -26,6 +26,7 @@ import { preinternetChoiceReason } from './boxed.js';
 import { askQueueOn, queueDecision, queuePrompt, queueEventLetter, defaultChoiceOf, isEmergency, mustAsk } from './asks.js';
 import { sensibleValue, founderCall, playedQuietly, takesOffJob, costsMoney, letsGo, LEAST_BAD } from './value.js';
 import { paceOn } from './pace.js';
+import { bigOf, bigOn, held, noteBigAsked } from './big-questions.js';
 import { asksFirst, firstAskWaiting, noteFirstAskSeen } from './first-asks.js';
 import { cashWarning } from './needs.js';
 import { decisionSize } from './sizes.js';
@@ -135,10 +136,11 @@ function takeIncident(state, eventId, vars) {
   return inc;
 }
 
-export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, asked = false, fromQueue = false, vars: own = null, text = null, quiet = false, attackId = null } = {}) {
+export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, asked = false, fromQueue = false, vars: own = null, text = null, quiet = false, attackId = null, raisedWeek = ctx.state.week } = {}) {
   const { state } = ctx;
   const ev = EVENTS[eventId];
   if (!ev || !ev.choices) return false;
+  const big = bigOf(ev);
   if (!periodAllows(state, 'events', eventId) || !packAllows(state, eventId)) return false;
   if (ev.eras && !ev.eras.includes(currentEra(state).id)) return false;
   if (!decisionGateOpen(state, eventId)) return false;
@@ -146,7 +148,7 @@ export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, a
   if (ev.fits && !ev.fits(state, subjectId)) return false;
   // Under quietEvents a small event plays out with no card and no ask: its default choice, said in Yak. One the
   // player should get once (`firstAsk`) is a question until then, and under B.pace so is one only the player can answer.
-  const settled = B.pacing.quietEvents && (quiet || (ev.quiet && !asksFirst(state, ev))) && !asked;
+  const settled = B.pacing.quietEvents && (quiet || (ev.quiet && !asksFirst(state, ev))) && !asked && !big;
   if (settled && !(paceOn() && mustAsk(ev)) && !onlyPlayer(state, ev, subjectId)) return resolveQuietly(ctx, ev, subjectId, own);
   // With the ask queue on, a card the game raises waits there; one the player asked for opens at once.
   if (askQueueOn() && !fromQueue && !asked) {
@@ -195,7 +197,7 @@ export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, a
   const { size, agree } = decisionSize(state, { eventId, subjectId, vars });
   // A small decision doesn't stop the clock: it opens in Yak as a prompt. One the player asked to see, or that
   // brings its own words (an interview tape), stays a card, and so does one that can't be left unanswered.
-  if (size === 'small' && !onlyPlayer(state, ev, subjectId) && B.pacing.smallDecisions && B.chatPromptsEnabled && !own && (fromQueue || !asked)) {
+  if (size === 'small' && !big && !onlyPlayer(state, ev, subjectId) && B.pacing.smallDecisions && B.chatPromptsEnabled && !own && (fromQueue || !asked)) {
     openEventPrompt(ctx, ev, subjectId, { size, vars });
     return true;
   }
@@ -209,8 +211,10 @@ export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, a
       return { label: fill(c.label), hint: fill(details?.words?.hints?.[i] ?? c.hint), available: !why, reason: why, agree: agree[i] };
     }),
     stage: ev.stage ? { ...ev.stage, ...stageTile(state, ev.stage.anchor, subjectId) } : null,
+    ...(bigOn() ? { big } : {}),
     ...details?.fields,
   };
+  noteBigAsked(state, ev, raisedWeek);
   noteFirstAskSeen(state, eventId);
   ctx.emit({ type: 'decision' });
   return true;
@@ -329,7 +333,9 @@ function fireNow(ctx, ev, subjectId) {
   // With the inbox on, letter-like events arrive as mail instead: a choice event waits for a free mail slot
   // the way a Yak one waits for a prompt slot; a notice keeps its effects and arrives instead of its toast.
   // With the ask queue on, both wait in the queue instead, with no slot or week gap of their own.
-  if (deliversAsMail(ev) && ev.choices) {
+  // A big one is always a card.
+  const big = bigOf(ev);
+  if (deliversAsMail(ev) && ev.choices && !big) {
     if (askQueueOn()) {
       state.flags[`cd_${ev.id}`] = state.week + ev.cooldownWeeks;
       queueEventLetter(ctx, ev, subjectId);
@@ -341,7 +347,7 @@ function fireNow(ctx, ev, subjectId) {
     openEventMail(ctx, ev, subjectId);
     return true;
   }
-  if (ev.yak && ev.choices && B.chatPromptsEnabled) {
+  if (ev.yak && ev.choices && B.chatPromptsEnabled && !big) {
     if (askQueueOn()) {
       state.flags[`cd_${ev.id}`] = state.week + ev.cooldownWeeks;
       queuePrompt(ctx, ev, subjectId);
@@ -409,6 +415,14 @@ function fireQuietly(ctx, ev, subjectId) {
   return true;
 }
 
+// Whether the event the draw picked is a big question that may not come now. One whose kind rests or already waits
+// starts its cooldown again, as if it had come up.
+function heldBack(state, ev) {
+  const why = held(state, ev);
+  if (why === 'rests' || why === 'waits') state.flags[`cd_${ev.id}`] = state.week + ev.cooldownWeeks;
+  return why !== null;
+}
+
 export function eventsSystem(ctx) {
   const { state } = ctx;
   if (state.pendingDecision) return;
@@ -432,6 +446,7 @@ export function eventsSystem(ctx) {
   const pool = eligibleEvents(state);
   if (!pool.length) return;
   const ev = weighted(ctx.rng, pool, (e) => e.weight);
+  if (heldBack(state, ev)) return;
   const subjects = resolveSubjects(state, ev);
   const subjectId = subjects.length ? pick(ctx.rng, subjects).id : null;
   const p = cardChance(state, ev);
@@ -443,9 +458,10 @@ export function eventsSystem(ctx) {
 // quiet left out), and with none ready the flag waits for next week.
 function droughtCard(ctx) {
   const { state } = ctx;
-  const pool = eligibleEvents(state).filter((ev) => ev.choices && !ev.quiet);
+  const pool = eligibleEvents(state).filter((ev) => ev.choices && (!ev.quiet || bigOf(ev)));
   if (!pool.length) return;
   const ev = weighted(ctx.rng, pool, (e) => e.weight);
+  if (heldBack(state, ev)) return;
   const subjects = resolveSubjects(state, ev);
   const subjectId = subjects.length ? pick(ctx.rng, subjects).id : null;
   if (fireEvent(ctx, ev, subjectId)) state.droughtPending = false;

@@ -24,6 +24,7 @@ import { addTrainingFields, bigTrainingOn } from '../sim/learning.js';
 import { fallingOn } from '../sim/fade.js';
 import { addFallingFields } from '../sim/falling.js';
 import { addLeadFields, leadsOn } from '../sim/squads.js';
+import { addBigFields, bigOn } from '../sim/big-questions.js';
 
 export const SAVE_KEY = 'hitl.save.v1';
 
@@ -163,6 +164,7 @@ function normalize(state) {
   }
   if (B.boombox.enabled) for (const p of state.staff) p.taste ??= tasteFor(state, p.id);
   if (bigTrainingOn()) addTrainingFields(state);
+  if (bigOn()) addBigFields(state);
   // Launch credit used to live in flags.shippedBy; it now lives on each person's record.
   if (state.flags.shippedBy) {
     for (const p of state.staff) p.record.launches = Math.max(p.record.launches, state.flags.shippedBy[p.id] ?? 0);

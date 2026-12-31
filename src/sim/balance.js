@@ -282,6 +282,15 @@ export const B = {
     // Weeks of waiting before the player hears of it, and how many moves a squad remembers.
     tellWeeks: 4, movesKept: 12,
   },
+  // The big questions about money, people and chances always come to the player, less often each. Does nothing unless
+  // falling and squadLeads are on too.
+  bigQuestions: {
+    enabled: false,
+    // Weeks a kind of question rests once it was on screen, and how many big ones may wait at a time.
+    rests: 104, waiting: 3,
+    // In place of the values in `attention`. emergencyGap: the fast gap that the one between emergencies comes from.
+    attention: { gap: 60, gapFast: 100, watchStretch: 120, botGapWeeks: 7, emergencyGap: 150 },
+  },
   // Hiring for a failing product (#2248) carries a warning when it would leave fewer weeks of cash than this.
   hireWarnWeeks: 26,
   // A choice changes the company (#2248) when a modifier it brings lasts modifierWeeks or more: two years, so that a

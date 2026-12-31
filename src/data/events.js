@@ -9,6 +9,7 @@ import { Y2K_EVENTS } from './y2k.js';
 import { ALLHANDS_SCREEN, variantText } from './moment-variants.js';
 import { FIRST_ASKS } from './first-asks.js';
 import { DATED_ASKS } from './dated-asks.js';
+import { BIG_EVENTS } from './big-questions.js';
 
 // The first user test's choices, with B.pacing.firstTest on and off. {testStuck} is what the stranger got stuck on.
 const FIRST_TEST_CHOICES = [
@@ -1376,7 +1377,7 @@ const list = [
 ];
 
 export const EVENTS = Object.fromEntries([...list, ...OFFICE_NODS, ...SV_NODS, ...DOTCOM_EVENTS, ...WEB2_EVENTS, ...Y2K_EVENTS, ...PREINTERNET_EVENTS, ...AI_INTERVIEW_EVENTS]
-  .map((e) => [e.id, Object.assign(e, FIRST_ASKS[e.id] && { firstAsk: FIRST_ASKS[e.id] }, DATED_ASKS.includes(e.id) && { dated: true })]));
+  .map((e) => [e.id, Object.assign(e, FIRST_ASKS[e.id] && { firstAsk: FIRST_ASKS[e.id] }, DATED_ASKS.includes(e.id) && { dated: true }, BIG_EVENTS[e.id])]));
 
 export const INCIDENT_EVENT = {
   db_wipe: 'agent_db_wipe', runaway_spend: 'agent_runaway_spend', mass_email: 'agent_mass_email',
