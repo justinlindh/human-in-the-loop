@@ -48,19 +48,19 @@ const liveListings = (state) => (state.market.forSale ?? []).filter((c) => c.exp
 const byValue = (a, b) => b.arr / b.price - a.arr / a.price;
 
 // The best-value listing the company can take right now (cash for the price, a free desk for each
-// person), or null.
-export function bestDeal(state) {
+// person), or null. name: only that company counts.
+export function bestDeal(state, name = null) {
   const free = deskCapacity(state) - state.staff.length;
-  return liveListings(state).filter((c) => state.cash >= c.price && free >= c.staff).sort(byValue)[0] ?? null;
+  return liveListings(state).filter((c) => (!name || c.name === name) && state.cash >= c.price && free >= c.staff).sort(byValue)[0] ?? null;
 }
 
 // The listing to talk about: the best one the company can take, else the best one there is.
 export const featuredDeal = (state) => bestDeal(state) ?? [...liveListings(state)].sort(byValue)[0] ?? null;
 
-// Why no listing can be taken right now, or null when one can.
-export function dealBlocker(state) {
-  if (bestDeal(state)) return null;
-  const live = liveListings(state);
+// Why no listing, or not the one by that name, can be taken right now; null when one can.
+export function dealBlocker(state, name = null) {
+  if (bestDeal(state, name)) return null;
+  const live = liveListings(state).filter((c) => !name || c.name === name);
   if (!live.length) return 'The listings have closed';
   if (!live.some((c) => state.cash >= c.price)) return 'Not enough cash';
   return 'No desks for their team';

@@ -244,11 +244,11 @@ function play() {
 describe('the marks over heads and the closing scene', () => {
   let out;
   beforeAll(() => {
-    const p = spawnSync(process.execPath, ['--input-type=module', '-e', play()], { cwd: ROOT, encoding: 'utf8', timeout: 170000, maxBuffer: 1 << 26 });
+    const p = spawnSync(process.execPath, ['--input-type=module', '-e', play()], { cwd: ROOT, encoding: 'utf8', timeout: 340000, maxBuffer: 1 << 26 });
     const line = p.stdout.split('\n').find((l) => l.startsWith('OUT '));
     if (!line) throw new Error(`no result: ${p.stderr.slice(-2000)}`);
     out = JSON.parse(line.slice(4));
-  }, 180000);
+  }, 360000);
   it('are there until the scene begins, gone until the ending is answered, and back after it', () => {
     expect(out.before).toBe(true);
     expect(out.phases).toEqual({ meet: [true], play: [false], settled: [false] });

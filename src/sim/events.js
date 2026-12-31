@@ -9,7 +9,7 @@ import { liveProducts } from './projects.js';
 import { totalMrr } from './products.js';
 import { agentSpend, rivalMergePrice, moonshotWeekly } from './economy.js';
 import { MOONSHOT_NAMES } from '../data/forsale.js';
-import { featuredDeal } from './acquire.js';
+import { dealBlocker, featuredDeal } from './acquire.js';
 import { stageTile, grantBlocker, leaveProp, isIn } from './props.js';
 import { placeNow, findSpot, layoutOf } from './office.js';
 import { ITEMS } from '../data/items.js';
@@ -100,7 +100,8 @@ export function fillText(state, rng, text, subjectId, vars = null) {
 const thousands = (n) => (n >= 1e6 ? money(n) : `$${Math.round(n / 1000)}k`);
 
 // Why a choice cannot be picked right now (its requirement, or a grant that cannot happen), or null.
-export function choiceBlocker(state, c, subjectId, scale = 1) {
+// vars: those of the open card.
+export function choiceBlocker(state, c, subjectId, vars = null) {
   if (c.effects?.preinternet) {
     const reason = preinternetChoiceReason(state, c.effects.preinternet, subjectId);
     if (reason) return reason;
@@ -109,7 +110,9 @@ export function choiceBlocker(state, c, subjectId, scale = 1) {
     const reason = hireProblem(state, subjectId);
     if (reason) return reason;
   }
-  if (c.requires && !checkCondition(state, c.requires, subjectId, scale)) return requireReason(state, c.requires);
+  // A big question offers only the company it names.
+  if (c.requires === 'dealTakeable' && vars?.big) return dealBlocker(state, vars.deal);
+  if (c.requires && !checkCondition(state, c.requires, subjectId, vars?.priceScale ?? 1)) return requireReason(state, c.requires);
   return grantBlocker(state, c);
 }
 
@@ -225,7 +228,7 @@ export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, a
     title: letter?.title ?? fill(details?.words?.title ?? ev.title),
     text: letter?.text ?? fill(details?.words?.text ?? text ?? ev.text),
     choices: answersOf(state, ev, subjectId, vars).map((c, i) => {
-      const why = details?.blocked?.[c.effects?.renew ?? c.effects?.letOut] ?? choiceBlocker(state, c, subjectId, priceScale);
+      const why = details?.blocked?.[c.effects?.renew ?? c.effects?.letOut] ?? choiceBlocker(state, c, subjectId, vars);
       return { label: fill(c.label), hint: fill(details?.words?.hints?.[i] ?? c.hint), available: !why, reason: why, agree: agree[i], ...(costs ? { cost: costs[i] } : {}) };
     }),
     stage: ev.stage ? { ...ev.stage, ...stageTile(state, ev.stage.anchor, subjectId) } : null,
@@ -669,7 +672,7 @@ registerAction('resolveDecision', (ctx, { choice, productIds }) => {
   const c = answersOf(state, ev, d.subjectId, d.vars)[choice];
   // What an answer to a renewal can do depends on the products or the crew the card opened with, so the card's own word counts.
   const onCard = c.effects?.renew || c.effects?.letOut ? d.choices[choice].reason : null;
-  const why = onCard ?? choiceBlocker(state, c, d.subjectId, d.vars?.priceScale);
+  const why = onCard ?? choiceBlocker(state, c, d.subjectId, d.vars);
   if (why) return { ok: false, reason: why };
   const round = d.renewal && c.effects?.renew !== 'later' ? renewalRound(d, c, productIds) : [];
   if (!round) return { ok: false, reason: 'Pick a product' };

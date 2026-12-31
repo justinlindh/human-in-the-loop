@@ -74,6 +74,19 @@ describe('a choice on the card', () => {
     expect(v.vague).toBe(true);
     expect(v.cells.cash).toBeUndefined();
   });
+  it('leaves out the vague labels a hint with odds and stakes has already said', () => {
+    const risk = part('cash', null, { label: 'Cash', vague: true, direction: 'down' });
+    const rest = part('surprise', null, { vague: true });
+    const said = choiceView([risk, rest], here, true, 'Half the time it comes out anyway: -$30k');
+    expect(said).toMatchObject({ vague: false, notes: [] });
+    // The hint names the brand and not the cash, so the cash label stays.
+    const partly = choiceView([risk, rest], here, true, '4 in 10 that it leaks: a brand hit');
+    expect(partly).toMatchObject({ vague: true, notes: ['Cash may fall'] });
+    // Odds with nothing named, and a price paid before the odds.
+    for (const hint of ['A coin flip: sympathy, or you look small', '-$10k and a coin flip: good press or a scandal', 'Risky']) {
+      expect(choiceView([rest], here, true, hint).vague).toBe(true);
+    }
+  });
   it('adds up parts with the same key, and says when a meter is already at its end', () => {
     const s = { cash: 0, brand: 0, staff: [{ id: 'a', strain: 0, mood: 'ok' }, { id: 'b', strain: 0, mood: 'ok' }] };
     const v = choiceView([part('strain', -16, { who: 'people', whoIds: ['a'] }), part('strain', -8, { who: 'people', whoIds: ['b'] })], here);

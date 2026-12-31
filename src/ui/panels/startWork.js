@@ -37,7 +37,7 @@ function wearWords(state, shortage, weeks) {
   const [worst] = lost === null ? [] : liveProducts(state)
     .filter((p) => !p.boxed && p.health >= line && p.health - lost < line)
     .sort((a, b) => b.mrr - a.mrr);
-  if (worst) return `If nobody takes over, ${worst.name} will be broken ${brokenTime(state, worst, Math.max(0, worst.health - lost)).often} by then.`;
+  if (worst) return `If nobody takes over, ${worst.name} will be broken ${brokenTime(state, worst, Math.max(0, worst.health - lost)).often} by the time this ships.`;
   return `Your products wear out ${lost === null || lost >= FAST_WEAR ? 'fast' : 'a little'} meanwhile.`;
 }
 

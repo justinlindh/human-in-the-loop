@@ -197,8 +197,25 @@ export function together(parts, team) {
   });
 }
 
+// A hint that gives its odds and names what is at stake has already said what "may fall" and "hard to say"
+// would. Only what it names after the odds counts, so a price paid up front does not stand for a risk, and a
+// vague part it leaves unnamed keeps its label.
+const ODDS = /\b(half the time|coin flip|\d+ in \d+)\b/i;
+const STAKES = { cash: /\$\d|\bcash\b/i, brand: /\bbrand\b/i, customers: /\bcustomers\b/i, debt: /\bcode\b/i, score: /\bfinal score\b/i };
+
+function beyondOdds(parts, hint) {
+  const at = hint?.search(ODDS) ?? -1;
+  if (at < 0) return parts;
+  const after = hint.slice(at);
+  if (!Object.values(STAKES).some((re) => re.test(after))) return parts;
+  const risks = parts.filter((p) => p.vague && p.key !== 'surprise');
+  const left = risks.filter((p) => !STAKES[p.key]?.test(after));
+  return parts.filter((p) => !p.vague || left.includes(p) || (p.key === 'surprise' && left.length > 0));
+}
+
 // `named`: whether Meaning has been revealed; until then nothing a choice does is listed under its name.
-export function choiceView(parts = [], here = null, named = true) {
+export function choiceView(parts = [], here = null, named = true, hint = '') {
+  parts = beyondOdds(parts, hint);
   // What is left out for having no name yet is still owned up to, so a card never says a choice does nothing.
   let unsaid = '';
   if (!named) {

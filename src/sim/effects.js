@@ -326,7 +326,7 @@ export function applyEffects(ctx, fx, subjectId = null, source = null, vars = nu
   if (fx.agentInvoice) state.cash -= agentSpend(state, B.agentInvoiceWeeks) * fx.agentInvoice;
   if (fx.rivalMerge && state.rival) state.cash -= rivalMergePrice(state);
   if (fx.acquireBest) {
-    const deal = bestDeal(state);
+    const deal = bestDeal(state, vars?.big ? vars.deal : null);
     if (deal) acquireCompany(ctx, deal.id);
   }
   if (fx.expandNow) expandOffice(ctx);

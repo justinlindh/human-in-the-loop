@@ -113,7 +113,8 @@ async function boot() {
   const pacer = createPacer();
   // The attention clock: when the sim's queued asks reach the player, and when staged moments may hold the clock.
   const attention = createAttention({ ...(simMod?.attentionSizes?.() ?? B.attention), needsAnswer: askMod?.needsAnswer, opensEarly: askMod?.opensEarly, isDated: simMod?.isDated,
-    unseen: (a) => simMod?.unseen?.(sim.state, a), rank: (a, smallDue) => simMod?.askRank?.(sim.state, a, smallDue) });
+    unseen: (a) => simMod?.unseen?.(sim.state, a), rank: (a, smallDue) => simMod?.askRank?.(sim.state, a, smallDue),
+    askTurn: (a) => simMod?.askTurn?.(sim.state, a) });
   const askQueueOn = () => !!B.pacing?.askQueue;
   const dispatch = (action) => {
     const res = sim.dispatch(action);

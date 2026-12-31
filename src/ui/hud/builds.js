@@ -65,7 +65,14 @@ function finished(s, was) {
   return s.week !== was.week && was.progress + Math.max(was.pace * 1.25, was.need * 0.2) >= was.need;
 }
 
-export function createBuilds({ open, openProduct = null, openTools = null, watch, now = () => performance.now() }) {
+// The question card comes first: a build card it would cover steps out of sight while it is up. Offsets,
+// not the drawn boxes, so the card's entry animation doesn't count.
+export function foldUnder(list, card) {
+  const across = card.offsetHeight > 0 && card.offsetLeft < list.offsetLeft + list.offsetWidth && card.offsetLeft + card.offsetWidth > list.offsetLeft;
+  for (const c of list.children) c.style.visibility = across && list.offsetTop + c.offsetTop + c.offsetHeight > card.offsetTop - 4 ? 'hidden' : '';
+}
+
+export function createBuilds({ open, openProduct = null, openTools = null, watch, laid = () => {}, now = () => performance.now() }) {
   const el = h('div.hud-builds', { 'data-occludes': '', hidden: true });
   // A phone has no room to unfold the list over the office, so "+N" opens the projects in Products instead.
   const more = h('button.hud-btn.hud-morebuilds', { type: 'button', hidden: true, onclick: () => { if (phone) open(first); else { all = !all; sig = ''; } } });
@@ -242,6 +249,7 @@ export function createBuilds({ open, openProduct = null, openTools = null, watch
         more.hidden = rest <= 0;
         setText(more, open_ ? 'Show fewer' : phone ? `+${rest}` : `and ${rest} more`);
         el.replaceChildren(...visible.map((r) => r.el), more);
+        laid();
       }
       setHidden(el, !listed.length);
     },
