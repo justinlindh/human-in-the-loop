@@ -27,6 +27,7 @@ import { askQueueOn, queueDecision, queuePrompt, queueEventLetter, defaultChoice
 import { sensibleValue, founderCall, playedQuietly, takesOffJob, costsMoney, letsGo, LEAST_BAD } from './value.js';
 import { paceOn } from './pace.js';
 import { bigOf, bigOn, held, noteBigAsked } from './big-questions.js';
+import { answersOf, topOnline } from './big-answers.js';
 import { costOf, fillPrices, scaled, scaleFor } from './question-prices.js';
 import { choiceEffects } from './choice-effects.js';
 import { asksFirst, firstAskWaiting, noteFirstAskSeen } from './first-asks.js';
@@ -202,6 +203,7 @@ export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, a
   // The price is fixed as the question opens, also for what an answer brings later.
   const priceScale = scaleFor(state, ev, carried);
   if (bigOn()) vars.priceScale = priceScale;
+  if (big) vars.big = true;
   takeIncident(state, eventId, vars);
   const { size, agree } = decisionSize(state, { eventId, subjectId, vars });
   // A small decision doesn't stop the clock: it opens in Yak as a prompt. One the player asked to see, or that
@@ -216,7 +218,7 @@ export function raiseDecision(ctx, eventId, subjectId = null, { queue = false, a
     eventId, subjectId, vars, size: size === 'company' ? 'company' : 'ordinary',
     title: fill(details?.words?.title ?? ev.title),
     text: fill(details?.words?.text ?? text ?? ev.text),
-    choices: ev.choices.map((c, i) => {
+    choices: answersOf(state, ev, subjectId, vars).map((c, i) => {
       const why = details?.blocked?.[c.effects?.renew ?? c.effects?.letOut] ?? choiceBlocker(state, c, subjectId, priceScale);
       return { label: fill(c.label), hint: fill(details?.words?.hints?.[i] ?? c.hint), available: !why, reason: why, agree: agree[i], ...(costs ? { cost: costs[i] } : {}) };
     }),
@@ -255,8 +257,9 @@ export function resolveSubjects(state, ev) {
   const canLeave = (ev.choices ?? [{ effects: ev.auto }]).some((c) => hasResign(c.effects));
   const people = (canLeave ? present.filter((p) => !p.founder) : present)
     .filter((p) => ev.stage?.anchor !== 'subjectDesk' || !p.remote);
-  switch (ev.subject) {
+  switch (bigOf(ev) && ev.bigSubject ? ev.bigSubject : ev.subject) {
     case null: case undefined: return [];
+    case 'topOnlineProduct': return topOnline(state);
     case 'randomStaff': return people;
     case 'seniorStaff': return people.filter((p) => p.seniority === 'senior');
     case 'juniorStaff': return people.filter((p) => p.seniority === 'junior');
@@ -650,7 +653,7 @@ registerAction('resolveDecision', (ctx, { choice, productIds }) => {
   if (!d) return { ok: false, reason: 'No decision pending' };
   const ev = EVENTS[d.eventId];
   if (!Number.isInteger(choice) || !ev?.choices || choice < 0 || choice >= ev.choices.length) return { ok: false, reason: 'Invalid choice' };
-  const c = ev.choices[choice];
+  const c = answersOf(state, ev, d.subjectId, d.vars)[choice];
   // What an answer to a renewal can do depends on the products or the crew the card opened with, so the card's own word counts.
   const onCard = c.effects?.renew || c.effects?.letOut ? d.choices[choice].reason : null;
   const why = onCard ?? choiceBlocker(state, c, d.subjectId, d.vars?.priceScale);

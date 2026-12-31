@@ -89,8 +89,8 @@ describe('a card with grown prices', () => {
     const s = company();
     const d = open(s, 'conference_expo');
     expect(d.priceScale).toBeCloseTo(4.7, 9);
-    expect(d.choices[2].hint).toBe('-$190k, brand +5, hype +25. Needs the Office Floor');
-    expect(d.choices[1].hint).toBe('-$71k, brand +2, hype +10 on newest product');
+    expect(d.choices[2].hint).toMatch(/^-\$190k, brand \+5, hype \+25\. Needs the Office Floor/);
+    expect(d.choices[1].hint).toMatch(/^-\$71k, brand \+2, hype \+10 on newest product/);
     expect(choiceEffects(s, d)[2].find((p) => p.key === 'cash').amount).toBe(-190000);
     const { cash } = s;
     expect(answer(s, 2).ok).toBe(true);

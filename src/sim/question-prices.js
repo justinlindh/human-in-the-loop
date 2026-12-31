@@ -7,7 +7,7 @@ import { totalMrr } from './products.js';
 
 // Prices of a small company (founding money, investors, a loan), and those that follow a rule of their own.
 const KEEPS_PRICE = new Set(['founding_funding', 'vc_offer', 'incubator_house', 'bridge_loan', 'family_checkin', 'outage_unfixable',
-  'pre_cd_rom', 'dotcom_ipo_frenzy', 'dotcom_bust']);
+  'pre_cd_rom', 'dotcom_ipo_frenzy', 'dotcom_bust', 'big_customer_threat']);
 
 // Whether the amounts in an event's question grow: in the big ones and in those the player has always answered.
 export const scales = (ev) => bigOn() && !KEEPS_PRICE.has(ev.id)
@@ -51,7 +51,7 @@ export function scaledEffects(fx, scale = 1) {
 }
 
 // "$71k", "$2.4k", "$850", "$1.2M"
-const short = (n) => (n >= 1e6 ? `$${n / 1e6}M` : n >= 1000 ? `$${n / 1000}k` : `$${n}`);
+export const short = (n) => (n >= 1e6 ? `$${n / 1e6}M` : n >= 1000 ? `$${n / 1000}k` : `$${n}`);
 
 // Fills in {$40000|$40k}: an amount, and how the text writes it at today's price.
 export const fillPrices = (text, scale = 1) => text.replace(/\{\$(\d+)\|([^}]+)\}/g, (_, amount, today) => {

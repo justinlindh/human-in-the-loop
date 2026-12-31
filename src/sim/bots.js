@@ -3,6 +3,7 @@
 import { B } from './balance.js';
 import { isUnlocked } from './unlocks.js';
 import { sensibleValue } from './value.js';
+import { answersOf } from './big-answers.js';
 import { dateOf, sum, earlyWeeks } from './util.js';
 import { createGame } from './state.js';
 import { tick } from './tick.js';
@@ -134,10 +135,11 @@ function act(s, actions) {
 
 function pickDecision(s, scorer, d = s.pendingDecision) {
   const ev = EVENTS[d.eventId];
+  const answers = answersOf(s, ev, d.subjectId ?? null, d.vars);
   let best = null;
   d.choices.forEach((c, i) => {
     if (c.available === false) return;
-    const v = scorer(s, d, ev.choices[i].effects, i);
+    const v = scorer(s, d, answers[i].effects, i);
     if (!best || v > best.v) best = { i, v };
   });
   return best?.i ?? 0;

@@ -53,7 +53,7 @@ const QUIET_TEST_CHOICES = [
 export const SUBJECTS = [
   'compatibleProduct',
   null, 'randomStaff', 'seniorStaff', 'juniorStaff', 'unmentoredJunior', 'burnoutStaff', 'coastingStaff', 'workingStaff',
-  'automatedSenior', 'mentorStaff', 'founder', 'randomProduct', 'aiProduct', 'boxedProduct', 'veteranStaff',
+  'automatedSenior', 'mentorStaff', 'founder', 'randomProduct', 'aiProduct', 'boxedProduct', 'topOnlineProduct', 'veteranStaff',
 ];
 
 export const EVENT_KINDS = ['staff', 'leadership', 'market', 'vendor', 'incident', 'cyber', 'annual', 'misc', 'era', 'world'];
@@ -67,6 +67,7 @@ export const EFFECT_KEYS = [
   'later', 'modifier', 'followUp', 'awayWeeks', 'setAutomation', 'automationBump', 'pivot', 'teamSalaryPct',
   'consultants', 'clearOutage', 'postmortem', 'buyItem', 'upgradeItem', 'openOffer', 'workPolicy', 'adoptPet', 'rivalHit', 'rivalFate',
   'mission', 'purpose', 'ransom', 'backupRestore', 'chat', 'teamStrain', 'efficiencyCuts', 'ownerFlag', 'strain', 'nocMode', 'robot', 'funding', 'userTest', 'renew', 'letOut',
+  'counterOffer', 'recruiterBack',
 ];
 
 // The Meaning under which a founder can run out.
