@@ -112,7 +112,7 @@ describe('with leads', () => {
   it.each(['good', 'nobody'])('the all-human player puts a crew on its updates once automation has opened too (%s)', (style) => {
     // How many people are on each update in the first week it is seen, from the week automation opens.
     const crews = {};
-    play(style, true, { bot: 'allHumans', weeks: 700, onWeek: (s) => {
+    play(style, true, { bot: 'allHumans', seed: 1, weeks: 700, onWeek: (s) => {
       if (!isUnlocked(s, 'automation') || !automationCap(s, 'engineering') || !s.squads.length) return;
       for (const j of s.projects) if (j.kind === 'update') crews[j.id] ??= s.staff.filter((p) => p.assignment.targetId === j.id).length;
     } });

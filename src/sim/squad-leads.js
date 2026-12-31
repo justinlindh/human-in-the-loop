@@ -73,22 +73,31 @@ function placesFor(state, p, view = overview(state)) {
   const projects = (list) => (builds(p) ? list : []);
   const cover = view.short.filter((type) => offered(p, type) && (type !== 'maintenance' || p.role === 'engineer')).map((type) => ({ type, targetId: null }));
   const usual = defaultAssignment(p);
-  // Security can take in people for years before it is covered, so new products get theirs first.
-  const [guard, now] = [true, false].map((yes) => cover.filter((x) => (x.type === 'security') === yes));
-  const out = [...projects(view.alone), ...now, ...projects(view.more), ...guard];
+  // Security can take in people for years before it is covered, and support is somebody else's trade, so whoever can
+  // build goes to new products first.
+  const late = (x) => x.type === 'security' || (x.type === 'support' && builds(p));
+  const out = [...projects(view.alone), ...cover.filter((x) => !late(x)), ...projects(view.more), ...cover.filter(late)];
   if (usual.type !== 'idle' && (!NEEDS_PRODUCT.has(usual.type) || liveProducts(state).length) && !out.some((x) => same(x, usual))) out.push(usual);
   return out;
 }
 
 export const rightJob = (state, p) => placesFor(state, p)[0] ?? null;
 
-// Whether the lead may take somebody off what they do for a project: the job stays covered without them, or it is
-// security, which comes after projects.
+// With B.squadLeads.care on, a lead gives a senior with low Meaning a hard problem, and calls them back once they are
+// well. Seniors only, as when the player assigns one.
+const HARD = { type: 'hardProblem', targetId: null };
+const low = (p) => B.squadLeads.care.enabled && p.seniority === 'senior' && p.mood === 'coasting' && !['project', 'hardProblem'].includes(p.assignment.type);
+const wellAgain = (p) => B.squadLeads.care.enabled && p.assignment.type === 'hardProblem' && p.placedBy === 'lead'
+  && p.meaning > B.squadLeads.care.until;
+
+// Whether the lead may take somebody off what they do. For a project: the job stays covered without them, or it is one
+// that comes after projects.
 function canSpare(state, p, view) {
   const type = p.assignment.type;
+  if (low(p) || wellAgain(p)) return true;
   if (!builds(p) || !(view.alone.length || view.more.length) || !COVER.includes(type)) return false;
   if (type !== 'maintenance' && type === defaultAssignment(p).type) return false;
-  if (type === 'security') return true;
+  if (type === 'security' || type === 'support') return true;
   const without = state.staff.map((x) => (x === p ? { ...p, assignment: { type: 'idle', targetId: null } } : x));
   return missing({ ...state, staff: without }, type) <= B.squadLeads.short;
 }
@@ -105,7 +114,7 @@ function newPlan(state, p, good) {
   const L = B.squadLeads;
   const breathes = idle(p) && tired(p) && chance(dice(state, 'breath', p), good);
   const breath = breathes ? L.breathWeeks : 0;
-  return { idle: idle(p), since: onScreen(state) + breath, until: state.week + breath + Math.round(next(dice(state, 'wait', p)) * L.waitWeeks * (1 - good)), told: false };
+  return { idle: idle(p), since: onScreen(state) + breath, until: state.week + breath + Math.round(next(dice(state, 'wait', p)) * L.waitWeeks * (1 - good) ** 2), told: false };
 }
 
 function choose(state, p, places, good) {
@@ -129,8 +138,8 @@ function leadWeek(ctx, sq, mem) {
   const members = membersOf(state, sq).filter((p) => reachable(state, p));
   for (const p of [...members.filter(idle), ...members.filter((x) => !idle(x))]) {
     if (!idle(p) && (p.placedBy === 'player' || !canSpare(state, p, view))) continue;
-    const places = placesFor(state, p, view);
-    if (!places.length) { dry = true; continue; }
+    const places = low(p) && chance(dice(state, 'care', p), good) ? [HARD] : placesFor(state, p, view);
+    if (!places.length) { dry ||= idle(p); continue; }
     let plan = mem.plans[p.id];
     if (plan?.idle !== idle(p)) plan = newPlan(state, p, good);
     if (!present || state.week < plan.until) { plans[p.id] = plan; continue; }
