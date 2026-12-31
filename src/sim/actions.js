@@ -2,6 +2,7 @@ import { getAction, makeCtx } from './registry.js';
 import './systems.js';
 import { checkUnlocks } from './unlocks.js';
 import { checkGoals } from './goals.js';
+import { checkOpenCard } from './asks.js';
 import { checkHold } from './clock.js';
 import { checkMenus, menuForAction, menuForRefusal } from './menus.js';
 import { dropFromCrews, jobsBefore } from './release-crew.js';
@@ -28,6 +29,7 @@ export function dispatch(state, action) {
     menuForAction(state, action.type);
     checkMenus(ctx);
   }
+  checkOpenCard(state);
   checkHold(state);
   dropFromCrews(state, before);
   return { ...extra, ok: true, events: ctx.events };

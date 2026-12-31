@@ -10,7 +10,8 @@ import { DANGER, LAPSING, MEMORABLE } from '../data/pace-asks.js';
 import { openEventPrompt, openQueuedStaffPrompt } from './prompts.js';
 import { openEventMail, sendTemplate } from './mail.js';
 import { applyEffects } from './effects.js';
-import { paceOn } from './pace.js';
+import { attentionSizes, paceOn } from './pace.js';
+import { awaitsFirstTest } from './first-test.js';
 import { bigOf, bigOn, bigRank } from './big-questions.js';
 import { bestDeal } from './acquire.js';
 
@@ -55,11 +56,23 @@ const FIRST_OFFERS = new Set(['vc_offer', 'mission_statement']);
 const RESULTS = new Set(['four_day_week_review', 'moonshot_result']);
 const FIRST_PLANS = new Set(['moonshot_pitch']);
 
-// Where a question stands in the line under B.pace, lowest first; null for an emergency and with B.pace off, which
-// keep the usual order. The first rule that fits decides. smallDue: it is a small question's turn. The attention clock
-// and the bots both use it.
+// The line without B.pace: what needs an answer, the big ones, dated ones, normal and low.
+function usualRank(ask) {
+  const ev = EVENTS[ask.ref.eventId];
+  return bigOf(ev) ? bigRank(ev) : needsAnswer(ask) ? 0.5 : isDated(ask) ? 0.75 : RANK[ask.priority];
+}
+
+// Whether a question that needs an answer has waited so long that it goes ahead of waiting emergencies, once the
+// usual gap since the last question is over.
+export const askTurn = (state, ask) => bigOn() && ask.priority !== 'emergency' && needsAnswer(ask)
+  && state.week - ask.week >= B.bigQuestions.turnAfter;
+
+// Where a question stands in the line, lowest first: by the rules of B.pace, else as usual with the big questions in
+// their place. Null for an emergency and with both off. The first rule that fits decides. smallDue: it is a small
+// question's turn. The attention clock and the bots both use it.
 export function askRank(state, ask, smallDue) {
-  if (!paceOn() || ask.priority === 'emergency') return null;
+  if (ask.priority === 'emergency') return null;
+  if (!paceOn()) return bigOn() ? usualRank(ask) : null;
   const { turns } = B.pace;
   const id = askKey(ask);
   const ev = EVENTS[ask.ref.eventId];
@@ -178,14 +191,26 @@ export function dropStale(ctx) {
 
 registerSystem('asks', dropStale, 9);
 
-// A card from the attack last shown goes first, then a rush card, then emergencies, the ones that need an answer,
-// the big ones, dated ones, normal and low; oldest first within each. Under B.pace askRank orders all but the first three.
+const botGapSince = (state, week) => state.week - (week ?? -Infinity) >= attentionSizes().botGapWeeks;
+
+// Whether the bots open this one now because it has waited long enough (askTurn). The clock leaves room for it between two
+// emergencies. Bots open emergencies without a gap, so theirs counts from the last question that wasn't one. A launch
+// that waits for its question holds it back.
+const botTurnFor = (state, ask) => askTurn(state, ask) && botGapSince(state, state.flags.lastCalmAskWeek)
+  && !(state.projects ?? []).some((p) => awaitsFirstTest(state, p));
+
+// Whether the bots open this one now. The gap counts from the last question of any kind.
+export const botOpens = (state, ask) => ask.priority === 'emergency' || !!ask.rush || botGapSince(state, state.flags.lastAskWeek) || botTurnFor(state, ask);
+
+// A card from the attack last shown goes first, then a rush card, then one whose turn it is, then emergencies and the
+// rest by askRank; oldest first within each.
 export function headAsk(state) {
   const asks = state.asks ?? [];
   const last = state.flags.lastAskAttackId ?? null;
   const smallDue = state.week - (state.flags.lastSmallAskWeek ?? 0) >= B.pace.attention.botSmallTurnWeeks;
-  const follow = (a) => (last !== null && a.attackId === last ? 0 : a.rush ? 1 : 2);
-  const rank = (a) => askRank(state, a, smallDue) ?? (a.priority === 'emergency' ? 0 : bigOf(EVENTS[a.ref.eventId]) ? bigRank(EVENTS[a.ref.eventId]) : needsAnswer(a) ? 0.5 : isDated(a) ? 0.75 : RANK[a.priority]);
+  const follow = (a) => (last !== null && a.attackId === last ? 0 : a.rush ? 1 : botTurnFor(state, a) ? 2 : 3);
+  // Those whose turn it is go by age alone.
+  const rank = (a) => (follow(a) === 2 ? 0 : askRank(state, a, smallDue) ?? (a.priority === 'emergency' ? 0 : usualRank(a)));
   return asks.length ? [...asks].sort((a, b) => follow(a) - follow(b) || rank(a) - rank(b) || a.week - b.week || seqOf(a) - seqOf(b))[0] : null;
 }
 
@@ -193,6 +218,25 @@ const removeAsk = (state, id) => { state.asks = state.asks.filter((a) => a.id !=
 
 // Whether what a question is about has left the company or been shut down since.
 const subjectGone = (state, id) => !!id && ![state.staff, state.candidates, state.products.filter((p) => !p.killed)].some((list) => (list ?? []).some((x) => x.id === id));
+
+// Keeps an open big question true after an action. It closes, with nothing chosen, when the person, the product or the
+// listing it names has gone. An offer for a company says why when that company is out of reach.
+export function checkOpenCard(state) {
+  const d = state.pendingDecision;
+  if (!d?.big) return;
+  const deal = d.eventId === 'deals_open' ? d.vars?.deal : null;
+  if (subjectGone(state, d.subjectId) || (deal && !(state.market.forSale ?? []).some((c) => c.name === deal))) {
+    state.pendingDecision = null;
+    return;
+  }
+  if (!deal) return;
+  const choices = d.choices.map((c, i) => {
+    const reason = choiceBlocker(state, EVENTS[d.eventId].choices[i], d.subjectId, d.vars);
+    return reason === c.reason ? c : { ...c, available: !reason, reason };
+  });
+  // The page draws a card again when it is a new object.
+  if (choices.some((c, i) => c !== d.choices[i])) state.pendingDecision = { ...d, choices };
+}
 
 function open(ctx, ask) {
   const { state } = ctx;
@@ -222,6 +266,7 @@ registerAction('presentAsk', (ctx, { askId } = {}) => {
   removeAsk(state, ask.id);
   state.flags.lastAskWeek = state.week;
   if (paceOn() && ask.priority === 'low') state.flags.lastSmallAskWeek = state.week;
+  if (bigOn() && ask.priority !== 'emergency') state.flags.lastCalmAskWeek = state.week;
   const mailSeq = state.flags.mailSeq ?? 0;
   const promptSeq = state.flags.promptSeq ?? 0;
   const draw = isDraw(state, ask);
