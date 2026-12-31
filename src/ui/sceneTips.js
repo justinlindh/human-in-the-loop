@@ -7,6 +7,8 @@ import { MOOD_INFO, roleName } from './content.js';
 import { CATALOG } from './v2content.js';
 import { doingText } from './panels/common.js';
 import { effectWords } from './panels/office.js';
+import { fmtMoney } from './dom.js';
+import { moonshotStatus } from './moonshot.js';
 
 const HOVER_MS = 300;
 const LONG_MS = 450;
@@ -26,6 +28,12 @@ export function sceneTipText(state, hit) {
     const lv = placed.level ?? 1;
     const eff = effectWords(it.effects?.[lv - 1] ?? {});
     return [it.name, it.costs?.length > 1 ? `Level ${lv}${eff ? `: ${eff}` : ''}` : eff || it.desc || ''].filter(Boolean).join('\n');
+  }
+  if (hit?.kind === 'moonshot') {
+    const m = moonshotStatus(state);
+    if (!m) return '';
+    return [`Project ${m.name}`, `${fmtMoney(m.spent)} spent, ${fmtMoney(m.weekly)} a week`,
+      m.waiting ? (m.next === 'unveiling' ? 'Ready to unveil' : 'Waiting for your answer') : ''].filter(Boolean).join('\n');
   }
   return '';
 }

@@ -2,7 +2,7 @@
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { createGame } from '../../sim/index.js';
 import { B } from '../../sim/balance.js';
-import { createBuilds, stuckWhy, weeksLeft } from './builds.js';
+import { createBuilds, soonest, stuckWhy, weeksLeft } from './builds.js';
 
 vi.hoisted(() => vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => ({}) }))));
 afterAll(() => vi.unstubAllGlobals());
@@ -29,6 +29,12 @@ describe('what is being built', () => {
   it('counts the weeks left from the last week worked', () => {
     expect(weeksLeft(job(), 0)).toBe(null);
     expect(weeksLeft(job({ progress: 40 }), 20)).toBe(3);
+  });
+
+  it('names the product or update nearest to coming out', () => {
+    const projects = [job({ id: 'tool', kind: 'research', progress: 90 }), job({ progress: 40 }), job({ id: 'j2', kind: 'update', progress: 60 })];
+    const paces = new Map(projects.map((j) => [j.id, { pace: 10 }]));
+    expect(soonest(projects, paces)).toEqual({ project: projects[2], weeks: 4 });
   });
 
   it('says when a finished first product waits for its user test', () => {

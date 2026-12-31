@@ -3,6 +3,9 @@ import { needList } from '../needs.js';
 import { B } from '../content.js';
 import { fmtMoney } from '../dom.js';
 import { strainOf } from '../v2content.js';
+import { projectLabel } from '../panels/common.js';
+import { officeGateReason, officeStage, totalMrr } from '../../sim/products.js';
+import { OFFICE_STAGES } from '../../data/office.js';
 import { UNLOCKS_BY_KEY } from '../../data/unlocks.js';
 
 export { idleStaff as idlePeople, upkeepShort } from '../needs.js';
@@ -136,6 +139,23 @@ export function dates(s, committed = []) {
   }
   for (const p of s.products ?? []) if (!p.killed && p.migrationDueWeek > s.week) out.push({ week: p.migrationDueWeek, tone: 'news', text: `${p.name} migration due` });
   return out.map((d) => ({ ...d, in: Math.max(0, d.week - s.week) })).sort((a, b) => a.in - b.in).slice(0, 4);
+}
+
+// The calmer pace names what is coming: the next release, and what the next office still needs.
+export function comingUp(s, soonest) {
+  const out = [];
+  if (soonest) {
+    const { project, weeks } = soonest;
+    out.push(`${projectLabel(s, project)} comes out in about ${weeks} ${weeks === 1 ? 'week' : 'weeks'}`);
+  }
+  const next = s.officeStage + 1;
+  const need = next < OFFICE_STAGES.length ? officeGateReason(s, next) : null;
+  if (need) {
+    const short = (officeStage(s, next)?.gate?.mrr ?? 0) - totalMrr(s);
+    const rest = need.replace(/^Available /, '').replace(/ · /g, ' ').replace(/^Needs/, 'needs');
+    out.push(need.includes('monthly income') && short > 0 ? `bigger office, ${fmtMoney(short)} a month to go` : `bigger office ${rest}`);
+  }
+  return out.map((text, i) => `${i ? 'Then' : 'Next'}: ${text}`);
 }
 
 // A choice's hint can restate what the card works out beside it. The parts of it that one of `figures` already

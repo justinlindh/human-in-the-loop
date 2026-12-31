@@ -21,7 +21,8 @@ import { boxRevenue } from '../../sim/boxed.js';
 import { needsSignals } from '../../sim/needs.js';
 import { clockHeld } from '../../sim/clock.js';
 import { capacityOf } from '../content.js';
-import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, menuFor, beforeFirstProduct, firstWeekRows, arrived, menuHidden, nothingSaid } from './model.js';
+import { B } from '../../sim/balance.js';
+import { needRows, dates, idlePeople, firstName, shortAmount, openPrompts, chatCarriesAward, menuFor, beforeFirstProduct, firstWeekRows, arrived, menuHidden, nothingSaid, comingUp } from './model.js';
 import { createTips } from './tips.js';
 import { createFigureTips } from './figureTips.js';
 import { goNeed } from '../needs.js';
@@ -116,7 +117,9 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
     calendar);
 
   // ---- time
-  const SPEEDS = [[0, 'II', 'Pause (Space)'], [1, '1x', 'Normal speed (1)'], [2, '2x', 'Fast (2)'], [4, '4x', 'Fastest (3)']];
+  // The calmer pace has one speed and a pause.
+  const SPEEDS = B.pace?.enabled ? [[0, 'II', 'Pause (Space)'], [1, '\u25B6', 'Play (1)']]
+    : [[0, 'II', 'Pause (Space)'], [1, '1x', 'Normal speed (1)'], [2, '2x', 'Fast (2)'], [4, '4x', 'Fastest (3)']];
   // A small screen has room for one running speed: that key shows the current one and steps through the rest.
   let lastSpeed = 1, heldByDrawer = false;
   const speedBtns = SPEEDS.map(([k, text, title]) => h('button.hud-btn.hud-speed', { type: 'button','aria-label': title, text, onclick: () => {
@@ -552,15 +555,17 @@ export function createHud({ layer, getState, controls, ui, chatPanel, running = 
       const extra = !seen.has('income') ? null : s.market?.trend && s.market.trend !== 'steady' ? 'Market trend' : s.fame > 0 ? 'Fame' : null;
       const waits = effects > 0 || signals.committed.length > 0 || !!extra;
       // With nothing coming up and nothing to explain, the bar has no calendar strip.
-      setHidden(calendar, !waiting && !list.length && !waits);
+      const coming = B.pace?.enabled && !waiting ? comingUp(s, builds.soonest(s)) : [];
+      setHidden(calendar, !waiting && !list.length && !waits && !coming.length);
       setText(about, effects ? 'Effects' : signals.committed.length ? 'Payments' : extra ?? 'Payments');
       // A new company has nothing to put behind the phone's key.
       setHidden(more, !(waits || ['income', 'brand', 'ik'].some((k) => seen.has(k))));
-      const sig = waiting ? 'unstarted' : `${waits}|${list.map((x) => `${x.text}${x.in}`).join('|')}`;
+      const sig = waiting ? 'unstarted' : `${waits}|${coming.join('|')}|${list.map((x) => `${x.text}${x.in}`).join('|')}`;
       if (sig !== calSig) {
         calSig = sig;
         calendar.replaceChildren(...(waiting ? [h('span.hud-now', { text: 'Time starts with your first product' })]
-          : [h('span.hud-now', { text: 'Now' }), ...(waits ? [about] : []), ...list.map((x) => h(`span.hud-date-mark.hud-t-${x.tone}`, { text: `${x.text} in ${x.in} wk` }))]));
+          : [...coming.map((text) => h('span.hud-date-mark.hud-coming', { text })),
+            ...(coming.length ? [] : [h('span.hud-now', { text: 'Now' })]), ...(waits ? [about] : []), ...list.map((x) => h(`span.hud-date-mark.hud-t-${x.tone}`, { text: `${x.text} in ${x.in} wk` }))]));
       }
       const low = fallenNumbers(s, seen);
       const paid = signals.committed.length;

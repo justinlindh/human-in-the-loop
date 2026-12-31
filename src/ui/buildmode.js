@@ -285,6 +285,8 @@ export function createBuildMode({ layer, ctx, controls }) {
       return;
     }
     if (ctx.isBusy?.()) return;
+    // Before the furniture, which the curtain stands in front of.
+    if (hit?.kind === 'moonshot') { ctx.act({ type: 'openMoonshot' }); return; }
     let id = r?.pickPlaced?.(clientX, clientY) ?? null;
     if (!id) {
       const tile = r?.pickTile?.(clientX, clientY);

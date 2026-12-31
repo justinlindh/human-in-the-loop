@@ -5,6 +5,7 @@ import { boxRevenue } from '../sim/boxed.js';
 const COST_LABEL = {
   salaries: 'Salaries', rent: 'Rent', models: 'AI model usage', automation: 'Automation', gpu: 'GPU hosting',
   policies: 'Policies', tooling: 'Security tooling', overhead: 'Headcount overhead', moonshot: 'Moonshot lab',
+  pension: 'Pension fund',
 };
 
 // Where a week's cash comes from and goes, from the sim's own revenue and cost functions: the lines that are not

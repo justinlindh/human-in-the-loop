@@ -5,6 +5,7 @@ import { h, setText, fmtMoney } from '../dom.js';
 import { portrait, roleChip } from '../widgets.js';
 import { choiceView, totals, shortAmount, hintBeyond } from './model.js';
 import { meaningShown } from '../v2content.js';
+import { isMoonshot, moonshotCard } from '../moonshot.js';
 import { backUpTitle, recoveryText, tookText } from '../incident.js';
 
 // What the incident behind a postmortem question was: the product, how long, and what it took.
@@ -81,7 +82,19 @@ export function createQuestion({ root, choose, onPreview, resolutionFor = () => 
     onPreview(i < 0 ? null : views[i]);
   }
 
+  // A card with its own figures draws its own answers.
+  function own(parts) {
+    big = false;
+    buttons = [];
+    previewing = -1;
+    el.classList.remove('hud-band', 'hud-looking');
+    scroller = el;
+    el.replaceChildren(...parts, below);
+    requestAnimationFrame(more);
+  }
+
   function build(s, d) {
+    if (isMoonshot(d)) { own(moonshotCard(s, d, { choose })); return; }
     const parts = sim.choiceEffects?.(s, d) ?? [];
     const here = new Set(s.staff.map((p) => p.id));
     views = d.choices.map((c, i) => choiceView(parts[i] ?? [], here, meaningShown(s), d.size === 'company' ? '' : d.choices[i].hint));
@@ -209,8 +222,15 @@ export function createQuestion({ root, choose, onPreview, resolutionFor = () => 
     get big() { return !!shown && big; },
     // In the band the number keys try a choice and Enter agrees to it. True when the key was taken.
     onKey(e) {
-      if (!shown || !big) return false;
+      if (!shown) return false;
       const n = Number(e.key);
+      // The check-in draws its own answers, so the numbers press its buttons.
+      if (isMoonshot(shown)) {
+        const b = el.querySelectorAll('.hud-choice')[n - 1];
+        if (b) b.click();
+        return !!b;
+      }
+      if (!big) return false;
       if (n >= 1 && n <= shown.choices.length) { if (el.classList.contains('hud-looking')) setLooking(false); pick(n - 1); return true; }
       if (e.key !== 'Enter' || el.classList.contains('hud-looking') || e.target?.closest?.('.hud-look, .hud-agree')) return false;
       // Enter on a focused choice tries that one, whatever was picked before.
