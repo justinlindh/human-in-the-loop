@@ -173,6 +173,11 @@ team_holds_slot() {
 }
 PATIENCE="${HITL_GPU_VRAM_WAIT:-180}"
 MIN_MB="${HITL_GPU_MIN_MB:-800}"
+# A job that can also run one browser at a time names the smaller floor it can do that on. Below MIN_MB
+# it goes ahead with HITL_GPU_SHORT=1, which it and its children read.
+FLOOR_MB="$MIN_MB"
+[[ "${HITL_GPU_SERIAL_MB:-}" =~ ^[0-9]+$ ]] && [ "$HITL_GPU_SERIAL_MB" -lt "$MIN_MB" ] && FLOOR_MB="$HITL_GPU_SERIAL_MB"
+unset HITL_GPU_SHORT
 [ "$exclusive" = 1 ] && weight="$SLOTS"
 [ "$weight" -gt "$SLOTS" ] && weight="$SLOTS"
 # Whether the command is an engine-only check, which opens no browser. Only a single plain call counts.
@@ -201,7 +206,7 @@ while :; do
     # After the patience runs out, one small job at a time goes ahead on whatever holds a browser.
     go=0
     if [ "$weight" = 1 ] && [ $((SECONDS - short_since)) -ge "$PATIENCE" ]; then
-      if [ "$free" -ge "$MIN_MB" ]; then
+      if [ "$free" -ge "$FLOOR_MB" ]; then
         if [ "$low" = 1 ]; then go=1
         else
           exec 5>"$DIR/gpu-low.lock"
@@ -210,20 +215,23 @@ while :; do
             echo "with-render-lock: only ${free} MiB of GPU memory free after ${PATIENCE}s; going ahead, one job at a time" >&2
           else exec 5>&-; fi
         fi
+        if [ "$go" = 1 ]; then
+          if [ "$free" -lt "$MIN_MB" ]; then export HITL_GPU_SHORT=1; else unset HITL_GPU_SHORT; fi
+        fi
       elif ! team_holds_slot; then
         t0=$t0r; log_wait timed_out=1 vram_wait=1
-        echo "with-render-lock: only ${free} MiB of GPU memory free after ${PATIENCE}s, held by other programs; a render needs $MIN_MB MiB, so this was not run" >&2
+        echo "with-render-lock: only ${free} MiB of GPU memory free after ${PATIENCE}s, held by other programs; a render needs $FLOOR_MB MiB, so this was not run" >&2
         exit 75
       fi
     fi
-    if [ "$go" = 1 ]; then need="$MIN_MB"
+    if [ "$go" = 1 ]; then need="$FLOOR_MB"
     else
       [ $((SECONDS - t0)) -lt "$WAIT" ] || { t0=$t0r; log_wait timed_out=1 vram_wait=1; echo "with-render-lock: GPU memory still under $FREE_MB MiB free after ${WAIT}s" >&2; exit 75; }
       sleep "${VRAM_POLL:-5}"
       continue
     fi
   else
-    short_since=""
+    short_since=""; unset HITL_GPU_SHORT
     [ "$low" = 0 ] || { exec 5>&-; low=0; }
   fi
   if [ "$weight" -gt 1 ]; then
