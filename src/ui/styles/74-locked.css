@@ -3,6 +3,6 @@
 .hitl .lockline { display: flex; align-items: center; gap: 0.4em; margin: 0; color: var(--ink-soft); font-size: 0.85em; }
 .hitl .panel > .lockline { padding: 0.35em 0.9em; }
 .hitl .lockline[hidden] { display: none; }
-.hitl .policy.lockcard { background: var(--off); box-shadow: none; }
+.hitl .policy.lockcard, .hitl .act.lockcard { background: var(--off); box-shadow: none; }
 /* Short screens drop the tabs' icons; the lock is what says the tab is shut. */
 .hitl.has-hud > .panel-wrap > .panel > .panel-tabs .tab.lockkey .ic { display: inline-block; }
