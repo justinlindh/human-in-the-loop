@@ -536,3 +536,149 @@ describe('the state', () => {
     answer(c);
   });
 });
+
+describe('older saves', () => {
+  // A company played with the switch off, saved, and loaded with it on.
+  function older(before) {
+    switches(false);
+    const s = company();
+    s.stats.launches = 1;
+    before(s);
+    switches(true);
+    return reload(s);
+  }
+
+  it('a kind rests from when the player last saw it, where the save tells', () => {
+    const s = older((o) => {
+      o.asksSeen = ['enterprise_rfp', 'rebrand', 'pivot_pitch', 'mail:partnership_offer', 'mail:recruiter_poach', 'quiet_quitter'];
+      const came = (id, week) => { o.flags[`cd_${id}`] = week + EVENTS[id].cooldownWeeks; };
+      came('enterprise_rfp', 280);
+      came('rebrand', 120);
+      // Came up, and was never on screen.
+      came('big_customer_threat', 290);
+      // Seen once, and the last time the office settled it.
+      came('pivot_pitch', 270);
+      o.officeLog = [{ id: 'ol1', by: 'office', how: 'settled', week: 270, eventId: 'pivot_pitch', subjectId: null, title: '', choice: '', parts: [] }];
+      // Seen once, and waiting again.
+      came('quiet_quitter', 298);
+      raise(o, 'quiet_quitter', o.staff[0].id);
+      expect(waiting(o)).toEqual(['quiet_quitter']);
+      o.flags.mcd_partnership_offer = 285 + B.mail.templateCooldown;
+      o.flags.mcd_recruiter_poach = 260 + B.mail.templateCooldown;
+    });
+    expect(s.bigAsked).toEqual({ enterprise_rfp: 280, rebrand: 120, partnership_offer: 285, poached_by_bigco: 260 });
+    expect(held(s, EVENTS.enterprise_rfp)).toBe('rests');
+    expect(held(s, EVENTS.big_customer_threat)).toBe(null);
+  });
+
+  it('nothing rests in a save that does not tell, and loading again changes nothing', () => {
+    const s = older((o) => { delete o.asksSeen; o.flags.cd_enterprise_rfp = 310; });
+    expect(s.bigAsked).toEqual({});
+    s.asksSeen = ['enterprise_rfp'];
+    expect(reload(s).bigAsked).toEqual({});
+  });
+
+  it('a question that waits stays, stops running out, and gets its price as it opens', () => {
+    const s = older((o) => {
+      raise(o, 'big_customer_threat', o.products[0].id);
+      raise(o, 'enterprise_rfp', o.products[0].id);
+      o.asks[1].expiresWeek = 305;
+    });
+    expect(s.asks.map((a) => [a.ref.eventId, a.big, a.expiresWeek])).toEqual([['big_customer_threat', 'money', null], ['enterprise_rfp', 'chance', null]]);
+    s.week += 60;
+    s.products[0].mrr = 5e5;
+    s.history = [];
+    present(s, s.asks[1].id);
+    expect(s.pendingDecision).toMatchObject({ eventId: 'enterprise_rfp', big: 'chance' });
+    expect(s.pendingDecision.priceScale).toBeGreaterThan(1);
+  });
+
+  it('a card that is open keeps its answers and its price', () => {
+    let labels;
+    const s = older((o) => {
+      o.products[0].mrr = 5e5;
+      raise(o, 'big_customer_threat', o.products[0].id);
+      present(o);
+      labels = o.pendingDecision.choices.map((c) => [c.label, c.hint]);
+    });
+    const d = s.pendingDecision;
+    expect(d).toMatchObject({ big: 'money', priceScale: 1, from: null });
+    expect(d.choices.map((c) => [c.label, c.hint])).toEqual(labels);
+    expect(d.choices.every((c) => 'cost' in c)).toBe(true);
+    expect(s.bigAsked).toEqual({ big_customer_threat: 300 });
+    expect(answer(s).ok).toBe(true);
+    expect(reload(s).bigAsked).toEqual({ big_customer_threat: 300 });
+  });
+
+  it('a waiting letter becomes the question it stands for', () => {
+    let who;
+    const s = older((o) => {
+      who = o.staff.find((p) => !p.founder && p.seniority === 'senior').id;
+      o.flags.askSeq = 2;
+      const letter = (id, template, mc) => ({ id, kind: 'letter', priority: 'low', week: 299, expiresWeek: 310, defaultChoice: null, ref: { template, mc }, attackId: null, rush: false });
+      o.asks = [letter('ask1', 'partnership_offer', { productId: o.products[0].id, staffId: null, model: null }), letter('ask2', 'recruiter_poach', { productId: null, staffId: who, model: null })];
+    });
+    expect(s.asks).toMatchObject([
+      { id: 'ask1', kind: 'decision', week: 299, expiresWeek: null, big: 'chance', ref: { eventId: 'mail:partnership_offer', subjectId: s.products[0].id } },
+      { id: 'ask2', kind: 'decision', week: 299, expiresWeek: null, big: 'people', ref: { eventId: 'poached_by_bigco', subjectId: who } },
+    ]);
+    present(s, 'ask1');
+    expect(s.pendingDecision.eventId).toBe('mail:partnership_offer');
+    answer(s);
+    present(s, 'ask2');
+    expect(s.pendingDecision).toMatchObject({ eventId: 'poached_by_bigco', subjectId: who });
+  });
+
+  it('so does an event that waited as a letter', () => {
+    const s = older((o) => {
+      o.flags.alumni = [{ name: 'Mira Okafor', week: 200 }];
+      o.asks = [{ id: 'ask1', kind: 'letter', priority: 'low', week: 299, expiresWeek: 310, defaultChoice: 0, ref: { eventId: 'alumni_referral', subjectId: null }, attackId: null, rush: false }];
+      o.flags.askSeq = 1;
+    });
+    expect(s.asks).toMatchObject([{ kind: 'decision', expiresWeek: null, big: 'people' }]);
+    present(s);
+    expect(s.pendingDecision.eventId).toBe('alumni_referral');
+  });
+
+  it('a letter that is open ends as it does with the switch off', () => {
+    const s = older((o) => {
+      o.products[0].mrr = 5e5;
+      o.asks = [{ id: 'ask1', kind: 'letter', priority: 'low', week: 299, expiresWeek: 310, defaultChoice: null, ref: { template: 'partnership_offer', mc: { productId: o.products[0].id, staffId: null, model: null } }, attackId: null, rush: false }];
+      present(o);
+    });
+    expect(s.mail[0]).toMatchObject({ kind: 'partnership_offer', resolved: null });
+    const { hype } = s.products[0];
+    expect(dispatch(s, { type: 'answerMail', mailId: s.mail[0].id, choice: 0 }).ok).toBe(true);
+    expect(s.products[0].hype).toBeGreaterThan(hype);
+  });
+
+  it('the four notices stay in the line, and so does the NOC\'s choice', () => {
+    const s = company();
+    for (const id of ['agent_invoice', 'floor_next_door', 'noc_bet']) raise(s, id);
+    s.flags.nocBetAsked = s.week;
+    const r = reload(s);
+    expect(waiting(r)).toEqual(['agent_invoice', 'floor_next_door', 'noc_bet']);
+    expect(r.scheduled).toEqual([]);
+    expect(r.ops.noc).toBe(null);
+  });
+
+  it('a lab that was funded before asks at its next check-in', () => {
+    const s = older((o) => { o.cash = 5e6; moonshotEffect(makeCtx(o), 'start'); });
+    const { weekly } = s.flags.moonshot;
+    for (let i = 0; i <= B.moonshotCheckinWeeks; i++) { run(s, 'moonshot'); s.week++; }
+    expect(waiting(s)).toEqual(['moonshot_checkin']);
+    expect(s.flags.moonshot.spent).toBe(weekly * B.moonshotCheckinWeeks);
+  });
+
+  it('with the switch off none of this happens', () => {
+    switches(false);
+    const s = company();
+    s.asksSeen = ['enterprise_rfp'];
+    s.flags.cd_enterprise_rfp = 310;
+    raise(s, 'big_customer_threat', s.products[0].id);
+    const before = structuredClone(s.asks);
+    const r = reload(s);
+    expect(r.asks).toEqual(before);
+    expect('bigAsked' in r).toBe(false);
+  });
+});

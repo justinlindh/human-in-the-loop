@@ -21,7 +21,7 @@ import { MOONSHOT_NAMES } from '../data/forsale.js';
 // Whether every check-in asks the player and the lab waits for the answer.
 const waits = () => paceOn() || bigOn();
 
-const addFame =(state, n) => { state.fame = clamp((state.fame ?? 0) + n, 0, 100); };
+const addFame = (state, n) => { state.fame = clamp((state.fame ?? 0) + n, 0, 100); };
 
 const newLab = (state) => ({ name: MOONSHOT_NAMES[state.seed % MOONSHOT_NAMES.length], active: true, since: state.week, weekly: moonshotWeekly(state), checkins: 0, outcome: null });
 
