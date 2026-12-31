@@ -580,8 +580,8 @@ export function createAttention(cfg = {}) {
       if (!head || !settled(head)) return out;
       if (head.priority === 'emergency') {
         // An emergency on the heels of another waits, still first in line: its share of the fast gap at
-        // 1x, all of it at 2x and faster.
-        if (t - lastEmergency < (speed > 1 ? 1 : c.emergencyGapShare ?? 0) * (c.gapFast ?? c.gap)) return out;
+        // 1x, all of it at 2x and faster. emergencyGap, where set, stands in for the fast gap here.
+        if (t - lastEmergency < (speed > 1 ? 1 : c.emergencyGapShare ?? 0) * (c.emergencyGap ?? c.gapFast ?? c.gap)) return out;
       } else {
         if (askOpen) return out;
         // Above 1x the gap is gapFast, so the player is not asked as often per play second as the economy runs.

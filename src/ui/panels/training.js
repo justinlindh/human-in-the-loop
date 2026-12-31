@@ -17,6 +17,8 @@ import { assignmentText, automatedProject, jobLabel, projectLabel } from './comm
 import { crewOf } from '../hud/builds.js';
 
 export const trainingShown = (s) => bigTrainingOn() && !!s?.bigTraining && trainingOpen(s);
+// Training exists but the company is too small for it: said, locked, where the tab and the person's card will be.
+export const trainingLocked = (s) => bigTrainingOn() && !!s?.bigTraining && !trainingOpen(s);
 
 export const LEVELS = [
   { id: 'none', name: 'None', time: null },

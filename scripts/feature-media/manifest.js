@@ -364,20 +364,23 @@ const RECRUITER_NEXT = `(() => { if (window.__subj) return; const R = window.__h
 // Any other decision that turns up first is answered with its first choice, as a player would.
 const ANSWER_OTHERS = (eventId, from, to) => Array.from({ length: Math.round((to - from) * 2) }, (_, i) => ({ at: from + i / 2, js: `(() => { const H = window.__HITL, d = H.state.pendingDecision; if (d && d.eventId !== '${eventId}') H.dispatch({ type: 'resolveDecision', choice: 0 }); })()` }));
 
-// A real game played to `until` and on until nobody is training, so no earlier return lands in the clip.
-const TRAINEES = (weeks, until) => `(async () => { await ${PLAY({ weeks, until, after: `for (let i = 0; i < 6 && s.staff.some((p) => p.training); i++) sim.tick(s);
-      ${IN_OFFICE}${DROP_UNSTAFFED}${STAFF_IDLE}` })}; ${CLEAN}; ${NO_SAY};
-      window.addEventListener('hitl:trainingCard', (e) => (window.__captureMarks ??= []).push({ t: 0, label: 'card ' + e.detail.phase + ' ' + (e.detail.size ?? '') + ' ' + performance.now().toFixed(0) })); })()`;
-// The engineer with the most to gain is followed and sent on a real course.
-const SEND_ON_COURSE = [
-  { at: 0.2, js: `(() => { const H = window.__HITL, s = H.state; s.cash = Math.max(s.cash, 1e6);
+// A real game on the Office Floor, played to a week when a big training for four is on offer and nobody
+// is away.
+const TRAINEES = `(async () => { await ${PLAY({ weeks: 520, after: `${IN_OFFICE}${DROP_UNSTAFFED}${STAFF_IDLE}`,
+  until: 's.office.stage === 1 && s.staff.length >= 12 && s.bigTraining.offers.length && !s.bigTraining.used && !s.bigTraining.current && !s.staff.some((p) => p.training)' })}; ${CLEAN}; ${NO_SAY};
+      window.addEventListener('hitl:trainingCard', (e) => (window.__captureMarks ??= []).push({ t: 0, label: 'card ' + e.detail.phase + ' ' + (e.detail.size ?? '') })); })()`;
+// The four with the most to gain go on the first school on offer.
+const SEND_GROUP = [
+  { at: 1.5, js: `(async () => { const { bigTrainingReason } = await import('/src/sim/big-training.js'); const H = window.__HITL, s = H.state; s.cash = Math.max(s.cash, 1e6);
         const sum = (p) => Object.values(p.skills).reduce((a, b) => a + b, 0);
-        const who = s.staff.filter((p) => p.role === 'engineer' && !p.founder && !p.remote && p.mood !== 'away').sort((a, b) => sum(a) - sum(b))[0];
-        if (!who) { console.error('capture: nobody to train'); return; }
-        window.__winner = who.id; })()` },
-  ...FOLLOW(WINNER, 2.6, 0.5, 12),
-  { at: 1.5, js: `(() => { const r = window.__HITL.dispatch({ type: 'train', staffId: window.__winner, program: 'course' }); if (r && r.ok === false) console.error('capture: train refused: ' + r.reason); })()` },
+        const id = s.bigTraining.offers.find((o) => !['masterclass', 'grand_tour'].includes(o));
+        const ids = s.staff.filter((p) => !p.founder && !p.remote && !bigTrainingReason(s, id, p.id)).sort((a, b) => sum(a) - sum(b)).slice(0, 4).map((p) => p.id);
+        const r = H.dispatch({ type: 'startBigTraining', trainingId: id, staffIds: ids });
+        if (!r || r.ok === false || ids.length < 4) console.error('capture: training refused: ' + (r && r.reason) + ' ' + ids.length); })()` },
 ];
+// The whole trip: they leave, the weeks away pass at 1x, and the return is filmed by the game's camera.
+const RETURN = [...CLEAR_EARLY, ...SEND_GROUP, ...CHOOSE_WHEN(null, 0, 3, 75, 1),
+  { at: 80, js: `(() => { if (!(window.__captureMarks ?? []).some((m) => m.label === 'card open full')) console.error('capture: not the full group scene'); })()` }];
 
 // The landing page shows one company throughout, in the founding screen's blue: the default yellow reads
 // as the interface's own color. It is set before an item's setup, so the office is dressed in it, and
@@ -895,26 +898,10 @@ const ALL_ITEMS = [
 
   // The landing page's loops of training and of Energy, cut from the two staged moments above.
   {
-    id: 'site-loop-training', title: 'Landing page loop: back from training', query: 'seed=1&speed=1', seconds: 30, warmup: 2,
-    setup: TRAINEES(400, 's.office.stage === 1 && s.staff.length >= 8'),
-    actions: [...CLEAR_EARLY, ...SEND_ON_COURSE,
-      // Somebody with room to learn whose course goes well, so the card's numbers climb: the return is tried on
-      // a copy of the game for each candidate.
-      { at: 0.3, js: `(async () => { const { landTraining } = await import('/src/sim/training.js'); const s = window.__HITL.state;
-        let best = null;
-        for (const p of s.staff.filter((q) => !q.founder && !q.remote && q.mood !== 'away')) {
-          const copy = structuredClone(s), c = copy.staff.find((q) => q.id === p.id);
-          copy.week += 2; c.training = { program: 'course', focus: null };
-          landTraining({ state: copy, emit: () => {}, happenings: {} }, c);
-          const gain = Object.keys(c.skills).reduce((n, k) => n + c.skills[k] - p.skills[k], 0);
-          if (!best || gain > best.gain) best = { id: p.id, gain };
-        }
-        if (!best || best.gain < 4) console.error('capture: nobody learns enough on a course');
-        else window.__winner = best.id; })()` },
-      { at: 12.5, js: `dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: true } }))` },
-      ...CHOOSE_WHEN(null, 0, 3, 18, 1)], screenshots: [22],
-    // A cut back to the start: the camera ends somewhere else, so a blend would show the office twice.
-    out: [{ ...LOOP('training', 22.4, 5.5), loop: 'none' }],
+    id: 'site-loop-training', title: 'Landing page loop: back from training', query: 'seed=1&speed=1&time=day', seconds: 82, warmup: 2,
+    setup: TRAINEES, actions: RETURN, screenshots: [66],
+    // The close-up, from the first turn to the thrown caps. A cut back to the start.
+    out: [{ ...LOOP('training', 53.5, 5.8), loop: 'none' }],
   },
   {
     id: 'site-loop-tired', title: 'Landing page loop: running low on Energy', query: 'mock=floor&time=day&speed=1', seconds: 26, warmup: 1, record: '3840x2160',
@@ -1380,29 +1367,20 @@ const ALL_ITEMS = [
     publish: true,
   },
 
-  // docs/features/moments.md: back from training. The engineer with the most to gain takes a real course;
-  // the wave, the return, the card's numbers and the thrown cap are all the game's own.
+  // docs/features/moments.md: back from a big training. Four leave together and come back together; the
+  // wave, the walk in, the card and the thrown caps are all the game's own.
   {
-    id: 'moment-training', title: 'Staged moment: back from training', query: 'seed=1&speed=1', seconds: 46, warmup: 2, audio: true,
-    setup: TRAINEES(400, 's.office.stage === 1 && s.staff.length >= 8'),
-    actions: [...CLEAR_EARLY, ...SEND_ON_COURSE,
-      // Following turns the game's moment camera off; the scene's own shot needs it back before the return.
-      { at: 12.5, js: `dispatchEvent(new CustomEvent('hitl:cameraSettings', { detail: { momentCamera: true, swoops: true } }))` },
-      // A decision that comes while they are away gets its first answer, well before they are back.
-      ...CHOOSE_WHEN(null, 0, 3, 18, 1),
-      // The clip is of the full scene: report the small one, and what turned the full one down.
-      { at: 30, js: `(() => { const a = window.__hitlRender.training?.asked; if (a?.size !== 'full' || !a.spot) console.error('capture: not the full scene: ' + JSON.stringify(a)); })()` },
-      ...CAMLOG(46)], screenshots: [8, 28, 32, 36],
-    out: [{ path: 'moments/training.mp4', size: '1280x720', from: 4, seconds: 31, loop: 'none' }],
+    id: 'moment-training', title: 'Staged moment: back from a big training', query: 'seed=1&speed=1&time=day', seconds: 82, warmup: 2, audio: true,
+    setup: TRAINEES, actions: [...RETURN, ...CAMLOG(82)], screenshots: [52, 58, 66],
+    out: [{ path: 'moments/training.mp4', size: '1280x720', from: 46.5, seconds: 16, loop: 'none' }],
     publish: true,
   },
   {
-    // At HQ: the bag down on the floor, the wave, and off to the course.
-    id: 'moment-training-goodbye', title: 'Staged moment: the goodbye before a course', query: 'seed=4&speed=1&time=day', seconds: 18, warmup: 2, audio: true,
-    setup: TRAINEES(900, 's.office.stage === 2'),
-    actions: [...CLEAR_EARLY, ...SEND_ON_COURSE, ...CHOOSE_WHEN(null, 0, 3, 18, 1), ...CAMLOG(18)],
-    screenshots: [3, 5],
-    out: [{ path: 'moments/training-goodbye.mp4', size: '1280x720', from: 1.6, seconds: 8, loop: 'none', crop: MIDDLE }],
+    // The same four leaving: the bags down, the wave, and off one after the other.
+    id: 'moment-training-goodbye', title: 'Staged moment: the goodbye before a training', query: 'seed=1&speed=1&time=day', seconds: 20, warmup: 2, audio: true,
+    setup: TRAINEES, actions: [...CLEAR_EARLY, ...SEND_GROUP, ...CHOOSE_WHEN(null, 0, 3, 18, 1), ...CAMLOG(20)],
+    screenshots: [10, 13],
+    out: [{ path: 'moments/training-goodbye.mp4', size: '1280x720', from: 7, seconds: 8, loop: 'none' }],
     publish: true,
   },
 

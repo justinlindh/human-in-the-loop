@@ -90,7 +90,7 @@ export function createMenu({ panelRoot, panels, ctx, onChange, sections }) {
     const body = h('div.panel-body', null, inst.el);
     const dock = h('div.panel-dock');
     const el = h(`div.panel${def.wide ? '.wide' : ''}`, { dataset: { occludes: '' }, style: { '--accent': def.accent ?? meta.accent ?? '#4f8cff' } },
-      head, switcher, ...lockLines, inst.tabs ?? null, body, inst.foot ?? null, dock);
+      head, switcher, ...lockLines, inst.tabs ?? null, inst.tabsNote ?? null, body, inst.foot ?? null, dock);
     inst.setTitle = (t) => setText(title, t);
     inst.body = body;
     wrap.append(el);
