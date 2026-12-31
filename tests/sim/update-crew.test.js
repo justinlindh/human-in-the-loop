@@ -85,6 +85,7 @@ describe('who comes off a new product', () => {
     project('one', 'new'); project('two', 'new'); project('three', 'new');
     add('a', 99, 'project', on('one')); add('b', 98, 'project', on('one'));
     add('c', 90, 'project', on('two')); add('d', 85, 'project', on('three'));
+    add('c 2', 40, 'project', on('two')); add('d 2', 40, 'project', on('three'));
     expect(crew()).toEqual({ staffIds: ['a', 'c'], better: [] });
     add('spare', 76, 'idle');
     expect(crew().staffIds).toEqual(['spare', 'a']);
@@ -94,9 +95,22 @@ describe('who comes off a new product', () => {
     expect(crew().staffIds).toEqual(['a']);
   });
 
+  it('nobody who is the only one at work on their product, so it can be one person or nobody', () => {
+    const { add, project, crew } = company();
+    project('one', 'new'); project('two', 'new');
+    const solo = add('solo', 99, 'project', on('one'));
+    expect(crew()).toEqual({ staffIds: [], better: [{ staffId: 'solo', value: 99, assignment: solo.assignment }] });
+    const mate = add('mate', 40, 'project', { ...on('one'), mood: 'away' });
+    expect(crew().staffIds).toEqual([]);
+    add('c', 80, 'project', on('two')); add('d', 40, 'project', on('two'));
+    expect(crew().staffIds).toEqual(['c']);
+    mate.mood = 'ok';
+    expect(crew().staffIds).toEqual(['solo', 'c']);
+  });
+
   it('nobody under 75, who can not work now, or who is on anything but a new product', () => {
     const { s, p, add, project, crew } = company();
-    for (const id of ['n1', 'n2', 'n3', 'n4']) project(id, 'new');
+    for (const id of ['n1', 'n2', 'n3', 'n4']) { project(id, 'new'); add(`${id} mate`, 40, 'project', on(id)); }
     project('up', 'update', 'other'); project('mig', 'migration', 'other');
     add('low', 74, 'project', on('n1'));
     add('burnt', 95, 'project', { ...on('n2'), mood: 'burnout' });
@@ -151,6 +165,22 @@ describe('the player who updates as usual', () => {
     turn();
     expect(s.projects.map((j) => j.kind)).toEqual(['update']);
     expect(s.staff.map((x) => x.assignment.type)).toEqual(['maintenance', 'idle', 'project']);
+  });
+
+  it('asks again every week for an update whose crew has left, with agents too', () => {
+    const { s, add } = company();
+    add('a', 95, 'idle');
+    s.automation.engineering.level = 1;
+    const turn = () => handleUpdates(s, 'balanced', 'usual', dispatch);
+    turn();
+    const [a] = s.staff, [j] = s.projects;
+    expect(a.assignment).toEqual(job('project', j.id));
+    a.assignment = job('oversight');
+    turn(); turn();
+    expect([s.projects.length, a.assignment.type]).toEqual([1, 'oversight']);
+    a.assignment = job('idle');
+    turn();
+    expect(a.assignment).toEqual(job('project', j.id));
   });
 
   it('waits even when the company has agents, unlike the one who updates all the time', () => {

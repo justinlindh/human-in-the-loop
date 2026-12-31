@@ -105,6 +105,7 @@ function keepGoing(s, style, dispatch) {
     if (s.staff.some((p) => p.assignment.type === 'project' && p.assignment.targetId === id) || (agents(s) && !mine.get(id).length)) continue;
     const product = s.products.find((p) => p.id === j.productId);
     const ids = crewFor(s, product, style, j.fix?.stat ?? null);
+    if (style === 'usual' && !ids.length) continue;
     mine.set(id, ids);
     putOn(s, id, ids, dispatch);
   }

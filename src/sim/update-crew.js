@@ -35,11 +35,12 @@ export function suggestUpdateCrew(state, productId) {
     && (p.assignment.type !== 'maintenance' || shortWithout(state, [...picked, p.id]) <= short));
   const right = able.filter((p) => value(p) >= good);
   for (const p of right) if (picked.length < most && spare(p)) picked.push(p.id);
-  // One at most from each new product, so none of them loses its whole team at once.
+  // One at most from each new product, and never the only one at work on it, so none of them is left without anybody.
   const from = new Set();
+  const alone = (p, j) => !state.staff.some((x) => x !== p && here(x) && projectOf(x) === j);
   for (const p of right) {
     const j = projectOf(p);
-    if (picked.length >= least || j?.kind !== 'new' || from.has(j.id)) continue;
+    if (picked.length >= least || j?.kind !== 'new' || from.has(j.id) || alone(p, j)) continue;
     from.add(j.id);
     picked.push(p.id);
   }
