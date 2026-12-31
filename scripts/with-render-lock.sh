@@ -25,6 +25,9 @@
 #                             without a WebGL context, so they wait for it. After HITL_GPU_VRAM_WAIT seconds
 #                             (180) of that, one small job at a time goes ahead if HITL_GPU_MIN_MB (800) is
 #                             free; with less, and no team job holding a slot, it exits 75 and says so.
+#                             A job that can also run one part at a time names a smaller floor in
+#                             HITL_GPU_SERIAL_MB and, below HITL_GPU_MIN_MB, goes ahead with
+#                             HITL_GPU_SHORT=1.
 #                             Engine-only checks (stage.mjs, and sweep.mjs --no-screen) never wait for memory.
 #                             A job that needs more than its share of the card (a model run) claims
 #                             weight: `--gpu --slots <n>` takes n slots at once and `--gpu --exclusive`
@@ -224,7 +227,9 @@ while :; do
         exit 75
       fi
     fi
-    if [ "$go" = 1 ]; then need="$FLOOR_MB"
+    if [ "$go" = 1 ]; then
+      # The memory can drop before the slot is taken: only a job told it is short may go in below MIN_MB.
+      if [ "${HITL_GPU_SHORT:-}" = 1 ]; then need="$FLOOR_MB"; else need="$MIN_MB"; fi
     else
       [ $((SECONDS - t0)) -lt "$WAIT" ] || { t0=$t0r; log_wait timed_out=1 vram_wait=1; echo "with-render-lock: GPU memory still under $FREE_MB MiB free after ${WAIT}s" >&2; exit 75; }
       sleep "${VRAM_POLL:-5}"

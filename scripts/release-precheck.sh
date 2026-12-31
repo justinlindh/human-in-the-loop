@@ -120,8 +120,8 @@ declare -a parts wrapped=() names=()
 eval "parts=($render_parts)"
 for p in "${parts[@]}"; do names+=("${p%%=*}"); wrapped+=("$(part "${p%%=*}" "${p#*=}")"); done
 # The parts open several browsers each, so they need far more of the card than the lock's default floor.
-# On less they run one at a time with one browser.
-HITL_GL=gpu HITL_GPU_MIN_MB="${HITL_GPU_MIN_MB:-3000}" HITL_GPU_SERIAL_MB="${HITL_GPU_SERIAL_MB:-800}" run nice -n 5 bash scripts/with-render-lock.sh --gpu --timeout $limit \
+# On less they run one at a time.
+HITL_GL=gpu HITL_GPU_MIN_MB="${HITL_GPU_MIN_MB:-3000}" HITL_GPU_SERIAL_MB="${HITL_GPU_SERIAL_MB:-${render_serial_mb:-}}" run nice -n 5 bash scripts/with-render-lock.sh --gpu --timeout $limit \
   bash scripts/lib/run-parallel.sh "${wrapped[@]}" >"$logs/render.log" 2>&1
 rc=$?
 if [ $rc = 75 ]; then
